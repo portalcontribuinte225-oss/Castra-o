@@ -29,7 +29,7 @@ export interface TutorForm extends TutorFieldsValues {
 }
 
 export type TutorField = keyof TutorFieldsValues;
-export type TutorDetails = Omit<TutorFieldsValues, "cpf" | "email" | "phone">;
+export type TutorDetails = Omit<TutorFieldsValues, "cpf">;
 
 export const MIN_TUTOR_PASSWORD_LENGTH = 6;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -82,7 +82,7 @@ export function hasTutorChanges(tutor: TutorData, form: TutorForm): boolean {
 
 export function tutorDetailsPayload(form: TutorFieldsValues): TutorDetails {
   return {
-    name: form.name.trim(), address: form.address.trim(),
+    name: form.name.trim(), email: form.email.trim(), phone: onlyDigits(form.phone), address: form.address.trim(),
     neighborhood: form.neighborhood.trim(), city: form.city.trim(), state: form.state.trim().toUpperCase(), cep: onlyDigits(form.cep),
   };
 }
@@ -90,7 +90,7 @@ export function tutorDetailsPayload(form: TutorFieldsValues): TutorDetails {
 // The body of the request: digits only for the contacts and the CEP, the UF in capitals.
 export function tutorPayload(form: TutorForm, contactOnly = false): Record<string, string> {
   return {
-    ...tutorDetailsPayload(form), email: form.email.trim(), phone: onlyDigits(form.phone),
+    ...tutorDetailsPayload(form),
     ...(contactOnly ? { cpf: onlyDigits(form.cpf) } : {}),
     ...(form.password ? { password: form.password } : {}),
   };

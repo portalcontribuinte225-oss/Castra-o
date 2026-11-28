@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import type { ComponentProps, ReactNode } from "react";
+import type { ComponentProps } from "react";
 import { ConfigField, configFieldStyle } from "../../components/ui";
 import { fieldControlStyle } from "../../components/input";
 import { formatCep, formatCpf, formatPhone, onlyDigits } from "../../utils";
@@ -17,7 +17,6 @@ interface TutorFieldsProps {
   requiredFields?: readonly TutorField[];
   neighborhoodNames?: string[];
   issues?: Partial<Record<TutorField, string>>;
-  contactActions?: Partial<Record<"email" | "phone", ReactNode>>;
 }
 
 type FieldProps = Omit<ComponentProps<typeof ConfigField>, "className" | "onChange" | "readOnly" | "value">;
@@ -30,7 +29,7 @@ const masks: Partial<Record<TutorField, (value: string) => string>> = {
 };
 
 export function TutorFields({ values, onChange, title = "Dados do tutor", nameMaxLength = 160, disabled = false, readOnlyFields = [],
-  requiredFields = [], neighborhoodNames = [], issues = {}, contactActions }: TutorFieldsProps) {
+  requiredFields = [], neighborhoodNames = [], issues = {} }: TutorFieldsProps) {
   const fieldId = useId();
   const generation = useRef(0);
   const filledStreet = useRef("");
@@ -88,7 +87,6 @@ export function TutorFields({ values, onChange, title = "Dados do tutor", nameMa
         className="prm-field" value={values[key]} readOnly={readOnly} required={required}
         invalid={Boolean(issues[key])} aria-describedby={issues[key] ? `${fieldId}-${key}` : undefined} onChange={(value) => change(key, value)} />
       {hint(key)}
-      {(key === "email" || key === "phone") && contactActions?.[key]}
     </div>;
   }
 

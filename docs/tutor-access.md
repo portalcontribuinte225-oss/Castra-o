@@ -85,10 +85,10 @@ O evento `request_registered` sai após o cadastro público ou no balcão, quand
 
 ## Meu perfil
 
-**Meu perfil** abre um modal na área do tutor. **Editar dados** permite atualizar nome, CEP, UF, endereço completo, bairro e cidade. O endereço completo reúne rua, número e complemento. O CPF identifica o titular e fica em leitura. Cada contato tem uma ação própria para cadastrar, confirmar ou alterar com senha atual e código. **Alterar senha** fica no mesmo modal, com salvamento próprio e renovação da sessão.
+**Meu perfil** abre um modal na área do tutor. **Editar dados** libera nome, e-mail, telefone e endereço. O CPF fica em leitura. O mesmo formulário tem os campos opcionais **Nova senha** e **Confirmar nova senha**. A sessão aberta autoriza **Salvar alterações**.
 
-- `GET /auth/tutor/profile` devolve o cadastro e sua versão. `PATCH /auth/tutor/profile` recebe a versão e os campos editados entre `name`, `address`, `neighborhood`, `city`, `state` e `cep`. O servidor usa o titular e o município da sessão. Se o perfil mudou desde a leitura, devolve 409 para que a tela recarregue. A auditoria registra os campos que mudaram.
-- **Dados do tutor** no Processo lê o cadastro atual quando há conta vinculada. A edição pela equipe também usa a versão para conferir concorrência. Solicitações novas do tutor usam os dados atuais do perfil. O salvamento pelo cidadão mantém as informações gravadas nas solicitações existentes. O requerimento aceito preserva os dados registrados no aceite quando o cadastro vinculado é atualizado. A confirmação de contato atualiza os destinos autorizados dos avisos de solicitações em andamento.
+- `GET /auth/tutor/profile` devolve o cadastro e sua versão. `PATCH /auth/tutor/profile` recebe a versão e os campos editados entre `name`, `email`, `phone`, `address`, `neighborhood`, `city`, `state` e `cep`, além de `password` quando o tutor preenche a nova senha. O servidor usa o titular e o município da sessão e devolve 409 se o perfil mudou desde a leitura. O cadastro e a senha são gravados na mesma transação. Ao trocar a senha, a resposta inclui `session` com o novo token e as sessões anteriores são encerradas.
+- **Dados do tutor** no Processo lê o cadastro atual quando há conta vinculada. Solicitações novas usam o perfil atualizado. Quando o tutor altera um contato, a confirmação anterior é retirada e o novo destino passa a valer para os avisos autorizados de solicitações em andamento. O requerimento aceito preserva os dados registrados no aceite.
 
 ## SMSMais em Configurações → Integrações → SMS
 

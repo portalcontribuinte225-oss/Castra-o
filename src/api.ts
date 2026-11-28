@@ -1,7 +1,6 @@
 import { AuthAudience, AuthErrorCode } from "../shared/auth-contract.js";
 import { readSubmittedRequest } from "./features/tutor-access/submission-envelope";
-import type { AuthChallenge, AuthRequestOptions, RecoveryContext, SessionUser, TutorContactKind, TutorProfile } from "./features/tutor-access/auth-types";
-import type { TutorDetails } from "./features/tutor-data/tutor-data";
+import type { AuthChallenge, AuthRequestOptions, RecoveryContext, SessionUser, TutorProfile, TutorProfileChanges } from "./features/tutor-access/auth-types";
 import type { PreviousAnimalCandidate, ReusedDocumentReference } from "./features/registered-animals/registered-animal-types";
 import type { AnimalDeathPayload, AnimalRecord, AnimalTransferPayload, CreatedAnimalRequest } from "./features/animal-services/animal-service-types";
 import type { AccessChannel, AccessSession, AccessStartBody, PublicRequestStatus } from "./features/request-access/access-types";
@@ -12,6 +11,7 @@ import type { OpenStaffNotification, StaffNotificationPage } from "./features/st
 import type { ProcessHistoryEvent } from "./features/process-modal/process-history";
 
 const BASE = import.meta.env.VITE_API_URL || "/api";
+const TUTOR_PROFILE_PATH = "/auth/tutor/profile";
 let sessionMutationVersion = 0;
 let renewingUserSession: { token: string } | null = null;
 
@@ -72,7 +72,7 @@ async function request(method: string, path: string, body?: unknown, responseTyp
     const failure = new ApiError(err?.error || res.statusText, res.status, err?.code || "", Number(err?.retryAfter || res.headers.get("Retry-After")) || 0);
     if (isInvalidSession(failure) && (err?.error || err?.code === AuthErrorCode.SESSION_INVALID)
       && !options?.bearerToken && path !== "/auth/login" && requestToken && requestToken === getToken()
-      && (path === "/auth/users" || requestToken !== renewingUserSession?.token)
+      && (path === "/auth/users" || (path === TUTOR_PROFILE_PATH && method === "PATCH") || requestToken !== renewingUserSession?.token)
       && requestSessionVersion === sessionMutationVersion && !options?.signal?.aborted && options?.isCurrent?.() !== false
       && typeof window !== "undefined") {
       window.dispatchEvent(new Event(SESSION_INVALID_EVENT));
@@ -82,6 +82,26 @@ async function request(method: string, path: string, body?: unknown, responseTyp
   if (res.status === 204) return null;
   if (responseType === "blob") return res.blob();
   return res.json();
+}
+
+async function requestAccountUpdate(method: "PUT" | "PATCH", path: string, body: unknown, renewSession: boolean, options?: AuthRequestOptions) {
+  const token = getToken();
+  const version = sessionMutationVersion;
+  const renewal = renewSession && token ? { token } : null;
+  if (renewal) renewingUserSession = renewal;
+  try {
+    const data = await request(method, path, body, "json", options);
+    if (token !== getToken() || version !== sessionMutationVersion || options?.signal?.aborted || options?.isCurrent?.() === false) {
+      throw new DOMException("Operação encerrada.", "AbortError");
+    }
+    if (data.session?.token) {
+      sessionMutationVersion += 1;
+      saveToken(data.session.token);
+    }
+    return data;
+  } finally {
+    if (renewal === renewingUserSession) renewingUserSession = null;
+  }
 }
 
 export const api = {
@@ -125,32 +145,13 @@ export const api = {
     api.logout();
     return data;
   },
-  getTutorProfile: (options?: AuthRequestOptions): Promise<{ profile: TutorProfile }> => request("GET", "/auth/tutor/profile", undefined, "json", options),
-  updateTutorProfile: (body: Partial<TutorDetails> & { version: number }, options?: AuthRequestOptions): Promise<{ profile: TutorProfile }> =>
-    request("PATCH", "/auth/tutor/profile", body, "json", options),
-  requestContactChallenge: (body: { kind: TutorContactKind; value: string; currentPassword: string }, options?: AuthRequestOptions): Promise<AuthChallenge> =>
-    request("POST", "/auth/tutor/contact-challenges", body, "json", options),
-  confirmContactChallenge: (challengeId: string, code: string, options?: AuthRequestOptions): Promise<{ profile: TutorProfile }> =>
-    request("POST", `/auth/tutor/contact-challenges/${encodeURIComponent(challengeId)}/confirm`, { code }, "json", options),
+  getTutorProfile: (options?: AuthRequestOptions): Promise<{ profile: TutorProfile }> => request("GET", TUTOR_PROFILE_PATH, undefined, "json", options),
+  updateTutorProfile: (body: TutorProfileChanges & { version: number }, options?: AuthRequestOptions): Promise<{
+    profile: TutorProfile; session?: { token: string; user: SessionUser };
+  }> => requestAccountUpdate("PATCH", TUTOR_PROFILE_PATH, body, Boolean(body.password), options),
   getRequestTutor: (requestId: string, municipalityId = "") => request("GET", `/auth/request-tutor/${encodeURIComponent(requestId)}${municipalityId ? `?municipalityId=${encodeURIComponent(municipalityId)}` : ""}`),
   updateRequestTutor: (requestId: string, body: Record<string, string | number>, municipalityId = "") => request("PUT", `/auth/request-tutor/${encodeURIComponent(requestId)}`, municipalityId ? { ...body, municipalityId } : body),
-  async upsertAuthUser(body, ownAccount = false) {
-    const token = getToken();
-    const version = sessionMutationVersion;
-    const renewal = ownAccount && token ? { token } : null;
-    if (renewal) renewingUserSession = renewal;
-    try {
-      const data = await request("PUT", "/auth/users", body);
-      if (token !== getToken() || version !== sessionMutationVersion) throw new DOMException("Operação encerrada.", "AbortError");
-      if (data.session?.token) {
-        sessionMutationVersion += 1;
-        saveToken(data.session.token);
-      }
-      return data;
-    } finally {
-      if (renewal === renewingUserSession) renewingUserSession = null;
-    }
-  },
+  upsertAuthUser: (body, ownAccount = false) => requestAccountUpdate("PUT", "/auth/users", body, ownAccount),
   logout() {
     sessionMutationVersion += 1;
     localStorage.removeItem("castragestao:token");

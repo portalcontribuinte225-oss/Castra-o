@@ -7963,7 +7963,7 @@ main {
   .prm-appointment-summary::before { content: none; }
   .prm-tabs > button { padding: 8px 12px; }
   .prm-body { padding: 17px 15px; }
-  .tutor-fields .two-column-fields { grid-template-columns: minmax(0, 1fr); }
+  :is(.tutor-fields, .tutor-profile-dialog) .two-column-fields { grid-template-columns: minmax(0, 1fr); }
   .prm-history-event-heading { align-items: flex-start; }
   .prm-modal .process-attachment-actions { margin-left: 0; justify-content: flex-start; }
   .prm-footer { padding: 10px 14px; justify-content: flex-start; }
@@ -8168,8 +8168,12 @@ form textarea:where(:not([data-ui-input])):focus,
 .tutor-profile-dialog .prm-dialog-head { margin: 0; }
 .tutor-profile-dialog .prm-dialog-head h2 { margin: 0; font-size: 20px; }
 .tutor-profile-dialog > form > .tutor-auth-actions { margin-top: 14px; }
-.tutor-profile-dialog > .prm-section-block { margin-top: 0; padding-top: 14px; border-top: 1px solid var(--prm-line); }
-.tutor-profile-contact { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 6px; color: var(--prm-muted); }
+.tutor-profile-dialog > form > .prm-section-block {
+  --prm-field-margin: 0;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--prm-line);
+}
 .prm-dialog-description { margin: 0 0 16px; color: var(--prm-muted); font-size: 13px; }
 
 .prm-dialog-actions {

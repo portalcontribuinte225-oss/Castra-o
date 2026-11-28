@@ -2,13 +2,13 @@ import bcrypt from "bcryptjs";
 import { AUDIT_ACTIONS } from "../audit.js";
 import { AuthAudience, AuthErrorCode, AuthPurpose, AUTH_CHALLENGE_SECONDS, AUTH_RETRY_SECONDS } from "../../../../shared/auth-contract.js";
 import { getTutorProfile, publicTutorProfile, saveVerifiedContact, updateTutorDetails } from "../../repositories/tutor-profiles.js";
-import { findAuthUser, strictAuthAudit, withAuthTransaction } from "../../repositories/auth-users.js";
+import { findAuthUser, savePassword, strictAuthAudit, withAuthTransaction } from "../../repositories/auth-users.js";
 import { createChallenge, findChallenge, consumeChallenge, recordChallengeDelivery } from "../../repositories/auth-challenges.js";
 import { consumeAuthLimit, allowAuthAttempt } from "../../repositories/auth-limits.js";
-import { authError } from "./auth-security.js";
+import { authError, requireNewPassword } from "./auth-security.js";
 import { deliverAuthMessage } from "./auth-message-delivery.js";
-import { isActiveAccount } from "./auth-session.js";
-import { readTutorDetails, TUTOR_EDITABLE_FIELDS } from "./tutor-input.js";
+import { isActiveAccount, issueSession } from "./auth-session.js";
+import { readTutorContactChanges, readTutorDetails, TUTOR_EDITABLE_FIELDS } from "./tutor-input.js";
 
 function requireTutor(req) {
   if (req.user.role !== AuthAudience.TUTOR) throw authError(403, "Acesso restrito ao tutor.");
@@ -33,28 +33,46 @@ export async function profile(req, res) {
 export async function updateProfile(req, res) {
   requireTutor(req);
   const { id: userId, municipalityId } = req.user;
-  const { version, ...changes } = req.body || {};
-  if (!Number.isInteger(version) || version < 0 || Object.entries(changes).some(([key, value]) =>
+  const { version, password: submittedPassword, ...changes } = req.body || {};
+  if (!Number.isInteger(version) || version < 0 || (submittedPassword !== undefined && typeof submittedPassword !== "string")
+    || Object.entries(changes).some(([key, value]) =>
     !TUTOR_EDITABLE_FIELDS.includes(key) || typeof value !== "string")) {
-    throw authError(400, "Envie apenas o nome, o endereço e a versão do cadastro.");
+    throw authError(400, "O cadastro contém campos inválidos.");
+  }
+  const password = submittedPassword ? requireNewPassword(submittedPassword) : "";
+  const contacts = readTutorContactChanges(changes);
+  if (password && !await allowAuthAttempt({ purpose: "change-password", audience: AuthAudience.TUTOR,
+    identifier: userId, municipalityId, ip: req.ip })) {
+    throw authError(429, "Muitas tentativas. Aguarde alguns minutos.");
   }
   const conflict = () => authError(409, "Seu cadastro foi atualizado. Recarregue seus dados antes de salvar.");
-  const profile = await withAuthTransaction(async (client) => {
-    await lockTutorSession(req, client);
+  const { profile, user } = await withAuthTransaction(async (client) => {
+    const account = await lockTutorSession(req, client);
     const current = await getTutorProfile(userId, municipalityId, client);
     if (!current) throw authError(404, "Perfil indisponível.");
     if (current.version !== version) throw conflict();
+    if (password && await bcrypt.compare(password, account.password)) throw authError(400, "Escolha uma senha diferente da atual.");
+
     const before = await publicTutorProfile(current, client);
-    const input = readTutorDetails({ ...before, ...changes });
-    if (!input.name) throw authError(400, "Informe o nome do tutor.");
-    const fields = TUTOR_EDITABLE_FIELDS.filter((field) => before[field] !== input[field]);
-    if (!fields.length) return before;
-    const saved = await updateTutorDetails(client, { userId, municipalityId, version, input });
-    if (!saved) throw conflict();
-    await strictAuthAudit(client, { actorId: userId, userId, municipalityId, action: AUDIT_ACTIONS.TUTOR_DATA_UPDATE, changes: { fields } });
-    return publicTutorProfile(saved, client);
+    let profile = before;
+    if (Object.keys(changes).length) {
+      const input = { ...before, ...readTutorDetails({ ...before, ...changes }), ...contacts };
+      if (!input.name) throw authError(400, "Informe o nome do tutor.");
+      const fields = TUTOR_EDITABLE_FIELDS.filter((field) => before[field] !== input[field]);
+      if (fields.length) {
+        const saved = await updateTutorDetails(client, { userId, municipalityId, version, input, fields });
+        if (!saved) throw conflict();
+        await strictAuthAudit(client, { actorId: userId, userId, municipalityId, action: AUDIT_ACTIONS.TUTOR_DATA_UPDATE, changes: { fields } });
+        profile = await publicTutorProfile(saved, client);
+      }
+    }
+    if (!password) return { profile };
+
+    await savePassword(client, userId, await bcrypt.hash(password, 10));
+    await strictAuthAudit(client, { actorId: userId, userId, municipalityId, action: AUDIT_ACTIONS.PASSWORD_CHANGE });
+    return { profile, user: await findAuthUser(userId, client, false, municipalityId) };
   });
-  res.set("Cache-Control", "no-store").json({ profile });
+  res.set("Cache-Control", "no-store").json({ profile, ...(user ? { session: issueSession(user) } : {}) });
 }
 
 export async function requestContactChallenge(req, res) {

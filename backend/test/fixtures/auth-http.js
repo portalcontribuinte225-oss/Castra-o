@@ -145,10 +145,12 @@ export async function authHttpFixture(t, initialUsers = [authUser()], { failAudi
         user.name = values[1]; return { rows: [] };
       }
       if (sql.startsWith("UPDATE tutor_profiles SET address = $3")) {
-        const [id, municipality, address, neighborhood, city, state, cep, version] = values;
+        const [id, municipality, address, neighborhood, city, state, cep, version, email, phone] = values;
         const user = users.get(id); assertMunicipality(user, municipality);
         if (user.profile_version !== version) return { rows: [] };
-        Object.assign(user, { address, neighborhood, city, state, cep, profile_version: version + 1 });
+        if (user.profile_email !== email) user.email_verified_at = null;
+        if (user.profile_phone !== phone) user.phone_verified_at = null;
+        Object.assign(user, { address, neighborhood, city, state, cep, profile_email: email, profile_phone: phone, profile_version: version + 1 });
         return { rows: [tutorProfileOf(user)] };
       }
       if (sql.startsWith("UPDATE tutor_profiles SET email = $3, phone = $4")) {
@@ -193,7 +195,10 @@ export async function authHttpFixture(t, initialUsers = [authUser()], { failAudi
           && ["NOVA", "AGENDADA"].includes(request.status) && request.workflow_data.followUp.enabled === true) request.workflow_data.followUp[kind] = values[2];
         return { rows: [] };
       }
-      if (sql.includes("INSERT INTO audit_logs")) { if (failAudit) throw new Error("Simulated required audit failure"); return { rows: [] }; }
+      if (sql.includes("INSERT INTO audit_logs")) {
+        if (failAudit === true || failAudit === values[2]) throw new Error("Simulated required audit failure");
+        return { rows: [] };
+      }
       if (sql.includes("pg_advisory_xact_lock")) return { rows: [] };
       if (sql.includes("INSERT INTO config")) { storedConfigs[`${values[0]}:${values[1]}`] = JSON.parse(values[2]); return { rows: [] }; }
       if (sql.startsWith("SELECT value FROM config")) return { rows: storedConfigs[`${values[0]}:${values[1]}`] ? [{ value: storedConfigs[`${values[0]}:${values[1]}`] }] : [] };

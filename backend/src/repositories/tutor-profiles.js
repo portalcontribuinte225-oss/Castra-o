@@ -1,4 +1,5 @@
 import { pool } from "../db/index.js";
+import { ContactKind } from "../../../shared/auth-contract.js";
 import { TUTOR_ADDRESS_FIELDS, tutorAddressOf } from "../../../shared/tutor-address.js";
 
 export async function getTutorProfile(userId, municipalityId, database = pool) {
@@ -25,25 +26,37 @@ export async function publicTutorProfile(profile, database = pool) {
   };
 }
 
-export async function updateTutorDetails(database, { userId, municipalityId, version, input }) {
+export async function updateTutorDetails(database, { userId, municipalityId, version, input, fields }) {
   const { rows } = await database.query(`UPDATE tutor_profiles SET address = $3, neighborhood = $4, city = $5, state = $6,
-      cep = $7, version = version + 1, updated_at = NOW()
+      cep = $7, email = $9, phone = $10,
+      email_verified_at = CASE WHEN email IS DISTINCT FROM $9::text THEN NULL ELSE email_verified_at END,
+      phone_verified_at = CASE WHEN phone IS DISTINCT FROM $10::text THEN NULL ELSE phone_verified_at END,
+      version = version + 1, updated_at = NOW()
     WHERE user_id = $1 AND municipality_id = $2 AND version = $8 RETURNING *`,
-  [userId, municipalityId, input.address, input.neighborhood, input.city, input.state, input.cep, version]);
+  [userId, municipalityId, input.address, input.neighborhood, input.city, input.state, input.cep, version, input.email || null, input.phone || null]);
   if (!rows[0]) return null;
-  await database.query("UPDATE users SET name = $2, updated_at = NOW() WHERE id = $1 AND municipality_id = $3",
-    [userId, input.name, municipalityId]);
+  if (fields.includes("name")) {
+    await database.query("UPDATE users SET name = $2, updated_at = NOW() WHERE id = $1 AND municipality_id = $3",
+      [userId, input.name, municipalityId]);
+  }
+  for (const column of Object.values(ContactKind)) {
+    if (fields.includes(column)) await updateFollowUpContact(database, { userId, municipalityId, column, value: input[column] });
+  }
   return { ...rows[0], name: input.name };
 }
 
+async function updateFollowUpContact(database, { userId, municipalityId, column, value }) {
+  await database.query(`UPDATE requests SET workflow_data = jsonb_set(workflow_data, '{followUp,${column}}', to_jsonb($3::text), true), updated_at = NOW()
+    WHERE tutor_id = $1 AND municipality_id = $2 AND status IN ('NOVA', 'AGENDADA')
+      AND workflow_data->'followUp'->>'enabled' = 'true'`, [userId, municipalityId, value]);
+}
+
 export async function saveVerifiedContact(database, { userId, municipalityId, kind, value }) {
-  const email = kind === "email";
+  const email = kind === ContactKind.EMAIL;
   const column = email ? "email" : "phone";
   const verified = email ? "email_verified_at" : "phone_verified_at";
   await database.query(`UPDATE tutor_profiles SET ${column} = $3, ${verified} = NOW(), version = version + 1, updated_at = NOW()
     WHERE user_id = $1 AND municipality_id = $2`, [userId, municipalityId, value]);
-  await database.query(`UPDATE requests SET workflow_data = jsonb_set(workflow_data, '{followUp,${column}}', to_jsonb($3::text), true), updated_at = NOW()
-    WHERE tutor_id = $1 AND municipality_id = $2 AND status IN ('NOVA', 'AGENDADA')
-      AND workflow_data->'followUp'->>'enabled' = 'true'`, [userId, municipalityId, value]);
+  await updateFollowUpContact(database, { userId, municipalityId, column, value });
   await database.query("UPDATE auth_challenges SET consumed_at = NOW() WHERE user_id = $1 AND consumed_at IS NULL", [userId]);
 }

@@ -55,7 +55,7 @@ test("only one concurrent reset consumes a code and previous sessions are revoke
   assert.equal((await fixture.request("/protected", { token: oldToken })).status, 401);
 });
 
-test("a tutor edits only the name and address of their own profile in the session municipality", async (t) => {
+test("a tutor edits the allowed fields of their own profile in the session municipality", async (t) => {
   const tutor = authUser({ address: "Rua Anterior, 10", city: "Test City", state: "SC" });
   const foreign = authUser({ municipality_id: OTHER, name: "Other tutor", address: "Other address" });
   const staff = authUser({ role: "analista", email: "staff@example.test", cpf: null });
@@ -69,14 +69,17 @@ test("a tutor edits only the name and address of their own profile in the sessio
   assert.deepEqual([read.body.profile.address, read.body.profile.city, read.body.profile.version], ["Rua Anterior, 10", "Test City", 0]);
   assert.equal((await patch({ version: 0, name: "Novo nome" }, "")).status, 401);
   assert.equal((await patch({ version: 0, name: "Novo nome" }, fixture.token(staff))).status, 403);
-  for (const field of ["id", "cpf", "municipalityId", "email", "phone", "microchip", "password", "role"]) {
+  for (const field of ["id", "cpf", "municipalityId", "microchip", "role", "emailVerified", "phoneVerified"]) {
     assert.equal((await patch({ version: 0, [field]: "alteração indevida" })).status, 400, field);
   }
   assert.equal((await patch({ version: 0, cep: "888", state: "sc" })).status, 400);
+  assert.equal((await patch({ version: 0, email: "inválido" })).status, 400);
+  assert.equal((await patch({ version: 0, phone: "1234" })).status, 400);
 
   const saved = await patch({ version: 0, name: " Maria Souza ", address: "Rua Nova, 25, ap. 2", cep: "88801-000", city: "Outra cidade", state: "rs" });
   assert.equal(saved.status, 200);
   assert.equal(saved.cacheControl, "no-store");
+  assert.equal(saved.body.session, undefined);
   assert.deepEqual(saved.body.profile, { ...read.body.profile, name: "Maria Souza", address: "Rua Nova, 25, ap. 2", cep: "88801000",
     city: "Outra cidade", state: "RS", version: 1 });
   const session = await fixture.request("/auth/me", { token });
@@ -88,15 +91,95 @@ test("a tutor edits only the name and address of their own profile in the sessio
   assert.deepEqual(JSON.parse(audit.values[4]), { fields: ["name", "address", "city", "state", "cep"] });
 });
 
-test("a profile edit rolls back the name, address and version if the audit fails", async (t) => {
+test("the same tutor save updates contacts and only the authorized ongoing notices", async (t) => {
+  const tutor = authUser({ profile_phone: "48999990000", email_verified_at: new Date(), phone_verified_at: new Date() });
+  const fixture = await authHttpFixture(t, [tutor]);
+  const token = fixture.token(tutor);
+  const path = "/auth/tutor/profile";
+  const request = { tutor_id: tutor.id, municipality_id: MUNICIPALITY, status: "NOVA",
+    tutor_email: tutor.profile_email, signed_at: new Date(), workflow_data: { followUp: { enabled: true, email: tutor.profile_email, phone: tutor.profile_phone } } };
+  fixture.followUps.push(...[
+    request,
+    { ...request, workflow_data: { followUp: { ...request.workflow_data.followUp, enabled: false } } },
+    structuredClone({ ...request, municipality_id: OTHER }),
+    structuredClone({ ...request, tutor_id: "another-user" }),
+    structuredClone({ ...request, status: "REALIZADA" }),
+  ]);
+
+  const first = await fixture.request(path, { method: "PATCH", token, body: { version: 0, email: " NEW@Example.test " } });
+  assert.equal(first.status, 200);
+  assert.equal(first.body.profile.email, "new@example.test");
+  assert.equal(first.body.profile.emailVerified, false);
+  assert.equal(first.body.profile.phoneVerified, true);
+  const saved = await fixture.request(path, { method: "PATCH", token, body: { version: 1, phone: "(48) 98888-1234" } });
+  assert.equal(saved.status, 200);
+  assert.equal(saved.body.profile.phone, "48988881234");
+  assert.equal(saved.body.profile.phoneVerified, false);
+  assert.deepEqual(request.workflow_data.followUp, { enabled: true, email: "new@example.test", phone: "48988881234" });
+  assert.equal(request.tutor_email, tutor.profile_email);
+  for (const row of fixture.followUps.slice(1)) {
+    assert.equal(row.workflow_data.followUp.email, tutor.profile_email);
+    assert.equal(row.workflow_data.followUp.phone, tutor.profile_phone);
+  }
+  const contactCleared = await fixture.request(path, { method: "PATCH", token, body: { version: 2, phone: "" } });
+  assert.equal(contactCleared.status, 200);
+  assert.equal(contactCleared.body.profile.phone, "");
+  assert.equal(request.workflow_data.followUp.phone, "");
+  assert.equal(fixture.challenges.size, 0);
+});
+
+test("a tutor can save a profile and new password together and continue with a renewed session", async (t) => {
+  const tutor = authUser();
+  const fixture = await authHttpFixture(t, [tutor]);
+  const token = fixture.token(tutor);
+  const path = "/auth/tutor/profile";
+  const password = "new tutor password";
+  const pending = await fixture.challenge(tutor, AuthPurpose.VERIFY_EMAIL, tutor.profile_email);
+  const saved = await fixture.request(path, { method: "PATCH", token, body: { version: 0, email: "new@example.test", password } });
+  assert.equal(saved.status, 200);
+  assert.equal(saved.body.profile.email, "new@example.test");
+  assert.equal(saved.body.session.user.email, "new@example.test");
+  assert.equal(await bcrypt.compare(password, fixture.users.get(tutor.id).password), true);
+  assert.ok(fixture.challenges.get(pending.challenge.id).consumed_at);
+  assert.equal((await fixture.request(path, { token })).status, 401);
+  const current = await fixture.request(path, { token: saved.body.session.token });
+  assert.equal(current.status, 200);
+  assert.deepEqual(current.body.profile, saved.body.profile);
+  const loggedActions = fixture.calls.filter(({ sql }) => sql.includes("INSERT INTO audit_logs"))
+    .map(({ values }) => [values[2], JSON.parse(values[4])]);
+  assert.deepEqual(loggedActions, [["TUTOR_DATA_UPDATE", { fields: ["email"] }], ["PASSWORD_CHANGE", {}]]);
+});
+
+test("a tutor can save a password alone and invalid passwords leave the profile intact", async (t) => {
+  const tutor = authUser();
+  const fixture = await authHttpFixture(t, [tutor]);
+  const token = fixture.token(tutor);
+  const path = "/auth/tutor/profile";
+  const before = await fixture.request(path, { token });
+  for (const password of ["short", PASSWORD]) {
+    const rejected = await fixture.request(path, { method: "PATCH", token, body: { version: 0, name: "Uncommitted name", password } });
+    assert.equal(rejected.status, 400);
+  }
+  assert.deepEqual((await fixture.request(path, { token })).body, before.body);
+  const saved = await fixture.request(path, { method: "PATCH", token, body: { version: 0, password: "another tutor password" } });
+  assert.equal(saved.status, 200);
+  assert.deepEqual(saved.body.profile, before.body.profile);
+  assert.equal((await fixture.request(path, { token: saved.body.session.token })).status, 200);
+  assert.equal((await fixture.request(path, { token })).status, 401);
+});
+
+test("a combined profile edit rolls back the new password and profile if the password audit fails", async (t) => {
   const tutor = authUser({ address: "Rua Anterior", cep: "88800000" });
-  const fixture = await authHttpFixture(t, [tutor], { failAudit: true });
+  const fixture = await authHttpFixture(t, [tutor], { failAudit: "PASSWORD_CHANGE" });
   const token = fixture.token(tutor);
   const path = "/auth/tutor/profile";
   const { body: before } = await fixture.request(path, { token });
-  const failed = await fixture.request(path, { token, method: "PATCH", body: { version: 0, name: "Maria Souza", address: "Rua Nova" } });
+  const failed = await fixture.request(path, { token, method: "PATCH", body: {
+    version: 0, name: "Maria Souza", address: "Rua Nova", email: "new@example.test", password: "new tutor password",
+  } });
   assert.equal(failed.status, 500);
   assert.deepEqual((await fixture.request(path, { token })).body, before);
+  assert.equal(fixture.users.get(tutor.id).password, tutor.password);
 });
 
 test("contact confirmation updates only opted-in active requests owned by this municipal tutor", async (t) => {

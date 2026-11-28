@@ -57,8 +57,8 @@ export function TutorArea({ user, intent, onIntentConsumed, onSession, onLogout,
     {tab === TutorAreaTab.ANIMALS && <RegisteredAnimalsView key={listVersion} onSelect={openForm} onNew={() => openForm()} onService={openService} />}
     {tab === TutorAreaTab.SERVICE && serviceSelection && <AnimalServiceWorkspace selection={serviceSelection} onBack={() => setTab(TutorAreaTab.ANIMALS)} downloadRecordPdf={downloadRecordPdf} />}
     {tab === TutorAreaTab.FORM && <RegisteredRequestWorkspace key={animalId || "new"} animalId={animalId} municipalityId={user.municipalityId || ""} intent={intent || null} renderForm={renderForm} createRequirement={createRequirement} onBack={() => setTab(TutorAreaTab.ANIMALS)} onComplete={() => { onIntentConsumed(); setListVersion((current) => current + 1); state.retry(); }} />}
-    {profileTrigger && <TutorProfileDialog returnFocus={profileTrigger} onClose={() => setProfileTrigger(null)} onPasswordChanged={onSession}
-      onProfileChanged={(profile) => onSession({ ...user, ...tutorDetailsPayload(profile), email: profile.email, phone: profile.phone })} />}
+    {profileTrigger && <TutorProfileDialog returnFocus={profileTrigger} onClose={() => setProfileTrigger(null)}
+      onSaved={(profile, renewedUser) => onSession(renewedUser ?? { ...user, ...tutorDetailsPayload(profile) })} />}
     {tab === TutorAreaTab.REQUESTS && <>
       {state.loading ? <p role="status">Carregando suas solicitações...</p>
         : state.error ? <Card className="tw:grid tw:justify-items-start tw:gap-3 tw:p-5">

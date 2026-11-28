@@ -114,6 +114,41 @@ describe("auth API boundaries", () => {
     expect(values.get("castragestao:token")).toBe("replacement-token");
   });
 
+  it("saves a tutor's contact and password together and installs the renewed session", async () => {
+    values.set("castragestao:token", "old-token");
+    const dispatchEvent = vi.fn();
+    vi.stubGlobal("window", { dispatchEvent });
+    let finishSave: (response: Response) => void;
+    const fetch = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>()
+      .mockImplementationOnce(() => new Promise<Response>((resolve) => { finishSave = resolve; }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: "Sessão expirada.", code: AuthErrorCode.SESSION_INVALID }), { status: 401 }));
+    vi.stubGlobal("fetch", fetch);
+
+    const changes = { version: 1, email: "new@example.test", password: "nova senha" };
+    const pendingSave = api.updateTutorProfile(changes);
+    expect(fetch.mock.calls[0][0]).toBe("/api/auth/tutor/profile");
+    expect(fetch.mock.calls[0][1]?.method).toBe("PATCH");
+    expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toEqual(changes);
+    await expect(api.getRequests()).rejects.toMatchObject({ status: 401 });
+    expect(dispatchEvent).not.toHaveBeenCalled();
+    const user = { id: "tutor-a", name: "Maria", role: AuthAudience.TUTOR, mustChangePassword: false, email: changes.email };
+    finishSave(new Response(JSON.stringify({ profile: { email: changes.email }, session: { user, token: "replacement-token" } })));
+    expect((await pendingSave).session?.user).toEqual(user);
+    expect([...values.entries()]).toEqual([["castragestao:token", "replacement-token"]]);
+  });
+
+  it("discards a late tutor profile response after logout", async () => {
+    values.set("castragestao:token", "old-token");
+    let finishSave: (response: Response) => void;
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((resolve) => { finishSave = resolve; })));
+    const pendingSave = api.updateTutorProfile({ version: 1, password: "nova senha" });
+    const rejected = expect(pendingSave).rejects.toMatchObject({ name: "AbortError" });
+    api.logout();
+    finishSave(new Response(JSON.stringify({ session: { token: "stale-token" } })));
+    await rejected;
+    expect(values.size).toBe(0);
+  });
+
   it("does not invalidate a newer session because an older request returned unauthorized", async () => {
     values.set("castragestao:token", "old-token");
     const dispatchEvent = vi.fn();

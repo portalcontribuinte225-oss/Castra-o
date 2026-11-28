@@ -1,7 +1,21 @@
 import { TUTOR_ADDRESS_FIELDS } from "../../../../shared/tutor-address.js";
+import { normalizeAuthEmail, normalizeAuthPhone } from "./auth-contacts.js";
 import { authError } from "./auth-security.js";
 
-export const TUTOR_EDITABLE_FIELDS = Object.freeze(["name", ...TUTOR_ADDRESS_FIELDS]);
+export const TUTOR_EDITABLE_FIELDS = Object.freeze(["name", "email", "phone", ...TUTOR_ADDRESS_FIELDS]);
+
+export function readTutorContactChanges(changes) {
+  const contacts = {};
+  if (changes.email !== undefined) {
+    contacts.email = normalizeAuthEmail(changes.email);
+    if (changes.email.trim() && !contacts.email) throw authError(400, "Informe um e-mail válido.");
+  }
+  if (changes.phone !== undefined) {
+    contacts.phone = normalizeAuthPhone(changes.phone);
+    if (changes.phone.trim() && !contacts.phone) throw authError(400, "Informe um telefone válido, com DDD.");
+  }
+  return contacts;
+}
 
 function cleanText(value, limit, label) {
   const text = typeof value === "string" ? value.trim() : "";
