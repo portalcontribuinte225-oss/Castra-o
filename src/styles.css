@@ -8412,7 +8412,7 @@ form textarea:where(:not([data-ui-input])):focus,
 
 @container request-form (min-width: 720px) {
   .nr-shell--public .public-schedule-picker {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    grid-template-columns: clamp(155px, 18%, 220px) minmax(0, 1fr);
     gap: 16px;
   }
 }
@@ -8486,6 +8486,11 @@ form textarea:where(:not([data-ui-input])):focus,
 /* Dropdown de meses (funcionalidade real, sem equivalente no mockup estático) —
    estende a paleta neutra/verde já usada no hover/is-active para o restante. */
 .nr-shell--public .sched-month-dropdown {
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  width: max-content;
+  max-height: 45vh;
+  overflow-y: auto;
   border-color: #dbe5f1;
   background: #ffffff;
   box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
@@ -8495,6 +8500,7 @@ form textarea:where(:not([data-ui-input])):focus,
 .nr-shell--public .sched-month-tab {
   border-color: #dbe5f1;
   color: #475569;
+  text-align: left;
 }
 
 

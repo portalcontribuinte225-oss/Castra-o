@@ -18,6 +18,7 @@ async function fixture(t, { collision = false, approved = false } = {}) {
   const calls = [];
   const users = new Map();
   let row = { id: ID, requester_type: "ONG", responsible_name: "Association", email: "association@example.test",
+    responsible_cpf: "52998224725", organization_cnpj: "12ABC34501DE35",
     municipality_id: MUNICIPALITY, status: approved ? "APROVADO" : "PENDENTE", created_user_id: approved ? USER_ID : null,
     temporary_password: approved ? "legacy-plaintext-never-return" : null, history: [] };
   const query = async (sql, values = []) => {
@@ -25,7 +26,10 @@ async function fixture(t, { collision = false, approved = false } = {}) {
     if (session) return session;
     calls.push({ sql, values });
     if (["BEGIN", "COMMIT", "ROLLBACK"].includes(sql)) return { rows: [] };
-    if (sql.includes("SELECT * FROM access_requests")) return { rows: [structuredClone(row)] };
+    if (sql.includes("SELECT * FROM access_requests")) {
+      const municipality = sql.includes("FOR UPDATE") ? values[1] : values[0];
+      return { rows: municipality === row.municipality_id ? [structuredClone(row)] : [] };
+    }
     if (sql.includes("SELECT id FROM users")) return { rows: collision ? [{ id: USER_ID }] : [] };
     if (sql.includes("INSERT INTO users")) return { rows: [{ id: USER_ID }] };
     if (sql.includes("UPDATE access_requests")) {
@@ -75,7 +79,16 @@ test("authorized lists never expose old temporary passwords", async (t) => {
   assert.equal(response.status, 200);
   assert.equal(response.body[0].temporary_password, undefined);
   assert.equal(response.body[0].credential, undefined);
+  assert.equal(response.body[0].responsible_cpf, "52998224725");
+  assert.equal(response.body[0].organization_cnpj, "12ABC34501DE35");
   assert.doesNotMatch(JSON.stringify(response.body), /legacy-plaintext/);
+});
+
+test("an internal user from another municipality cannot see or decide on the submission", async (t) => {
+  const { request } = await fixture(t);
+  const user = { ...ADMIN, municipalityId: OTHER_MUNICIPALITY };
+  assert.deepEqual((await request("/access", { user })).body, []);
+  assert.equal((await request(`/access/${ID}/review`, { user, method: "PATCH", body: { status: "APROVADO" } })).status, 404);
 });
 
 test("credential approval cannot overwrite an existing identity by e-mail", async (t) => {

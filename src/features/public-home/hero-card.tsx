@@ -1,9 +1,12 @@
+import { ArrowRight, ClipboardCheck, HeartHandshake } from "lucide-react";
 import { Card } from "../../components/card";
 import { Button } from "../../components/button";
+import type { PublicHomeMetrics } from "../../api";
 import petHeroImage from "../../assets/caogato.avif";
 
 interface HeroCardProps {
   variant?: "home" | "service" | "request";
+  metrics?: PublicHomeMetrics | null;
   onGoToAdoption: () => void;
   onPublicRequest: () => void;
 }
@@ -27,7 +30,9 @@ const sidebarArt = [
   "tw:min-[981px]:[mask-image:linear-gradient(to_bottom,transparent,black_38%)]",
 ].join(" ");
 
-export function HeroCard({ variant = "home", onGoToAdoption, onPublicRequest }: HeroCardProps) {
+const counterFormat = new Intl.NumberFormat("pt-BR");
+
+export function HeroCard({ variant = "home", metrics, onGoToAdoption, onPublicRequest }: HeroCardProps) {
   const home = variant === "home";
   const artHeight = variant === "request"
     ? "tw:min-[981px]:h-[clamp(0px,100%_-_315px,58%)]"
@@ -42,16 +47,51 @@ export function HeroCard({ variant = "home", onGoToAdoption, onPublicRequest }: 
         <p className="tw:m-0 tw:text-[0.92rem] tw:leading-relaxed tw:text-ui-text">
           Castração gratuita, adoção responsável e bem-estar animal - digital e acessível.
         </p>
-        <div className={`tw:mt-1.5 tw:flex tw:flex-wrap tw:gap-3 ${home ? "tw:max-[520px]:flex-col" : "tw:max-w-[260px] tw:flex-col"}`}>
-          <Button variant="custom" className="tw:border-ui-accent tw:bg-ui-accent tw:text-white tw:hover:border-ui-accent-strong tw:hover:bg-ui-accent-strong" onClick={onGoToAdoption}>
-            Quero adotar
-          </Button>
-          <Button variant="custom" className="tw:border-ui-ink tw:bg-transparent tw:text-ui-ink tw:hover:bg-ui-accent-soft" onClick={onPublicRequest}>
-            Agendar castração
-          </Button>
-        </div>
+        {home ? (
+          <div className="tw:mt-1.5 tw:grid tw:gap-3 tw:sm:grid-cols-2">
+            <HomeActionCard title="Ver animais para adoção" icon={HeartHandshake} onClick={onGoToAdoption}
+              count={metrics?.adoptedCount} singular="animal adotado" plural="animais adotados" />
+            <HomeActionCard title="Solicitar procedimento" icon={ClipboardCheck} onClick={onPublicRequest}
+              count={metrics?.completedProcedureCount} singular="procedimento realizado" plural="procedimentos realizados" />
+          </div>
+        ) : (
+          <div className="tw:mt-1.5 tw:flex tw:max-w-[260px] tw:flex-col tw:gap-3">
+            <Button variant="custom" className="tw:border-ui-accent tw:bg-ui-accent tw:text-white tw:hover:border-ui-accent-strong tw:hover:bg-ui-accent-strong" onClick={onGoToAdoption}>
+              Quero adotar
+            </Button>
+            <Button variant="custom" className="tw:border-ui-ink tw:bg-transparent tw:text-ui-ink tw:hover:bg-ui-accent-soft" onClick={onPublicRequest}>
+              Agendar castração
+            </Button>
+          </div>
+        )}
       </div>
       <img src={petHeroImage} alt="" className={`tw:pointer-events-none tw:block tw:min-w-0 tw:object-cover ${home ? homeArt : `${sidebarArt} ${artHeight}`}`} />
+    </Card>
+  );
+}
+
+interface HomeActionCardProps {
+  title: string;
+  icon: typeof HeartHandshake;
+  onClick: () => void;
+  count?: number;
+  singular: string;
+  plural: string;
+}
+
+function HomeActionCard({ title, icon: Icon, onClick, count, singular, plural }: HomeActionCardProps) {
+  return (
+    <Card as="button" onClick={onClick} className="tw:flex tw:min-h-18 tw:min-w-0 tw:cursor-pointer tw:items-center tw:gap-2.5 tw:p-3 tw:text-left tw:transition-colors tw:hover:border-ui-accent tw:hover:bg-ui-accent-soft tw:focus-visible:outline-2 tw:focus-visible:outline-offset-2 tw:focus-visible:outline-ui-accent">
+      <span className="tw:grid tw:size-9 tw:shrink-0 tw:place-items-center tw:rounded-lg tw:bg-ui-accent-soft tw:text-ui-accent">
+        <Icon size={18} aria-hidden="true" />
+      </span>
+      <span className="tw:grid tw:flex-1 tw:gap-1">
+        <strong className="tw:text-sm tw:leading-tight tw:text-ui-ink">{title}</strong>
+        {typeof count === "number" && <span className="tw:text-xs tw:leading-tight tw:text-ui-text tw:tabular-nums">
+          {counterFormat.format(count)} {count === 1 ? singular : plural}
+        </span>}
+      </span>
+      <ArrowRight size={16} className="tw:shrink-0 tw:text-ui-accent" aria-hidden="true" />
     </Card>
   );
 }

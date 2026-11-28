@@ -9,6 +9,8 @@ import { upsertMunicipalityDefaultConfigs } from "../municipalityDefaults.js";
 import { logAudit, auditCtx, AUDIT_ACTIONS } from "../services/audit.js";
 import { readMunicipalityImages } from "../services/municipality-images.js";
 import { readMunicipalityLocation } from "../services/municipality-location.js";
+import { assertActiveMunicipality } from "../repositories/municipality-identity.js";
+import { loadMunicipalityPublicMetrics } from "../repositories/municipality-public-metrics.js";
 
 const router = Router();
 
@@ -48,6 +50,18 @@ router.get("/", async (_req, res) => {
     res.json(rows);
   } catch (err) {
     res.status(500).json({ error: err.message });
+  }
+});
+
+router.get("/:id/public-metrics", async (req, res) => {
+  try {
+    const municipality = await assertActiveMunicipality(req.params.id);
+    res.json(await loadMunicipalityPublicMetrics(municipality.id));
+  } catch (err) {
+    const invalidMunicipality = err.status === 400;
+    res.status(invalidMunicipality ? 400 : 503).json({
+      error: invalidMunicipality ? err.message : "Não foi possível consultar os resultados do município.",
+    });
   }
 });
 

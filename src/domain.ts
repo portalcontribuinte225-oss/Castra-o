@@ -4,6 +4,7 @@ import { normalizeDocumentReusePolicy, RequestDocumentStageLabel } from "../shar
 import { RequestKind, RequestOrigin, RequestStatus, RequestTag, requestStatusOf } from "../shared/request-contract.js";
 import { isClosedRequest } from "../shared/request-procedure-contract.js";
 import { animalRequestTypeIds } from "../shared/request-types-contract.js";
+import { AccessRequesterDetails } from "../shared/access-request-contract.js";
 
 export const statuses = [
   RequestStatus.NEW,
@@ -52,10 +53,7 @@ export const initialSpecies: AnyRecord[] = [];
 export const initialSizes: AnyRecord[] = [];
 export const initialMunicipalities: AnyRecord[] = [];
 
-export const accessRequesterTypes = [
-  { id: "ONG", label: "ONG", sector: "ONGs", role: "ong" },
-  { id: "PROTETOR", label: "Protetor de animais", sector: "Protetores", role: "protetor" },
-];
+export const accessRequesterTypes = Object.entries(AccessRequesterDetails).map(([id, details]) => ({ id, ...details }));
 
 export const aiProviderOptions: AnyRecord = {
   OpenAI: {

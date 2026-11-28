@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { AccessRequestStatus, accessRequestStatusOf } from "../../../shared/access-request-contract.js";
+import { AccessRequestStatus, AccessRequesterType, accessRequestStatusOf } from "../../../shared/access-request-contract.js";
+import { formatCnpj } from "../../../shared/cnpj-contract.js";
 import {
   CheckCircle2,
   ShieldCheck,
@@ -7,7 +8,7 @@ import {
 } from "lucide-react";
 import type { AnyRecord } from "../../types";
 import { initialTeams } from "../../domain";
-import { normalizeText } from "../../utils";
+import { formatCpf, normalizeText } from "../../utils";
 import { Button } from "../../components/button";
 import { Card } from "../../components/card";
 import { CloseButton } from "../../components/close-button";
@@ -220,7 +221,7 @@ export function AccessRequestsView({
   );
 }
 
-function CrReviewModal({ item, note, onNoteChange, deciding, error, returnFocus, onApprove, onReject, onClose, teams }: AnyRecord) {
+export function CrReviewModal({ item, note, onNoteChange, deciding, error, returnFocus, onApprove, onReject, onClose, teams }: AnyRecord) {
   const overlay = useRef<HTMLDivElement>(null);
   const titleId = useId();
   useModalFocus(overlay, true, returnFocus);
@@ -255,9 +256,23 @@ function CrReviewModal({ item, note, onNoteChange, deciding, error, returnFocus,
                 <span>Tipo</span>
                 <div className="ccm-readonly-value">{item.requesterLabel || "-"}</div>
               </div>
+              {item.requesterType === AccessRequesterType.ONG && <>
+                <div className="field ccm-readonly-field">
+                  <span>Organização</span>
+                  <div className="ccm-readonly-value">{item.organizationName || "-"}</div>
+                </div>
+                <div className="field ccm-readonly-field">
+                  <span>CNPJ da organização</span>
+                  <div className="ccm-readonly-value">{formatCnpj(item.organizationCnpj || "") || "-"}</div>
+                </div>
+              </>}
               <div className="field ccm-readonly-field">
                 <span>Responsável</span>
                 <div className="ccm-readonly-value">{item.responsibleName || "-"}</div>
+              </div>
+              <div className="field ccm-readonly-field">
+                <span>CPF do responsável</span>
+                <div className="ccm-readonly-value">{formatCpf(item.responsibleCpf || "") || "-"}</div>
               </div>
               <div className="field ccm-readonly-field">
                 <span>E-mail</span>

@@ -1,22 +1,25 @@
 import { useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Building2, CheckCircle2, HeartHandshake, Shield } from "lucide-react";
+import { AccessRequesterType } from "../../../shared/access-request-contract.js";
 import { accessRequestAddressIssues } from "../../../shared/access-request-address-contract.js";
+import { formatCnpj, isValidCnpj } from "../../../shared/cnpj-contract.js";
 import { Button } from "../../components/button";
 import { Card } from "../../components/card";
 import { accessRequesterTypes } from "../../domain";
 import type { AnyRecord } from "../../types";
-import { formatCep, formatCpfOrCnpj, formatPhone, isValidCpfOrCnpj, isValidPhone } from "../../utils";
+import { formatCep, formatCpf, formatPhone, isValidCpf, isValidPhone } from "../../utils";
 import { AddressFields } from "../address/address-fields";
 import { lookupCep } from "../animal-services/cep-lookup";
 import { neighborhoodNames } from "../neighborhoods/neighborhoods";
 import { RequestTextField } from "../request-steps/request-text-field";
 
 const EMPTY_FORM = {
-  requesterType: accessRequesterTypes[0].id,
+  requesterType: "",
   organizationName: "",
+  organizationCnpj: "",
   responsibleName: "",
-  document: "",
+  responsibleCpf: "",
   email: "",
   phone: "",
   cep: "",
@@ -28,17 +31,39 @@ const EMPTY_FORM = {
 };
 type AccessRequestForm = typeof EMPTY_FORM;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const NUMERIC_DOCUMENT = /^[0-9.\-/\s]*$/;
-
-// What is wrong with each field: the responsible and the e-mail are required; everything else must be valid when given.
 export function accessRequestIssues(form: AccessRequestForm) {
   const email = form.email.trim();
+  const cpf = form.responsibleCpf.trim();
+  const cnpj = form.organizationCnpj.trim();
   return {
+    requesterType: accessRequesterTypes.some(({ id }) => id === form.requesterType) ? "" : "Escolha o tipo de solicitante.",
     responsibleName: form.responsibleName.trim() ? "" : "Informe o nome do responsável.",
     email: !email ? "Informe o e-mail para contato." : email.length > 254 || !EMAIL_PATTERN.test(email) ? "Informe um e-mail válido." : "",
     phone: form.phone.trim() && !isValidPhone(form.phone) ? "Informe um telefone válido." : "",
-    document: form.document.trim() && NUMERIC_DOCUMENT.test(form.document) && !isValidCpfOrCnpj(form.document) ? "Informe um CPF ou CNPJ válido." : "",
+    responsibleCpf: cpf && (!/^[\d.\s-]+$/.test(cpf) || !isValidCpf(cpf)) ? "Informe um CPF válido." : "",
+    organizationCnpj: form.requesterType === AccessRequesterType.ONG && cnpj && !isValidCnpj(cnpj) ? "Informe um CNPJ válido." : "",
     ...accessRequestAddressIssues(form),
+  };
+}
+
+export function accessRequestPayload(form: AccessRequestForm, municipalityId: string) {
+  return {
+    requester_type: form.requesterType,
+    ...(form.requesterType === AccessRequesterType.ONG && {
+      organization_name: form.organizationName,
+      organization_cnpj: form.organizationCnpj,
+    }),
+    responsible_name: form.responsibleName,
+    responsible_cpf: form.responsibleCpf,
+    email: form.email,
+    phone: form.phone,
+    cep: form.cep,
+    address: form.address,
+    address_number: form.number,
+    neighborhood: form.neighborhood,
+    city: form.city,
+    state: form.state,
+    municipality_id: municipalityId,
   };
 }
 
@@ -57,7 +82,7 @@ export function PublicAccessRequestForm({ municipalityId, neighborhoods, onSubmi
   const [saving, setSaving] = useState(false);
   const [sent, setSent] = useState(false);
   const submitting = useRef(false);
-  const selectedType = accessRequesterTypes.find((type) => type.id === form.requesterType) || accessRequesterTypes[0];
+  const isOng = form.requesterType === AccessRequesterType.ONG;
   const issues = accessRequestIssues(form);
   const shown = (field: keyof typeof issues) => (showErrors && issues[field]) || undefined;
 
@@ -88,22 +113,7 @@ export function PublicAccessRequestForm({ municipalityId, neighborhoods, onSubmi
     setSaving(true);
     setError("");
     try {
-      await onSubmit({
-        requester_type: form.requesterType,
-        organization_name: form.organizationName,
-        responsible_name: form.responsibleName,
-        email: form.email,
-        phone: form.phone,
-        document: form.document,
-        cep: form.cep,
-        address: form.address,
-        address_number: form.number,
-        neighborhood: form.neighborhood,
-        city: form.city,
-        state: form.state,
-        assigned_sector: selectedType.sector,
-        municipality_id: municipalityId,
-      });
+      await onSubmit(accessRequestPayload(form, municipalityId));
       setSent(true);
     } catch (failure) {
       setError(failure instanceof Error && failure.message ? failure.message : "Não foi possível enviar a solicitação.");
@@ -147,7 +157,7 @@ export function PublicAccessRequestForm({ municipalityId, neighborhoods, onSubmi
               onClick={() => patch("requesterType", type.id)}
             >
               <span className="tw:inline-flex tw:size-8 tw:items-center tw:justify-center tw:rounded-lg tw:bg-ui-accent-soft tw:text-ui-accent">
-                {type.id === "ONG" ? <Building2 size={17} aria-hidden="true" /> : <HeartHandshake size={17} aria-hidden="true" />}
+                {type.id === AccessRequesterType.ONG ? <Building2 size={17} aria-hidden="true" /> : <HeartHandshake size={17} aria-hidden="true" />}
               </span>
               <span className="tw:text-sm tw:font-semibold tw:text-ui-ink">{type.label}</span>
               <span className="tw:text-xs tw:text-ui-text">{type.sector}</span>
@@ -155,41 +165,43 @@ export function PublicAccessRequestForm({ municipalityId, neighborhoods, onSubmi
           ))}
         </div>
 
-        <Card className="form-sub-card">
-          <span className="form-sub-card-title">Responsável</span>
-          <div className="two-column-fields">
-            <RequestTextField label="Organização" type="text" placeholder="Nome da ONG ou grupo (opcional para protetor)" value={form.organizationName} onChange={(event) => patch("organizationName", event.target.value)} autoComplete="organization" disabled={saving} />
-            <RequestTextField label="Responsável" required type="text" placeholder="Nome completo do responsável" value={form.responsibleName} error={shown("responsibleName")} onChange={(event) => patch("responsibleName", event.target.value)} autoComplete="name" disabled={saving} />
-            <RequestTextField label="CPF / CNPJ" type="text" placeholder="CPF, CNPJ ou matrícula" value={form.document} error={shown("document")} onChange={(event) => patch("document", NUMERIC_DOCUMENT.test(event.target.value) ? formatCpfOrCnpj(event.target.value) : event.target.value)} disabled={saving} />
-          </div>
-        </Card>
+        {form.requesterType && <>
+          <Card className="form-sub-card">
+            <span className="form-sub-card-title">Dados</span>
+            <div className="two-column-fields">
+              {isOng && <>
+                <RequestTextField label="Nome da organização" type="text" value={form.organizationName} onChange={(event) => patch("organizationName", event.target.value)} autoComplete="organization" disabled={saving} />
+                <RequestTextField label="CNPJ" type="text" autoCapitalize="characters" value={form.organizationCnpj}
+                  error={shown("organizationCnpj")} onChange={(event) => patch("organizationCnpj", formatCnpj(event.target.value))} disabled={saving} />
+              </>}
+              <RequestTextField label={isOng ? "Nome do responsável" : "Nome completo"} required type="text" value={form.responsibleName}
+                error={shown("responsibleName")} onChange={(event) => patch("responsibleName", event.target.value)} autoComplete="name" disabled={saving} />
+              <RequestTextField label="CPF" type="text" inputMode="numeric" value={form.responsibleCpf}
+                error={shown("responsibleCpf")} onChange={(event) => patch("responsibleCpf", formatCpf(event.target.value))} disabled={saving} />
+              <RequestTextField label="E-mail" required type="email" placeholder="E-mail para contato" value={form.email} error={shown("email")} onChange={(event) => patch("email", event.target.value)} autoComplete="email" disabled={saving} />
+              <RequestTextField label="Telefone" type="tel" placeholder="(00) 00000-0000" value={form.phone} error={shown("phone")} onChange={(event) => patch("phone", formatPhone(event.target.value))} autoComplete="tel" disabled={saving} />
+            </div>
+          </Card>
 
-        <Card className="form-sub-card">
-          <span className="form-sub-card-title">Endereço</span>
-          <AddressFields
-            values={form}
-            neighborhoodNames={neighborhoodNames(neighborhoods, municipalityId)}
-            issues={showErrors ? issues : {}}
-            onField={patch}
-            onCepChange={(value) => void changeCep(value)}
-            onStateChange={(value) => patch("state", value.replace(/[^a-z]/gi, "").slice(0, 2).toUpperCase())}
-          />
-        </Card>
+          <Card className="form-sub-card">
+            <span className="form-sub-card-title">Endereço</span>
+            <AddressFields
+              values={form}
+              neighborhoodNames={neighborhoodNames(neighborhoods, municipalityId)}
+              issues={showErrors ? issues : {}}
+              onField={patch}
+              onCepChange={(value) => void changeCep(value)}
+              onStateChange={(value) => patch("state", value.replace(/[^a-z]/gi, "").slice(0, 2).toUpperCase())}
+            />
+          </Card>
 
-        <Card className="form-sub-card">
-          <span className="form-sub-card-title">Contato</span>
-          <div className="two-column-fields">
-            <RequestTextField label="E-mail" required type="email" placeholder="E-mail para contato" value={form.email} error={shown("email")} onChange={(event) => patch("email", event.target.value)} autoComplete="email" disabled={saving} />
-            <RequestTextField label="Telefone" type="tel" placeholder="(00) 00000-0000" value={form.phone} error={shown("phone")} onChange={(event) => patch("phone", formatPhone(event.target.value))} autoComplete="tel" disabled={saving} />
-          </div>
-        </Card>
+          {error && <p className="form-error" role="alert">{error}</p>}
 
-        {error && <p className="form-error" role="alert">{error}</p>}
-
-        <Button className="tw:justify-self-end tw:max-sm:w-full" type="submit" disabled={saving}>
-          <Shield size={14} aria-hidden="true" />
-          {saving ? "Enviando solicitação..." : "Enviar solicitação"}
-        </Button>
+          <Button className="tw:justify-self-end tw:max-sm:w-full" type="submit" disabled={saving}>
+            <Shield size={14} aria-hidden="true" />
+            {saving ? "Enviando solicitação..." : "Enviar solicitação"}
+          </Button>
+        </>}
       </form>
     </Card>
   );

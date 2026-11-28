@@ -23,3 +23,13 @@ it("shows the time and the vacancies of a day on lines of their own, so a narrow
   expect(html).toContain('<small><span class="tw:block">08:00</span> <span class="tw:block">10 vagas</span></small>');
   expect(html).not.toContain("08:00 · 10 vagas");
 });
+
+it("exposes the collapsed month selector when multiple months are available", () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date(2099, 5, 1, 12));
+  const scheduleDays = ["15/06/2099", "15/07/2099"].map((date) => ({
+    date, occurrenceKey: date, vacancies: 1, remaining: 1,
+  }));
+  const html = renderToStaticMarkup(<PublicSchedulePicker scheduleDays={scheduleDays} onSelect={() => {}} external />);
+  expect(html).toMatch(/<button[^>]*class="sched-month-trigger"[^>]*aria-expanded="false"/);
+});

@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { PublicMetrics } from "./public-metrics";
+import { HeroCard } from "./hero-card";
 import { REQUEST_ACCESS_SERVICE, publicHomeServices, PublicMenuButton, PublicServiceButtons, PublicServicesMenu } from "./public-services-menu";
 
 const noop = () => {};
@@ -34,10 +34,17 @@ describe("public services menu", () => {
     expect(html).not.toContain("Denunciar");
   });
 
-  it("shows the adopted and procedure metrics", () => {
-    const html = renderToStaticMarkup(<PublicMetrics />);
-    expect(html).toContain("adotados");
-    expect(html).toContain("procedimentos");
-    expect(html).not.toMatch(/castrações|ONGs parceiras/);
+  it("uses the two home actions as buttons and shows only confirmed totals", () => {
+    const actions = { onGoToAdoption: noop, onPublicRequest: noop };
+    const withoutMetrics = renderToStaticMarkup(<HeroCard {...actions} />);
+    const buttons = withoutMetrics.match(/<button\b.*?<\/button>/g) || [];
+    expect(buttons).toHaveLength(2);
+    expect(buttons[0]).toContain("Ver animais para adoção");
+    expect(buttons[1]).toContain("Solicitar procedimento");
+    expect(withoutMetrics).not.toMatch(/animais adotados|procedimentos realizados/);
+    const confirmed = renderToStaticMarkup(<HeroCard {...actions} metrics={{ adoptedCount: 0, completedProcedureCount: 37 }} />);
+    expect(confirmed).toContain("0 animais adotados");
+    expect(confirmed).toContain("37 procedimentos realizados");
+    expect(confirmed).not.toMatch(/ONGs parceiras|Agendar castração|Quero adotar/);
   });
 });

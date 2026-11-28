@@ -5,26 +5,16 @@ import { pool } from "../db/index.js";
 import { auth, requireRole } from "../middleware/auth.js";
 import { isGlobalUser, pickMunicipalityId } from "../tenant.js";
 import { logAudit, auditCtx, AUDIT_ACTIONS } from "../services/audit.js";
-import { isValidCpfOrCnpj, isValidPhone } from "../utils.js";
+import { isValidCpf, isValidPhone, normalizeCpf } from "../utils.js";
+import { isValidCnpj, normalizeCnpj } from "../../../shared/cnpj-contract.js";
 import { accessRequestAddressIssues, normalizeAccessRequestAddress } from "../../../shared/access-request-address-contract.js";
-import { AccessRequestStatus, accessRequestStatusOf } from "../../../shared/access-request-contract.js";
+import { AccessRequestStatus, AccessRequesterDetails, AccessRequesterType, accessRequestStatusOf } from "../../../shared/access-request-contract.js";
 import { RequestStatus } from "../../../shared/request-contract.js";
 import { appendAccessRequestHistory } from "../repositories/request-history.js";
 import { notifyRequestChanges } from "../services/request-change-notifications.js";
+import { assertActiveMunicipality } from "../repositories/municipality-identity.js";
 
 const router = Router();
-
-const REQUESTER_TYPES = new Set(["ONG", "PROTETOR"]);
-
-const roleByType = {
-  ONG: "ong",
-  PROTETOR: "protetor",
-};
-
-const sectorByType = {
-  ONG: "ONGs",
-  PROTETOR: "Protetores",
-};
 
 function normalizeEmail(value = "") {
   return String(value).trim().toLowerCase();
@@ -32,8 +22,8 @@ function normalizeEmail(value = "") {
 
 function normalizeType(value = "") {
   const type = String(value).trim().toUpperCase();
-  if (["ONGS", "ORGANIZACAO", "ORGANIZACAO_NAO_GOVERNAMENTAL"].includes(type)) return "ONG";
-  if (["PROTETOR_ANIMAIS", "PROTETOR_INDEPENDENTE"].includes(type)) return "PROTETOR";
+  if (["ONGS", "ORGANIZACAO", "ORGANIZACAO_NAO_GOVERNAMENTAL"].includes(type)) return AccessRequesterType.ONG;
+  if (["PROTETOR_ANIMAIS", "PROTETOR_INDEPENDENTE"].includes(type)) return AccessRequesterType.PROTECTOR;
   return type;
 }
 
@@ -55,43 +45,52 @@ router.get("/", auth, internalOnly, async (req, res) => {
       ? { text: "SELECT * FROM access_requests ORDER BY created_at DESC", values: [] }
       : { text: "SELECT * FROM access_requests WHERE municipality_id = $1 ORDER BY created_at DESC", values: [req.user.municipalityId] };
     const { rows } = await pool.query(query.text, query.values);
-    res.json(rows.map(publicAccessRequest));
-  } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.set("Cache-Control", "no-store").json(rows.map(publicAccessRequest));
+  } catch {
+    res.status(500).json({ error: "Não foi possível consultar os credenciamentos." });
   }
 });
 
 router.post("/", async (req, res) => {
   const body = req.body || {};
   const requesterType = normalizeType(body.requester_type || body.requesterType);
+  if (!Object.hasOwn(AccessRequesterDetails, requesterType)) return res.status(400).json({ error: "Escolha o tipo de solicitante." });
+
+  const isOng = requesterType === AccessRequesterType.ONG;
   const responsibleName = String(body.responsible_name || body.responsibleName || "").trim();
   const email = normalizeEmail(body.email);
-  const assignedSector = String(body.assigned_sector || body.assignedSector || sectorByType[requesterType] || "").trim();
+  const assignedSector = String(body.assigned_sector || body.assignedSector || AccessRequesterDetails[requesterType].sector).trim();
   const municipalityId = pickMunicipalityId(req);
   const phone = String(body.phone || "").trim();
-  const document = String(body.document || "").trim();
-  const isNumericDocument = /^[0-9.\-/\s]+$/.test(document);
+  const cpf = body.responsible_cpf ?? "";
+  const cnpj = isOng ? body.organization_cnpj ?? "" : "";
   const addressInput = { cep: body.cep, number: body.address_number, state: body.state, address: body.address, neighborhood: body.neighborhood, city: body.city };
   const addressIssue = Object.values(accessRequestAddressIssues(addressInput)).find(Boolean);
   const location = normalizeAccessRequestAddress(addressInput);
 
-  if (!REQUESTER_TYPES.has(requesterType)) return res.status(400).json({ error: "Tipo de solicitante invalido." });
   if (!responsibleName) return res.status(400).json({ error: "Nome do responsavel e obrigatorio." });
   if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: "Informe um e-mail válido." });
   if (!municipalityId) return res.status(400).json({ error: "Municipio obrigatorio para esta operacao." });
   if (phone && !isValidPhone(phone)) return res.status(400).json({ error: "Telefone invalido." });
-  if (document && isNumericDocument && !isValidCpfOrCnpj(document)) return res.status(400).json({ error: "CPF ou CNPJ invalido." });
+  if (typeof cpf !== "string" || (cpf.trim() && (!/^[\d.\s-]+$/.test(cpf) || !isValidCpf(cpf)))) {
+    return res.status(400).json({ error: "Informe um CPF válido." });
+  }
+  if (typeof cnpj !== "string" || (cnpj.trim() && !isValidCnpj(cnpj))) {
+    return res.status(400).json({ error: "Informe um CNPJ válido." });
+  }
   if (addressIssue) return res.status(400).json({ error: addressIssue });
 
   try {
+    const municipality = await assertActiveMunicipality(municipalityId);
     const { rows } = await pool.query(
       `INSERT INTO access_requests (
         requester_type,
         organization_name,
         responsible_name,
+        responsible_cpf,
+        organization_cnpj,
         email,
         phone,
-        document,
         cep,
         address,
         address_number,
@@ -103,30 +102,35 @@ router.post("/", async (req, res) => {
         assigned_sector,
         history
       )
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16::jsonb)
-      RETURNING *`,
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17::jsonb)
+      RETURNING id, status`,
       [
         requesterType,
-        String(body.organization_name || body.organizationName || "").trim(),
+        isOng ? String(body.organization_name || body.organizationName || "").trim() : null,
         responsibleName,
+        normalizeCpf(cpf) || null,
+        normalizeCnpj(cnpj) || null,
         email,
         phone,
-        document,
         location.cep,
         location.address,
         location.number,
         location.neighborhood,
         location.city,
         location.state,
-        municipalityId,
+        municipality.id,
         String(body.intended_use || body.intendedUse || "").trim(),
         assignedSector,
         JSON.stringify([{ status: "PENDENTE", notes: "Solicitacao enviada para credenciamento.", at: new Date() }]),
       ],
     );
-    res.status(201).json(publicAccessRequest(rows[0]));
+    const { id, status } = rows[0];
+    res.status(201).json({ id, status });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    const invalidMunicipality = err.status === 400;
+    res.status(invalidMunicipality ? 400 : 500).json({
+      error: invalidMunicipality ? err.message : "Não foi possível enviar o credenciamento.",
+    });
   }
 });
 
@@ -175,7 +179,7 @@ router.patch("/:id/review", auth, internalOnly, async (req, res) => {
           accessRequest.responsible_name,
           email,
           hash,
-          roleByType[accessRequest.requester_type] || "protetor",
+          AccessRequesterDetails[accessRequest.requester_type]?.role || AccessRequesterDetails[AccessRequesterType.PROTECTOR].role,
           accessRequest.municipality_id,
           req.user.id,
         ],

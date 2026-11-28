@@ -14,6 +14,9 @@ async function fixture(t) {
   const previous = { query: pool.query, connect: pool.connect };
   const inserts = [];
   pool.query = async (sql, values = []) => {
+    if (sql.includes("FROM municipalities WHERE id=$1 AND active=TRUE")) {
+      return { rows: values[0] === MUNICIPALITY ? [{ id: MUNICIPALITY, name: "Test City" }] : [] };
+    }
     if (!sql.includes("INSERT INTO access_requests")) throw new Error("Unexpected access-request test query");
     const columns = sql.slice(sql.indexOf("(") + 1, sql.indexOf(")")).split(",").map((column) => column.trim());
     const row = Object.fromEntries(columns.map((column, index) => [column, values[index]]));
@@ -69,6 +72,47 @@ test("a malformed or too long address is refused with the words the screen uses,
   for (const [address, message] of cases) {
     const refused = await send({ ...base, ...address });
     assert.deepEqual([refused.status, refused.body.error], [400, message], JSON.stringify(address));
+  }
+  assert.equal(inserts.length, 0);
+});
+
+test("an ONG saves the organization CNPJ and the responsible CPF separately and confirms without returning them", async (t) => {
+  const { send, inserts } = await fixture(t);
+  const result = await send({
+    ...base, requester_type: "ONG", organization_name: "Instituto Patas",
+    responsible_cpf: "529.982.247-25", organization_cnpj: "12.abc.345/01de-35",
+  });
+  assert.equal(result.status, 201);
+  assert.deepEqual(Object.keys(result.body).sort(), ["id", "status"]);
+  assert.deepEqual(
+    [inserts[0].organization_name, inserts[0].responsible_cpf, inserts[0].organization_cnpj, inserts[0].assigned_sector],
+    ["Instituto Patas", "52998224725", "12ABC34501DE35", "ONGs"],
+  );
+  assert.equal(Object.hasOwn(inserts[0], "document"), false);
+});
+
+test("a protector stores only the responsible CPF, with no organization data", async (t) => {
+  const { send, inserts } = await fixture(t);
+  assert.equal((await send({
+    ...base, organization_name: "Unused", organization_cnpj: "04.252.011/0001-10", responsible_cpf: "529.982.247-25",
+  })).status, 201);
+  assert.deepEqual(
+    [inserts[0].organization_name, inserts[0].organization_cnpj, inserts[0].responsible_cpf, inserts[0].assigned_sector],
+    [null, null, "52998224725", "Protetores"],
+  );
+});
+
+test("an explicit type, valid optional documents and an active municipality are checked before inserting", async (t) => {
+  const { send, inserts } = await fixture(t);
+  const cases = [
+    [{ requester_type: "" }, "Escolha o tipo de solicitante."],
+    [{ responsible_cpf: "CPF 529.982.247-25" }, "Informe um CPF válido."],
+    [{ requester_type: "ONG", organization_cnpj: "12.ABC.345/01DE-36" }, "Informe um CNPJ válido."],
+    [{ municipality_id: "22222222-2222-4222-8222-222222222222" }, "Selecione um município ativo."],
+  ];
+  for (const [input, message] of cases) {
+    const refused = await send({ ...base, ...input });
+    assert.deepEqual([refused.status, refused.body.error], [400, message]);
   }
   assert.equal(inserts.length, 0);
 });

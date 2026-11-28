@@ -46,7 +46,7 @@ import "./styles.css";
 import { PublicAccessRequestForm } from "./features/access-request/public-access-request-form";
 import { RequestTextField } from "./features/request-steps/request-text-field";
 import { HeroCard } from "./features/public-home/hero-card";
-import { PublicMetrics } from "./features/public-home/public-metrics";
+import { usePublicHomeMetrics } from "./features/public-home/use-public-home-metrics";
 import { PUBLIC_PHONE_QUERY, REQUEST_ACCESS_SERVICE, publicHomeServices, PublicMenuButton, PublicServiceButtons, PublicServicesMenu } from "./features/public-home/public-services-menu";
 import { useBackLayer } from "./features/public-navigation/use-back-layer";
 import type { AnyRecord } from "./types";
@@ -172,7 +172,7 @@ import {
 } from "./features/request-procedures/request-procedures";
 import { animalRequestTypeIds, combineRequestFees, deriveRequestTypeFields, resolveRequestTypes } from "../shared/request-types-contract.js";
 import { isProcedureRequest, RequestOrigin, RequestStatus } from "../shared/request-contract.js";
-import { AccessRequestStatus, accessRequestStatusOf } from "../shared/access-request-contract.js";
+import { AccessRequestStatus, AccessRequesterType, accessRequestStatusOf } from "../shared/access-request-contract.js";
 import { isPubliclyTrackableRequest, normalizeRequestProtocol, readAccessLink } from "../shared/request-access-contract.js";
 import { BreedsConfig } from "./features/breeds/breeds-config";
 import { NeighborhoodsConfig } from "./features/neighborhoods/neighborhoods-config";
@@ -715,11 +715,6 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
     }
   }
 
-  async function createAccessRequest(payload) {
-    const created = await api.createAccessRequest(payload);
-    return normalizeAccessRequest(created);
-  }
-
   async function reviewAccessRequest(requestId, decision) {
     const updated = await api.reviewAccessRequest(requestId, decision);
     const normalized = normalizeAccessRequest(updated);
@@ -740,7 +735,7 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
           sectorIds,
           sectorId: sectorIds[0] || "",
           municipalityId: normalized.municipalityId || currentUser?.municipalityId || "",
-          role: normalized.requesterType === "ONG" ? "ong" : "protetor",
+          role: normalized.requesterType === AccessRequesterType.ONG ? "ong" : "protetor",
           matricula: "",
           cargo: "",
           permissionGroupId: "",
@@ -811,7 +806,7 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
         onLogin={(user) => { setAccessLink(null); setCurrentUser(user); }}
         accessLink={accessLink}
         onProcedureIntent={onProcedureIntent}
-        onAccessRequest={createAccessRequest}
+        onAccessRequest={api.createAccessRequest}
         adoptionAnimals={adoptionAnimals}
         sharedAdoption={sharedAdoption}
         onInterestSent={handleInterestSent}
@@ -1242,7 +1237,9 @@ function normalizeAccessRequest(item: AnyRecord = {}): AnyRecord {
     requesterType,
     requesterLabel: type?.label || requesterType || "Solicitante",
     organizationName: item.organizationName || item.organization_name || "",
+    organizationCnpj: item.organizationCnpj || item.organization_cnpj || "",
     responsibleName: item.responsibleName || item.responsible_name || "",
+    responsibleCpf: item.responsibleCpf || item.responsible_cpf || "",
     addressNumber: item.addressNumber || item.address_number || "",
     municipalityId: item.municipalityId || item.municipality_id || "",
     intendedUse: item.intendedUse || item.intended_use || "",
@@ -1720,6 +1717,7 @@ function LoginView({ onLogin, accessLink = null, onProcedureIntent, onAccessRequ
   }, [selectedMunicipalityId]);
 
   const activeMunicipality = selectedMunicipalityId ? municipalities.find((m) => m.id === selectedMunicipalityId) : null;
+  const publicHomeMetrics = usePublicHomeMetrics(activePublicService ? "" : activeMunicipality?.id ?? "");
   const activePublicServiceDetails = publicHomeServices.find((service) => service.id === activePublicService) || null;
   const effectivePublicServiceScheduleDays = mergeScheduleDaysWithRules(publicServiceScheduleDays, publicServiceScheduleRules);
   const nextMutirao = getNextUpcomingMutirao(effectivePublicServiceScheduleDays);
@@ -1932,13 +1930,12 @@ function LoginView({ onLogin, accessLink = null, onProcedureIntent, onAccessRequ
       ) : (
         <>
           <HeroCard
+            metrics={publicHomeMetrics}
             onGoToAdoption={scrollToAdoption}
             onPublicRequest={() => openPublicService("procedure_form")}
           />
 
           {nextMutirao && <MutiraoBanner scheduleDay={nextMutirao} onJoin={joinMutirao} />}
-
-          <PublicMetrics />
 
           <section className="public-adoption-section" ref={adoptionSectionRef}>
             <AdoptionCarousel adoptionAnimals={adoptionAnimals} sharedAdoption={sharedAdoption} onInterestSent={onInterestSent} />

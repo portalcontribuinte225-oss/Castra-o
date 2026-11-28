@@ -115,7 +115,7 @@ export function PublicSchedulePicker({
             type="button"
             variant={internal ? "custom" : undefined}
             className={internal ? "tw:border-card-border tw:bg-card-page tw:font-semibold tw:text-ui-ink tw:hover:bg-[var(--accent-blue-soft)] tw:[&>svg:first-child]:text-[color:var(--blue)]" : "sched-month-trigger"}
-            aria-expanded={internal && hasMonthChoice ? monthDropdownOpen : undefined}
+            aria-expanded={hasMonthChoice ? monthDropdownOpen : undefined}
             onClick={() => setMonthDropdownOpen((open) => !open)}
           >
             <CalendarDays size={14} />
@@ -132,7 +132,7 @@ export function PublicSchedulePicker({
                   className={internal
                     ? "tw:w-full tw:border-card-border tw:bg-card-surface tw:px-2 tw:font-medium tw:text-ui-text tw:hover:bg-[var(--accent-blue-soft)] tw:aria-pressed:border-[color:var(--blue)] tw:aria-pressed:bg-[var(--accent-blue-soft)] tw:aria-pressed:text-[color:var(--blue)]"
                     : `sched-month-tab${i === scheduleMonthIndex ? " is-active" : ""}`}
-                  aria-pressed={internal ? i === scheduleMonthIndex : undefined}
+                  aria-pressed={i === scheduleMonthIndex}
                   onClick={() => { setScheduleMonthIndex(i); closeMonthDropdown(); }}
                 >
                   {formatMonthYear(month)}

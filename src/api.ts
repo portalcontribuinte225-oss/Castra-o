@@ -20,6 +20,11 @@ export interface DocumentReplacementResult {
   documentStage: typeof RequestDocumentStage[keyof typeof RequestDocumentStage] | null;
   updated_at: string;
 }
+
+export interface PublicHomeMetrics {
+  adoptedCount: number;
+  completedProcedureCount: number;
+}
 let sessionMutationVersion = 0;
 let renewingUserSession: { token: string } | null = null;
 
@@ -256,6 +261,8 @@ export const api = {
   ),
 
   getMunicipalities: () => request("GET", "/municipalities"),
+  getPublicHomeMetrics: (municipalityId: string, signal: AbortSignal): Promise<PublicHomeMetrics> =>
+    request("GET", `/municipalities/${encodeURIComponent(municipalityId)}/public-metrics`, undefined, "json", { signal }),
   getMunicipalitiesAdmin: () => request("GET", "/municipalities/admin"),
   createMunicipality: (body) => request("POST", "/municipalities", body),
   updateMunicipality: (id, body) => request("PATCH", `/municipalities/${id}`, body),
