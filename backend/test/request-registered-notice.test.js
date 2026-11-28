@@ -11,7 +11,7 @@ const EVENT = NotificationEvent.REQUEST_REGISTERED;
 
 function registeredRequest(overrides = {}) {
   return {
-    id: "33333333-3333-4333-8333-333333333333", municipality_id: MUNICIPALITY, protocol: "000123/2026", status: "NOVA", cpf: "52998224725", tutor_id: null,
+    id: "33333333-3333-4333-8333-333333333333", municipality_id: MUNICIPALITY, protocol: "000123/2026", status: "NOVA", request_type: "Castração", cpf: "52998224725", tutor_id: null,
     schedule_date: "2026-11-20", schedule_location_name: "Unidade Municipal", history: [],
     workflow_data: { scheduleSlotTime: "09:00", followUp: { enabled: true, email: "tutor@example.test", phone: "" } }, ...overrides,
   };
@@ -34,34 +34,34 @@ test("the access link is the public address with the municipality, never the pro
 });
 
 test("the notice gives the protocol, the visit, that it is under analysis and the link, by e-mail and WhatsApp alike", () => {
-  const request = registeredRequest({ access_link: { url: URL, accountExists: false } });
+  const request = registeredRequest({ access_link: { url: URL } });
   const message = (input) => buildNotificationMessage(EVENT, input).message;
-  const text = `Solicitação registrada. Protocolo: 000123/2026. Horário solicitado em 20/11/2026, às 09:00, em Unidade Municipal. Sua solicitação está em análise. Para ver seu requerimento e criar sua senha, acesse: ${URL}`;
+  const text = `Solicitação registrada. Protocolo: 000123/2026. Horário solicitado em 20/11/2026, às 09:00, em Unidade Municipal. Sua solicitação está em análise. Para acompanhar com o protocolo, acesse: ${URL}`;
   assert.deepEqual(buildNotificationMessage(EVENT, request), { subject: "Solicitação registrada", message: text });
-  assert.match(message({ ...request, access_link: { url: URL, accountExists: true } }), /Para ver seu requerimento, acesse:/);
   assert.equal(message(registeredRequest({ schedule_date: null, access_link: null, schedule_location_name: "", workflow_data: {} })), "Solicitação registrada. Protocolo: 000123/2026. Sua solicitação está em análise.");
   assert.equal(message(registeredRequest({ schedule_location_name: "", workflow_data: {} })),
     "Solicitação registrada. Protocolo: 000123/2026. Horário solicitado em 20/11/2026. Sua solicitação está em análise.");
   assert.doesNotMatch(message(request), /52998224725|tutor@example|agendamento confirmado/i);
 });
 
-test("the link exists only for a request with a tutor and a public address, and says whether the password is still to be created", async () => {
+test("a public notice link needs an eligible protocol and municipality, even for requests without a tutor", async () => {
   const calls = [];
   // The public address comes from the server's variables (APP_PUBLIC_URL).
   const env = (url) => ({ APP_PUBLIC_URL: url });
-  const database = ({ profile = false } = {}) => ({ query: async (sql, values) => {
+  const database = { query: async (sql, values) => {
     calls.push(sql);
-    if (sql.startsWith("SELECT slug FROM municipalities")) return { rows: values[0] === MUNICIPALITY ? [{ slug: "test-town" }] : [] };
-    if (sql.includes("FROM tutor_profiles p JOIN users u")) return { rows: profile ? [{}] : [] };
-    throw new Error(`Unexpected SQL: ${sql}`);
-  } });
-  assert.equal(await loadAccessLink(registeredRequest({ cpf: null }), database(), env("https://castracao.example.com")), null);
-  assert.equal(calls.length, 0, "a request without a tutor reads nothing");
-  assert.equal(await loadAccessLink(registeredRequest(), database(), env("")), null);
-  assert.equal(await loadAccessLink(registeredRequest(), database(), env("http://castracao.example.com")), null, "a published address is always https");
-  assert.deepEqual(await loadAccessLink(registeredRequest(), database(), env("https://castracao.example.com")), { url: URL, accountExists: false });
-  assert.deepEqual(await loadAccessLink(registeredRequest(), database({ profile: true }), env("https://castracao.example.com")), { url: URL, accountExists: true });
-  assert.deepEqual(await loadAccessLink(registeredRequest({ tutor_id: "44444444-4444-4444-8444-444444444444" }), database(), env("https://castracao.example.com")), { url: URL, accountExists: true });
+    assert.match(sql, /SELECT slug FROM municipalities.*active = TRUE/);
+    return { rows: values[0] === MUNICIPALITY ? [{ slug: "test-town" }] : [] };
+  } };
+  const https = env("https://castracao.example.com");
+  for (const request of [registeredRequest({ is_confidential: true }), registeredRequest({ request_type: "DENUNCIA" }), registeredRequest({ protocol: null })]) {
+    assert.equal(await loadAccessLink(request, database, https), null);
+  }
+  assert.equal(calls.length, 0);
+  assert.equal(await loadAccessLink(registeredRequest(), database, env("")), null);
+  assert.equal(await loadAccessLink(registeredRequest(), database, env("http://castracao.example.com")), null, "a published address is always https");
+  assert.deepEqual(await loadAccessLink(registeredRequest({ cpf: null }), database, https), { url: URL });
+  assert.deepEqual(await loadAccessLink(registeredRequest(), database, https), { url: URL });
 });
 
 test("the notice goes only with the notices accepted, carries the link and is kept in the history", async () => {
@@ -74,10 +74,10 @@ test("the notice goes only with the notices accepted, carries the link and is ke
   }
   assert.equal(dispatched.length + history.length, 0);
   const request = registeredRequest();
-  const results = await notifyRequestRegistered(request, { appendHistory, dispatch, accessLink: async () => ({ url: URL, accountExists: false }) });
+  const results = await notifyRequestRegistered(request, { appendHistory, dispatch, accessLink: async () => ({ url: URL }) });
   assert.deepEqual(results.notificationResults, [{ event: EVENT, channel: NotificationChannel.EMAIL, status: DeliveryStatus.SENT }]);
   assert.equal(dispatched[0].event, EVENT);
-  assert.deepEqual(dispatched[0].request.access_link, { url: URL, accountExists: false });
+  assert.deepEqual(dispatched[0].request.access_link, { url: URL });
   assert.equal(request.access_link, undefined, "the link is never saved with the request");
   assert.equal(history.length, 1);
   assert.deepEqual([history[0].id, history[0].municipalityId], [request.id, MUNICIPALITY]);

@@ -6,6 +6,7 @@ import { Button } from "../../components/button";
 import { Card } from "../../components/card";
 import { CloseButton } from "../../components/close-button";
 import { Input } from "../../components/input";
+import { FirstAccess } from "../request-access/first-access";
 import { authErrorStyle, authFieldStyle, authFormStyle, authHeadingStyle, authLabelStyle, authTitleStyle } from "./auth-form-styles";
 import { PasswordRecoveryForm } from "./password-recovery-form";
 import { useAuthLogin } from "./use-auth-login";
@@ -14,6 +15,7 @@ import type { AuthAudienceValue, SessionUser } from "./auth-types";
 interface AuthEntryProps {
   municipalityId: string;
   audience: AuthAudienceValue;
+  allowFirstAccess?: boolean;
   onLogin: (user: SessionUser) => void;
   onClose: () => void;
 }
@@ -30,15 +32,17 @@ const passwordToggleStyle = [
 ].join(" ");
 const focusableControls = "button:not(:disabled), input:not(:disabled)";
 
-export function AuthEntry({ municipalityId, audience, onLogin, onClose }: AuthEntryProps) {
+export function AuthEntry({ municipalityId, audience, allowFirstAccess = false, onLogin, onClose }: AuthEntryProps) {
   const login = useAuthLogin(audience, municipalityId, onLogin);
   const passwordId = useId();
   const modal = useRef<HTMLDivElement>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [recovery, setRecovery] = useState(false);
+  const [firstAccess, setFirstAccess] = useState(false);
   const [notice, setNotice] = useState("");
   const tutor = audience === AuthAudience.TUTOR;
   const missingMunicipality = tutor && !municipalityId;
+  const title = firstAccess ? "Primeiro acesso" : tutor ? allowFirstAccess ? "Acessar minha área" : "Entrar como tutor" : "Entrar como equipe";
 
   useEffect(() => {
     const trigger = document.activeElement;
@@ -49,9 +53,9 @@ export function AuthEntry({ municipalityId, audience, onLogin, onClose }: AuthEn
 
   useEffect(() => {
     if (recovery) return;
-    const input = modal.current?.querySelector<HTMLInputElement>('input[autocomplete="username"]');
+    const input = modal.current?.querySelector<HTMLInputElement>(firstAccess ? "input" : 'input[autocomplete="username"]');
     (input || modal.current?.querySelector<HTMLButtonElement>("button"))?.focus();
-  }, [recovery, missingMunicipality]);
+  }, [recovery, firstAccess, missingMunicipality]);
 
   function closeAccess() {
     login.reset();
@@ -67,6 +71,7 @@ export function AuthEntry({ municipalityId, audience, onLogin, onClose }: AuthEn
 
   function backToLogin() {
     setRecovery(false);
+    setFirstAccess(false);
     setShowPassword(false);
   }
 
@@ -100,16 +105,18 @@ export function AuthEntry({ municipalityId, audience, onLogin, onClose }: AuthEn
         className={dialogStyle}
         role="dialog"
         aria-modal="true"
-        aria-label={recovery ? "Recuperar acesso" : tutor ? "Acesso de tutor" : "Acesso da equipe"}
+        aria-label={recovery ? "Recuperar acesso" : firstAccess || allowFirstAccess ? title : tutor ? "Acesso de tutor" : "Acesso da equipe"}
       >
         {!recovery && (
           <div className={authHeadingStyle}>
-            <h2 className={authTitleStyle}>{tutor ? "Entrar como tutor" : "Entrar como equipe"}</h2>
+            <h2 className={authTitleStyle}>{title}</h2>
             <CloseButton aria-label="Fechar acesso" onClick={closeAccess} />
           </div>
         )}
         {missingMunicipality ? (
           <p className={authErrorStyle} role="alert">Selecione o município na página.</p>
+        ) : firstAccess ? (
+          <FirstAccess municipalityId={municipalityId} onSession={onLogin} onBack={backToLogin} />
         ) : recovery ? (
           <PasswordRecoveryForm
             key={`${audience}:${municipalityId}`}
@@ -173,8 +180,13 @@ export function AuthEntry({ municipalityId, audience, onLogin, onClose }: AuthEn
               disabled={login.loading}
               onClick={openRecovery}
             >
-              Esqueceu a senha?
+              {allowFirstAccess ? "Esqueci minha senha" : "Esqueceu a senha?"}
             </Button>
+            {tutor && allowFirstAccess && <Button variant="outline" disabled={login.loading} onClick={() => {
+              login.setPassword("");
+              setNotice("");
+              setFirstAccess(true);
+            }}>Primeiro acesso</Button>}
           </form>
         )}
       </Card>

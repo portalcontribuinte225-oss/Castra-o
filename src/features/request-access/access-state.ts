@@ -1,9 +1,9 @@
 import type { AuthChallenge } from "../tutor-access/auth-types";
-import type { AccessChannel, AccessView } from "./access-types";
+import type { AccessChannel } from "./access-types";
 
 export enum AccessStep { IDENTIFY = "identify", CODE = "code", VERIFIED = "verified" }
 export enum AccessActionType {
-  EDIT = "edit", START = "start", SENT = "sent", OPENED = "opened", FAILED = "failed", EXPIRED = "expired", ACCOUNT_FOUND = "account-found", CORRECT = "correct",
+  EDIT = "edit", START = "start", SENT = "sent", CONFIRMED = "confirmed", FAILED = "failed", EXPIRED = "expired", ACCOUNT_FOUND = "account-found", CORRECT = "correct",
 }
 
 export const ACCESS_EXPIRED_MESSAGE = "Acesso expirado. Solicite um novo código.";
@@ -18,7 +18,7 @@ export interface AccessState {
   challenge: AuthChallenge | null;
   code: string;
   token: string;
-  view: AccessView | null;
+  accountExists: boolean;
   loading: boolean;
   error: string;
   retryUntil: number;
@@ -26,16 +26,15 @@ export interface AccessState {
 
 export type AccessFields = Partial<Pick<AccessState, "cpf" | "channel" | "code">>;
 
-// The last screen of a request fills the CPF; the code is always asked.
-export function initialAccessState(prefill: { cpf?: string } = {}): AccessState {
-  return { step: AccessStep.IDENTIFY, cpf: prefill.cpf || "", channel: "", challenge: null, code: "", token: "", view: null, loading: false, error: "", retryUntil: 0 };
+export function initialAccessState(): AccessState {
+  return { step: AccessStep.IDENTIFY, cpf: "", channel: "", challenge: null, code: "", token: "", accountExists: false, loading: false, error: "", retryUntil: 0 };
 }
 
 export type AccessAction =
   | { type: AccessActionType.EDIT; fields: AccessFields }
   | { type: AccessActionType.START }
   | { type: AccessActionType.SENT; challenge: AuthChallenge }
-  | { type: AccessActionType.OPENED; token: string; view: AccessView }
+  | { type: AccessActionType.CONFIRMED; token: string; accountExists: boolean }
   | { type: AccessActionType.FAILED; error: string; retryUntil?: number }
   | { type: AccessActionType.ACCOUNT_FOUND; error: string }
   | { type: AccessActionType.EXPIRED | AccessActionType.CORRECT };
@@ -45,13 +44,13 @@ export function accessReducer(state: AccessState, action: AccessAction): AccessS
     case AccessActionType.EDIT: return { ...state, ...action.fields, error: "" };
     case AccessActionType.START: return { ...state, loading: true, error: "" };
     case AccessActionType.SENT: return { ...state, step: AccessStep.CODE, challenge: action.challenge, code: "", loading: false, error: "", retryUntil: 0 };
-    case AccessActionType.OPENED: return { ...state, step: AccessStep.VERIFIED, token: action.token, view: action.view, code: "", loading: false, error: "" };
+    case AccessActionType.CONFIRMED: return { ...state, step: AccessStep.VERIFIED, token: action.token, accountExists: action.accountExists, code: "", loading: false, error: "" };
     case AccessActionType.FAILED: return { ...state, loading: false, error: action.error, retryUntil: action.retryUntil || state.retryUntil };
     // The CPF got an account meanwhile: the page offers to sign in instead of creating it again.
     case AccessActionType.ACCOUNT_FOUND:
-      return { ...state, loading: false, error: action.error, view: state.view ? { ...state.view, account: { exists: true } } : state.view };
-    case AccessActionType.EXPIRED: return { ...initialAccessState({ cpf: state.cpf }), channel: state.channel, error: ACCESS_EXPIRED_MESSAGE };
-    case AccessActionType.CORRECT: return { ...state, step: AccessStep.IDENTIFY, challenge: null, code: "", error: "" };
+      return { ...state, loading: false, error: action.error, accountExists: true };
+    case AccessActionType.EXPIRED: return { ...initialAccessState(), cpf: state.cpf, channel: state.channel, error: ACCESS_EXPIRED_MESSAGE };
+    case AccessActionType.CORRECT: return { ...state, step: AccessStep.IDENTIFY, challenge: null, code: "", loading: false, error: "" };
   }
 }
 

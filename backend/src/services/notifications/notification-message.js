@@ -42,7 +42,7 @@ function registeredNoticeText(request, protocol) {
   const review = confirmed ? "" : " Sua solicitação está em análise.";
   const link = request.access_link?.url;
   const access = link
-    ? ` ${request.access_link.accountExists ? "Para ver seu requerimento" : "Para ver seu requerimento e criar sua senha"}, acesse: ${link}` : "";
+    ? ` Para acompanhar com o protocolo, acesse: ${link}` : "";
   return `Solicitação registrada. Protocolo: ${protocol}.${appointment}${review}${access}`;
 }
 

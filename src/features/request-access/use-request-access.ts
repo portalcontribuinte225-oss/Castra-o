@@ -9,8 +9,8 @@ import type { AccessFields } from "./access-state";
 import type { AccessChannel } from "./access-types";
 import { useAccessChannels } from "./use-access-channels";
 
-export function useRequestAccess(municipalityId: string, prefill: { cpf?: string } = {}) {
-  const [state, dispatch] = useReducer(accessReducer, prefill, initialAccessState);
+export function useRequestAccess(municipalityId: string) {
+  const [state, dispatch] = useReducer(accessReducer, undefined, initialAccessState);
   const operation = useAuthOperation(municipalityId);
   const clock = useAuthChallengeClock(state.challenge, state.retryUntil);
   const availableChannels = useAccessChannels(municipalityId);
@@ -29,15 +29,14 @@ export function useRequestAccess(municipalityId: string, prefill: { cpf?: string
     } catch (failure) { if (request.isCurrent()) fail(failure, "Não foi possível enviar o código."); }
   }
 
-  async function open() {
+  async function confirm() {
     if (state.loading || !state.challenge || clock.expiresIn === 0 || !ACCESS_CODE_PATTERN.test(state.code)) return;
     const request = operation.begin();
     dispatch({ type: AccessActionType.START });
     try {
       const session = await api.requestAccess.confirm(state.challenge.challengeId, { code: state.code, cpf: state.cpf }, request);
-      const view = await api.requestAccess.view(session.token, request);
-      if (request.isCurrent()) dispatch({ type: AccessActionType.OPENED, token: session.token, view });
-    } catch (failure) { if (request.isCurrent()) fail(failure, "Não foi possível abrir as solicitações."); }
+      if (request.isCurrent()) dispatch({ type: AccessActionType.CONFIRMED, token: session.token, accountExists: session.accountExists });
+    } catch (failure) { if (request.isCurrent()) fail(failure, "Não foi possível confirmar o código."); }
   }
 
   // Answers the signed-in tutor once the account exists, or null when it could not be created.
@@ -55,7 +54,7 @@ export function useRequestAccess(municipalityId: string, prefill: { cpf?: string
   }
 
   return {
-    ...state, channel, availableChannels, clock, send, open, createPassword,
+    ...state, channel, availableChannels, clock, send, confirm, createPassword,
     edit: (fields: AccessFields) => dispatch({ type: AccessActionType.EDIT, fields }),
     correct: () => { operation.cancel(); dispatch({ type: AccessActionType.CORRECT }); },
   };

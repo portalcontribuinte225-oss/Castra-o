@@ -40,14 +40,17 @@ describe("auth API boundaries", () => {
     expect([...values.entries()]).toEqual([["castragestao:token", "session-token"]]);
   });
 
-  it("opens the request document with the access token of that call, never with the stored session", async () => {
-    const fetch = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response(JSON.stringify({ request: {}, account: { exists: false } }), { status: 200 }));
+  it("consults public status without a session and confirms first access in its own call", async () => {
+    const confirmation = { token: "access-token", expiresIn: 900, accountExists: false };
+    const publicStatus = { protocol: "000123/2026", status: "NOVA", events: [] };
+    const fetch = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response(JSON.stringify(
+      String(_input).includes("/status?") ? publicStatus : confirmation,
+    )));
     vi.stubGlobal("fetch", fetch);
-    values.set("castragestao:token", "staff-session");
-    await api.requestAccess.view("access-token");
-    await api.requestAccess.confirm("challenge/a", { code: "123456", cpf: "52998224725" });
-    expect(String(fetch.mock.calls[0][0])).toMatch(/\/request-access\/request$/);
-    expect((fetch.mock.calls[0][1]?.headers as Record<string, string>).Authorization).toBe("Bearer access-token");
+    expect(await api.requestAccess.status("town-a", "000123/2026")).toEqual(publicStatus);
+    expect(await api.requestAccess.confirm("challenge/a", { code: "123456", cpf: "52998224725" })).toEqual(confirmation);
+    expect(String(fetch.mock.calls[0][0])).toBe("/api/request-access/status?municipalityId=town-a&protocol=000123%2F2026");
+    expect((fetch.mock.calls[0][1]?.headers as Record<string, string>).Authorization).toBeUndefined();
     expect(String(fetch.mock.calls[1][0])).toMatch(/\/request-access\/challenges\/challenge%2Fa\/confirm$/);
     expect(String(fetch.mock.calls[1][0])).not.toContain("52998224725");
   });

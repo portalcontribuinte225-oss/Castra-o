@@ -3,7 +3,7 @@ import { readSubmittedRequest } from "./features/tutor-access/submission-envelop
 import type { AuthChallenge, AuthRequestOptions, RecoveryContext, SessionUser } from "./features/tutor-access/auth-types";
 import type { PreviousAnimalCandidate, ReusedDocumentReference } from "./features/registered-animals/registered-animal-types";
 import type { AnimalDeathPayload, AnimalRecord, AnimalTransferPayload, CreatedAnimalRequest } from "./features/animal-services/animal-service-types";
-import type { AccessChannel, AccessSession, AccessStartBody, AccessView } from "./features/request-access/access-types";
+import type { AccessChannel, AccessSession, AccessStartBody, PublicRequestStatus } from "./features/request-access/access-types";
 import type { MessageQuotaInput, MessageQuotaStatus } from "./features/message-contract/message-contract-types";
 import type { WhatsappTemplateList } from "./features/whatsapp-integration/whatsapp-integration-types";
 import type { EmailSettings } from "./features/email/email-integration-types";
@@ -188,7 +188,10 @@ export const api = {
     channels: (municipalityId: string): Promise<{ channels: AccessChannel[] }> => request("GET", `/request-access/channels?municipalityId=${encodeURIComponent(municipalityId)}`),
     start: (body: AccessStartBody, options?: AuthRequestOptions): Promise<AuthChallenge> => request("POST", "/request-access/challenges", body, "json", options),
     confirm: (challengeId: string, body: { code: string; cpf: string }, options?: AuthRequestOptions): Promise<AccessSession> => request("POST", `/request-access/challenges/${encodeURIComponent(challengeId)}/confirm`, body, "json", options),
-    view: (token: string, options?: AuthRequestOptions): Promise<AccessView> => request("GET", "/request-access/request", undefined, "json", { ...options, bearerToken: token }),
+    status: (municipalityId: string, protocol: string, options?: AuthRequestOptions): Promise<PublicRequestStatus> => {
+      const query = new URLSearchParams({ municipalityId, protocol });
+      return request("GET", `/request-access/status?${query}`, undefined, "json", options);
+    },
     // The tutor's account is born here and signs in at once, as a login does.
     async createPassword(token: string, password: string, options?: AuthRequestOptions): Promise<SessionUser> {
       const version = ++sessionMutationVersion;

@@ -11,12 +11,11 @@ interface RequestDoneCardProps {
   createRequirement: () => Promise<string>;
   closeLabel: string;
   onClose: () => void;
-  // Only where the tutor has no password yet (the public form with a tutor): opens "Acompanhar solicitação".
-  onCreatePassword?: () => void;
+  onTrack?: () => void;
 }
 
 // The last screen of a request, for the public page and for the staff's modal: the protocol, the notices and the request document.
-export function RequestDoneCard({ protocol, followUp, createRequirement, closeLabel, onClose, onCreatePassword }: RequestDoneCardProps) {
+export function RequestDoneCard({ protocol, followUp, createRequirement, closeLabel, onClose, onTrack }: RequestDoneCardProps) {
   const requirement = useRequirementDownload(createRequirement, protocol);
 
   return (
@@ -31,7 +30,7 @@ export function RequestDoneCard({ protocol, followUp, createRequirement, closeLa
         <Button variant="outline" onClick={requirement.download} disabled={requirement.downloading}>
           {requirement.downloading ? "Gerando..." : "Baixar requerimento"}
         </Button>
-        {onCreatePassword && <Button variant="outline" onClick={onCreatePassword}>Criar minha senha</Button>}
+        {onTrack && <Button variant="outline" onClick={onTrack}>Acompanhar pedido</Button>}
       </div>
       {requirement.error && <p className="form-error" role="alert">{requirement.error}</p>}
     </Card>

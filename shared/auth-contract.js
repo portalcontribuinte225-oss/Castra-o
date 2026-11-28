@@ -15,7 +15,7 @@ export const AuthCodeAction = Object.freeze({
   [AuthPurpose.PASSWORD_RESET]: "redefinir sua senha",
   [AuthPurpose.VERIFY_EMAIL]: "confirmar seu e-mail",
   [AuthPurpose.VERIFY_PHONE]: "confirmar seu telefone",
-  [AuthPurpose.REQUEST_TRACKING]: "consultar sua solicitação",
+  [AuthPurpose.REQUEST_TRACKING]: "confirmar seu primeiro acesso",
 });
 
 export function isAuthCode(value) {

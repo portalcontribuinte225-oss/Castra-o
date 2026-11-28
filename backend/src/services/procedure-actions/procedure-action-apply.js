@@ -1,7 +1,7 @@
 import {
   ProcedureAction, ProcedureActionErrorCode, ProcedureStatus, animalPrescriptionRecords, distinctProcedureSchedules, isMicrochipProcedure, isOpenProcedure,
 } from "../../../../shared/request-procedure-contract.js";
-import { RequestHistoryCategory } from "../../../../shared/request-history-contract.js";
+import { RequestHistoryCategory, RequestScheduleHistoryTitle } from "../../../../shared/request-history-contract.js";
 import { RequestOrigin, RequestStatus } from "../../../../shared/request-contract.js";
 import { procedureGroupScheduleSelection, scheduleDate } from "../../../../shared/schedule-contract.js";
 import { DocumentSequence } from "../../../../shared/document-number-contract.js";
@@ -58,7 +58,7 @@ async function applySchedule(client, { request, animals, input, settings, now, s
   const detail = [reschedule && previous.length ? `Anterior: ${previous.map(scheduleText).join(" / ")}` : "",
     `Horário: ${scheduleText(schedule)}`, input.schedule?.reason ? `Motivo: ${input.schedule.reason}` : "",
     staysPending ? "Aguardando confirmação" : ""].filter(Boolean).join(" · ");
-  addEvent(reschedule ? "Solicitação reagendada" : "Agendamento confirmado", detail, RequestHistoryCategory.SCHEDULE);
+  addEvent(reschedule ? RequestScheduleHistoryTitle.CHANGED : RequestScheduleHistoryTitle.CONFIRMED, detail, RequestHistoryCategory.SCHEDULE);
   return { previousSchedule: previous[0] };
 }
 

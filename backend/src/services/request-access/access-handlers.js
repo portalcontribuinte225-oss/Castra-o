@@ -17,7 +17,6 @@ import {
   accessContactDigest, accessCpfDigest, accessDestination, contactChannel, matchesAccess, readAccessCpf, readAccessStartInput, sameCpf,
 } from "./access-input.js";
 import { createAccessToken, readAccessToken } from "./access-token.js";
-import { buildAccessView } from "./access-view.js";
 
 const invalidCode = () => authError(400, "Código inválido ou expirado. Solicite um novo código.");
 const limited = () => Object.assign(authError(429, "Aguarde para tentar novamente."), { retryAfter: AUTH_RETRY_SECONDS });
@@ -36,27 +35,25 @@ export function requireAccessToken(req, _res, next) {
   return next();
 }
 
-const MAX_ACCESS_REQUESTS = 20;
+const MAX_LINKED_REQUESTS = 20;
 
-async function openedRequests(access, database, lock = false) {
+async function lockMatchingRequests(access, database) {
   let anchor = await findAccessRequest(access.requestId, access.municipalityId, database);
   if (!matchesAccess(anchor, access)) throw unavailable();
   const cpf = readAccessCpf(anchor.cpf);
-  if (lock) {
-    await database.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`tutor-account:${access.municipalityId}:${cpf}`]);
-    anchor = await findAccessRequest(access.requestId, access.municipalityId, database, true);
-    if (!matchesAccess(anchor, access)) throw unavailable();
-  }
+  await database.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`tutor-account:${access.municipalityId}:${cpf}`]);
+  anchor = await findAccessRequest(access.requestId, access.municipalityId, database, true);
+  if (!matchesAccess(anchor, access)) throw unavailable();
   const requests = [];
   for await (const request of accessRequestsByCpf(access.municipalityId, cpf, database)) {
     if (matchesAccess(request, access)) requests.push(request);
-    if (requests.length === MAX_ACCESS_REQUESTS) break;
+    if (requests.length === MAX_LINKED_REQUESTS) break;
   }
   return { anchor, cpf, requests };
 }
 
 export function createAccessHandlers({ deliver = deliverAuthMessage, schedule = runInBackground, listChannels = listAccessChannels } = {}) {
-  // The code goes only by the channel the person chose, with the message "Acesso à solicitação".
+  // The first-access code goes only by the channel the person chose.
   async function sendCode({ challenge, code }, channel, destination) {
     const email = channel === NotificationChannel.EMAIL;
     const delivery = await deliver({ purpose: AuthPurpose.REQUEST_TRACKING, municipalityId: challenge.municipality_id, user: {}, code, channel,
@@ -113,22 +110,16 @@ export function createAccessHandlers({ deliver = deliverAuthMessage, schedule = 
       if (!valid) return null;
       await strictAuthAudit(client, { userId: null, municipalityId: request.municipality_id, action: AUDIT_ACTIONS.REQUEST_ACCESS_GRANTED,
         changes: { channel: challenge.channel }, entityType: "request", entityId: request.id });
-      return { request, channel, contact };
+      const accountExists = Boolean(request.tutor_id) || await tutorAccountExists(request.municipality_id, cpf, client);
+      return { request, channel, contact, accountExists };
     });
     if (!granted) throw invalidCode();
-    const { request, channel, contact } = granted;
+    const { request, channel, contact, accountExists } = granted;
     const token = createAccessToken({ requestId: request.id, municipalityId: request.municipality_id, channel, contact, cpfDigest: accessCpfDigest(cpf) });
-    res.set("Cache-Control", "no-store").json({ token, expiresIn: REQUEST_ACCESS_TOKEN_SECONDS });
+    res.set("Cache-Control", "no-store").json({ token, expiresIn: REQUEST_ACCESS_TOKEN_SECONDS, accountExists });
   }
 
-  async function view(req, res) {
-    const { anchor, cpf, requests } = await openedRequests(req.access);
-    const exists = Boolean(anchor.tutor_id) || requests.some((request) => request.tutor_id) || await tutorAccountExists(anchor.municipality_id, cpf);
-    res.set("Cache-Control", "no-store").json({ requests: requests.map(buildAccessView), account: { exists } });
-  }
-
-  // The tutor's account is born here, on the first access, from the request the code was sent for; the requests the page showed go
-  // to it.
+  // The account starts from the request whose contact was confirmed and links matching requests.
   async function createPassword(req, res) {
     const password = req.body?.password;
     const issue = validateNewPassword(password);
@@ -137,7 +128,7 @@ export function createAccessHandlers({ deliver = deliverAuthMessage, schedule = 
     const passwordHash = await bcrypt.hash(password, 10);
     const { channel } = req.access;
     const user = await withAuthTransaction(async (client) => {
-      const { anchor: request, cpf, requests } = await openedRequests(req.access, client, true);
+      const { anchor: request, cpf, requests } = await lockMatchingRequests(req.access, client);
       if (request.tutor_id || await tutorAccountExists(request.municipality_id, cpf, client)) {
         throw authError(409, "Este CPF já tem acesso. Entre com seu CPF e sua senha.");
       }
@@ -163,5 +154,5 @@ export function createAccessHandlers({ deliver = deliverAuthMessage, schedule = 
     res.status(201).set("Cache-Control", "no-store").json(issueSession(user));
   }
 
-  return { channels, start, confirm, view, createPassword };
+  return { channels, start, confirm, createPassword };
 }

@@ -222,7 +222,7 @@ describe("SMS settings interface", () => {
     expect(html).toContain("<th>Texto</th>"); expect(html).not.toContain("Exemplo");
     expect(html).toContain("Até 70 caracteres por SMS. Textos maiores seguem em partes de 67 caracteres, e cada parte é cobrada.");
     expect(html.indexOf("Mensagens")).toBeLessThan(html.indexOf("Até 70 caracteres por SMS"));
-    expect(html).toContain("<td>Acesso à solicitação</td><td>Test Town: use o código {codigo} para consultar sua solicitação. Válido por {minutos} minutos. Não compartilhe.</td>");
+    expect(html).toContain("<td>Primeiro acesso</td><td>Test Town: use o código {codigo} para confirmar seu primeiro acesso. Válido por {minutos} minutos. Não compartilhe.</td>");
     expect(html).not.toContain("Documentos");
     expect(screen({ config: { ...integrated, municipalityName: "" } })).toContain("Município: use o código {codigo} para redefinir sua senha.");
   });

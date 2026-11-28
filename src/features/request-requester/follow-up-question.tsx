@@ -27,14 +27,11 @@ export function FollowUpQuestion({ value, onChange, reachable, phoneEnabled, loa
   const options = [
     { value: FollowUpAnswer.YES, label: "Sim, quero", description: `Se aceitar, você fica por dentro de tudo${channels ? ` por ${channels}` : ""}: confirmação ou mudança do agendamento e o resultado da sua solicitação.`,
       disabled: loading || Boolean(error) || unreachable },
-    // Without a tutor (contacts asked only after a yes) the request has no CPF to consult it by.
-    { value: FollowUpAnswer.NO, label: "Não precisa", description: reachable === null
-      ? "Se preferir não receber avisos, é só procurar o atendimento do município para saber da sua solicitação."
-      : "Se preferir não receber avisos, é só consultar sua solicitação com seu CPF quando quiser." },
+    { value: FollowUpAnswer.NO, label: "Não precisa", description: "Você pode acompanhar com o número do protocolo." },
   ];
   const answer = value.enabled === null ? "" : value.enabled ? FollowUpAnswer.YES : FollowUpAnswer.NO;
   return (
-    <ChoiceQuestion question="Quer acompanhar esta solicitação?" options={options} value={answer} invalid={invalid}
+    <ChoiceQuestion question="Quer receber avisos sobre esta solicitação?" options={options} value={answer} invalid={invalid}
       onChange={(next) => onChange({ enabled: next === FollowUpAnswer.YES })}>
       {loading && <p role="status">Carregando os canais de aviso...</p>}
       {error && (

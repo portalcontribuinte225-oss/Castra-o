@@ -93,8 +93,8 @@ test("malformed stored request types cannot bypass the validation", () => {
 });
 
 test("every new public procedure requires an explicit follow-up answer", () => {
-  assert.throws(() => prepare({ workflow: {} }), /acompanhar/);
-  assert.throws(() => prepare({ workflow: { followUp: { enabled: "false" } } }), /acompanhar/);
+  assert.throws(() => prepare({ workflow: {} }), /receber avisos/);
+  assert.throws(() => prepare({ workflow: { followUp: { enabled: "false" } } }), /receber avisos/);
 });
 
 test("contact normalization keeps notification recipients separate and clears hidden phone", () => {

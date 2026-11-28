@@ -81,7 +81,7 @@ describe("with a tutor", () => {
   const markup = html({ tutorship: AnimalTutorship.WITH_TUTOR });
 
   it("opens the tutor's data and contact, and then asks about the notices with nothing marked", () => {
-    const order = ["Responsável", "Endereço", "Contato de cadastro", "Quer acompanhar esta solicitação?"].map((text) => markup.indexOf(text));
+    const order = ["Responsável", "Endereço", "Contato de cadastro", "Quer receber avisos sobre esta solicitação?"].map((text) => markup.indexOf(text));
     expect(order.every((position) => position >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(markup).not.toMatch(chosen); expect(markup).not.toContain('type="checkbox"');
@@ -96,20 +96,20 @@ describe("with a tutor", () => {
   it("names the channels the notices will use once the tutor types them", () => {
     const both = html({ tutorship: AnimalTutorship.WITH_TUTOR, ...withContacts() });
     expect(both).toContain("Se aceitar, você fica por dentro de tudo por e-mail e celular: confirmação ou mudança do agendamento e o resultado da sua solicitação."); expect(both).not.toMatch(yesDisabled);
-    expect(both).toContain("Se preferir não receber avisos, é só consultar sua solicitação com seu CPF quando quiser.");
+    expect(both).toContain("Você pode acompanhar com o número do protocolo.");
     expect(html({ tutorship: AnimalTutorship.WITH_TUTOR, ...withContacts({ email: "", phone: typed.phone }) })).toContain("por dentro de tudo por celular:");
     expect(html({ tutorship: AnimalTutorship.WITH_TUTOR, ...withContacts(typed, { policy: { ...props.policy, phoneEnabled: false } }) })).toContain("por dentro de tudo por e-mail:");
   });
 
   it("shrinks the answer to a line, and tells what is missing when a yes has no contact left", () => {
     const yes = { tutorship: AnimalTutorship.WITH_TUTOR, followUp: { enabled: true } };
-    expect(html({ ...yes, ...withContacts() })).toContain("Quer acompanhar esta solicitação? <strong>Sim, quero</strong>");
+    expect(html({ ...yes, ...withContacts() })).toContain("Quer receber avisos sobre esta solicitação? <strong>Sim, quero</strong>");
     expect(html(yes)).not.toContain("ao menos um contato");
     expect(html({ ...yes, showErrors: true })).toContain("ao menos um contato");
   });
 
   it("is marked invalid when the person tried to go on without answering about the notices", () => {
-    expect(html({ tutorship: AnimalTutorship.WITH_TUTOR, ...withContacts(), showErrors: true })).toContain('aria-label="Quer acompanhar esta solicitação?" aria-invalid="true"');
+    expect(html({ tutorship: AnimalTutorship.WITH_TUTOR, ...withContacts(), showErrors: true })).toContain('aria-label="Quer receber avisos sobre esta solicitação?" aria-invalid="true"');
   });
 });
 
@@ -127,17 +127,17 @@ describe("without a tutor", () => {
   const markup = html({ tutorship: AnimalTutorship.WITHOUT_TUTOR });
 
   it("asks only whether the person wants the notices, with nothing marked and yes available", () => {
-    expect(markup).toContain("Quer acompanhar esta solicitação?");
+    expect(markup).toContain("Quer receber avisos sobre esta solicitação?");
     expect(markup).toContain("Sim, quero"); expect(markup).toContain("Não precisa");
     expect(markup).toContain("Se aceitar, você fica por dentro de tudo: confirmação ou mudança do agendamento");
-    expect(markup).toContain("Se preferir não receber avisos, é só procurar o atendimento do município para saber da sua solicitação.");
+    expect(markup).toContain("Você pode acompanhar com o número do protocolo.");
     expect(markup).not.toMatch(chosen); expect(markup).not.toMatch(yesDisabled);
     for (const hidden of ["Responsável</span>", "Endereço", "Contato", 'type="email"', 'type="tel"', "CPF"]) expect(markup, hidden).not.toContain(hidden);
   });
 
   it("asks how to reach them after yes, and either contact is enough", () => {
     const yes = html({ tutorship: AnimalTutorship.WITHOUT_TUTOR, followUp: { enabled: true } });
-    expect(yes).toContain("Quer acompanhar esta solicitação? <strong>Sim, quero</strong>");
+    expect(yes).toContain("Quer receber avisos sobre esta solicitação? <strong>Sim, quero</strong>");
     expect(yes).toContain("Contato para os avisos"); expect(yes).toContain('type="email"'); expect(yes).toContain('type="tel"');
     expect(yes).not.toContain("Responsável</span>");
   });
@@ -163,7 +163,7 @@ describe("a tutor that is already known", () => {
     expect(markup).toContain("Seus contatos");
     expect(markup).toContain("t*****@example.com"); expect(markup).toContain("(48) *****-1234");
     expect(markup).not.toContain("tutor@example.com"); expect(markup).not.toContain("99999-1234");
-    expect(markup).toContain("por dentro de tudo por e-mail e celular:"); expect(markup).toContain("Quer acompanhar esta solicitação?");
+    expect(markup).toContain("por dentro de tudo por e-mail e celular:"); expect(markup).toContain("Quer receber avisos sobre esta solicitação?");
     for (const hidden of ["Esse animal tem alguém", "Como deseja solicitar", "Responsável</span>", 'type="email"', 'type="tel"']) expect(markup, hidden).not.toContain(hidden);
   });
 

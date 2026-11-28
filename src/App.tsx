@@ -135,7 +135,6 @@ import {
   maskCpf,
   normalizeSearchKey,
   normalizeText,
-  onlyDigits,
   readFileAsDataUrl,
 } from "./utils";
 import { AccessRequestsView } from "./features/access-requests/access-requests-view";
@@ -176,7 +175,7 @@ import {
 } from "./features/request-procedures/request-procedures";
 import { animalRequestTypeIds, combineRequestFees, deriveRequestTypeFields, resolveRequestTypes } from "../shared/request-types-contract.js";
 import { isProcedureRequest, RequestOrigin } from "../shared/request-contract.js";
-import { readAccessLink } from "../shared/request-access-contract.js";
+import { isPubliclyTrackableRequest, normalizeRequestProtocol, readAccessLink } from "../shared/request-access-contract.js";
 import { BreedsConfig } from "./features/breeds/breeds-config";
 import { NeighborhoodsConfig } from "./features/neighborhoods/neighborhoods-config";
 import { useNeighborhoodCatalog } from "./features/neighborhoods/use-neighborhood-catalog";
@@ -192,6 +191,7 @@ import type { FollowUpValue } from "./features/request-follow-up/follow-up";
 import { useFollowUpPolicy } from "./features/request-follow-up/use-follow-up-policy";
 import { RequesterStep } from "./features/request-requester/requester-step";
 import { RequestDoneCard } from "./features/request-requester/request-done-card";
+import { RequestRequirementDownload } from "./features/request-requester/request-requirement-download";
 import { MUNICIPALITY_OPTION } from "./features/registered-animals/use-request-options";
 import { WhatsappIntegrationTab } from "./features/whatsapp-integration/whatsapp-integration-tab";
 import { AnimalTutorship, tutorshipRequiresTutor } from "../shared/request-tutorship-contract.js";
@@ -205,7 +205,7 @@ import { SmsSettings } from "./features/sms/sms-settings";
 import { EmailIntegrationTab } from "./features/email/email-integration-tab";
 import { IntegrationConfigItem } from "../shared/config-permission-contract.js";
 import { canUseIntegration, integrationTabItems } from "./features/integrations/integration-access";
-import { RequestAccess } from "./features/request-access/request-access";
+import { PublicRequestTracking } from "./features/request-access/public-request-tracking";
 import { PublicReportPanel } from "./features/complaint/public-report-panel";
 import { registrationContactIssues } from "./features/tutor-access/registration-contact-fields";
 import { PasswordChangeForm } from "./features/tutor-access/password-change-form";
@@ -1290,8 +1290,7 @@ function canManagePublicAnimalFlows(role = "") {
   ].includes(normalizeText(role));
 }
 
-// "Acompanhar solicitação": opened by its button, by the link of the notice "Solicitação registrada" and by "Criar minha senha" on
-// the last screen of a request.
+// Public tracking opens from the menu, the registration notice, or the request receipt.
 const REQUEST_ACCESS_SERVICE = "request_access";
 
 const publicHomeServices = [
@@ -1674,8 +1673,8 @@ function LoginView({ onLogin, accessLink = null, onProcedureIntent, onAccessRequ
   const [authEntry, setAuthEntry] = useState<AuthEntryContext | null>(null);
   const [authEntryError, setAuthEntryError] = useState("");
   const [activePublicService, setActivePublicService] = useState<string | null>(accessLink ? REQUEST_ACCESS_SERVICE : null);
-  // What "Acompanhar solicitação" opens with: the CPF of the request just sent.
-  const [accessPrefill, setAccessPrefill] = useState<{ cpf: string } | null>(null);
+  const [trackingPrefill, setTrackingPrefill] = useState<{ municipalityId: string; protocol: string } | null>(null);
+  const initialProtocol = trackingPrefill?.municipalityId === selectedMunicipalityId ? trackingPrefill.protocol : "";
   const [procedurePrefill, setProcedurePrefill] = useState<AnyRecord | null>(null);
   const [publicServiceDone, setPublicServiceDone] = useState<AnyRecord | null>(null);
   const [publicServiceScheduleDays, setPublicServiceScheduleDays] = useState(scheduleDays);
@@ -1753,6 +1752,7 @@ function LoginView({ onLogin, accessLink = null, onProcedureIntent, onAccessRequ
   }
 
   function openPublicService(serviceId: string) {
+    setTrackingPrefill(null);
     setProcedurePrefill(null);
     setPublicServiceDone(null);
     setActivePublicService(serviceId);
@@ -1766,15 +1766,14 @@ function LoginView({ onLogin, accessLink = null, onProcedureIntent, onAccessRequ
     scrollPublicPageToTop();
   }
 
-  function openRequestAccess(prefill: { cpf: string }) {
-    setAccessPrefill(prefill);
-    setPublicServiceDone(null);
-    setActivePublicService(REQUEST_ACCESS_SERVICE);
-    scrollPublicPageToTop();
+  function trackCreatedRequest(protocol: string) {
+    openPublicService(REQUEST_ACCESS_SERVICE);
+    setTrackingPrefill({ municipalityId: selectedMunicipalityId, protocol });
   }
 
   function closePublicService() {
     setActivePublicService(null);
+    setTrackingPrefill(null);
     setProcedurePrefill(null);
     setPublicServiceDone(null);
     scrollPublicPageToTop();
@@ -1872,8 +1871,8 @@ function LoginView({ onLogin, accessLink = null, onProcedureIntent, onAccessRequ
                 createRequirement={() => createRequestDocumentDataUrl(publicServiceDone, activeMunicipality)}
                 closeLabel="Voltar ao início"
                 onClose={closePublicService}
-                onCreatePassword={publicServiceDone.cpf && isProcedureRequest(publicServiceDone.request_type)
-                  ? () => openRequestAccess({ cpf: onlyDigits(String(publicServiceDone.cpf)) }) : undefined}
+                onTrack={isPubliclyTrackableRequest(publicServiceDone) && normalizeRequestProtocol(publicServiceDone.protocol)
+                  ? () => trackCreatedRequest(publicServiceDone.protocol) : undefined}
               />
             ) : (procedureService || activePublicService === "report") && !selectedMunicipalityId ? (
               <p role="status">Selecione o município na página para continuar.</p>
@@ -1913,12 +1912,11 @@ function LoginView({ onLogin, accessLink = null, onProcedureIntent, onAccessRequ
             ) : activePublicService === "credential" ? (
               <PublicAccessRequestForm onSubmit={onAccessRequest} municipalityId={selectedMunicipalityId} neighborhoods={neighborhoodCatalog.items} />
             ) : activePublicService === REQUEST_ACCESS_SERVICE ? (
-              <RequestAccess
-                key={`${selectedMunicipalityId}:${accessPrefill?.cpf || ""}`}
-                municipalityId={selectedMunicipalityId}
-                initialCpf={accessPrefill?.cpf}
-                createRequirement={(request) => createRequestDocumentDataUrl(request, activeMunicipality)}
-                onSession={onLogin}
+              <PublicRequestTracking
+                key={`${activeMunicipality?.id || ""}:${initialProtocol}`}
+                municipalityId={activeMunicipality?.active === false ? "" : activeMunicipality?.id || ""}
+                municipalityName={activeMunicipality?.name}
+                initialProtocol={initialProtocol}
                 onLogin={() => openAuthEntry(AuthEntryOrigin.REQUEST_ACCESS)}
               />
             ) : activePublicService === "report" ? (
@@ -1985,7 +1983,8 @@ function LoginView({ onLogin, accessLink = null, onProcedureIntent, onAccessRequ
         />
       )}
       <PwaInstallPrompt visible={!activePublicService} />
-{authEntry && <AuthEntry key={authEntryKey(authEntry)} audience={authEntry.audience} municipalityId={authEntry.municipalityId} onLogin={onLogin} onClose={closeAuthEntry} />}
+      {authEntry && <AuthEntry key={authEntryKey(authEntry)} audience={authEntry.audience} municipalityId={authEntry.municipalityId}
+        allowFirstAccess={authEntry.origin === AuthEntryOrigin.REQUEST_ACCESS} onLogin={onLogin} onClose={closeAuthEntry} />}
     </main>
   );
 }
@@ -2188,6 +2187,8 @@ function TutorDashboard({ requests, currentUser }: AnyRecord) {
               </div>
 
               <div className="prontuario-modal-body">
+                {isProcedureRequest(req.request_type || req.type) && <RequestRequirementDownload key={req.id} protocol={req.protocol}
+                  createRequirement={async () => createRequestDocumentDataUrl(req, await loadMunicipalityRecord(currentUser.municipalityId || ""))} />}
                 <div className="prontuario-section">
                   <span className="prontuario-section-label">Animal</span>
                   <div className="prontuario-grid">
@@ -2512,7 +2513,7 @@ function NewRequest({
     if (animalPhotoLoading) issues.push("Aguarde a leitura da foto do animal.");
     if (onRegisteredAnimal && !firstRequest) issues.push("Informe como deseja solicitar.");
     if (!tutorshipFixed && !tutorship) issues.push("Informe se o animal tem alguém que cuida dele.");
-    if (followUp.enabled === null) issues.push("Informe se quer acompanhar a solicitação.");
+    if (followUp.enabled === null) issues.push("Informe se quer receber avisos sobre a solicitação.");
     const filledAnimals = animals.length > 0 ? animals : [{}];
     if (registered && (contextLoading || registeredContext.eligibility?.canSubmit === false)) issues.push(registeredContext.eligibility?.reason || "Aguarde a validação do cadastro ou procure o atendimento.");
 

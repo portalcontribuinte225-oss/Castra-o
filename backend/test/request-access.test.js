@@ -11,6 +11,9 @@ import { createAccessToken, readAccessToken } from "../src/services/request-acce
 import { AuthPurpose, AUTH_CHALLENGE_SECONDS, AUTH_RETRY_SECONDS } from "../../shared/auth-contract.js";
 import { NotificationChannel } from "../../shared/notification-contract.js";
 import { REQUEST_ACCESS_TOKEN_SECONDS } from "../../shared/request-access-contract.js";
+import { RequestKind, RequestStatus } from "../../shared/request-contract.js";
+import { RequestHistoryCategory, RequestScheduleHistoryTitle } from "../../shared/request-history-contract.js";
+import { POSITIVE_CLOSURE } from "../../shared/request-procedure-contract.js";
 
 const MUNICIPALITY = "11111111-1111-4111-8111-111111111111";
 const OTHER_MUNICIPALITY = "22222222-2222-4222-8222-222222222222";
@@ -92,6 +95,12 @@ async function fixture(t, { rows = [accessRow()], profiles = [], channels = ALL_
     if (sql.includes("WHERE r.id = $1 AND r.municipality_id = $2")) {
       const row = requests.get(values[0]);
       return { rows: row && row.municipality_id === values[1] && row.municipality_active ? [project(row, sql)] : [] };
+    }
+    if (sql.includes("r.protocol = $2")) {
+      assert.match(sql, /r\.municipality_id = \$1.*m\.active = TRUE.*r\.is_confidential IS NOT TRUE/);
+      const row = [...requests.values()].find((item) => item.municipality_id === values[0] && item.protocol === values[1]
+        && item.municipality_active && !item.is_confidential);
+      return { rows: row ? [project(row, sql)] : [] };
     }
     if (sql.startsWith("UPDATE request_tracking_challenges SET consumed_at = $1 WHERE request_id")) {
       for (const challenge of challenges.values()) if (challenge.request_id === values[1] && !challenge.consumed_at) challenge.consumed_at = values[0];
@@ -175,7 +184,7 @@ async function fixture(t, { rows = [accessRow()], profiles = [], channels = ALL_
     channels: (municipalityId) => request(`/channels?municipalityId=${encodeURIComponent(municipalityId)}`),
     start: (body) => request("/challenges", { method: "POST", body }),
     confirm: (id, body) => request(`/challenges/${id}/confirm`, { method: "POST", body }),
-    view: (token) => request("/request", { token }),
+    status: (municipalityId, protocol) => request(`/status?${new URLSearchParams({ municipalityId, protocol })}`),
     createPassword: (token, password) => request("/password", { method: "POST", token, body: { password } }),
     flush: async () => { while (scheduled.length) await scheduled.shift()(); },
   };
@@ -184,11 +193,61 @@ async function fixture(t, { rows = [accessRow()], profiles = [], channels = ALL_
 const accessToken = (overrides = {}) => createAccessToken({ requestId: REQUEST_ID, municipalityId: MUNICIPALITY, channel: NotificationChannel.EMAIL,
   contact: accessContactDigest(NotificationChannel.EMAIL, EMAIL), cpfDigest: accessCpfDigest(CPF), ...overrides });
 
+test("public status selects one municipality and publishes only dated movements, including a request without a tutor", async (t) => {
+  const rows = [accessRow({ cpf: null, phone: null, tutor_email: null, origin: "INTERNA", status: RequestStatus.COMPLETED,
+    animal_microchip: "PRIVATE_CHIP", workflow_data: { followUp: { enabled: false } },
+    history: [
+      { category: RequestHistoryCategory.SCHEDULE, title: RequestScheduleHistoryTitle.CONFIRMED, at: "2026-11-03T01:30:00Z", notes: "PRIVATE_SCHEDULE", by: "PRIVATE_STAFF" },
+      { category: RequestHistoryCategory.SCHEDULE, title: RequestScheduleHistoryTitle.CHANGED, at: "2026-11-03T11:00:00Z", notes: "PRIVATE_REASON" },
+      { category: RequestHistoryCategory.PROCESS, title: POSITIVE_CLOSURE, at: "2026-11-04T16:00:00Z", notes: "PRIVATE_RESULT" },
+      { title: "PRIVATE_NOTE", notes: "Agendamento confirmado", at: "2026-11-04T17:00:00Z" },
+      { category: RequestHistoryCategory.SCHEDULE, title: RequestScheduleHistoryTitle.CONFIRMED, at: "2026-11-04T18:00:00Z", notification: true },
+      { category: RequestHistoryCategory.SCHEDULE, title: RequestScheduleHistoryTitle.CHANGED, at: "unknown" },
+    ] }), laterRow({ municipality_id: OTHER_MUNICIPALITY, protocol: PROTOCOL, history: [], status: RequestStatus.CANCELLED })];
+  const f = await fixture(t, { rows, channels: [] });
+  const response = await f.status(MUNICIPALITY, ` #${PROTOCOL} `);
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.deepEqual([response.status, response.body], [200, { protocol: PROTOCOL, status: RequestStatus.COMPLETED, events: [
+    { type: "received", date: "2026-11-01" }, { type: "schedule-confirmed", date: "2026-11-02" },
+    { type: "date-changed", date: "2026-11-03" }, { type: "completed", date: "2026-11-04" },
+  ] }]);
+  const other = await f.status(OTHER_MUNICIPALITY, PROTOCOL);
+  assert.deepEqual([other.status, other.body], [200, { protocol: PROTOCOL, status: RequestStatus.CANCELLED, events: [{ type: "received", date: "2026-11-05" }] }]);
+  assert.equal(f.deliveries.length + f.challenges.size + f.channelReads.length, 0);
+});
+
+test("public status treats confidential, unsupported, inactive and missing requests alike", async (t) => {
+  const base = [
+    { request_type: RequestKind.COMPLAINT }, { request_type: RequestKind.TRANSFER }, { request_type: RequestKind.DEATH },
+    { is_confidential: true }, { municipality_active: false }, { municipality_id: OTHER_MUNICIPALITY },
+  ];
+  const rows = base.map((overrides, index) => accessRow({ ...overrides, id: randomUUID(), protocol: `00012${index}/2026` }));
+  const f = await fixture(t, { rows });
+  assert.equal((await f.status("not-a-uuid", PROTOCOL)).status, 400);
+  assert.equal((await f.status(MUNICIPALITY, "123")).status, 400);
+  assert.equal(f.calls.length, 0);
+  const missing = await f.status(MUNICIPALITY, "000199/2026");
+  assert.equal(missing.status, 404);
+  for (const row of rows) {
+    const response = await f.status(MUNICIPALITY, row.protocol);
+    assert.deepEqual([response.status, response.body], [404, missing.body]);
+  }
+});
+
+test("the public lookup limit counts attempts even when the protocol changes", async (t) => {
+  const f = await fixture(t);
+  for (let index = 0; index < 60; index += 1) {
+    assert.equal((await f.status(MUNICIPALITY, `${String(index + 1).padStart(6, "0")}/2026`)).status, 404);
+  }
+  assert.equal((await f.status(MUNICIPALITY, PROTOCOL)).status, 429);
+  assert.equal(f.calls.filter(({ sql }) => sql.includes("r.protocol = $2")).length, 60);
+});
+
 // A code sent for the request, with a known value.
-function accessChallenge(f, code = "123456") {
-  const challenge = { id: randomUUID(), request_id: REQUEST_ID, municipality_id: MUNICIPALITY, channel: NotificationChannel.EMAIL,
+function accessChallenge(f, code = "123456", request = f.requests.get(REQUEST_ID)) {
+  const challenge = { id: randomUUID(), request_id: request.id, municipality_id: request.municipality_id, channel: NotificationChannel.EMAIL,
     expires_at: new Date(Date.now() + 600_000), attempts: 0, consumed_at: null, delivery: null };
-  challenge.digest = trackingChallengeDigest(challenge, code, CPF, accessContactDigest(NotificationChannel.EMAIL, EMAIL));
+  challenge.digest = trackingChallengeDigest(challenge, code, request.cpf, accessContactDigest(NotificationChannel.EMAIL, request.tutor_email));
   f.challenges.set(challenge.id, challenge);
   return challenge;
 }
@@ -226,7 +285,7 @@ test("only a CPF with a procedure request that has a contact of the chosen kind 
   await f.flush();
   assert.equal(f.deliveries.length, 1);
   const [delivery] = f.deliveries;
-  assert.equal(delivery.purpose, AuthPurpose.REQUEST_TRACKING, "the code is the message \"Acesso à solicitação\"");
+  assert.equal(delivery.purpose, AuthPurpose.REQUEST_TRACKING, "the code is the message \"Primeiro acesso\"");
   assert.deepEqual([delivery.municipalityId, delivery.channel, delivery.email, delivery.phone], [MUNICIPALITY, NotificationChannel.EMAIL, EMAIL, ""]);
   assert.match(delivery.code, /^\d{6}$/);
   for (const response of responses) assert.doesNotMatch(JSON.stringify(response.body), new RegExp(`${delivery.code}|${CPF}`));
@@ -278,7 +337,7 @@ test("the resend cooldown answers a known and an unknown CPF alike", async (t) =
   assert.deepEqual([invented.status, invented.body], [429, known.body]);
 });
 
-test("the code opens the requests only with the CPF again, and a wrong CPF spends an attempt", async (t) => {
+test("the first-access code requires the CPF again, and a wrong CPF spends an attempt", async (t) => {
   const f = await fixture(t);
   const challenge = accessChallenge(f);
   for (const cpf of [undefined, "", "123"]) assert.equal((await f.confirm(challenge.id, { code: "123456", cpf })).status, 400, String(cpf));
@@ -291,6 +350,7 @@ test("the code opens the requests only with the CPF again, and a wrong CPF spend
   assert.equal(opened.status, 200);
   assert.equal(opened.headers.get("cache-control"), "no-store");
   assert.equal(opened.body.expiresIn, REQUEST_ACCESS_TOKEN_SECONDS);
+  assert.equal(opened.body.accountExists, false);
   assert.deepEqual(readAccessToken(opened.body.token), { requestId: REQUEST_ID, municipalityId: MUNICIPALITY, channel: NotificationChannel.EMAIL,
     contact: accessContactDigest(NotificationChannel.EMAIL, EMAIL), cpfDigest: accessCpfDigest(CPF), expiresAt: readAccessToken(opened.body.token).expiresAt });
   assert.equal(opened.body.token.includes(EMAIL), false);
@@ -314,57 +374,35 @@ test("an expired or forged access token is refused", async (t) => {
   const sms = accessToken({ channel: NotificationChannel.SMS });
   const legacy = accessToken({ cpfDigest: undefined });
   for (const token of [old, sms, legacy, `${access}x`, access.replace(/^./, "A"), "", undefined]) {
-    const response = await f.view(token);
+    const response = await f.createPassword(token, "senha do tutor");
     assert.deepEqual([response.status, response.body.error], [401, "Acesso expirado. Solicite um novo código."]);
   }
-  assert.equal((await f.view(access)).status, 200);
+  assert.equal((await f.createPassword(access, "senha do tutor")).status, 201);
 });
 
-test("the view lists the requests of the CPF that share the contact of the code, the most recent first, with where each stands", async (t) => {
-  const rows = [
-    accessRow(), laterRow(),
-    accessRow({ id: randomUUID(), protocol: "000150/2026", tutor_email: "someone@example.com", created_at: new Date("2026-11-07T10:00:00Z") }),
-    accessRow({ id: randomUUID(), protocol: "000151/2026", cpf: OTHER_CPF }),
-    accessRow({ id: randomUUID(), protocol: "000152/2026", request_type: "DENUNCIA" }),
-    accessRow({ id: randomUUID(), protocol: "000153/2026", municipality_id: OTHER_MUNICIPALITY }),
-  ];
-  const f = await fixture(t, { rows });
-  const response = await f.view(accessToken());
-  assert.equal(response.status, 200);
-  assert.equal(response.headers.get("cache-control"), "no-store");
-  assert.deepEqual(response.body.account, { exists: false });
-  assert.deepEqual(response.body.requests.map(({ protocol }) => protocol), ["000140/2026", PROTOCOL]);
-  const [later, first] = response.body.requests;
-  assert.deepEqual([later.status, later.documents], ["AGENDADA", { total: 3, approved: 1, needsCorrection: 1, pending: 1 }]);
-  assert.deepEqual(first.documents, { total: 1, approved: 0, needsCorrection: 0, pending: 1 });
-  assert.equal(first.updated_at, "2026-11-02T10:00:00.000Z");
-  assert.deepEqual([first.cpf, first.tutor_name, first.tutor_email, first.phone, first.origin], [CPF, "Tutor Example", EMAIL, PHONE, "PUBLICA"]);
-  assert.equal(first.signed_at, "2026-11-01T10:00:00.000Z");
-  assert.deepEqual(first.animals, [{ name: "Rex", species: "Cão", sex: "Macho", size: "Pequeno", breedType: "Indefinida", breedDescription: "", coat: "", birthDate: "",
-    age: "", weight: "", dewormed: "", vaccinated: "", illnessHistory: "", food: "", hasChip: "", microchip: "", requestTypeIds: ["castration"] }]);
-  assert.deepEqual(first.workflow_data, { scheduleSlotTime: "09:00", requestTypeIds: ["castration"], requestTypeNames: ["Castração"] });
-  assert.doesNotMatch(JSON.stringify(response.body), /PRIVATE|followUp|animal-1|history|notes|dataUrl|someone@/);
+test("confirmation tells a verified person whether an account already exists", async (t) => {
+  const linked = accessRow({ id: LATER_ID, protocol: "000127/2026", cpf: OTHER_CPF, tutor_id: randomUUID() });
+  const f = await fixture(t, { rows: [accessRow(), linked], profiles: [{ user_id: randomUUID(), municipality_id: MUNICIPALITY, cpf: CPF }] });
+  for (const request of f.requests.values()) {
+    const challenge = accessChallenge(f, "123456", request);
+    const confirmed = await f.confirm(challenge.id, { code: "123456", cpf: request.cpf });
+    assert.equal(confirmed.status, 200);
+    assert.deepEqual(Object.keys(confirmed.body).sort(), ["accountExists", "expiresIn", "token"]);
+    assert.equal(confirmed.body.accountExists, true);
+  }
 });
 
-test("the view says when the CPF already has an account, or the request of the code already has its tutor", async (t) => {
-  const f = await fixture(t, { rows: [accessRow(), accessRow({ id: "55555555-5555-4555-8555-555555555555", protocol: "000127/2026", cpf: OTHER_CPF, tutor_id: randomUUID() })],
-    profiles: [{ user_id: randomUUID(), municipality_id: MUNICIPALITY, cpf: CPF }] });
-  assert.deepEqual((await f.view(accessToken())).body.account, { exists: true });
-  assert.deepEqual((await f.view(accessToken({ requestId: "55555555-5555-4555-8555-555555555555", cpfDigest: accessCpfDigest(OTHER_CPF) }))).body.account, { exists: true });
-});
-
-test("the latest 20 matching requests are returned even when more recent requests have a different contact", async (t) => {
-  const rows = [accessRow(), ...Array.from({ length: 72 }, (_, index) => accessRow({
-    id: randomUUID(), protocol: String(index), created_at: new Date(Date.UTC(2026, 10, index + 3)),
+test("account creation links up to 20 matching requests even past recent requests that use another contact", async (t) => {
+  const matching = Array.from({ length: 72 }, (_, index) => accessRow({
+    id: randomUUID(), created_at: new Date(Date.UTC(2026, 10, index + 3)),
     tutor_email: index < 21 ? EMAIL : "other@example.com",
-  }))];
-  const f = await fixture(t, { rows });
-  const response = await f.view(accessToken());
-  assert.equal(response.status, 200);
-  assert.deepEqual(response.body.requests.map(({ protocol }) => protocol), Array.from({ length: 20 }, (_, index) => String(20 - index)));
+  }));
+  const f = await fixture(t, { rows: [accessRow(), ...matching] });
+  assert.equal((await f.createPassword(accessToken(), "senha do tutor")).status, 201);
+  assert.deepEqual(f.audits.at(-1).changes.linkedRequests, matching.slice(1, 21).reverse().map(({ id }) => id));
 });
 
-test("the password creates the account from the request of the code, confirms only its contact, links the requests shown and signs in", async (t) => {
+test("the password creates the account from the request of the code, confirms only its contact, links matching requests and signs in", async (t) => {
   const otherContact = accessRow({ id: randomUUID(), protocol: "000150/2026", tutor_email: "someone@example.com" });
   const f = await fixture(t, { rows: [accessRow(), laterRow(), otherContact] });
   assert.equal((await f.createPassword(accessToken(), "curta")).status, 400);
@@ -396,10 +434,10 @@ test("a changed contact or CPF invalidates the pending code and blocks an open a
   const request = f.requests.get(REQUEST_ID);
   const token = accessToken();
   for (const change of [{ tutor_email: "new@example.com" }, { cpf: OTHER_CPF }]) {
+    Object.assign(request, { tutor_email: EMAIL, cpf: CPF });
     const challenge = accessChallenge(f);
     Object.assign(request, { tutor_email: EMAIL, cpf: CPF }, change);
     assert.equal((await f.confirm(challenge.id, { code: "123456", cpf: request.cpf })).status, 400);
-    assert.equal((await f.view(token)).status, 404);
     assert.equal((await f.createPassword(token, "senha do tutor")).status, 404);
   }
   assert.equal(f.users.size, 0);
@@ -426,16 +464,16 @@ test("a request that already has its tutor is never taken over by a new account"
   assert.equal(f.users.size, 0);
 });
 
-test("the whole first access: code by SMS, CPF and code, the requests, then the password", async (t) => {
+test("the whole first access uses a code by SMS and returns only what is needed to create the password", async (t) => {
   const f = await fixture(t);
   const started = await f.start({ ...START, channel: NotificationChannel.SMS });
   await f.flush();
   assert.deepEqual([f.deliveries[0].channel, f.deliveries[0].phone], [NotificationChannel.SMS, PHONE]);
   const confirmed = await f.confirm(started.body.challengeId, { code: f.deliveries[0].code, cpf: START.cpf });
   assert.equal(confirmed.status, 200);
-  const opened = await f.view(confirmed.body.token);
-  assert.deepEqual([opened.body.requests.map(({ protocol }) => protocol), opened.body.account.exists], [[PROTOCOL], false]);
+  assert.deepEqual(Object.keys(confirmed.body).sort(), ["accountExists", "expiresIn", "token"]);
+  assert.equal(confirmed.body.accountExists, false);
+  assert.equal((await f.request("/request", { token: confirmed.body.token })).status, 404);
   assert.equal((await f.createPassword(confirmed.body.token, "senha do tutor")).status, 201);
   assert.deepEqual([f.profiles[0].emailVerified, f.profiles[0].phoneVerified], [false, true]);
-  assert.equal((await f.view(confirmed.body.token)).body.account.exists, true);
 });

@@ -378,7 +378,7 @@ test("each code template turns on and resolves only its own code", async () => {
   const setActive = (template, active) => setWhatsappTemplateActive({ ...template, municipalityId, active, database });
   const current = () => database.store.get(`${WHATSAPP_ACTIVE_TEMPLATES_CONFIG_KEY}:${municipalityId}`).active;
 
-  assert.equal(buildTemplateRows(catalogOf(accessTemplate), {})[0].label, "Acesso à solicitação");
+  assert.equal(buildTemplateRows(catalogOf(accessTemplate), {})[0].label, "Primeiro acesso");
   await setActive(access, true);
   assert.deepEqual(current(), { [AuthPurpose.REQUEST_TRACKING]: access });
   assert.equal((await resolve(AuthPurpose.REQUEST_TRACKING)).template.name, access.name);

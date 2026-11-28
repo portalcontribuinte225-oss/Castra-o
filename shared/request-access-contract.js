@@ -1,9 +1,29 @@
-// How long the page "Acompanhar solicitação" stays open after the code: enough to see the requests, download their documents and
-// create the password. It opens the requests of one CPF in one municipality and is never a session.
+import { isProcedureRequest } from "./request-contract.js";
+
+// Time to create a password after verifying the contact. This token cannot open a tutor session by itself.
 export const REQUEST_ACCESS_TOKEN_SECONDS = 900;
 
 // The code sent to open the page: six digits.
 export const ACCESS_CODE_PATTERN = /^\d{6}$/;
+
+export function normalizeRequestProtocol(value) {
+  if (typeof value !== "string" || value.length > 32) return "";
+  const protocol = value.trim().replace(/^#\s*/, "");
+  return /^\d{6,10}\/\d{4}$/.test(protocol) ? protocol : "";
+}
+
+export function isPubliclyTrackableRequest(request) {
+  return Boolean(request && !request.is_confidential && typeof request.request_type === "string"
+    && request.request_type.trim() && isProcedureRequest(request.request_type.trim().toUpperCase()));
+}
+
+export const PublicRequestEvent = Object.freeze({
+  RECEIVED: "received",
+  SCHEDULE_CONFIRMED: "schedule-confirmed",
+  DATE_CHANGED: "date-changed",
+  COMPLETED: "completed",
+  CLOSED: "closed",
+});
 
 // The address that opens that page: `/?m=<municipality slug>&acessar`.
 export const AccessLinkParam = Object.freeze({ MUNICIPALITY: "m", ACCESS: "acessar" });
@@ -30,8 +50,7 @@ export function buildAccessUrl({ publicUrl, slug }) {
   return base.protocol === "https:" || base.protocol === "http:" ? `${base.origin}${path}` : "";
 }
 
-// What an address brings: null when it is not an access link; otherwise the slug, empty when malformed, so a bad link still opens
-// the page. Links sent before the access by CPF carried the protocol as the value of `acessar`; it is ignored.
+// Links from registration notices open the public protocol form in the indicated municipality.
 export function readAccessLink(search) {
   const params = new URLSearchParams(typeof search === "string" ? search : "");
   if (!params.has(AccessLinkParam.ACCESS)) return null;

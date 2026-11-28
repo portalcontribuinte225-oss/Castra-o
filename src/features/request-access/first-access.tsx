@@ -2,14 +2,12 @@ import React, { useState } from "react";
 import { validateNewPassword } from "../../../shared/auth-contract.js";
 import { NotificationChannel } from "../../../shared/notification-contract.js";
 import { Button } from "../../components/button";
-import { Card } from "../../components/card";
 import { Input } from "../../components/input";
 import { CompactChoiceField } from "../../components/ui";
 import { formatCpf, onlyDigits } from "../../utils";
 import type { SessionUser } from "../tutor-access/auth-types";
 import { AccessStep } from "./access-state";
-import type { AccessChannel, AccessedRequest } from "./access-types";
-import { AccessedRequestCard } from "./accessed-request-card";
+import type { AccessChannel } from "./access-types";
 import { useRequestAccess } from "./use-request-access";
 
 const channelLabels: Record<AccessChannel, string> = {
@@ -20,42 +18,27 @@ const channelNames: Record<AccessChannel, string> = {
 };
 const fieldLabel = "tw:grid tw:gap-1.5 tw:text-sm tw:font-medium tw:text-ui-ink";
 
-interface RequestAccessProps {
+interface FirstAccessProps {
   municipalityId: string;
-  // From the last screen of the request; the code is always asked.
-  initialCpf?: string;
-  // Makes the request document (a PDF, as a data URL) of one of the requests.
-  createRequirement: (request: AccessedRequest) => Promise<string>;
   onSession: (user: SessionUser) => void;
-  onLogin: () => void;
+  onBack: () => void;
 }
 
-// "Acompanhar solicitação": the tutor's CPF and a code sent, by the channel the person chooses, to the contact of a request open the
-// requests of that CPF with the same contact, their request documents and, on the first access, the creation of the tutor's password.
-export function RequestAccess({ municipalityId, initialCpf = "", createRequirement, onSession, onLogin }: RequestAccessProps) {
-  const access = useRequestAccess(municipalityId, { cpf: initialCpf });
-  if (!municipalityId) return <p role="status">Selecione o município na página para acompanhar sua solicitação.</p>;
-  if (access.step === AccessStep.VERIFIED && access.view) {
-    const { requests, account } = access.view;
-    return <div className="tw:grid tw:gap-4">
-      {requests.length === 0 && <p role="status">Nenhuma solicitação encontrada.</p>}
-      {requests.map((request) => <AccessedRequestCard key={request.protocol} request={request} createRequirement={() => createRequirement(request)} />)}
-      <Card as="section" className="tw:grid tw:gap-4 tw:p-4 tw:sm:p-6" aria-label="Seu acesso">
-        {account.exists ? <>
-          <p>Este CPF já tem acesso neste município. Entre com seu CPF e sua senha.</p>
-          {access.error && <p className="form-error" role="alert">{access.error}</p>}
-          <Button className="tw:justify-self-end tw:max-sm:w-full" onClick={onLogin}>Entrar</Button>
-        </> : <PasswordCreation loading={access.loading} error={access.error} onSubmit={async (password) => {
-          const user = await access.createPassword(password);
-          if (user) onSession(user);
-        }} />}
-      </Card>
-    </div>;
+export function FirstAccess({ municipalityId, onSession, onBack }: FirstAccessProps) {
+  const access = useRequestAccess(municipalityId);
+  if (access.step === AccessStep.VERIFIED) {
+    return access.accountExists ? <div className="tw:grid tw:gap-4">
+      <p role="status">Este CPF já tem acesso neste município. Entre com seu CPF e sua senha.</p>
+      <Button onClick={onBack}>Voltar para entrar</Button>
+    </div> : <PasswordCreation loading={access.loading} error={access.error} onSubmit={async (password) => {
+      const user = await access.createPassword(password);
+      if (user) onSession(user);
+    }} />;
   }
   const coding = access.step === AccessStep.CODE;
   const waiting = access.clock.retryIn > 0;
   const { channels, loading: channelsLoading, error: channelsError, retry } = access.availableChannels;
-  return <form className="tw:grid tw:gap-4" aria-label="Acompanhar solicitação" aria-busy={access.loading} onSubmit={(event) => { event.preventDefault(); void (coding ? access.open() : access.send()); }}>
+  return <form className="tw:grid tw:gap-4" aria-label="Primeiro acesso" aria-busy={access.loading} onSubmit={(event) => { event.preventDefault(); void (coding ? access.confirm() : access.send()); }}>
     {coding && <h3 className="tw:m-0 tw:text-lg tw:font-semibold">Digite o código</h3>}
     {!coding && <>
       <p>Informe o CPF do tutor. Enviamos um código para o contato informado na solicitação.</p>
@@ -68,14 +51,14 @@ export function RequestAccess({ municipalityId, initialCpf = "", createRequireme
         : channels.length === 0 ? <p role="status">No momento não é possível enviar o código. Procure o atendimento do município.</p>
         : <CompactChoiceField label="Receber o código por" value={access.channel} options={channels.map((value) => ({ value, label: channelLabels[value] }))} onChange={(channel: AccessChannel) => access.edit({ channel })} />}
       <Button type="submit" className="tw:justify-self-end tw:max-sm:w-full" disabled={access.loading || waiting || !access.channel || access.cpf.length !== 11}>{access.loading ? "Enviando..." : waiting ? `Aguarde ${access.clock.retryIn}s` : "Enviar código"}</Button>
-      <p className="whatsapp-note">Tem acesso de tutor? Use o botão Entrar.</p>
+      <Button variant="outline" onClick={onBack}>Já tenho senha</Button>
     </>}
     {coding && <>
       <p role="status">Se o CPF tiver solicitação, enviamos um código de 6 dígitos{access.channel ? ` por ${channelNames[access.channel]}` : ""} para o contato informado nela. Ele vale por 10 minutos.</p>
       <label className={fieldLabel}><span>Código recebido</span><Input inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={access.code} onChange={(event) => access.edit({ code: event.target.value.replace(/\D/g, "") })} disabled={access.loading} /></label>
       {access.clock.expiresIn === 0 && <p role="status">Código expirado. Peça um novo.</p>}
       <div className="tw:flex tw:flex-wrap tw:justify-end tw:gap-2">
-        <Button type="submit" disabled={access.loading || access.clock.expiresIn === 0 || access.code.length !== 6}>{access.loading ? "Conferindo..." : "Ver solicitações"}</Button>
+        <Button type="submit" disabled={access.loading || access.clock.expiresIn === 0 || access.code.length !== 6}>{access.loading ? "Conferindo..." : "Confirmar código"}</Button>
         <Button variant="outline" disabled={access.loading || waiting} onClick={() => void access.send()}>{waiting ? `Reenviar em ${access.clock.retryIn}s` : "Reenviar código"}</Button>
         <Button variant="outline" disabled={access.loading} onClick={access.correct}>Corrigir dados</Button>
       </div>

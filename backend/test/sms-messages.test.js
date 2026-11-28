@@ -51,7 +51,7 @@ test("the texts are the agreed ones, in correct Portuguese", () => {
   assert.equal(buildSmsText(NotificationEvent.REQUEST_REJECTED, { ...full, reason: "" }), "Criciúma: sua solicitação foi indeferida. Fale com nossa equipe. Protocolo: 123/2026.");
   assert.equal(buildSmsText(AuthPurpose.PASSWORD_RESET, full), "Criciúma: use o código 123456 para redefinir sua senha. Válido por 10 minutos. Não compartilhe.");
   assert.equal(buildSmsText(AuthPurpose.VERIFY_PHONE, full), "Criciúma: use o código 123456 para confirmar seu telefone. Válido por 10 minutos. Não compartilhe.");
-  assert.equal(buildSmsText(AuthPurpose.REQUEST_TRACKING, full), "Criciúma: use o código 123456 para consultar sua solicitação. Válido por 10 minutos. Não compartilhe.");
+  assert.equal(buildSmsText(AuthPurpose.REQUEST_TRACKING, full), "Criciúma: use o código 123456 para confirmar seu primeiro acesso. Válido por 10 minutos. Não compartilhe.");
   assert.equal(buildSmsText(AuthPurpose.CONTACT_CHANGED, full), "Criciúma: seus contatos foram atualizados (e-mail). Se não foi você, fale com nossa equipe.");
 });
 

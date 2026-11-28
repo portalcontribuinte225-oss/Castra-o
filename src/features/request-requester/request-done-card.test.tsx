@@ -28,11 +28,11 @@ describe("the last screen of a request", () => {
     expect(markup()).not.toContain("avisos");
   });
 
-  it("offers to create the password only where it is given, after the request document, and never shows a password", () => {
-    const html = markup({ onCreatePassword: noop });
-    expect(html).toMatch(/data-ui-button=""[^>]*>Criar minha senha</);
-    expect(html.indexOf("Baixar requerimento")).toBeLessThan(html.indexOf("Criar minha senha"));
-    expect(markup()).not.toContain("Criar minha senha");
+  it("offers public tracking from the receipt even when notices are off", () => {
+    const html = markup({ onTrack: noop, followUp: { enabled: false } });
+    expect(html).toMatch(/data-ui-button=""[^>]*>Acompanhar pedido</);
+    expect(html).toContain("Baixar requerimento");
+    expect(markup()).not.toContain("Acompanhar pedido");
     expect(html).not.toMatch(/Senha inicial|senha temporária/i);
   });
 

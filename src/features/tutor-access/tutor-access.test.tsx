@@ -114,4 +114,11 @@ describe("tutor entry and validation", () => {
     expect(challengeWindow(challenge, 1000, 602000)).toEqual({ expiresIn: 0, retryIn: 0 });
     expect(challengeWindow(null, 1000, 1000)).toEqual({ expiresIn: 0, retryIn: 0 });
   });
+  it("exposes first access and recovery at the citizen entrance", () => {
+    const html = renderToStaticMarkup(<AuthEntry audience={AuthAudience.TUTOR} municipalityId="municipality-a"
+      allowFirstAccess onLogin={() => {}} onClose={() => {}} />);
+    expect(html).toContain("Acessar minha área");
+    expect(html).toContain("Primeiro acesso");
+    expect(html).toContain("Esqueci minha senha");
+  });
 });

@@ -1,16 +1,22 @@
 import { pool } from "../db/index.js";
 import { isProcedureRequest } from "../../../shared/request-contract.js";
 
-// What the access compares (the tutor's CPF and contacts), what the request document shows and the documents, only to count them.
-// Never the history, the notes or the photos. Only a request of an active municipality; the tenant scope stays explicit.
-const ACCESS_COLUMNS = `r.id, r.municipality_id, r.tutor_id, r.protocol, r.request_type, r.status, r.origin, r.created_at, r.updated_at, r.signed_at,
-  r.schedule_date, r.schedule_location_name, r.schedule_address, r.schedule_address_url, r.schedule_municipality, r.municipality,
-  r.responsible_unit, r.veterinarian, r.tutor_name, r.cpf, r.phone, r.tutor_email, r.cep, r.address, r.neighborhood, r.city, r.state,
-  r.animals, r.workflow_data, r.documents`;
+const ACCESS_COLUMNS = `r.id, r.municipality_id, r.tutor_id, r.request_type, r.tutor_name,
+  r.cpf, r.phone, r.tutor_email, r.cep, r.address, r.neighborhood, r.city, r.state`;
 const REQUEST_BATCH_SIZE = 20;
 
 // Only a request for a procedure has a tutor whose account can be born from it: a complaint, a death or a transfer never opens here.
 const accessible = (row) => (row && isProcedureRequest(row.request_type) ? row : null);
+
+export async function findPublicRequestStatus(municipalityId, protocol, database = pool) {
+  const { rows } = await database.query(
+    `SELECT r.protocol, r.status, r.created_at, r.request_type, r.history
+     FROM requests r JOIN municipalities m ON m.id = r.municipality_id
+     WHERE r.municipality_id = $1 AND r.protocol = $2 AND m.active = TRUE AND r.is_confidential IS NOT TRUE`,
+    [municipalityId, protocol],
+  );
+  return rows[0];
+}
 
 // The procedure requests of a CPF in an active municipality, the most recent first. The CPF is compared by its digits, however the
 // request kept it.
@@ -64,7 +70,7 @@ export async function insertTutorAccount(client, { request, name, cpf, email, ph
   return userId;
 }
 
-// A request the page showed, if it has no tutor yet, goes to the new account with its animals that have no tutor; requests of the
+// A matched request, if it has no tutor yet, goes to the new account with its animals that have no tutor; requests of the
 // same CPF with another contact stay as they are. The tutor of each animal is recorded the way a request of a logged tutor records it.
 export async function linkAccessRequest(client, { request, userId }) {
   await client.query("UPDATE requests SET tutor_id = $1, updated_at = NOW() WHERE id = $2 AND municipality_id = $3 AND tutor_id IS NULL",

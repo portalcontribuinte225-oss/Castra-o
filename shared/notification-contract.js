@@ -22,7 +22,7 @@ export const NotificationLabel = Object.freeze({
   [AuthPurpose.PASSWORD_RESET]: "Recuperação de senha",
   [AuthPurpose.VERIFY_EMAIL]: "Confirmação de contato",
   [AuthPurpose.VERIFY_PHONE]: "Confirmação de contato",
-  [AuthPurpose.REQUEST_TRACKING]: "Acesso à solicitação",
+  [AuthPurpose.REQUEST_TRACKING]: "Primeiro acesso",
   [AuthPurpose.CONTACT_CHANGED]: "Contato alterado",
 });
 
@@ -84,10 +84,10 @@ export function followUpContacts(value, { phoneEnabled = false } = {}) {
 // Accepting the follow-up needs at least one contact that can be reached, and a contact that is given must be valid.
 export function validateFollowUp(value, { phoneEnabled = false } = {}) {
   if (!value || typeof value !== "object" || Array.isArray(value) || typeof value.enabled !== "boolean") {
-    return "Informe se deseja acompanhar a solicitação.";
+    return "Informe se deseja receber avisos sobre a solicitação.";
   }
   if (!value.enabled) return "";
-  if (isFilled(value.email) && !isEmailAddress(value.email)) return "Informe um e-mail válido para acompanhar a solicitação.";
+  if (isFilled(value.email) && !isEmailAddress(value.email)) return "Informe um e-mail válido para receber avisos.";
   if (phoneEnabled && isFilled(value.phone) && !followUpContacts(value, { phoneEnabled }).phone) return MOBILE_PHONE_MESSAGE;
   const { email, phone } = followUpContacts(value, { phoneEnabled });
   return email || phone ? "" : "Informe ao menos um contato válido para receber os avisos.";

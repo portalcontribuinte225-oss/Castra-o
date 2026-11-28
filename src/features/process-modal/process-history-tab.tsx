@@ -6,6 +6,7 @@ import { Button } from "../../components/button";
 import type { ProcessHistoryEvent } from "./process-history";
 
 const dayFormat = new Intl.DateTimeFormat("pt-BR", { dateStyle: "long", timeZone: "America/Sao_Paulo" });
+const civilDayFormat = new Intl.DateTimeFormat("pt-BR", { dateStyle: "long", timeZone: "UTC" });
 const timeFormat = new Intl.DateTimeFormat("pt-BR", { timeStyle: "short", timeZone: "America/Sao_Paulo" });
 const categories = {
   [RequestHistoryCategory.PROCESS]: { label: "Processo", icon: History },
@@ -15,11 +16,11 @@ const categories = {
   [RequestHistoryCategory.HEALTH]: { label: "Saúde", icon: HeartPulse },
 };
 
-export function ProcessHistoryTimeline({ events }: { events: ProcessHistoryEvent[] }) {
+export function ProcessHistoryTimeline({ events, dateOnly = false }: { events: ProcessHistoryEvent[]; dateOnly?: boolean }) {
   const groups = new Map<string, ProcessHistoryEvent[]>();
   const recent = [...events].reverse().sort((first, second) => (second.at || "").localeCompare(first.at || ""));
   for (const event of recent) {
-    const day = event.at ? dayFormat.format(new Date(event.at)) : "Data não registrada";
+    const day = event.at ? (dateOnly ? civilDayFormat : dayFormat).format(new Date(event.at)) : "Data não registrada";
     const group = groups.get(day) || [];
     group.push(event);
     groups.set(day, group);
@@ -39,7 +40,7 @@ export function ProcessHistoryTimeline({ events }: { events: ProcessHistoryEvent
                 <div className="prm-history-entry">
                   <div className="prm-history-event-heading">
                     <strong>{label}</strong>
-                    {at && <time dateTime={at}>{timeFormat.format(new Date(at))}</time>}
+                    {at && !dateOnly && <time dateTime={at}>{timeFormat.format(new Date(at))}</time>}
                   </div>
                   {detail && <p>{detail}</p>}
                   <div className="prm-history-meta">

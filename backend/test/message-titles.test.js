@@ -6,7 +6,7 @@ import { WHATSAPP_TEMPLATE_PREFIX, whatsappUses } from "../../shared/whatsapp-te
 
 const TITLES = [
   "Solicitação registrada", "Agendamento confirmado", "Lembrete de procedimento", "Agendamento alterado", "Não comparecimento",
-  "Atendimento concluído", "Solicitação indeferida", "Recuperação de senha", "Confirmação de contato", "Acesso à solicitação", "Contato alterado",
+  "Atendimento concluído", "Solicitação indeferida", "Recuperação de senha", "Confirmação de contato", "Primeiro acesso", "Contato alterado",
 ];
 const TEMPLATES = [
   "castracao_solicitacao_registrada", "castracao_agendamento_confirmado", "castracao_lembrete_agendamento_procedimento",

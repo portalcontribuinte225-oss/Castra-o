@@ -1,54 +1,19 @@
 import { NotificationChannel } from "../../../shared/notification-contract.js";
+import type { PublicRequestEvent } from "../../../shared/request-access-contract.js";
+import type { RequestStatus } from "../../../shared/request-contract.js";
 
 export type AccessChannel = typeof NotificationChannel[keyof typeof NotificationChannel];
 
-// How many documents of the request were approved, need correction or are still under review.
-export interface AccessDocumentsSummary {
-  total: number;
-  approved: number;
-  needsCorrection: number;
-  pending: number;
-}
-
-// What the page shows of each of the tutor's own requests and what its request document needs, as the server projects it.
-export interface AccessedRequest {
+export interface PublicRequestStatus {
   protocol: string;
-  request_type: string;
-  status: string;
-  origin: string;
-  created_at: string | null;
-  updated_at: string | null;
-  signed_at: string | null;
-  schedule_date: string;
-  schedule_location_name: string;
-  schedule_address: string;
-  schedule_address_url: string;
-  schedule_municipality: string;
-  municipality: string;
-  responsible_unit: string;
-  veterinarian: string;
-  tutor_name: string;
-  cpf: string;
-  phone: string;
-  tutor_email: string;
-  cep: string;
-  address: string;
-  neighborhood: string;
-  city: string;
-  state: string;
-  animals: Array<Record<string, unknown>>;
-  workflow_data: Record<string, unknown>;
-  documents: AccessDocumentsSummary;
-}
-
-export interface AccessView {
-  requests: AccessedRequest[];
-  account: { exists: boolean };
+  status: typeof RequestStatus[keyof typeof RequestStatus];
+  events: { type: typeof PublicRequestEvent[keyof typeof PublicRequestEvent]; date: string }[];
 }
 
 export interface AccessSession {
   token: string;
   expiresIn: number;
+  accountExists: boolean;
 }
 
 export interface AccessStartBody {
