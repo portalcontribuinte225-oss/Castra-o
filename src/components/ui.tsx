@@ -145,8 +145,8 @@ export function ModalHeader({ title, subtitle, onClose, actions, icon: Icon, app
   );
 }
 
-export function StatusBadge({ status, className = "" }: AnyRecord) {
-  return <span className={`status-badge status-${status} ${className}`}>{statusLabels[status] || status}</span>;
+export function StatusBadge({ status, label, className = "" }: AnyRecord) {
+  return <span className={`status-badge status-${status} ${className}`}>{label || statusLabels[status] || status}</span>;
 }
 
 export const configFieldStyle = "tw:grid tw:min-w-0 tw:content-start tw:gap-1.5 tw:text-sm tw:font-medium tw:text-ui-text";

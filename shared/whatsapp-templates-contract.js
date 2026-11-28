@@ -25,6 +25,12 @@ export const WhatsappTemplateField = Object.freeze({
   SPECIES: "species",
   CITY: "city",
   NOTIFICATION_MESSAGE: "notification_message",
+  DOCUMENT_NAME: "document_name",
+  DOCUMENT_STATUS: "document_status",
+  REQUEST_TYPE: "request_type",
+  REQUEST_IDENTIFICATION: "request_identification",
+  REJECTION_REASON: "rejection_reason",
+  GUIDANCE: "guidance",
 });
 
 export const whatsappFieldLabels = Object.freeze({
@@ -39,6 +45,12 @@ export const whatsappFieldLabels = Object.freeze({
   [WhatsappTemplateField.SPECIES]: "Espécie",
   [WhatsappTemplateField.CITY]: "Município",
   [WhatsappTemplateField.NOTIFICATION_MESSAGE]: "Mensagem do aviso",
+  [WhatsappTemplateField.DOCUMENT_NAME]: "Documento",
+  [WhatsappTemplateField.DOCUMENT_STATUS]: "Situação do documento",
+  [WhatsappTemplateField.REQUEST_TYPE]: "Tipo de solicitação",
+  [WhatsappTemplateField.REQUEST_IDENTIFICATION]: "Identificação da solicitação",
+  [WhatsappTemplateField.REJECTION_REASON]: "Motivo do indeferimento",
+  [WhatsappTemplateField.GUIDANCE]: "Orientação",
 });
 
 export const WhatsappUseKind = Object.freeze({ NOTICE: "notice", ACCESS: "access" });
@@ -64,6 +76,7 @@ function access(key, namePart, layout, variables) {
 // AuthPurpose values, so they never collide.
 export const whatsappUses = Object.freeze([
   notice(NotificationEvent.REQUEST_REGISTERED, "solicitacao_registrada", [field.PROTOCOL, field.NOTIFICATION_MESSAGE]),
+  notice(NotificationEvent.DOCUMENTS_REVIEWED, "documentos_analisados", [field.TUTOR_NAME, field.PROTOCOL, field.DOCUMENT_NAME, field.DOCUMENT_STATUS]),
   notice(NotificationEvent.SCHEDULE_CONFIRMED, "agendamento_confirmado", scheduleFields),
   notice(NotificationEvent.SCHEDULE_REMINDER, reminderTemplateName,
     [field.TUTOR_NAME, field.PROTOCOL, field.SCHEDULE_DATE, field.SCHEDULE_TIME, field.SCHEDULE_LOCATION_NAME]),

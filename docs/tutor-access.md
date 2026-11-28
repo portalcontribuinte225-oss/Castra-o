@@ -89,6 +89,17 @@ O evento `request_registered` sai após o cadastro público ou no balcão, quand
 
 - `GET /auth/tutor/profile` devolve o cadastro e sua versão. `PATCH /auth/tutor/profile` recebe a versão e os campos editados entre `name`, `email`, `phone`, `address`, `neighborhood`, `city`, `state` e `cep`, além de `password` quando o tutor preenche a nova senha. O servidor usa o titular e o município da sessão e devolve 409 se o perfil mudou desde a leitura. O cadastro e a senha são gravados na mesma transação. Ao trocar a senha, a resposta inclui `session` com o novo token e as sessões anteriores são encerradas.
 - **Dados do tutor** no Processo lê o cadastro atual quando há conta vinculada. Solicitações novas usam o perfil atualizado. Quando o tutor altera um contato, a confirmação anterior é retirada e o novo destino passa a valer para os avisos autorizados de solicitações em andamento. O requerimento aceito preserva os dados registrados no aceite.
+- O aviso **Contato alterado** é disparado pelo fluxo de confirmação por código. O botão **Salvar alterações** de **Meu perfil** grava os novos contatos diretamente.
+
+## Análise e correção de documentos
+
+Na aba **Análise de documentos**, a equipe marca **Deferir** ou **Indeferir**, informa a justificativa do indeferimento e clica em **Salvar**. Um salvamento registra o lote de decisões no histórico e gera um aviso **Análise de documentos**.
+
+Em **Minhas solicitações**, o tutor usa **Enviar documento corrigido** para substituir a versão indeferida no mesmo protocolo. A ação `POST /requests/:id/documents/:attachmentId/replacement` recebe `{ fileName, dataUrl }` e valida o titular, o município, a situação do pedido e a versão atual do anexo. A nova versão fica **Pendente de análise**. Ao abrir o processo, a equipe lê a versão corrente por `GET /requests/:id`. A agenda é liberada quando todos os documentos obrigatórios são deferidos. Na consulta pública, os movimentos dos documentos mostram a situação geral e a data.
+
+O indeferimento do pedido inteiro usa a situação **Indeferida** e aciona **Solicitação indeferida**. A migration de `requests.status` deve ser aplicada com autorização explícita antes de escrever a nova situação no ambiente.
+
+**Campos dos avisos.** No EmailJS, **Análise de documentos** inclui `to_name`, `protocol`, `document_name` e `document_status`. O padrão do WhatsApp segue a mesma ordem, com `tutor_name` no primeiro campo. Vincule `castracao_documentos_analisados` conforme os campos do modelo cadastrado. Para **Solicitação indeferida**, `request_identification` reúne tipo e protocolo quando houver. Os demais campos são `request_type`, `rejection_reason` e `guidance`. Configure o link fixo do sistema no template do canal. O SMS usa o texto curto do catálogo.
 
 ## SMSMais em Configurações → Integrações → SMS
 
@@ -96,7 +107,7 @@ A conta do SMSMais é da plataforma: o token fica na variável `SMS_TOKEN` do se
 
 O token nunca é gravado no banco nem devolvido, nem em parte. Trocar o token no Render vale no próximo reinício. A leitura, a disponibilidade, o teste e o envio conferem o token a cada uso.
 
-**Usos.** Os três canais oferecem 11 mensagens na mesma ordem. Solicitação registrada, Agendamento confirmado, Lembrete de procedimento, Agendamento alterado, Não comparecimento, Atendimento concluído, Solicitação indeferida, Recuperação de senha, Confirmação de contato, Primeiro acesso e Contato alterado. Cada mensagem tem um interruptor por município em `sms_active_uses` (`PUT /sms/uses/active`, auditado como `SMS_USE_UPDATE`). Só a recuperação de senha vem ligada. Ligar um uso exige o SMS integrado. Cada aviso sai em paralelo pelos canais ativados que têm integração, cota e contato consentido. O formulário pede telefone quando o WhatsApp ou o SMS está disponível no município.
+**Usos.** Os três canais oferecem 12 mensagens na mesma ordem. Solicitação registrada, Análise de documentos, Agendamento confirmado, Lembrete de procedimento, Agendamento alterado, Não comparecimento, Atendimento concluído, Solicitação indeferida, Recuperação de senha, Confirmação de contato, Primeiro acesso e Contato alterado. Cada mensagem tem um interruptor por município em `sms_active_uses` (`PUT /sms/uses/active`, auditado como `SMS_USE_UPDATE`). Só a recuperação de senha vem ligada. Ligar um uso exige o SMS integrado. Cada aviso sai em paralelo pelos canais ativados que têm integração, cota e contato consentido. O formulário pede telefone quando o WhatsApp ou o SMS está disponível no município.
 
 **Lembrete de procedimento.** O backend procura procedimentos confirmados para o dia seguinte a cada 15 minutos, das 9h às 20h no horário de Brasília. Cada visita da solicitação recebe uma tentativa por canal ativo, registrada antes do envio para evitar duplicatas. No SMS, ative a mensagem. No e-mail, configure o ID de um template do EmailJS que aceite `{{subject}}` e `{{message}}` e ative a mensagem. No WhatsApp, sincronize e ative o template aprovado `lembrete_agendamento_procedimento`. Os campos padrão são, em ordem, nome do tutor, protocolo, data, horário e local.
 

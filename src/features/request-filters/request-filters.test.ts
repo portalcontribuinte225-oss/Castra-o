@@ -159,6 +159,7 @@ describe("buildRequestFacetCounts", () => {
       [RequestStage.RESCHEDULED]: 1,
       [RequestStage.DONE]: 1,
       [RequestStage.CANCELED]: 1,
+      [RequestStage.REJECTED]: 0,
     });
     expect(counts.today).toBe(2);
     expect(counts.types).toEqual({ Ninhada: 2, "Animal de rua": 1, "Castração": 3 });
@@ -174,6 +175,7 @@ describe("buildRequestFacetCounts", () => {
       [RequestStage.RESCHEDULED]: 0,
       [RequestStage.DONE]: 0,
       [RequestStage.CANCELED]: 0,
+      [RequestStage.REJECTED]: 0,
     });
     expect(counts.today).toBe(1);
     expect(counts.types).toEqual({ Ninhada: 2, "Animal de rua": 1, "Castração": 3 });
@@ -189,6 +191,7 @@ describe("buildRequestFacetCounts", () => {
       [RequestStage.RESCHEDULED]: 0,
       [RequestStage.DONE]: 1,
       [RequestStage.CANCELED]: 0,
+      [RequestStage.REJECTED]: 0,
     });
     expect(counts.today).toBe(2);
     expect(counts.types).toEqual({ Ninhada: 1, "Castração": 1 });

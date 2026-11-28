@@ -1,11 +1,10 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { RequestKind, RequestStatus, RequestTag } from "../../../shared/request-contract.js";
-import { ApiError } from "../../api";
+import { api, ApiError } from "../../api";
 import type { AnyRecord } from "../../types";
 import { mergeTags, normalizeRequest } from "../../domain";
 import { buildActionNotice } from "../notifications/notification-results";
 import { normalizeText } from "../../utils";
-import { REJECTED_CANCEL_REASON } from "../../../shared/notification-contract.js";
 import type { ProcessActionResult, ProcedureOperation } from "../process-modal/process-types";
 import type { ToastNotice } from "../../components/toast-container";
 
@@ -43,16 +42,25 @@ export function useRequestActions({
   setSelectedId?: (id: string) => void;
 }) {
   const [previewRequest, setPreviewRequest] = useState<AnyRecord | null>(null);
+  const previewRevision = useRef(0);
 
   const activeUsers = teams.users?.filter((user: AnyRecord) => user.active !== false) || [];
   const activeSectors = teams.sectors?.filter((sector: AnyRecord) => sector.active !== false) || [];
 
   const openRequest = useCallback((request: AnyRecord) => {
+    const revision = ++previewRevision.current;
     setSelectedId?.(request.id);
     setPreviewRequest(request);
-  }, [setSelectedId]);
+    if (!canEditRequests(currentUser?.role)) return;
+    void api.getRequest(request.id).then((updated) => {
+      if (previewRevision.current === revision && updated?.id === request.id) {
+        setPreviewRequest((current) => current === request ? normalizeRequest(updated) : current);
+      }
+    }).catch(() => {});
+  }, [currentUser?.role, setSelectedId]);
 
   function closePreview() {
+    previewRevision.current += 1;
     setPreviewRequest(null);
   }
 
@@ -79,13 +87,13 @@ export function useRequestActions({
     }
   }
 
-  // The attachments tab saves each document decision and each evidence as soon as it is made.
   async function updateDocuments(request: AnyRecord, patch: AnyRecord, note: string): Promise<ProcessActionResult> {
     const fallback = "Não foi possível salvar a conferência do documento.";
     try {
       const updated = await patchRequest?.(request.id, patch, note);
       if (!updated) return actionFailure(fallback);
       setPreviewRequest((current) => current?.id === request.id ? normalizeRequest(updated) : current);
+      if (patch.documentReviews?.length) showToast?.(buildActionNotice("Análise de documentos salva", updated));
       return { ok: true };
     } catch (failure) { return actionFailure(fallback, failure); }
   }
@@ -117,10 +125,9 @@ export function useRequestActions({
     const fallback = "Não foi possível indeferir a solicitação.";
     const note = String(data.note || "").trim();
     const patch = {
-      status: RequestStatus.CANCELLED,
-      rejectionReason: data.category || note || REJECTED_CANCEL_REASON,
+      status: RequestStatus.REJECTED,
+      rejectionReason: data.category || "",
       rejectionNote: note,
-      workflow_data: { cancelReason: REJECTED_CANCEL_REASON },
     };
     try {
       const updated = await patchRequest?.(request.id, patch, `Indeferida por ${currentUser.name}${note ? `. Observação: ${note}` : ""}`);

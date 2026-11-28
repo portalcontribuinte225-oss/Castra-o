@@ -23,6 +23,9 @@ export const PublicRequestEvent = Object.freeze({
   DATE_CHANGED: "date-changed",
   COMPLETED: "completed",
   CLOSED: "closed",
+  REJECTED: "rejected",
+  DOCUMENTS_REVIEWED: "documents-reviewed",
+  DOCUMENT_REPLACED: "document-replaced",
 });
 
 // The address that opens that page: `/?m=<municipality slug>&acessar`.

@@ -1,6 +1,14 @@
 export const RequestStatus = Object.freeze({
-  NEW: "NOVA", SCHEDULED: "AGENDADA", COMPLETED: "REALIZADA", CANCELLED: "CANCELADA",
+  NEW: "NOVA", SCHEDULED: "AGENDADA", COMPLETED: "REALIZADA", CANCELLED: "CANCELADA", REJECTED: "INDEFERIDA",
 });
+export const LEGACY_REJECTION_CANCEL_REASON = "Indeferido";
+
+export function requestStatusOf(request) {
+  const reason = request?.workflow_data?.cancelReason ?? request?.workflowData?.cancelReason ?? request?.cancel_reason;
+  return request?.status === RequestStatus.CANCELLED && reason === LEGACY_REJECTION_CANCEL_REASON
+    ? RequestStatus.REJECTED : request?.status;
+}
+
 // Who registered the request: the person, on the public form, or the staff, at the counter.
 export const RequestOrigin = Object.freeze({ PUBLIC: "PUBLICA", INTERNAL: "INTERNA" });
 // The marks a request carries besides its status: assigned to someone, rescheduled, or made from an animal's microchip, death or transfer.

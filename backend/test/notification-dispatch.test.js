@@ -220,7 +220,7 @@ test("a template configured on screen gets each number from the field chosen for
 test("completion and rejection use their own template and send only their own content, never the review of documents", async () => {
   for (const [event, sentence] of [
     [NotificationEvent.COMPLETED, /atendimento foi concluído/],
-    [NotificationEvent.REQUEST_REJECTED, /indeferida/],
+    [NotificationEvent.REQUEST_REJECTED, /não foi aprovado/],
   ]) {
     const f = fixture();
     f.active[event] = `castracao_${event}`;
@@ -358,7 +358,7 @@ test("a rejection reaches every channel in use with its reason, and never the st
   assert.deepEqual(results, [sent(event, NotificationChannel.EMAIL), sent(event, NotificationChannel.WHATSAPP), sent(event, NotificationChannel.SMS)]);
   const whatsapp = f.calls.find(([kind]) => kind === "whatsapp");
   assert.equal(whatsapp[1].templateName, "castracao_solicitacao_indeferida");
-  assert.deepEqual(texts(whatsapp[3]), ["123/2026", "Sua solicitação foi indeferida. Motivo: Tutor não localizado. Para mais informações, fale com nossa equipe. Protocolo: 123/2026."]);
+  assert.deepEqual(texts(whatsapp[3]), ["123/2026", "Seu pedido de procedimento (protocolo 123/2026) foi analisado e não foi aprovado. Motivo: Tutor não localizado. Se tiver dúvidas, fale com a equipe do município."]);
   const sms = f.calls.find(([kind]) => kind === "sms")[1];
   assert.deepEqual([sms.use, sms.phone, sms.data.reason, sms.data.protocol], [event, "48999999999", "Tutor não localizado", "123/2026"]);
   assert.doesNotMatch(JSON.stringify([whatsapp, sms]), /private staff note/);

@@ -1,15 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { NO_SHOW_CANCEL_REASON, REJECTED_CANCEL_REASON } from "../../../shared/notification-contract.js";
+import { NO_SHOW_CANCEL_REASON } from "../../../shared/notification-contract.js";
+import { LEGACY_REJECTION_CANCEL_REASON, RequestStatus } from "../../../shared/request-contract.js";
 import { DashboardPeriod, periodRange } from "./dashboard-period";
 import { TEST_NOW, testRequest } from "./dashboard-test-requests";
 import { periodTotals, queueAlerts, volumeParts } from "./overview-metrics";
-import { cancelCauses, conversionFunnel, queueAges, queueSnapshot } from "./queue-metrics";
+import { conversionFunnel, queueAges, queueSnapshot, unsuccessfulOutcomes } from "./queue-metrics";
 
 const range = periodRange(DashboardPeriod.LAST_30_DAYS, { from: "", to: "" }, TEST_NOW);
 
 const completed = (day: string) => testRequest({ status: "REALIZADA", createdAt: "2026-11-01T09:00:00", preferredSchedule: day });
 const noShow = (day: string) => testRequest({ status: "CANCELADA", preferredSchedule: day, workflow_data: { cancelReason: NO_SHOW_CANCEL_REASON } });
-const rejected = () => testRequest({ status: "CANCELADA", updatedAt: "2026-11-12T10:00:00", workflow_data: { cancelReason: REJECTED_CANCEL_REASON } });
+const rejected = () => testRequest({ status: RequestStatus.REJECTED, updatedAt: "2026-11-12T10:00:00" });
 
 describe("dashboard overview numbers", () => {
   it("counts the no-shows from their cancel reason and measures attendance against them only", () => {
@@ -33,7 +34,7 @@ describe("dashboard overview numbers", () => {
 
   it("splits the volume into today's queue and what ended in the period", () => {
     const requests = [testRequest(), testRequest({ status: "AGENDADA" }), completed("05/11/2026"), rejected()];
-    expect(volumeParts(requests, range).map((part) => part.value)).toEqual([1, 1, 1, 1]);
+    expect(volumeParts(requests, range).map((part) => part.value)).toEqual([1, 1, 1, 0, 1]);
   });
 
   it("raises the alerts on today's queue whatever the period", () => {
@@ -71,11 +72,12 @@ describe("dashboard queue", () => {
       rejected(),
       completed("05/11/2026"),
     ];
-    expect(queueSnapshot(requests, range, TEST_NOW)).toEqual({ inAnalysis: 1, waitingProcedure: 1, averageWait: 6, oldestWait: 10, cancelled: 1, rescheduled: 1 });
+    expect(queueSnapshot(requests, range, TEST_NOW)).toEqual({ inAnalysis: 1, waitingProcedure: 1, averageWait: 6, oldestWait: 10, cancelled: 0, rescheduled: 1 });
   });
 
   it("tells rejections and no-shows from other cancellations", () => {
-    const requests = [rejected(), noShow("08/11/2026"), testRequest({ status: "CANCELADA", updatedAt: "2026-11-11T10:00:00" })];
-    expect(cancelCauses(requests, range).map((cause) => cause.value)).toEqual([1, 1, 1]);
+    const legacy = testRequest({ status: RequestStatus.CANCELLED, updatedAt: "2026-11-12T10:00:00", workflow_data: { cancelReason: LEGACY_REJECTION_CANCEL_REASON } });
+    const requests = [rejected(), legacy, noShow("08/11/2026"), testRequest({ status: "CANCELADA", updatedAt: "2026-11-11T10:00:00" })];
+    expect(unsuccessfulOutcomes(requests, range).map((cause) => cause.value)).toEqual([2, 1, 1]);
   });
 });

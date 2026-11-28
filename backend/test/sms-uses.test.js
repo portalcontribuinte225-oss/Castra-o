@@ -26,12 +26,12 @@ function fixture(t, { integrated = true } = {}) {
   return { database: smsSettingsDatabase() };
 }
 
-test("SMS offers seven notice types and four access messages", () => {
-  assert.equal(smsUses.length, 11);
-  assert.equal(smsUses.filter(({ kind }) => kind === SmsUseKind.NOTICE).length, 7);
+test("SMS offers eight notice types and four access messages", () => {
+  assert.equal(smsUses.length, 12);
+  assert.equal(smsUses.filter(({ kind }) => kind === SmsUseKind.NOTICE).length, 8);
   assert.equal(smsUses.filter(({ kind }) => kind === SmsUseKind.ACCESS).length, 4);
   assert.equal(getSmsUse("schedule_cancelled"), null);
-  assert.equal(new Set(smsUses.map(({ key }) => key)).size, 11);
+  assert.equal(new Set(smsUses.map(({ key }) => key)).size, 12);
   for (const event of Object.values(NotificationEvent)) assert.equal(getSmsUse(event)?.kind, SmsUseKind.NOTICE, event);
   for (const purpose of [RESET, AuthPurpose.VERIFY_PHONE, AuthPurpose.REQUEST_TRACKING, AuthPurpose.CONTACT_CHANGED]) assert.equal(getSmsUse(purpose)?.kind, SmsUseKind.ACCESS, purpose);
   for (const purpose of ["initial_password", AuthPurpose.VERIFY_EMAIL, "unknown", undefined]) assert.equal(getSmsUse(purpose), null, String(purpose));

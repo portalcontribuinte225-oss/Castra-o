@@ -1,6 +1,7 @@
 import { isPubliclyTrackableRequest, normalizeRequestProtocol, PublicRequestEvent } from "../../../../shared/request-access-contract.js";
-import { RequestStatus } from "../../../../shared/request-contract.js";
-import { RequestHistoryCategory, RequestScheduleHistoryTitle } from "../../../../shared/request-history-contract.js";
+import { RequestStatus, requestStatusOf } from "../../../../shared/request-contract.js";
+import { RequestDocumentStage } from "../../../../shared/document-reuse-contract.js";
+import { RequestDocumentHistoryTitle, RequestHistoryCategory, RequestScheduleHistoryTitle } from "../../../../shared/request-history-contract.js";
 import { CLOSED_WITHOUT_ATTENDANCE, POSITIVE_CLOSURE } from "../../../../shared/request-procedure-contract.js";
 import { scheduleLocalDate } from "../../../../shared/schedule-contract.js";
 import { consumeAuthLimit } from "../../repositories/auth-limits.js";
@@ -12,6 +13,7 @@ const statusEvents = new Map([
   [RequestStatus.SCHEDULED, PublicRequestEvent.SCHEDULE_CONFIRMED],
   [RequestStatus.COMPLETED, PublicRequestEvent.COMPLETED],
   [RequestStatus.CANCELLED, PublicRequestEvent.CLOSED],
+  [RequestStatus.REJECTED, PublicRequestEvent.REJECTED],
 ]);
 const lookupWindowSeconds = 60;
 
@@ -20,6 +22,10 @@ function eventType(entry) {
   if (entry.category === RequestHistoryCategory.SCHEDULE) {
     if (entry.title === RequestScheduleHistoryTitle.CHANGED) return PublicRequestEvent.DATE_CHANGED;
     if (entry.title === RequestScheduleHistoryTitle.CONFIRMED) return PublicRequestEvent.SCHEDULE_CONFIRMED;
+  }
+  if (entry.category === RequestHistoryCategory.DOCUMENTS) {
+    if (entry.title === RequestDocumentHistoryTitle.REVIEWED) return PublicRequestEvent.DOCUMENTS_REVIEWED;
+    if (entry.title === RequestDocumentHistoryTitle.REPLACED) return PublicRequestEvent.DOCUMENT_REPLACED;
   }
   if (entry.category === RequestHistoryCategory.PROCESS) {
     if (entry.title === POSITIVE_CLOSURE) return PublicRequestEvent.COMPLETED;
@@ -39,12 +45,19 @@ function movement(type, at) {
 
 function publicStatus(request) {
   const history = Array.isArray(request.history) ? request.history : [];
+  const status = requestStatusOf(request);
+  const legacyEnd = status === RequestStatus.REJECTED && request.status === RequestStatus.CANCELLED
+    ? history.findLast((entry) => !entry?.notification && entry?.status === RequestStatus.CANCELLED
+      && (eventType(entry) === PublicRequestEvent.CLOSED || /^indeferida por\b/i.test(entry.notes || ""))) : undefined;
+  const documentStage = history.findLast((entry) => entry?.category === RequestHistoryCategory.DOCUMENTS
+    && [RequestDocumentHistoryTitle.REVIEWED, RequestDocumentHistoryTitle.REPLACED].includes(entry.title))?.documentStage;
   return {
     protocol: request.protocol,
-    status: request.status,
+    status,
+    ...(status === RequestStatus.NEW && Object.values(RequestDocumentStage).includes(documentStage) ? { documentStage } : {}),
     events: [
       ...movement(PublicRequestEvent.RECEIVED, request.created_at),
-      ...history.flatMap((entry) => movement(eventType(entry), entry?.at)),
+      ...history.flatMap((entry) => movement(entry && entry === legacyEnd ? PublicRequestEvent.REJECTED : eventType(entry), entry?.at)),
     ],
   };
 }

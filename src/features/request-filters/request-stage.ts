@@ -9,6 +9,7 @@ export enum RequestStage {
   RESCHEDULED = "rescheduled",
   DONE = "done",
   CANCELED = "canceled",
+  REJECTED = "rejected",
 }
 
 export const requestStageOrder: RequestStage[] = [
@@ -18,6 +19,7 @@ export const requestStageOrder: RequestStage[] = [
   RequestStage.RESCHEDULED,
   RequestStage.DONE,
   RequestStage.CANCELED,
+  RequestStage.REJECTED,
 ];
 
 export const requestStageLabels: Record<RequestStage, string> = {
@@ -27,6 +29,7 @@ export const requestStageLabels: Record<RequestStage, string> = {
   [RequestStage.RESCHEDULED]: "Reagendadas",
   [RequestStage.DONE]: "Realizadas",
   [RequestStage.CANCELED]: "Canceladas",
+  [RequestStage.REJECTED]: "Indeferidas",
 };
 
 export const requestStageOptions: { value: RequestStage; label: string }[] = requestStageOrder.map((stage) => ({
@@ -34,7 +37,7 @@ export const requestStageOptions: { value: RequestStage; label: string }[] = req
   label: requestStageLabels[stage],
 }));
 
-// Expects a normalized request (status already mapped to one of the four statuses).
+// Expects a normalized request.
 export function getRequestStage(request: AnyRecord = {}): RequestStage {
   switch (request.status) {
     case RequestStatus.SCHEDULED:
@@ -43,6 +46,8 @@ export function getRequestStage(request: AnyRecord = {}): RequestStage {
       return RequestStage.DONE;
     case RequestStatus.CANCELLED:
       return RequestStage.CANCELED;
+    case RequestStatus.REJECTED:
+      return RequestStage.REJECTED;
     case RequestStatus.NEW:
     default:
       return requestHasTag(request, RequestTag.ASSIGNED) ? RequestStage.ANALYSIS : RequestStage.INBOX;

@@ -14,4 +14,5 @@ export const procedureStatusLabels: Record<string, string> = {
   [ProcedureStatus.NO_SHOW]: "Não compareceu",
   [ProcedureStatus.REJECTED]: "Indeferido",
   [ProcedureStatus.REMOVED]: "Removido",
+  [ProcedureStatus.CANCELLED]: "Cancelado",
 };

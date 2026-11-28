@@ -1,5 +1,5 @@
 import { useId, useMemo, useRef, useState } from "react";
-import { RequestTag } from "../../../shared/request-contract.js";
+import { RequestStatus, RequestTag } from "../../../shared/request-contract.js";
 import {
   CalendarDays, ChevronLeft, ChevronRight,
   Clock, MapPin,
@@ -110,7 +110,7 @@ function initials(name: string): string {
 
 function statusTone(request: AnyRecord): "success" | "danger" | "info" | "pending" | "neutral" {
   if (request.status === "REALIZADA") return "success";
-  if (request.status === "CANCELADA") return "danger";
+  if (request.status === RequestStatus.CANCELLED || request.status === RequestStatus.REJECTED) return "danger";
   if (requestHasTag(request, RequestTag.RESCHEDULED)) return "info";
   if (request.status === "AGENDADA") return "pending";
   return "neutral";
@@ -257,7 +257,7 @@ export function AgendaView({
       const d = strToDate(requestDateStr(r));
       return d && d >= weekStart && d <= weekEnd;
     }).length;
-    const canceladas = filtered.filter((r) => r.status === "CANCELADA").length;
+    const canceladas = filtered.filter((r) => r.status === RequestStatus.CANCELLED).length;
     const compareceram = filtered.filter((r) => r.status === "REALIZADA").length;
     return { todayReqs, weekReqs, canceladas, compareceram };
   }, [filtered, requestsByDate]);

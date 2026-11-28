@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { notifyRequestChanges } from "../src/services/request-change-notifications.js";
 import { NotificationEvent, NotificationChannel, DeliveryStatus } from "../../shared/notification-contract.js";
 import { ProcedureAction, ProcedureStatus } from "../../shared/request-procedure-contract.js";
+import { DocumentReviewStatus, RequestDocumentStage } from "../../shared/document-reuse-contract.js";
 
 const before = { id: "request-a", municipality_id: "municipality-a", status: "NOVA", workflow_data: { followUp: { enabled: true, email: "private@example.com" } } };
 const after = () => ({ ...structuredClone(before), status: "AGENDADA", history: [] });
@@ -10,6 +11,24 @@ const dependencies = (overrides = {}) => ({
   dispatch: async ({ event }) => [{ event, channel: NotificationChannel.EMAIL, status: DeliveryStatus.SENT }],
   appendHistory: async () => {},
   ...overrides,
+});
+
+test("a saved document batch sends one consolidated notice and final approval uses the same event", async () => {
+  const calls = [];
+  const dispatch = async (input) => { calls.push(input); return []; };
+  const identity = { documentName: "Identidade", status: DocumentReviewStatus.REJECTED, review: { note: "internal review reason" } };
+  const address = { documentName: "Comprovante", status: DocumentReviewStatus.APPROVED };
+  const request = { ...before, documentStage: RequestDocumentStage.CORRECTION };
+  await notifyRequestChanges(before, request, dependencies({ dispatch, reviewedDocuments: [identity, address] }));
+  assert.deepEqual(calls.map(({ event, request }) => [event, request.document_notice]), [
+    [NotificationEvent.DOCUMENTS_REVIEWED, { document: "Identidade, Comprovante", documentStatus: "1 aprovado e 1 com correção pendente" }],
+  ]);
+  assert.doesNotMatch(JSON.stringify(calls), /internal review reason/);
+  const final = { ...request, documentStage: RequestDocumentStage.APPROVED };
+  await notifyRequestChanges(request, final, dependencies({ dispatch, reviewedDocuments: [{ ...identity, status: DocumentReviewStatus.APPROVED }] }));
+  assert.deepEqual(calls.at(-1).request.document_notice, { document: "Documentos obrigatórios", documentStatus: "Aprovados" });
+  await notifyRequestChanges(final, final, dependencies({ dispatch }));
+  assert.deepEqual(calls.map(({ event }) => event), [NotificationEvent.DOCUMENTS_REVIEWED, NotificationEvent.DOCUMENTS_REVIEWED]);
 });
 
 test("notifications persist structured results and only append history within the request municipality", async () => {

@@ -10,7 +10,7 @@ const accessible = (row) => (row && isProcedureRequest(row.request_type) ? row :
 
 export async function findPublicRequestStatus(municipalityId, protocol, database = pool) {
   const { rows } = await database.query(
-    `SELECT r.protocol, r.status, r.created_at, r.request_type, r.history
+    `SELECT r.protocol, r.status, r.created_at, r.request_type, r.history, r.workflow_data->>'cancelReason' AS cancel_reason
      FROM requests r JOIN municipalities m ON m.id = r.municipality_id
      WHERE r.municipality_id = $1 AND r.protocol = $2 AND m.active = TRUE AND r.is_confidential IS NOT TRUE`,
     [municipalityId, protocol],

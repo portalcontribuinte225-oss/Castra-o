@@ -7,7 +7,8 @@ import { CLOSED_WITHOUT_ATTENDANCE, ProcedureAction, ProcedureActionErrorCode, P
 import { DocumentSequence, documentNumberYear } from "../../shared/document-number-contract.js";
 import { allocateScheduleAvailability, buildScheduleOccurrences, requestScheduleBookings } from "../../shared/schedule-contract.js";
 import { NO_SHOW_CANCEL_REASON } from "../../shared/notification-contract.js";
-import { REQUEST_CONTACT_CPF_KEY, RequestOrigin } from "../../shared/request-contract.js";
+import { REQUEST_CONTACT_CPF_KEY, RequestOrigin, RequestStatus } from "../../shared/request-contract.js";
+import { DocumentReviewStatus, RequestDocumentStage } from "../../shared/document-reuse-contract.js";
 import { decorateRequestDocuments } from "../src/services/documents/document-reviews.js";
 import { canonicalDocumentDefinition } from "../src/services/documents/document-policy.js";
 import { createReceivedDocument } from "../src/services/documents/request-documents.js";
@@ -20,6 +21,7 @@ const OTHER_MUNICIPALITY_ID = "22222222-2222-4222-8222-222222222222";
 const REQUEST_ID = "33333333-3333-4333-8333-333333333333";
 const DAY_ID = "77777777-7777-4777-8777-777777777777";
 const STAFF = { id: "44444444-4444-4444-8444-444444444444", role: "admin_municipal", municipalityId: MUNICIPALITY_ID };
+const TUTOR = { id: "55555555-5555-4555-8555-555555555555", role: "tutor", municipalityId: MUNICIPALITY_ID };
 const FUTURE_DATE = `01/01/${new Date().getFullYear() + 1}`;
 const LATER_DATE = `02/01/${new Date().getFullYear() + 1}`;
 const REQUEST_TYPES = [{ id: "castration", name: "Castração", active: true, documents: [] }, { id: "microchip", name: "Microchipagem", active: true, documents: [] }];
@@ -51,6 +53,9 @@ async function fixture(t, existing, { requiredDocument = false, requiredDocument
     if (session) return session;
     if (["BEGIN", "COMMIT", "ROLLBACK"].includes(sql) || sql.includes("pg_advisory_xact_lock")) return { rows: [] };
     if (sql.includes("FROM municipalities m LEFT JOIN config")) return { rows: [...configuration].map(([key, value]) => ({ key, value: clone(value), municipality_id: values[0] })) };
+    if (sql.startsWith("SELECT municipality_id, key, value FROM config")) {
+      return { rows: [...configuration].map(([key, value]) => ({ key, value: clone(value), municipality_id: row.municipality_id })) };
+    }
     if (sql.includes("SELECT value FROM config")) return { rows: [{ value: clone(configuration.get(values[0])) }] };
     if (sql.startsWith("SELECT municipality_id FROM requests")) return { rows: row.id === values[0] ? [{ municipality_id: row.municipality_id }] : [] };
     if (sql.includes("SELECT * FROM schedule_days")) {
@@ -67,6 +72,10 @@ async function fixture(t, existing, { requiredDocument = false, requiredDocument
       return { rows: [{ seq: counters.prescription }] };
     }
     if (sql.startsWith("SELECT * FROM requests")) {
+      if (sql.includes("tutor_id=$2")) {
+        const owned = row.id === values[0] && row.tutor_id === values[1] && row.municipality_id === values[2];
+        return { rows: owned ? [clone(row)] : [] };
+      }
       const match = row.id === values[0] && (!sql.includes("municipality_id = $2") || row.municipality_id === values[1]);
       return { rows: match ? [clone(row)] : [] };
     }
@@ -99,7 +108,7 @@ async function fixture(t, existing, { requiredDocument = false, requiredDocument
   async function call(body, { user = STAFF, method = "POST", path = `/requests/${REQUEST_ID}/procedures/action` } = {}) {
     const response = await clientFetch(`http://127.0.0.1:${server.address().port}${path}`, {
       method, headers: { "Content-Type": "application/json", Authorization: `Bearer ${registerTestSession(sessions, user)}` },
-      body: JSON.stringify(method === "POST" ? { expectedUpdatedAt: row.updated_at || "", ...body } : body),
+      body: method === "GET" ? undefined : JSON.stringify(method === "POST" ? { expectedUpdatedAt: row.updated_at || "", ...body } : body),
     });
     return { status: response.status, body: await response.json().catch(() => null) };
   }
@@ -309,7 +318,7 @@ test("too few places at the new time conserve the entire group appointment", asy
 });
 
 test("document confirmation waits for the new approved version and requires a reason to reject", async (t) => {
-  const existing = twoAnimalRequest({ origin: RequestOrigin.PUBLIC });
+  const existing = twoAnimalRequest({ origin: RequestOrigin.PUBLIC, tutor_id: null });
   Object.assign(existing.workflow_data, { assignedSectorId: "clinic", assignedUserId: STAFF.id });
   const { call, row, documentRows } = await fixture(t, existing, { requiredDocument: true });
   const dataUrl = (text) => `data:application/pdf;base64,${Buffer.from(`%PDF-1.4\n${text}\n`).toString("base64")}`;
@@ -318,22 +327,82 @@ test("document confirmation waits for the new approved version and requires a re
     { requestId: REQUEST_ID, ownerUserId: null, municipalityId: MUNICIPALITY_ID, animalIds: [] })];
   const [{ attachmentId }] = documentRows();
   assert.equal((await call(confirm)).status, 409);
+  assert.equal((await call({ status: RequestStatus.SCHEDULED }, patch)).status, 409);
   row().workflow_data.assignedUserId = "";
   const blockedApproval = await call({ documentReviews: [{ attachmentId, decision: "approved" }] }, patch);
   assert.equal(blockedApproval.status, 409);
   assert.match(blockedApproval.body.error, /Atribua um usuário ao processo/);
   assert.equal(documentRows()[0].status, "attached");
   assert.equal((await call({ documentReviews: [{ attachmentId, decision: "rejected" }] }, patch)).status, 400);
-  assert.equal((await call({ documentReviews: [{ attachmentId, decision: "rejected", note: "  Envie uma foto legível. " }] }, patch)).status, 200);
+  const rejection = await call({ documentReviews: [{ attachmentId, decision: "rejected", note: "  Envie uma foto legível. " }] }, patch);
+  assert.equal(rejection.status, 200);
+  assert.equal(rejection.body.documentStage, RequestDocumentStage.CORRECTION);
+  assert.equal(row().history.at(-1).documentStage, RequestDocumentStage.CORRECTION);
   assert.equal(row().documents[0].review.note, "Envie uma foto legível.");
+  row().tutor_id = TUTOR.id;
+  assert.equal(documentRows()[0].status, DocumentReviewStatus.REJECTED);
   row().workflow_data.assignedUserId = STAFF.id;
   assert.equal((await call(confirm)).status, 409);
   assert.equal((await call({ documentReviews: [{ attachmentId, decision: "approved" }] }, patch)).status, 409);
-  assert.equal((await call({ documents: [{ documentId: "identity", fileName: "nova.pdf", dataUrl: dataUrl("new") }] }, patch)).status, 200);
+  const path = `/requests/${REQUEST_ID}/documents/${attachmentId}/replacement`;
+  const upload = { fileName: "nova.pdf", dataUrl: dataUrl("new") };
+  const rejected = clone(row());
+  for (const user of [{ ...TUTOR, id: STAFF.id }, { ...TUTOR, municipalityId: OTHER_MUNICIPALITY_ID }]) {
+    assert.equal((await call(upload, { user, path })).status, 404);
+  }
+  assert.equal((await call({ ...upload, dataUrl: "invalid" }, { user: TUTOR, path })).status, 400);
+  assert.deepEqual(row(), rejected);
+  const resubmission = await call(upload, { user: TUTOR, path });
+  assert.equal(resubmission.status, 200);
+  assert.equal(resubmission.body.documentStage, RequestDocumentStage.PENDING);
+  assert.equal(resubmission.body.document.status, DocumentReviewStatus.ATTACHED);
+  const fresh = await call(undefined, { ...patch, method: "GET" });
+  assert.equal(fresh.status, 200);
+  assert.equal(fresh.body.documents[0].attachmentId, resubmission.body.document.attachmentId);
+  assert.equal((await call(undefined, { ...patch, method: "GET", user: { ...STAFF, municipalityId: OTHER_MUNICIPALITY_ID } })).status, 404);
+  assert.equal(row().history.at(-1).previousReview.note, "Envie uma foto legível.");
+  assert.equal((await call(upload, { user: TUTOR, path })).status, 409);
   const [replacement] = documentRows();
   assert.notEqual(replacement.attachmentId, attachmentId);
-  assert.equal((await call({ documentReviews: [{ attachmentId: replacement.attachmentId, decision: "approved" }] }, patch)).status, 200);
+  const approval = await call({ documentReviews: [{ attachmentId: replacement.attachmentId, decision: "approved" }] }, patch);
+  assert.equal(approval.status, 200);
+  assert.equal(approval.body.documentStage, RequestDocumentStage.APPROVED);
   assert.equal((await call(confirm)).status, 200);
+});
+
+test("a mixed review is atomic and records all decisions in one movement", async (t) => {
+  const existing = twoAnimalRequest({ origin: RequestOrigin.PUBLIC, tutor_id: TUTOR.id });
+  Object.assign(existing.workflow_data, { assignedSectorId: "clinic", assignedUserId: STAFF.id });
+  const { call, row, documentRows } = await fixture(t, existing, { requiredDocument: true });
+  const dataUrl = `data:application/pdf;base64,${Buffer.from("%PDF-1.4\npages\n").toString("base64")}`;
+  row().documents = ["identity", "address"].map((id) => createReceivedDocument({ fileName: `${id}.pdf`, dataUrl },
+    canonicalDocumentDefinition({ id, name: id === "identity" ? "Documento de identidade" : "Comprovante de residência", required: id === "identity" }),
+    { requestId: REQUEST_ID, ownerUserId: TUTOR.id, municipalityId: MUNICIPALITY_ID, animalIds: [] }));
+  const [identity, address] = documentRows();
+  const approval = { attachmentId: address.attachmentId, decision: DocumentReviewStatus.APPROVED };
+  const rejection = { attachmentId: identity.attachmentId, decision: DocumentReviewStatus.REJECTED };
+  const before = clone(row());
+  assert.equal((await call({ documentReviews: [approval, rejection] }, patch)).status, 400);
+  assert.deepEqual(row(), before);
+  const valid = [approval, { ...rejection, note: "Envie uma imagem legível." }];
+  assert.equal((await call({ documentReviews: valid }, patch)).status, 200);
+  assert.deepEqual(documentRows().map(({ status }) => status), [DocumentReviewStatus.REJECTED, DocumentReviewStatus.APPROVED]);
+  assert.equal(row().history.length, 1);
+  assert.match(row().history[0].notes, /Indeferido[\s\S]+Deferido/);
+  assert.equal((await call({ documentReviews: valid }, patch)).status, 409);
+  assert.equal(row().history.length, 1);
+});
+
+test("a whole request rejection closes its protocol and releases its booking", async (t) => {
+  const { call, row } = await fixture(t, twoAnimalRequest());
+  assert.equal(requestScheduleBookings(row()).length, 1);
+  const decision = await call({ status: RequestStatus.REJECTED, rejectionReason: "Fora da área de atendimento" }, patch);
+  assert.equal(decision.status, 200);
+  assert.equal(row().status, RequestStatus.REJECTED);
+  assert.equal(row().history.at(-1).previousStatus, RequestStatus.NEW);
+  assert.deepEqual(requestScheduleBookings(row()), []);
+  assert.equal((await call(confirm)).status, 409);
+  assert.equal((await call({ status: RequestStatus.NEW }, patch)).status, 409);
 });
 
 test("a removed procedure no longer imposes its document requirements on the schedule", async (t) => {

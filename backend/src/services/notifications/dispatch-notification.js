@@ -1,4 +1,4 @@
-import { NotificationEvent, NotificationChannel, DeliveryStatus, DeliveryCode, rejectionReasonText } from "../../../../shared/notification-contract.js";
+import { NotificationEvent, NotificationChannel, DeliveryStatus, DeliveryCode } from "../../../../shared/notification-contract.js";
 import { WhatsappTemplateField } from "../../../../shared/whatsapp-templates-contract.js";
 import { getMunicipalityWhatsappConfig, getRuntimeConfig, sendWhatsappTemplateComponents, toE164Brazil } from "../whatsapp.js";
 import { isWhatsappReady, usesWhatsapp } from "../whatsapp-credentials.js";
@@ -10,7 +10,7 @@ import { sendNotificationEmail } from "../email.js";
 import { loadEmailIdentityParams } from "../email-identity.js";
 import { resolveEmailTemplate } from "../email-templates.js";
 import { sendSmsUse } from "../sms-integration-settings.js";
-import { buildNotificationMessage, notificationSchedule } from "./notification-message.js";
+import { buildNotificationMessage, notificationSchedule, rejectionNoticeFields } from "./notification-message.js";
 import { buildBodyComponents } from "./whatsapp-template-parameters.js";
 import { deliveryFailure, knownDeliveryCode } from "./delivery-result.js";
 
@@ -87,7 +87,11 @@ async function tryEmail({ event, request, followUp }, dependencies) {
 // Only the fields used in the SMS text are shared with the sender.
 function smsNoticeData(event, request) {
   const data = { protocol: request.protocol, ...notificationSchedule(request) };
-  if (event === NotificationEvent.REQUEST_REJECTED) data.reason = rejectionReasonText(request.workflow_data || request.workflowData);
+  if (event === NotificationEvent.DOCUMENTS_REVIEWED) return { ...data, ...request.document_notice };
+  if (event === NotificationEvent.REQUEST_REJECTED) {
+    const { type, reason } = rejectionNoticeFields(request);
+    return { ...data, requestType: type, reason };
+  }
   return data;
 }
 

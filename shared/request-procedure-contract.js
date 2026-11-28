@@ -1,5 +1,5 @@
-import { RequestStatus, isProcedureRequest } from "./request-contract.js";
-import { NO_SHOW_CANCEL_REASON, REJECTED_CANCEL_REASON } from "./notification-contract.js";
+import { RequestStatus, isProcedureRequest, requestStatusOf } from "./request-contract.js";
+import { NO_SHOW_CANCEL_REASON } from "./notification-contract.js";
 import { MAX_REQUEST_ANIMALS, MAX_REQUEST_TYPES_PER_ANIMAL, animalRequestTypeIds } from "./request-types-contract.js";
 
 // Each procedure of each animal of a request has its own state, kept in `animals[i].procedures`:
@@ -9,7 +9,7 @@ import { MAX_REQUEST_ANIMALS, MAX_REQUEST_TYPES_PER_ANIMAL, animalRequestTypeIds
 // A procedure that is not stored yet is read from the request's own status and agenda.
 // The request keeps its own closure, while the procedures retain their individual outcomes and agenda.
 export const ProcedureStatus = Object.freeze({
-  WAITING: "AGUARDANDO", SCHEDULED: "AGENDADO", DONE: "REALIZADO", NO_SHOW: "NAO_COMPARECEU", REJECTED: "INDEFERIDO", REMOVED: "REMOVIDO",
+  WAITING: "AGUARDANDO", SCHEDULED: "AGENDADO", DONE: "REALIZADO", NO_SHOW: "NAO_COMPARECEU", REJECTED: "INDEFERIDO", REMOVED: "REMOVIDO", CANCELLED: "CANCELADO",
 });
 
 export const ProcedureAction = Object.freeze({
@@ -35,7 +35,7 @@ const OPEN = [WAITING, SCHEDULED];
 const STATUSES = Object.values(ProcedureStatus);
 
 export function isClosedRequest(request) {
-  return [RequestStatus.COMPLETED, RequestStatus.CANCELLED].includes(request?.status);
+  return [RequestStatus.COMPLETED, RequestStatus.CANCELLED, RequestStatus.REJECTED].includes(request?.status);
 }
 
 export function isOpenProcedure(procedure) {
@@ -58,10 +58,11 @@ function workflowOf(request) {
 }
 
 function statusFromRequest(request) {
-  const status = request?.status;
+  const status = requestStatusOf(request);
   if (status === RequestStatus.SCHEDULED) return SCHEDULED;
   if (status === RequestStatus.COMPLETED) return DONE;
-  if (status === RequestStatus.CANCELLED) return workflowOf(request).cancelReason === NO_SHOW_CANCEL_REASON ? NO_SHOW : REJECTED;
+  if (status === RequestStatus.REJECTED) return REJECTED;
+  if (status === RequestStatus.CANCELLED) return workflowOf(request).cancelReason === NO_SHOW_CANCEL_REASON ? NO_SHOW : ProcedureStatus.CANCELLED;
   return WAITING;
 }
 
@@ -152,7 +153,7 @@ export function deriveRequestStatus(animals) {
   if (statuses.includes(SCHEDULED)) return { status: RequestStatus.SCHEDULED, cancelReason: "" };
   if (statuses.includes(WAITING)) return { status: RequestStatus.NEW, cancelReason: "" };
   if (statuses.includes(DONE)) return { status: RequestStatus.COMPLETED, cancelReason: "" };
-  const cancelReason = statuses.every((status) => status === NO_SHOW) ? NO_SHOW_CANCEL_REASON
-    : statuses.every((status) => status === REJECTED) ? REJECTED_CANCEL_REASON : CLOSED_WITHOUT_ATTENDANCE;
+  if (statuses.every((status) => status === REJECTED)) return { status: RequestStatus.REJECTED, cancelReason: "" };
+  const cancelReason = statuses.every((status) => status === NO_SHOW) ? NO_SHOW_CANCEL_REASON : CLOSED_WITHOUT_ATTENDANCE;
   return { status: RequestStatus.CANCELLED, cancelReason };
 }

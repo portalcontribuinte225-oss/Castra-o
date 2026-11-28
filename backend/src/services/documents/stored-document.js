@@ -16,12 +16,12 @@ function isoDate(value) {
 
 // Only a valid receipt vouches for the origin, date, animal and review of an attachment. Without one the file is described from its
 // bytes and the request that holds it: not reviewed, with no receipt date, and never reusable.
-export function describeStoredDocument(source, definition, { now = new Date(), verifyContent = true } = {}) {
+export function describeStoredDocument(source, definition, { now = new Date(), verifyContent = true, allowUnclaimedOrigin = false } = {}) {
   const document = source.document;
   if (isExcludedDocument(document)) throw documentError("Este anexo pertence exclusivamente ao processo.");
   const attachmentId = document?.attachmentId;
   if (typeof attachmentId !== "string" || !attachmentId) throw documentError("O anexo não tem identificação.");
-  const proofValid = hasValidDocumentReceipt(document, source);
+  const proofValid = hasValidDocumentReceipt(document, source, { allowUnclaimedOrigin });
   const content = verifyContent ? decodeDocumentContent(document, definition) : null;
   const hash = content?.hash || (proofValid ? document.hash : "");
   if (!hash || (proofValid && document.hash !== hash)) throw documentError("O conteúdo do documento foi alterado.");

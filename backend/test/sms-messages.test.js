@@ -6,7 +6,8 @@ import { AuthPurpose } from "../../shared/auth-contract.js";
 import { NotificationEvent } from "../../shared/notification-contract.js";
 
 const CODE_USES = [AuthPurpose.PASSWORD_RESET, AuthPurpose.VERIFY_PHONE, AuthPurpose.REQUEST_TRACKING];
-const full = { municipality: "Criciúma", protocol: "123/2026", date: "20/11/2026", time: "09:00", location: "Unidade Veterinária Municipal", code: "123456", minutes: "10", fields: "e-mail", reason: "Documentação incompleta" };
+const full = { municipality: "Criciúma", protocol: "123/2026", date: "20/11/2026", time: "09:00", location: "Unidade Veterinária Municipal", code: "123456", minutes: "10", fields: "e-mail", reason: "Documentação incompleta",
+  document: "Identidade", documentStatus: "Precisa de correção", requestType: "troca de tutor" };
 
 test("the limits are the ones of SMS with accents: 70 characters in one, parts of 67, and three parts at most", () => {
   assert.deepEqual([SMS_SINGLE_LENGTH, SMS_PART_LENGTH, SMS_MAX_LENGTH], [70, 67, 201]);
@@ -31,7 +32,7 @@ test("the sender accepts only a clean text within the longest length", () => {
 });
 
 test("every use has a fixed text within the longest length that starts with the municipality", () => {
-  assert.equal(smsUses.length, 11);
+  assert.equal(smsUses.length, 12);
   for (const { key } of smsUses) {
     const text = buildSmsText(key, full);
     assert.equal(isSmsText(text), true, key);
@@ -47,8 +48,9 @@ test("the texts are the agreed ones, in correct Portuguese", () => {
   assert.equal(buildSmsText(NotificationEvent.SCHEDULE_CHANGED, { ...full, time: "", location: "" }), "Criciúma: agendamento alterado em 20/11/2026. Protocolo: 123/2026.");
   assert.equal(buildSmsText(NotificationEvent.NO_SHOW, full), "Criciúma: registramos não comparecimento em 20/11/2026. Fale com nossa equipe. Protocolo: 123/2026.");
   assert.equal(buildSmsText(NotificationEvent.COMPLETED, full), "Criciúma: atendimento concluído. Protocolo: 123/2026.");
-  assert.equal(buildSmsText(NotificationEvent.REQUEST_REJECTED, full), "Criciúma: sua solicitação foi indeferida (Documentação incompleta). Fale com nossa equipe. Protocolo: 123/2026.");
-  assert.equal(buildSmsText(NotificationEvent.REQUEST_REJECTED, { ...full, reason: "" }), "Criciúma: sua solicitação foi indeferida. Fale com nossa equipe. Protocolo: 123/2026.");
+  assert.equal(buildSmsText(NotificationEvent.REQUEST_REJECTED, full), "Criciúma: pedido de troca de tutor indeferido (Documentação incompleta). Fale com nossa equipe. Protocolo: 123/2026.");
+  assert.equal(buildSmsText(NotificationEvent.REQUEST_REJECTED, { ...full, reason: "" }), "Criciúma: pedido de troca de tutor indeferido. Fale com nossa equipe. Protocolo: 123/2026.");
+  assert.equal(buildSmsText(NotificationEvent.DOCUMENTS_REVIEWED, full), "Criciúma: Identidade - Precisa de correção. Protocolo: 123/2026. Consulte o sistema.");
   assert.equal(buildSmsText(AuthPurpose.PASSWORD_RESET, full), "Criciúma: use o código 123456 para redefinir sua senha. Válido por 10 minutos. Não compartilhe.");
   assert.equal(buildSmsText(AuthPurpose.VERIFY_PHONE, full), "Criciúma: use o código 123456 para confirmar seu telefone. Válido por 10 minutos. Não compartilhe.");
   assert.equal(buildSmsText(AuthPurpose.REQUEST_TRACKING, full), "Criciúma: use o código 123456 para confirmar seu primeiro acesso. Válido por 10 minutos. Não compartilhe.");
@@ -106,7 +108,8 @@ test("without a municipality name the text still starts with a neutral one, and 
 
 test("the screen shows each message as it goes out, with the data in braces: filling them in gives exactly the text that is sent", () => {
   const filled = { "{protocolo}": "123/2026", "{data}": "20/11/2026", "{horario}": "09:00", "{unidade}": "Unidade Veterinária Municipal",
-    "{codigo}": "123456", "{minutos}": "10", "{campos_alterados}": "e-mail", "{motivo}": "Documentação incompleta" };
+    "{codigo}": "123456", "{minutos}": "10", "{campos_alterados}": "e-mail", "{motivo}": "Documentação incompleta",
+    "{documento}": full.document, "{status_documento}": full.documentStatus, "{tipo_solicitacao}": full.requestType };
   for (const { key } of smsUses) {
     const text = smsTextPreview(key, "Criciúma");
     assert.ok(text.startsWith("Criciúma: "), key);

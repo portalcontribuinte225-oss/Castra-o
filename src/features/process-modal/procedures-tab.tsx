@@ -37,7 +37,7 @@ export function ProceduresTab({ animals, animalIndex, selectedType, health, mark
   const total = animals.reduce((count, item) => count + active(item).length, 0);
   const completed = animals.reduce((count, item, index) => count + active(item).filter((procedure) => result(index, procedure.requestTypeId, procedure.status) === ProcedureStatus.DONE).length, 0);
   const notCompleted = animals.reduce((count, item) => count + active(item).filter((procedure) =>
-    procedure.status === ProcedureStatus.NO_SHOW || procedure.status === ProcedureStatus.REJECTED).length, 0);
+    procedure.status === ProcedureStatus.NO_SHOW || procedure.status === ProcedureStatus.REJECTED || procedure.status === ProcedureStatus.CANCELLED).length, 0);
   const editable = !busy && !readOnly && animal.procedures.some(isOpenProcedure);
   const hasPrescriptions = animals.some((item) => animalPrescriptionRecords(item).length);
   const selectedProcedures = active(animal);

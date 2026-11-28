@@ -1,7 +1,8 @@
 import type { AnyRecord } from "./types";
 import { maskCpf, maskName } from "./utils";
-import { normalizeDocumentReusePolicy } from "../shared/document-reuse-contract.js";
-import { RequestKind, RequestOrigin, RequestStatus, RequestTag } from "../shared/request-contract.js";
+import { normalizeDocumentReusePolicy, RequestDocumentStageLabel } from "../shared/document-reuse-contract.js";
+import { RequestKind, RequestOrigin, RequestStatus, RequestTag, requestStatusOf } from "../shared/request-contract.js";
+import { isClosedRequest } from "../shared/request-procedure-contract.js";
 import { animalRequestTypeIds } from "../shared/request-types-contract.js";
 
 export const statuses = [
@@ -9,13 +10,15 @@ export const statuses = [
   RequestStatus.SCHEDULED,
   RequestStatus.COMPLETED,
   RequestStatus.CANCELLED,
+  RequestStatus.REJECTED,
 ];
 
 export const statusLabels: AnyRecord = {
-  NOVA: "Nova",
-  AGENDADA: "Agendada",
-  REALIZADA: "Realizada",
-  CANCELADA: "Cancelada",
+  [RequestStatus.NEW]: "Nova",
+  [RequestStatus.SCHEDULED]: "Agendada",
+  [RequestStatus.COMPLETED]: "Realizada",
+  [RequestStatus.CANCELLED]: "Cancelada",
+  [RequestStatus.REJECTED]: "Indeferida",
 };
 
 export const RequestType = {
@@ -285,16 +288,19 @@ export function requestHasTag(request: AnyRecord, tag: string) {
 }
 
 export function requestResultLabel(request: AnyRecord = {}) {
+  const status = requestStatusOf(request);
+  if (status === RequestStatus.NEW && Object.prototype.hasOwnProperty.call(RequestDocumentStageLabel, request.documentStage)) {
+    return RequestDocumentStageLabel[request.documentStage as keyof typeof RequestDocumentStageLabel];
+  }
   const cancelReason = request.workflow_data?.cancelReason || request.workflowData?.cancelReason || "";
-  if (request.status === "CANCELADA" && cancelReason) return cancelReason;
-  return statusLabels[request.status] || request.status || "Sem status";
+  if (status === RequestStatus.CANCELLED && cancelReason) return cancelReason;
+  return statusLabels[status] || status || "Sem status";
 }
 
 export function triageStatusTone(request: AnyRecord = {}) {
   if (request.status === RequestStatus.NEW) return requestHasTag(request, RequestTag.ASSIGNED) ? "triage-status--analysis" : "triage-status--inbox";
-  if (request.status === "AGENDADA") return "triage-status--surgery";
-  if (request.status === "REALIZADA") return "triage-status--archived";
-  if (request.status === "CANCELADA") return "triage-status--archived";
+  if (request.status === RequestStatus.SCHEDULED) return "triage-status--surgery";
+  if (isClosedRequest(request)) return "triage-status--archived";
   return "";
 }
 
@@ -358,7 +364,7 @@ export function requestTypeLabels(request: AnyRecord = {}): string[] {
 
 export function normalizeRequest(request: AnyRecord = {}): AnyRecord {
   const workflowData = request.workflowData || request.workflow_data || {};
-  const status = normalizeRequestStatus(request.status);
+  const status = normalizeRequestStatus(requestStatusOf(request));
   const tags = [...new Set((Array.isArray(request.tags) ? request.tags : []).filter(Boolean))];
   const animals = Array.isArray(request.animals) && request.animals.length
     ? request.animals

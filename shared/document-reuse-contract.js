@@ -1,5 +1,12 @@
 export const DocumentReuseScope = Object.freeze({ TUTOR: "tutor", ANIMAL: "animal", REQUEST: "request" });
 export const DocumentReviewStatus = Object.freeze({ ATTACHED: "attached", APPROVED: "approved", REJECTED: "rejected" });
+export const RequestDocumentStage = Object.freeze({ PENDING: "pending", CORRECTION: "correction", APPROVED: "approved" });
+export const RequestDocumentStageLabel = Object.freeze({
+  [RequestDocumentStage.PENDING]: "Aguardando análise de documentos",
+  [RequestDocumentStage.CORRECTION]: "Com pendência de documentos",
+  [RequestDocumentStage.APPROVED]: "Aguardando confirmação da agenda",
+});
+export const MAX_DOCUMENT_REVIEW_NOTE = 500;
 export const DocumentReuseState = Object.freeze({ REUSABLE: "reusable", PENDING: "pending", EXPIRED: "expired", UNAVAILABLE: "unavailable" });
 export const MAX_REQUEST_JSON_BYTES = 16 * 1024 * 1024;
 export const MAX_REQUEST_DOCUMENTS = 20;

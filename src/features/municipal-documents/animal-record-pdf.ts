@@ -41,8 +41,10 @@ function recordEvents(request: AnyRecord, history: AnyRecord[]): RecordEvent[] {
       workflow.attendanceMicrochip ? `Microchip aplicado: ${workflow.attendanceMicrochip}` : "",
       request.attendanceNote ? `Observação: ${request.attendanceNote}` : "",
     ].filter(Boolean) });
+  } else if (request.status === RequestStatus.REJECTED) {
+    events.push({ date: "", title: "Processo indeferido", details: [request.rejectionReason || "Motivo não informado", request.rejectionNote].filter(Boolean) });
   } else if (request.status === RequestStatus.CANCELLED) {
-    events.push({ date: "", title: "Processo cancelado ou indeferido", details: [workflow.cancelReason || request.rejectionReason || "Motivo não informado", request.rejectionNote].filter(Boolean) });
+    events.push({ date: "", title: "Processo cancelado", details: [workflow.cancelReason || "Motivo não informado"] });
   } else {
     events.push({ date: "", title: "Realização", details: ["Procedimento ainda não realizado"] });
   }

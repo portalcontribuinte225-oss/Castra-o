@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { AccessRequestStatus, accessRequestStatusOf } from "../../../shared/access-request-contract.js";
 import {
   CheckCircle2,
   ShieldCheck,
@@ -12,10 +13,11 @@ import { Card } from "../../components/card";
 import { CloseButton } from "../../components/close-button";
 import { useModalFocus } from "../../components/modal-focus";
 import { configFieldStyle, configTextareaStyle } from "../../components/ui";
+import { buildActionNotice } from "../notifications/notification-results";
 
 export function accessStatusLabel(status = "") {
   return (
-    { PENDENTE: "Pendente", APROVADO: "Aprovado", RECUSADO: "Recusado" }[status] ||
+    { [AccessRequestStatus.PENDING]: "Pendente", [AccessRequestStatus.APPROVED]: "Aprovado", [AccessRequestStatus.REJECTED]: "Indeferido" }[accessRequestStatusOf(status)] ||
     status ||
     "Pendente"
   );
@@ -29,22 +31,22 @@ function addressLine(item: AnyRecord) {
 }
 
 function statusTone(status: string) {
-  if (status === "APROVADO") return "success";
-  if (status === "RECUSADO") return "canceled";
+  if (status === AccessRequestStatus.APPROVED) return "success";
+  if (accessRequestStatusOf(status) === AccessRequestStatus.REJECTED) return "canceled";
   return "pending";
 }
 
 const FILTERS = [
-  { id: "PENDENTE", label: "Pendentes" },
-  { id: "APROVADO", label: "Aprovados" },
-  { id: "RECUSADO", label: "Recusados" },
+  { id: AccessRequestStatus.PENDING, label: "Pendentes" },
+  { id: AccessRequestStatus.APPROVED, label: "Aprovados" },
+  { id: AccessRequestStatus.REJECTED, label: "Indeferidos" },
   { id: "TODOS", label: "Todos" },
 ];
 
-export function AccreditationFeedback({ approved, temporaryPassword, dismiss }: {
-  approved: boolean; temporaryPassword?: string; dismiss: () => void;
+export function AccreditationFeedback({ approved, temporaryPassword, detail, dismiss }: {
+  approved: boolean; temporaryPassword?: string; detail?: string; dismiss: () => void;
 }) {
-  const title = approved ? "Credenciamento aprovado" : "Credenciamento recusado";
+  const title = approved ? "Credenciamento aprovado" : "Credenciamento indeferido";
   return (
     <div className="tw:grid tw:gap-2">
       <div className="form-success-msg tw:flex tw:items-center tw:gap-2.5">
@@ -52,6 +54,7 @@ export function AccreditationFeedback({ approved, temporaryPassword, dismiss }: 
         <strong role="status">{title}</strong>
         <div className="tw:ml-auto"><CloseButton onClick={dismiss} aria-label="Dispensar resultado do credenciamento" /></div>
       </div>
+      {detail && <p className="tw:m-0 tw:text-sm" role="status">{detail}</p>}
       {approved && temporaryPassword && <Card className="tw:grid tw:gap-1 tw:px-4 tw:py-3">
         <strong>Senha inicial</strong>
         <p className="tw:m-0 tw:text-sm tw:text-ui-muted">Anote a senha exibida nesta etapa.</p>
@@ -66,10 +69,10 @@ export function AccessRequestsView({
   reviewAccessRequest,
   teams = initialTeams,
 }: AnyRecord) {
-  const [filter, setFilter] = useState("PENDENTE");
+  const [filter, setFilter] = useState<string>(AccessRequestStatus.PENDING);
   const [reviewing, setReviewing] = useState<AnyRecord | null>(null);
   const [reviewNote, setReviewNote] = useState("");
-  const [feedback, setFeedback] = useState<{ approved: boolean; temporaryPassword?: string } | null>(null);
+  const [feedback, setFeedback] = useState<{ approved: boolean; temporaryPassword?: string; detail?: string } | null>(null);
   const [reviewError, setReviewError] = useState("");
   const [deciding, setDeciding] = useState(false);
   const reviewTrigger = useRef<HTMLButtonElement>(null);
@@ -81,13 +84,13 @@ export function AccessRequestsView({
     }
   }, [feedback, reviewing]);
 
-  const pendingCount = accessRequests.filter((item: AnyRecord) => item.status === "PENDENTE").length;
-  const approvedCount = accessRequests.filter((item: AnyRecord) => item.status === "APROVADO").length;
-  const rejectedCount = accessRequests.filter((item: AnyRecord) => item.status === "RECUSADO").length;
+  const pendingCount = accessRequests.filter((item: AnyRecord) => item.status === AccessRequestStatus.PENDING).length;
+  const approvedCount = accessRequests.filter((item: AnyRecord) => item.status === AccessRequestStatus.APPROVED).length;
+  const rejectedCount = accessRequests.filter((item: AnyRecord) => accessRequestStatusOf(item.status) === AccessRequestStatus.REJECTED).length;
 
   const filtered = useMemo(() => {
     if (filter === "TODOS") return accessRequests as AnyRecord[];
-    return (accessRequests as AnyRecord[]).filter((item) => item.status === filter);
+    return (accessRequests as AnyRecord[]).filter((item) => accessRequestStatusOf(item.status) === filter);
   }, [accessRequests, filter]);
 
   async function decide(decision: string) {
@@ -99,10 +102,12 @@ export function AccessRequestsView({
       const updated = await reviewAccessRequest?.(reviewing.id, {
         status: decision,
         review_note: reviewNote,
+        ...(decision === AccessRequestStatus.REJECTED && { notice_reason: reviewNote }),
       });
       if (!updated) throw new Error("Não foi possível revisar o credenciamento.");
-      const approved = updated.status === "APROVADO";
-      setFeedback({ approved, temporaryPassword: approved ? updated.credential?.temporaryPassword : undefined });
+      const approved = (updated.accessRequest?.status || updated.status) === AccessRequestStatus.APPROVED;
+      const detail = buildActionNotice("", updated).detail;
+      setFeedback({ approved, temporaryPassword: approved ? updated.credential?.temporaryPassword : undefined, detail });
       setReviewing(null);
       setReviewNote("");
     } catch (error) {
@@ -120,9 +125,9 @@ export function AccessRequestsView({
   }
 
   const emptyCopy: Record<string, { title: string; text: string }> = {
-    PENDENTE: { title: "Nenhuma solicitação pendente", text: "As solicitações enviadas pela home aparecerão aqui para análise." },
-    APROVADO: { title: "Nenhum credenciamento aprovado", text: "As solicitações enviadas pela home aparecerão aqui para análise." },
-    RECUSADO: { title: "Nenhum credenciamento recusado", text: "As solicitações enviadas pela home aparecerão aqui para análise." },
+    [AccessRequestStatus.PENDING]: { title: "Nenhuma solicitação pendente", text: "As solicitações enviadas pela home aparecerão aqui para análise." },
+    [AccessRequestStatus.APPROVED]: { title: "Nenhum credenciamento aprovado", text: "As solicitações enviadas pela home aparecerão aqui para análise." },
+    [AccessRequestStatus.REJECTED]: { title: "Nenhum credenciamento indeferido", text: "As solicitações enviadas pela home aparecerão aqui para análise." },
     TODOS: { title: "Nenhuma solicitação encontrada", text: "As solicitações enviadas pela home aparecerão aqui para análise." },
   };
 
@@ -133,9 +138,9 @@ export function AccessRequestsView({
         <div className="tw:flex tw:flex-wrap tw:gap-2" role="group" aria-label="Filtros de credenciamento">
             {FILTERS.map((item) => {
               const count =
-                item.id === "PENDENTE" ? pendingCount :
-                item.id === "APROVADO" ? approvedCount :
-                item.id === "RECUSADO" ? rejectedCount :
+                item.id === AccessRequestStatus.PENDING ? pendingCount :
+                item.id === AccessRequestStatus.APPROVED ? approvedCount :
+                item.id === AccessRequestStatus.REJECTED ? rejectedCount :
                 accessRequests.length;
               return (
                 <Button
@@ -165,7 +170,7 @@ export function AccessRequestsView({
             (s: AnyRecord) => normalizeText(s.name) === normalizeText(item.assignedSector),
           );
           const sectorName = sector?.name || item.assignedSector || "-";
-          const tone = statusTone(item.status || "PENDENTE");
+          const tone = statusTone(item.status || AccessRequestStatus.PENDING);
           const name = item.organizationName || item.responsibleName || "Solicitante";
           const details = [
             ["Organização", name],
@@ -205,8 +210,8 @@ export function AccessRequestsView({
           deciding={deciding}
           error={reviewError}
           returnFocus={reviewTrigger.current}
-          onApprove={() => decide("APROVADO")}
-          onReject={() => decide("RECUSADO")}
+          onApprove={() => decide(AccessRequestStatus.APPROVED)}
+          onReject={() => decide(AccessRequestStatus.REJECTED)}
           onClose={() => setReviewing(null)}
           teams={teams}
         />
@@ -220,7 +225,7 @@ function CrReviewModal({ item, note, onNoteChange, deciding, error, returnFocus,
   const titleId = useId();
   useModalFocus(overlay, true, returnFocus);
   const name = item.organizationName || item.responsibleName || "Solicitante";
-  const tone = statusTone(item.status || "PENDENTE");
+  const tone = statusTone(item.status || AccessRequestStatus.PENDING);
   const sector = (teams?.sectors || []).find(
     (s: AnyRecord) => normalizeText(s.name) === normalizeText(item.assignedSector),
   );
@@ -295,17 +300,18 @@ function CrReviewModal({ item, note, onNoteChange, deciding, error, returnFocus,
                 value={note}
                 disabled={deciding}
                 onChange={(e) => onNoteChange(e.target.value)}
-                placeholder="Descreva pendências, justificativa da aprovação ou motivo da recusa..."
+                placeholder="Informe o parecer ou o motivo do indeferimento."
                 rows={4}
               />
             </label>
+            <p className="tw:m-0 tw:text-sm tw:text-ui-muted">Ao indeferir, informe o motivo que o solicitante pode receber por e-mail.</p>
             {error && <p role="alert" className="tw:m-0 tw:text-sm tw:text-ui-danger">{error}</p>}
           </div>
         </div>
 
         <footer className="ccm-footer">
           <Button variant="danger" onClick={onReject} disabled={deciding}>
-            <XCircle size={15} aria-hidden="true" /> Recusar
+            <XCircle size={15} aria-hidden="true" /> Indeferir
           </Button>
           <Button variant="custom" className="tw:border-[color:var(--action-primary-border)] tw:bg-[var(--action-primary)] tw:font-semibold tw:text-[color:var(--action-primary-ink)] tw:enabled:hover:bg-[var(--action-primary-hover)]" onClick={onApprove} disabled={deciding}>
             <ShieldCheck size={15} aria-hidden="true" />

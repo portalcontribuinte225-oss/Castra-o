@@ -1,5 +1,6 @@
-import { DocumentReviewStatus } from "../../../../shared/document-reuse-contract.js";
-import { openProcedureSelections } from "../../../../shared/request-procedure-contract.js";
+import { DocumentReviewStatus, RequestDocumentStage } from "../../../../shared/document-reuse-contract.js";
+import { RequestOrigin, RequestStatus, isProcedureRequest } from "../../../../shared/request-contract.js";
+import { openProcedureSelections, resolveRequestProcedures } from "../../../../shared/request-procedure-contract.js";
 import { isExcludedDocument, requestDocumentDefinitions } from "../documents/document-policy.js";
 import { decorateRequestDocuments } from "../documents/document-reviews.js";
 
@@ -10,18 +11,32 @@ function configuredBefore(definition, request) {
   return !Number.isFinite(created) || !Number.isFinite(requested) || created <= requested;
 }
 
-// The names of the required documents of the request that are not approved yet (missing, waiting or sent back for correction).
-// Scheduling a procedure waits for them.
-export function pendingRequiredDocuments(settings, request, animals) {
+function requiredDocumentReviews(settings, request, animals, reviewedDocuments) {
   const definitions = requestDocumentDefinitions(settings, { animals: openProcedureSelections(animals) })
     .filter((definition) => definition.required && configuredBefore(definition, request));
   if (!definitions.length) return [];
-  const documents = decorateRequestDocuments(request, settings).documents.filter((item) => !isExcludedDocument(item));
-  return definitions
-    .filter((definition) => {
-      const byId = documents.filter((item) => item.documentId === definition.id);
-      const matches = byId.length ? byId : documents.filter((item) => item.documentName === definition.name);
-      return !matches.some((item) => item.status === DocumentReviewStatus.APPROVED);
-    })
-    .map((definition) => definition.name || "Documento");
+  const documents = (reviewedDocuments || decorateRequestDocuments(request, settings).documents).filter((item) => !isExcludedDocument(item));
+  return definitions.map((definition) => {
+    const byId = documents.filter((item) => item.documentId === definition.id);
+    const matches = byId.length ? byId : documents.filter((item) => item.documentName === definition.name);
+    const status = [DocumentReviewStatus.APPROVED, DocumentReviewStatus.REJECTED].find((decision) => matches.some((item) => item.status === decision));
+    return { name: definition.name || "Documento", status: status || DocumentReviewStatus.ATTACHED };
+  });
+}
+
+export function pendingRequiredDocuments(settings, request, animals) {
+  return requiredDocumentReviews(settings, request, animals).filter(({ status }) => status !== DocumentReviewStatus.APPROVED).map(({ name }) => name);
+}
+
+export function requestDocumentStage(settings, request, reviewedDocuments) {
+  if (request.origin === RequestOrigin.INTERNAL || request.status !== RequestStatus.NEW || !isProcedureRequest(request.request_type)) return undefined;
+  const required = requiredDocumentReviews(settings, request, resolveRequestProcedures(request), reviewedDocuments);
+  if (!required.length) return undefined;
+  if (required.some(({ status }) => status === DocumentReviewStatus.REJECTED)) return RequestDocumentStage.CORRECTION;
+  return required.every(({ status }) => status === DocumentReviewStatus.APPROVED) ? RequestDocumentStage.APPROVED : RequestDocumentStage.PENDING;
+}
+
+export function withDocumentReviewState(request, settings) {
+  const decorated = decorateRequestDocuments(request, settings);
+  return { ...decorated, documentStage: requestDocumentStage(settings, request, decorated.documents) };
 }

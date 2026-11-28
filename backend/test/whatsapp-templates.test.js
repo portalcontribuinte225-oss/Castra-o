@@ -80,16 +80,17 @@ test("each agenda and completion notice is recognized with the number of variabl
     [noShowByOwnName(), NotificationEvent.NO_SHOW],
     [entry("castracao_atendimento_concluido", { bodyVariables: 2 }), NotificationEvent.COMPLETED],
     [entry("castracao_solicitacao_indeferida", { bodyVariables: 2 }), NotificationEvent.REQUEST_REJECTED],
+    [entry("castracao_documentos_analisados", { bodyVariables: 4 }), NotificationEvent.DOCUMENTS_REVIEWED],
     [noShowByOwnName({ name: "castracao_nao_comparecimento_v2" }), NotificationEvent.NO_SHOW],
   ];
   for (const [template, event] of cases) assert.deepEqual(recognizeWhatsappTemplate(template), { uses: [event], reason: "" }, template.name);
   assert.equal(isWhatsappTemplateUsable(entry("lembrete_agendamento_procedimento", { status: "PENDING" }), NotificationEvent.SCHEDULE_REMINDER), false);
 });
 
-test("a template serves only the message its name names: former names and document notices are not recognized", () => {
+test("a template serves only the message its name names, with former names left out", () => {
   const former = ["castracao_confirmacao_agendamento", "castracao_reagendamento", "castracao_cancelamento", "castracao_indeferimento",
     "castracao_nao_compareceu", "castracao_confirmacao_cadastro", "castracao_documentos_deferidos", "castracao_documentos_indeferidos",
-    "castracao_documentos_conferidos", "castracao_documentos_analisados", "castracao_dados_tutor_alterados"];
+    "castracao_documentos_conferidos", "castracao_dados_tutor_alterados"];
   for (const name of former) {
     for (const bodyVariables of [1, 2, 3, 5]) assert.deepEqual(recognizeWhatsappTemplate(entry(name, { bodyVariables })).uses, [], name);
     assert.match(recognizeWhatsappTemplate(entry(name)).reason, /nome não indica/, name);

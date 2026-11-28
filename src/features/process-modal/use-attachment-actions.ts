@@ -1,9 +1,10 @@
-import { useState } from "react";
-import { DocumentReviewStatus, MAX_REQUEST_DOCUMENTS, MAX_REQUEST_JSON_BYTES } from "../../../shared/document-reuse-contract.js";
+import { useRef, useState } from "react";
+import { MAX_REQUEST_DOCUMENTS, MAX_REQUEST_JSON_BYTES } from "../../../shared/document-reuse-contract.js";
 import { downloadProcessFile, prepareProcessDocumentPreview } from "./process-document-preview";
 import type { AnyRecord } from "../../types";
 import { readFileAsDataUrl } from "../../utils";
 import { buildDocumentReviewDecision } from "../registered-animals/document-review-decisions";
+import type { AttachmentReviewDraft, ReviewStatus } from "../registered-animals/document-review-decisions";
 import type { AttachmentRow } from "./attachment-rows";
 import type { ProcessActionResult } from "./process-types";
 
@@ -15,15 +16,18 @@ export function useAttachmentActions(request: AnyRecord, municipality: AnyRecord
   const [busyId, setBusyId] = useState("");
   const [uploadingEvidence, setUploadingEvidence] = useState(false);
   const [error, setError] = useState("");
+  const [decisions, setDecisions] = useState<Record<string, AttachmentReviewDraft>>({});
+  const active = useRef(false);
 
-  async function run<T>(row: AttachmentRow, task: () => Promise<T>) {
-    if (busyId || uploadingEvidence) return;
-    setBusyId(row.id);
+  async function run<T>(id: string, task: () => Promise<T>) {
+    if (active.current || uploadingEvidence) return;
+    active.current = true;
+    setBusyId(id);
     setError("");
-    try { return await task(); } finally { setBusyId(""); }
+    try { return await task(); } finally { active.current = false; setBusyId(""); }
   }
 
-  const open = (row: AttachmentRow) => run(row, async () => {
+  const open = (row: AttachmentRow) => run(row.id, async () => {
     try {
       setPreview(await prepareProcessDocumentPreview(row, request, municipality));
     } catch {
@@ -31,7 +35,7 @@ export function useAttachmentActions(request: AnyRecord, municipality: AnyRecord
     }
   });
 
-  const save = (row: AttachmentRow) => run(row, async () => {
+  const save = (row: AttachmentRow) => run(row.id, async () => {
     try {
       const prepared = await prepareProcessDocumentPreview(row, request, municipality);
       if (!prepared?.dataUrl) throw new Error("Documento indisponível.");
@@ -48,22 +52,36 @@ export function useAttachmentActions(request: AnyRecord, municipality: AnyRecord
     return false;
   }
 
-  function review(row: AttachmentRow, decision: typeof DocumentReviewStatus.APPROVED | typeof DocumentReviewStatus.REJECTED, note = "") {
-    return run(row, async () => {
+  function markDecision(id: string, decision: ReviewStatus) {
+    setDecisions((current) => {
+      const { [id]: previous, ...rest } = current;
+      return previous?.decision === decision ? rest : { ...rest, [id]: { decision, note: "" } };
+    });
+  }
+
+  function changeDecisionNote(id: string, note: string) {
+    setDecisions((current) => current[id] ? { ...current, [id]: { ...current[id], note } } : current);
+  }
+
+  function saveReviews(rows: AttachmentRow[]) {
+    return run("review", async () => {
       try {
-        const historyNote = decision === DocumentReviewStatus.APPROVED
-          ? `Documento deferido: ${row.title}` : `Documento indeferido (${row.title}). ${note}`;
-        const documentReviews = [buildDocumentReviewDecision(row.document?.attachmentId, decision, note)];
-        return await saveDocuments({ documentReviews }, historyNote, "Não foi possível salvar a decisão sobre o documento.");
+        const documentReviews = rows.map((row) => {
+          const { decision, note } = decisions[row.id];
+          return buildDocumentReviewDecision(row.document?.attachmentId, decision, note);
+        });
+        const saved = await saveDocuments({ documentReviews }, "", "Não foi possível salvar a análise de documentos.");
+        if (saved) setDecisions({});
+        return saved;
       } catch (failure) {
-        setError(failure instanceof Error ? failure.message : "Não foi possível salvar a decisão sobre o documento.");
+        setError(failure instanceof Error ? failure.message : "Não foi possível salvar a análise de documentos.");
         return false;
       }
     });
   }
 
   async function attachEvidence(files: File[]) {
-    if (busyId || uploadingEvidence) return;
+    if (active.current || uploadingEvidence) return;
     if (files.length + (request.documents?.length || 0) > MAX_REQUEST_DOCUMENTS
       || files.reduce((bytes, file) => bytes + Math.ceil(file.size / 3) * 4, 0) >= MAX_REQUEST_JSON_BYTES) {
       setError("Os arquivos ultrapassam o limite de anexos do processo.");
@@ -83,9 +101,6 @@ export function useAttachmentActions(request: AnyRecord, municipality: AnyRecord
     }
   }
 
-  return { preview, closePreview: () => setPreview(null), busyId, uploadingEvidence, error, clearError: () => setError(""), open, save,
-    approve: (row: AttachmentRow) => review(row, DocumentReviewStatus.APPROVED),
-    reject: (row: AttachmentRow, note: string) => review(row, DocumentReviewStatus.REJECTED, note),
-    attachEvidence,
-  };
+  return { preview, closePreview: () => setPreview(null), busyId, uploadingEvidence, error, open, save,
+    decisions, markDecision, changeDecisionNote, saveReviews, attachEvidence };
 }

@@ -1,13 +1,12 @@
 import type { AnyRecord } from "../../types";
 import { normalizeScheduleDateText } from "../../domain";
 import { parseAnyDate } from "../../analytics";
-import { RequestStatus } from "../../../shared/request-contract.js";
-import { NO_SHOW_CANCEL_REASON, REJECTED_CANCEL_REASON } from "../../../shared/notification-contract.js";
+import { RequestStatus, requestStatusOf } from "../../../shared/request-contract.js";
+import { NO_SHOW_CANCEL_REASON } from "../../../shared/notification-contract.js";
 import { daysBetween, isInRange, type PeriodRange } from "./dashboard-period";
 
 // Why a cancelled request left the queue.
 export enum CancelCause {
-  REJECTED = "rejected",
   NO_SHOW = "no_show",
   OTHER = "other",
 }
@@ -21,15 +20,17 @@ export function isCompletedRequest(request: AnyRecord): boolean {
 }
 
 export function isCancelledRequest(request: AnyRecord): boolean {
-  return request.status === RequestStatus.CANCELLED;
+  return requestStatusOf(request) === RequestStatus.CANCELLED;
 }
 
-// The reason the staff screen stores on a cancellation tells a rejection and a no-show from any other cancellation.
+export function isRejectedRequest(request: AnyRecord): boolean {
+  return requestStatusOf(request) === RequestStatus.REJECTED;
+}
+
 export function cancelCauseOf(request: AnyRecord): CancelCause | null {
   if (!isCancelledRequest(request)) return null;
   const reason = String((request.workflow_data || request.workflowData || {}).cancelReason || "").trim();
   if (reason === NO_SHOW_CANCEL_REASON) return CancelCause.NO_SHOW;
-  if (reason === REJECTED_CANCEL_REASON || request.rejectionReason) return CancelCause.REJECTED;
   return CancelCause.OTHER;
 }
 

@@ -14,8 +14,12 @@ export function signDocumentReceipt(document) {
   return { version: 1, digest: authenticatedDigest("document-reuse-receipt-v1", ...receiptPayload(document)) };
 }
 
-export function hasValidDocumentReceipt(document, source) {
-  if (document?.receipt?.version !== 1 || document.requestId !== source.id
-    || (document.ownerUserId || null) !== (source.tutor_id || null) || document.municipalityId !== source.municipality_id) return false;
+export function hasValidDocumentReceipt(document, source, { allowUnclaimedOrigin = false } = {}) {
+  if (document?.receipt?.version !== 1 || document.requestId !== source.id || document.municipalityId !== source.municipality_id) return false;
+  // The first access can link a request that was already reviewed. Its original, signed uploads keep their reviews on that request.
+  const unclaimedOrigin = allowUnclaimedOrigin && !document.ownerUserId && !document.origin?.ownerUserId
+    && document.origin?.requestId === source.id && document.origin.attachmentId === document.attachmentId
+    && document.origin.municipalityId === source.municipality_id;
+  if (!unclaimedOrigin && (document.ownerUserId || null) !== (source.tutor_id || null)) return false;
   return safeDigestEqual(document.receipt.digest, signDocumentReceipt(document).digest);
 }

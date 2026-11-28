@@ -14,6 +14,7 @@ import {
   isCompletedRequest,
   isNoShowRequest,
   isOpenRequest,
+  isRejectedRequest,
   outcomeDateOf,
   waitingDaysOf,
 } from "./request-outcome";
@@ -74,14 +75,13 @@ export function conversionFunnel(requests: AnyRecord[], range: PeriodRange): Cha
   ];
 }
 
-// Why the requests cancelled in the period left the queue.
-export function cancelCauses(requests: AnyRecord[], range: PeriodRange): ChartItem[] {
-  const cancelled = closedInRange(requests, range).filter(isCancelledRequest);
-  const count = (cause: CancelCause) => cancelled.filter((request) => cancelCauseOf(request) === cause).length;
+export function unsuccessfulOutcomes(requests: AnyRecord[], range: PeriodRange): ChartItem[] {
+  const closed = closedInRange(requests, range);
+  const count = (cause: CancelCause) => closed.filter((request) => cancelCauseOf(request) === cause).length;
   return [
-    { label: "Indeferidas", value: count(CancelCause.REJECTED) },
+    { label: "Indeferidas", value: closed.filter(isRejectedRequest).length },
     { label: "Não compareceram", value: count(CancelCause.NO_SHOW) },
-    { label: "Outros motivos", value: count(CancelCause.OTHER) },
+    { label: "Outros cancelamentos", value: count(CancelCause.OTHER) },
   ];
 }
 

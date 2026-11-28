@@ -9,9 +9,17 @@ import type { WhatsappTemplateList } from "./features/whatsapp-integration/whats
 import type { EmailSettings } from "./features/email/email-integration-types";
 import type { OpenStaffNotification, StaffNotificationPage } from "./features/staff-notifications/staff-notification-types";
 import type { ProcessHistoryEvent } from "./features/process-modal/process-history";
+import type { RequestDocumentStage } from "../shared/document-reuse-contract.js";
+import type { AnyRecord } from "./types";
 
 const BASE = import.meta.env.VITE_API_URL || "/api";
 const TUTOR_PROFILE_PATH = "/auth/tutor/profile";
+
+export interface DocumentReplacementResult {
+  document: AnyRecord;
+  documentStage: typeof RequestDocumentStage[keyof typeof RequestDocumentStage] | null;
+  updated_at: string;
+}
 let sessionMutationVersion = 0;
 let renewingUserSession: { token: string } | null = null;
 
@@ -158,6 +166,7 @@ export const api = {
   },
 
   getRequests: () => request("GET", "/requests"),
+  getRequest: (id: string) => request("GET", `/requests/${encodeURIComponent(id)}`),
   getRequestHistory(id: string, signal: AbortSignal): Promise<{ events: ProcessHistoryEvent[] }> {
     return request("GET", `/requests/${encodeURIComponent(id)}/history`, undefined, "json", { signal });
   },
@@ -176,6 +185,9 @@ export const api = {
     return readSubmittedRequest(await request("POST", "/requests", body));
   },
   patchRequest: (id, patch) => request("PATCH", `/requests/${id}`, patch),
+  replaceRequestDocument(id: string, attachmentId: string, upload: { fileName: string; dataUrl: string }): Promise<DocumentReplacementResult> {
+    return request("POST", `/requests/${encodeURIComponent(id)}/documents/${encodeURIComponent(attachmentId)}/replacement`, upload);
+  },
   runProcedureAction: (id, action) => request("POST", `/requests/${id}/procedures/action`, action),
   deleteRequest: (id) => request("DELETE", `/requests/${id}`),
 

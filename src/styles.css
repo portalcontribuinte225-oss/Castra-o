@@ -7223,7 +7223,7 @@ main {
   color: #166534;
 }
 
-.prm-modal .status-badge.status-CANCELADA {
+.prm-modal .status-badge:is(.status-CANCELADA, .status-INDEFERIDA) {
   background: #fff1f2;
   color: #be123c;
 }
@@ -7556,7 +7556,7 @@ main {
 
 .prm-clinical-procedure > span { color: var(--prm-muted); font-size: 11px; text-align: right; }
 .prm-clinical-procedure > span[data-status="REALIZADO"] { color: var(--prm-green); }
-.prm-clinical-procedure > span:is([data-status="NAO_COMPARECEU"], [data-status="INDEFERIDO"]) { color: var(--prm-red); }
+.prm-clinical-procedure > span:is([data-status="NAO_COMPARECEU"], [data-status="INDEFERIDO"], [data-status="CANCELADO"]) { color: var(--prm-red); }
 
 .prm-remove-procedure {
   display: grid;
@@ -7790,8 +7790,7 @@ main {
 }
 
 .prm-modal .process-attachment-actions,
-.prm-modal .process-attachment-file-actions,
-.prm-modal .process-attachment-review-actions {
+.prm-modal .process-attachment-file-actions {
   display: flex;
   align-items: center;
   justify-content: flex-end;
@@ -7813,16 +7812,36 @@ main {
   overflow-wrap: anywhere;
 }
 
-.prm-approve-document {
-  color: var(--prm-green);
-  background: #f4fcf8;
-  border-color: #b8dfcc;
+.prm-review-columns {
+  display: grid;
+  grid-template-columns: repeat(2, 5rem);
+  align-items: center;
+  justify-items: center;
 }
 
-.prm-approve-document:enabled:hover { background: var(--prm-mint); border-color: var(--prm-green); }
+.prm-review-headings {
+  margin: 0 15px 6px auto;
+  color: var(--prm-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
 
-.prm-reject-document { color: var(--prm-red); border-color: #f3d2db; }
-.prm-reject-document:enabled:hover { background: #fff1f3; border-color: #f3d2db; color: var(--prm-red); }
+.prm-review-choice {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 32px;
+}
+
+.prm-review-choice input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--prm-green);
+}
+
+.prm-review-choice:last-child input[type="checkbox"] { accent-color: var(--prm-red); }
+.prm-review-note { flex: 1 0 100%; }
 
 .prm-evidence-drop {
   display: flex;
@@ -7965,7 +7984,6 @@ main {
   .prm-body { padding: 17px 15px; }
   :is(.tutor-fields, .tutor-profile-dialog) .two-column-fields { grid-template-columns: minmax(0, 1fr); }
   .prm-history-event-heading { align-items: flex-start; }
-  .prm-modal .process-attachment-actions { margin-left: 0; justify-content: flex-start; }
   .prm-footer { padding: 10px 14px; justify-content: flex-start; }
   .prm-footer [data-ui-button] { padding: 7px 10px; }
 }
@@ -9623,6 +9641,7 @@ textarea::placeholder {
 
 .status-badge.cancelada,
 .status-badge.status-CANCELADA,
+.status-badge.status-INDEFERIDA,
 .tc-result-badge--canceled,
 .ag-badge--danger {
   background: var(--status-danger-bg) !important;

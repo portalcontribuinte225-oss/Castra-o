@@ -3,7 +3,7 @@ import { CalendarClock, CircleX, History, Hourglass, Inbox, Repeat2 } from "luci
 import { Metric } from "../../../components/ui";
 import type { DashboardData } from "../dashboard-data";
 import { formatDays, formatNumber, formatPercent } from "../dashboard-format";
-import { cancelCauses, completionTimeSeries, conversionFunnel, queueAges, queueSnapshot } from "../queue-metrics";
+import { completionTimeSeries, conversionFunnel, queueAges, queueSnapshot, unsuccessfulOutcomes } from "../queue-metrics";
 import { BarLayout, CategoryBarChart } from "../charts/category-bar-chart";
 import { ChartPanel } from "../charts/chart-panel";
 import { SharePie } from "../charts/pie-chart";
@@ -14,7 +14,7 @@ export function QueueTab({ data }: { data: DashboardData }) {
   const snapshot = useMemo(() => queueSnapshot(requests, range, now), [requests, range, now]);
   const ages = useMemo(() => queueAges(requests, now), [requests, now]);
   const funnel = useMemo(() => conversionFunnel(requests, range), [requests, range]);
-  const causes = useMemo(() => cancelCauses(requests, range), [requests, range]);
+  const outcomes = useMemo(() => unsuccessfulOutcomes(requests, range), [requests, range]);
   const times = useMemo(() => completionTimeSeries(requests, range, grouping, now), [requests, range, grouping, now]);
   return (
     <>
@@ -40,8 +40,8 @@ export function QueueTab({ data }: { data: DashboardData }) {
             caption="Parte das solicitações do período que chegou a cada etapa"
           />
         </ChartPanel>
-        <ChartPanel title="Motivos de cancelamento" subtitle="Por que as solicitações canceladas no período saíram da fila.">
-          <SharePie items={causes} caption="Cancelamentos do período por motivo" />
+        <ChartPanel title="Encerradas sem atendimento" subtitle="Por que as solicitações saíram da fila no período.">
+          <SharePie items={outcomes} caption="Solicitações encerradas sem atendimento por motivo" />
         </ChartPanel>
         <ChartPanel title="Tempo até realizar" subtitle="Média de dias entre a entrada e o procedimento, pela data do procedimento.">
           <TimeLineChart data={times} series={[{ key: "days", label: "Dias até realizar" }]} format={formatDays} caption="Média de dias até realizar, por período" />

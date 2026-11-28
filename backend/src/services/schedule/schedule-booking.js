@@ -1,5 +1,5 @@
 import { buildScheduleOccurrences, allocateScheduleAvailability, requestScheduleBookings, scheduleDate, displayScheduleDate, scheduleLocalDate } from "../../../../shared/schedule-contract.js";
-import { RequestStatus, isProcedureRequest } from "../../../../shared/request-contract.js";
+import { RequestStatus, isProcedureRequest, requestStatusOf } from "../../../../shared/request-contract.js";
 import { appointmentNumberOfAnimals, hasStoredProcedures } from "../../../../shared/request-procedure-contract.js";
 import { loadScheduleAvailability } from "../../repositories/schedule-availability.js";
 import { isInternalUser } from "../../tenant.js";
@@ -18,7 +18,7 @@ export async function getAvailability(database, { municipalityId, from, to, excl
 }
 export async function reserveRequestSchedule(client, { body, municipalityId, user, internal = isInternalUser(user), excludeId, now = new Date() }) {
   const type = body.request_type ?? body.requestType ?? body.type;
-  if (body.status === RequestStatus.CANCELLED) return body;
+  if ([RequestStatus.CANCELLED, RequestStatus.REJECTED].includes(requestStatusOf(body))) return body;
   const workflow = { ...(body.workflow_data || body.workflowData || {}) };
   // The agenda is a fixed step of every procedure. Staff may register an unscheduled visit; public omission never grants that privilege.
   const required = !internal || Boolean(body.schedule_date || body.preferredSchedule || body.appointment);

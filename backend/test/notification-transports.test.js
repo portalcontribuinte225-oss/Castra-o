@@ -93,7 +93,7 @@ test("every notice carries its full text, the new subject and, for the no-show, 
     [NotificationEvent.SCHEDULE_CONFIRMED]: ["Agendamento confirmado", "Seu agendamento foi confirmado em 20/11/2026, às 09:15, em Centro. Protocolo: 1/2026."],
     [NotificationEvent.NO_SHOW]: ["Não comparecimento", "Registramos não comparecimento no atendimento em 20/11/2026, às 09:15, em Centro. Para mais informações, fale com nossa equipe. Protocolo: 1/2026."],
     [NotificationEvent.COMPLETED]: ["Atendimento concluído", "Seu atendimento foi concluído. Protocolo: 1/2026."],
-    [NotificationEvent.REQUEST_REJECTED]: ["Solicitação indeferida", "Sua solicitação foi indeferida. Para mais informações, fale com nossa equipe. Protocolo: 1/2026."],
+    [NotificationEvent.REQUEST_REJECTED]: ["Solicitação indeferida", "Seu pedido de procedimento (protocolo 1/2026) foi analisado e não foi aprovado. Se tiver dúvidas, fale com a equipe do município."],
   };
   for (const [event, [subject, message]] of Object.entries(expected)) {
     await sendNotificationEmail({ toEmail: "citizen@example.com", templateId: "notice", event, request }, async ({ templateParams }) => {
@@ -196,8 +196,28 @@ test("the rejection e-mail tells the reason the staff chose and nothing of the i
   const request = { protocol: "1/2026", workflow_data: { rejectionReason: "Fora da área de atendimento", rejectionNote: "private staff note" } };
   await sendNotificationEmail({ toEmail: "citizen@example.com", templateId: "notice", event: NotificationEvent.REQUEST_REJECTED, request }, async ({ templateParams }) => {
     assert.equal(templateParams.subject, "Solicitação indeferida");
-    assert.equal(templateParams.message, "Sua solicitação foi indeferida. Motivo: Fora da área de atendimento. Para mais informações, fale com nossa equipe. Protocolo: 1/2026.");
+    assert.equal(templateParams.message, "Seu pedido de procedimento (protocolo 1/2026) foi analisado e não foi aprovado. Motivo: Fora da área de atendimento. Se tiver dúvidas, fale com a equipe do município.");
+    assert.equal(templateParams.rejection_reason, "Fora da área de atendimento");
     assert.doesNotMatch(JSON.stringify(templateParams), /private staff note/);
+    return { status: DeliveryStatus.SENT };
+  });
+});
+
+test("document review and accreditation rejection supply the fields of their own reusable templates", async () => {
+  const documentRequest = { protocol: "1/2026", document_notice: { document: "Identidade", documentStatus: "Precisa de correção" },
+    documents: [{ review: { note: "private detail" } }] };
+  await sendNotificationEmail({ toEmail: "citizen@example.com", toName: "Ana", templateId: "notice",
+    event: NotificationEvent.DOCUMENTS_REVIEWED, request: documentRequest }, async ({ templateParams }) => {
+    assert.deepEqual([templateParams.to_name, templateParams.protocol, templateParams.document_name, templateParams.document_status],
+      ["Ana", "1/2026", "Identidade", "Precisa de correção"]);
+    assert.doesNotMatch(JSON.stringify(templateParams), /private detail/);
+    return { status: DeliveryStatus.SENT };
+  });
+  await sendNotificationEmail({ toEmail: "contact@example.com", templateId: "notice", event: NotificationEvent.REQUEST_REJECTED,
+    request: { notification_request_type: "credenciamento" } }, async ({ templateParams }) => {
+    assert.equal(templateParams.request_identification, "Seu pedido de credenciamento");
+    assert.equal(templateParams.protocol, "");
+    assert.doesNotMatch(templateParams.message, /protocolo/);
     return { status: DeliveryStatus.SENT };
   });
 });

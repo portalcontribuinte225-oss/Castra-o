@@ -13,23 +13,27 @@ import { validateRequestAnimalLink } from "../services/request-animal-link.js";
 import { prepareRegisteredRequest, registerRequestAnimals } from "../services/registered-animals/registered-request.js";
 import { applyAnimalRequestTransition } from "../services/registered-animals/animal-transitions.js";
 import { prepareRequestDocuments, assertMaterializedRequestSize } from "../services/documents/request-documents.js";
-import { applyDocumentReviews, decorateRequestDocuments } from "../services/documents/document-reviews.js";
+import { applyDocumentReviews } from "../services/documents/document-reviews.js";
+import { replaceRequestDocument } from "../services/documents/replace-request-document.js";
+import { pendingRequiredDocuments, requestDocumentStage, withDocumentReviewState } from "../services/procedure-actions/procedure-documents.js";
 import { visibleRequest } from "../services/request-visibility.js";
 import { lockMunicipalSchedule } from "../services/schedule/schedule-lock.js";
 import { lockRequestForUpdate } from "../services/locked-request.js";
 import { appendRequestHistory } from "../repositories/request-history.js";
+import { isUuid } from "../repositories/request-tracking.js";
 import { getRequestHistory } from "../services/request-history.js";
 import { insertRequestCreatedNotification } from "../repositories/staff-notifications.js";
 import { recordRequestAssignmentNotification } from "../services/staff-notification-events.js";
 import { resolveRequestAssignment } from "../services/request-assignment.js";
-import { REQUESTED_SCHEDULE_KEY, scheduleFromRequest } from "../../../shared/request-procedure-contract.js";
-import { RequestHistoryCategory } from "../../../shared/request-history-contract.js";
+import { REQUESTED_SCHEDULE_KEY, isClosedRequest, resolveRequestProcedures, scheduleFromRequest } from "../../../shared/request-procedure-contract.js";
+import { RequestDocumentHistoryTitle, RequestHistoryCategory } from "../../../shared/request-history-contract.js";
+import { DocumentReviewStatus } from "../../../shared/document-reuse-contract.js";
 import { handleProcedureAction } from "../services/procedure-actions/procedure-action-handler.js";
 import { assertProcedurePatchPreservesState, protectStoredProcedures, stripSuppliedProcedures } from "../services/procedure-actions/procedure-request-state.js";
 import { reserveRequestSchedule, bookingChanged } from "../services/schedule/schedule-booking.js";
 import { nextDocumentNumber } from "../repositories/document-numbers.js";
 import { DocumentSequence } from "../../../shared/document-number-contract.js";
-import { isProcedureRequest, RequestOrigin, RequestStatus, RequestTag, withoutRequestContactCpf } from "../../../shared/request-contract.js";
+import { isProcedureRequest, RequestOrigin, RequestStatus, RequestTag, requestStatusOf, withoutRequestContactCpf } from "../../../shared/request-contract.js";
 
 const router = Router();
 const ALLOWED_REQUEST_STATUSES = new Set(Object.values(RequestStatus));
@@ -83,13 +87,39 @@ router.get("/", auth, async (req, res) => {
     const { rows } = await pool.query(query.text, query.values);
     const visible = rows.map((row) => visibleRequest(row, req.user));
     const catalogs = await loadDocumentReviewSettings(visible.filter((row) => row.documents?.length).map((row) => row.municipality_id));
-    res.json(visible.map((request) => request.documents?.length ? decorateRequestDocuments(request, catalogs.get(request.municipality_id)) : request));
+    res.json(visible.map((request) => request.documents?.length ? withDocumentReviewState(request, catalogs.get(request.municipality_id)) : request));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
 router.get("/:id/history", auth, requireInternalUser, getRequestHistory);
+
+router.get("/:id", auth, requireInternalUser, async (req, res) => {
+  const { id } = req.params;
+  if (!isUuid(id)) return res.status(404).json({ error: "Processo não encontrado." });
+  try {
+    const scope = isGlobalUser(req.user) ? [] : [req.user.municipalityId];
+    const { rows } = await pool.query(
+      `SELECT * FROM requests WHERE id = $1${scope.length ? " AND municipality_id = $2" : ""}`, [id, ...scope],
+    );
+    if (!rows[0]) return res.status(404).json({ error: "Processo não encontrado." });
+    const request = visibleRequest(rows[0], req.user);
+    const catalogs = await loadDocumentReviewSettings(request.documents?.length ? [request.municipality_id] : []);
+    res.set("Cache-Control", "no-store").json(withDocumentReviewState(request, catalogs.get(request.municipality_id)));
+  } catch {
+    res.status(500).json({ error: "Não foi possível carregar o processo." });
+  }
+});
+
+router.post("/:id/documents/:attachmentId/replacement", auth, async (req, res) => {
+  try {
+    const result = await replaceRequestDocument(req.params.id, req.params.attachmentId, req.body, req.user);
+    res.set("Cache-Control", "no-store").json(result);
+  } catch (error) {
+    res.status(error.status || 500).json({ error: error.status ? error.message : "Não foi possível enviar o documento corrigido." });
+  }
+});
 
 router.post("/", optionalAuth, async (req, res) => {
   let body = req.body || {};
@@ -360,6 +390,13 @@ router.patch("/:id", auth, async (req, res) => {
       nextWorkflow.scheduleSlotTime = incomingWorkflow.scheduleTime;
     } else if (Object.hasOwn(incomingWorkflow, "scheduleSlotTime")) nextWorkflow.scheduleTime = incomingWorkflow.scheduleSlotTime;
     let nextRequest = { ...existingRows[0], ...normalizedPatch, workflow_data: nextWorkflow };
+    const previousStatus = existing.status;
+    const statusChanged = nextRequest.status !== previousStatus;
+    const rejected = statusChanged && nextRequest.status === RequestStatus.REJECTED;
+    if (statusChanged && (requestStatusOf(existing) === RequestStatus.REJECTED || (rejected && isClosedRequest(existing)))) {
+      throw Object.assign(new Error("Esta solicitação já foi encerrada."), { status: 409 });
+    }
+    if (rejected) delete nextWorkflow.cancelReason;
     if (Object.hasOwn(normalizedPatch, "animals")) {
       nextRequest = protectStoredProcedures(existingRows[0], nextRequest);
       dedupedEntries[dedupedEntries.findIndex(([key]) => key === "animals")] = ["animals", nextRequest.animals];
@@ -390,6 +427,13 @@ router.patch("/:id", auth, async (req, res) => {
       else dedupedEntries.push(["documents", documents]);
       nextRequest.documents = documents;
     }
+    if (statusChanged && nextRequest.status === RequestStatus.SCHEDULED && nextRequest.origin !== RequestOrigin.INTERNAL
+      && isProcedureRequest(nextRequest.request_type)) {
+      const pending = pendingRequiredDocuments(settings, nextRequest, resolveRequestProcedures(nextRequest));
+      if (pending.length) {
+        throw Object.assign(new Error(`Resolva os documentos obrigatórios antes de confirmar a agenda: ${pending.join(", ")}.`), { status: 409 });
+      }
+    }
     const changesBooking = bookingChanged(existingRows[0], nextRequest);
     if (changesBooking) {
       nextRequest = await reserveRequestSchedule(client, {
@@ -414,11 +458,19 @@ router.patch("/:id", auth, async (req, res) => {
       preparedEntries.push(["workflow_data", JSON.stringify(nextWorkflow)]);
     }
 
-    const previousStatus = existing.status;
-    const historyEntry = historyNote
-      ? [{ status: nextRequest.status, notes: historyNote, by: req.user.id, at: new Date(),
+    const decided = new Set((body.documentReviews || []).map(({ attachmentId }) => attachmentId));
+    const reviewedDocuments = decided.size ? nextRequest.documents.filter(({ attachmentId }) => decided.has(attachmentId)) : [];
+    const documentStage = changesDocuments ? requestDocumentStage(settings, nextRequest, nextRequest.documents) : undefined;
+    const notes = reviewedDocuments.length ? reviewedDocuments.map((document) => {
+      const approved = document.status === DocumentReviewStatus.APPROVED;
+      const label = `${document.documentName} · ${approved ? "Deferido" : "Indeferido"}`;
+      return approved ? label : `${label}. ${document.review.note}`;
+    }).join("\n") : historyNote;
+    const historyEntry = notes || rejected
+      ? [{ status: nextRequest.status, notes, by: req.user.id, at: new Date(),
         ...(changesDocuments ? { category: RequestHistoryCategory.DOCUMENTS } : {}),
-        ...(nextRequest.status !== previousStatus ? { previousStatus } : {}) }]
+        ...(reviewedDocuments.length ? { title: RequestDocumentHistoryTitle.REVIEWED, documentStage } : {}),
+        ...(statusChanged ? { previousStatus } : {}) }]
       : [];
     const keys = preparedEntries.map(([k]) => k);
     const values = preparedEntries.map(([, v]) => v);
@@ -447,9 +499,8 @@ router.patch("/:id", auth, async (req, res) => {
     savedRequest = rows[0];
     client.release();
     released = true;
-    const requestWithDocuments = decorateRequestDocuments(savedRequest, settings);
-    const beforeNotice = body.documentReviews?.length ? decorateRequestDocuments(existingRows[0], settings) : existingRows[0];
-    const notificationFeedback = await notifyRequestChanges(beforeNotice, requestWithDocuments, { appendHistory: appendRequestHistory });
+    const requestWithDocuments = withDocumentReviewState(savedRequest, settings);
+    const notificationFeedback = await notifyRequestChanges(existing, requestWithDocuments, { appendHistory: appendRequestHistory, reviewedDocuments });
     res.json({ ...requestWithDocuments, ...notificationFeedback, workflow_data: withoutRequestContactCpf(requestWithDocuments.workflow_data) });
   } catch (err) {
     if (committed) return res.json({ ...savedRequest, workflow_data: withoutRequestContactCpf(savedRequest.workflow_data),

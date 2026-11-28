@@ -19,6 +19,6 @@ it("labels both accreditation decisions and shows the initial password in its ow
   expect(approved).toContain('<strong role="status">Credenciamento aprovado</strong>');
   expect(approved).toMatch(/Senha inicial[\s\S]*?<code[^>]*>temporary-test<\/code>/);
   const rejected = renderToStaticMarkup(<AccreditationFeedback approved={false} dismiss={() => {}} />);
-  expect(rejected).toContain('<strong role="status">Credenciamento recusado</strong>');
+  expect(rejected).toContain('<strong role="status">Credenciamento indeferido</strong>');
   expect(rejected).not.toContain("Senha inicial");
 });

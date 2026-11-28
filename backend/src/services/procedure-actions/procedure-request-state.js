@@ -1,7 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import { ProcedureStatus, deriveRequestStatus, hasStoredProcedures, holdsSchedulePlace, isOpenProcedure } from "../../../../shared/request-procedure-contract.js";
 import { animalRequestTypeIds } from "../../../../shared/request-types-contract.js";
-import { REJECTED_CANCEL_REASON } from "../../../../shared/notification-contract.js";
 import { RequestStatus } from "../../../../shared/request-contract.js";
 import { scheduleDate } from "../../../../shared/schedule-contract.js";
 
@@ -33,7 +32,10 @@ export function deriveProcedureRequestState(previous, animals, { close = false }
   const workflow = { ...(previous.workflow_data || {}) };
   if (close && status === RequestStatus.CANCELLED) {
     workflow.cancelReason = derived.cancelReason;
-    const rejection = derived.cancelReason === REJECTED_CANCEL_REASON ? latestRejection(procedures) : null;
+  }
+  if (close && status === RequestStatus.REJECTED) {
+    delete workflow.cancelReason;
+    const rejection = latestRejection(procedures);
     if (rejection) Object.assign(workflow, { rejectionReason: rejection.reason, rejectionNote: rejection.note });
   }
   const done = procedures.filter((item) => item.status === ProcedureStatus.DONE).map((item) => item.name);

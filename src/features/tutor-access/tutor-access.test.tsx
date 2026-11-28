@@ -1,15 +1,30 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { AuthAudience, validateNewPassword } from "../../../shared/auth-contract.js";
+import { DocumentReviewStatus } from "../../../shared/document-reuse-contract.js";
 import { SessionBoundary } from "./session-boundary";
 import { readSubmittedRequest, stripEphemeralCredentials, stripMunicipalityBootstrap } from "./submission-envelope";
 import { validateTutorName } from "./tutor-identity";
 import { AuthEntry } from "./auth-entry";
 import type { SessionUser } from "./auth-types";
 import { challengeWindow } from "./use-auth-challenge-clock";
+import { TutorRequestDocuments } from "./tutor-request-documents";
 
 const user: SessionUser = { id: "tutor-a", name: "Ana", role: AuthAudience.TUTOR, municipalityId: "municipality-a", mustChangePassword: false };
 const baseSession = { user: null, ready: true, error: "", accept: vi.fn(), logout: vi.fn(), retry: vi.fn() };
+
+it("offers a correction for a rejected attachment and presents the new version as waiting for review", () => {
+  const props = { requestId: "pedido", canReplace: true, onReplaced: vi.fn() };
+  const document = { attachmentId: "original", documentName: "Identidade", status: DocumentReviewStatus.REJECTED };
+  const rejected = renderToStaticMarkup(<TutorRequestDocuments {...props} documents={[document]} />);
+  expect(rejected).toContain('aria-label="Enviar documento corrigido · Identidade"');
+  const pending = { ...document, attachmentId: "corrigido", status: DocumentReviewStatus.ATTACHED };
+  const reuploaded = renderToStaticMarkup(<TutorRequestDocuments {...props} documents={[pending]} />);
+  expect(reuploaded).toContain("Pendente de análise");
+  expect(reuploaded).not.toContain("Enviar documento corrigido");
+  const closed = renderToStaticMarkup(<TutorRequestDocuments {...props} canReplace={false} documents={[document]} />);
+  expect(closed).not.toContain("Enviar documento corrigido");
+});
 
 describe("session boundaries", () => {
   it("does not mount any workspace before server session validation finishes", () => {

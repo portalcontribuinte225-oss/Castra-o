@@ -1,24 +1,21 @@
 import { isComplaintPhotoId } from "../../../../shared/complaint-photo-contract.js";
-import { DocumentReviewStatus, MAX_REQUEST_DOCUMENTS } from "../../../../shared/document-reuse-contract.js";
-import { isProcedureRequest } from "../../../../shared/request-contract.js";
+import { DocumentReviewStatus, MAX_DOCUMENT_REVIEW_NOTE, MAX_REQUEST_DOCUMENTS } from "../../../../shared/document-reuse-contract.js";
 import { isClosedRequest } from "../../../../shared/request-procedure-contract.js";
 import { isInternalUser } from "../../tenant.js";
 import { assertMaterializedRequestSize, decodeDocumentContent, documentError } from "./document-content.js";
 import { canonicalDocumentDefinition, documentCriteriaFingerprint, isExcludedDocument } from "./document-policy.js";
-import { hasValidDocumentReceipt, signDocumentReceipt } from "./document-provenance.js";
+import { signDocumentReceipt } from "./document-provenance.js";
 import { describeStoredDocument } from "./stored-document.js";
 import { createReceivedDocument, definitionsForRequest } from "./request-documents.js";
 
-const MAX_REVIEW_NOTE = 500;
-
-function definitionFor(document, definitions) {
+export function reviewDocumentDefinition(document, definitions) {
   return definitions.find((item) => item.id === document.documentId)
     || canonicalDocumentDefinition({ id: document.documentId, name: document.documentName || "Documento", required: false });
 }
 
 function normalizeExisting(previous, document, definition) {
   const source = { ...previous, document };
-  const description = describeStoredDocument(source, definition);
+  const description = describeStoredDocument(source, definition, { allowUnclaimedOrigin: true });
   const normalized = { attachmentId: description.attachmentId, requestId: previous.id,
     ownerUserId: previous.tutor_id || null, municipalityId: previous.municipality_id, documentId: document.documentId,
     documentName: document.documentName || definition.name || "Documento", reuseScope: definition.reuseScope,
@@ -35,10 +32,10 @@ export function decorateRequestDocuments(request, settings = {}) {
   return { ...request, documents: (Array.isArray(request.documents) ? request.documents : []).map((document) => {
     if (isExcludedDocument(document) || isComplaintPhotoId(document?.documentId)) return document;
     try {
-      const definition = definitionFor(document, definitions);
+      const definition = reviewDocumentDefinition(document, definitions);
       const source = { ...request, document };
-      const description = describeStoredDocument(source, definition);
-      const trustedReview = hasValidDocumentReceipt(document, source) && document.review?.hash === description.hash;
+      const description = describeStoredDocument(source, definition, { allowUnclaimedOrigin: true });
+      const trustedReview = description.proofValid && document.review?.hash === description.hash;
       return { ...document, attachmentId: description.attachmentId, hash: description.hash, receivedAt: description.receivedAt,
         status: trustedReview ? document.status : DocumentReviewStatus.ATTACHED,
         review: trustedReview ? document.review : undefined };
@@ -61,14 +58,14 @@ export async function applyDocumentReviews(_client, { previous, patch, user, mun
   const supplied = patch.documents === undefined ? [...oldDocuments, ...evidence] : patch.documents;
   const reviews = patch.documentReviews === undefined ? [] : patch.documentReviews;
   if (!Array.isArray(supplied) || !Array.isArray(reviews) || supplied.length > MAX_REQUEST_DOCUMENTS || reviews.length > MAX_REQUEST_DOCUMENTS) throw documentError("Anexos ou decisões inválidos.");
-  if (isProcedureRequest(previous.request_type) && isClosedRequest(previous) && (reviews.length || evidence.length)) {
+  if (isClosedRequest(previous) && (reviews.length || evidence.length)) {
     throw documentError("Este atendimento já foi encerrado.", 409);
   }
   const definitions = definitionsForRequest(settings, previous);
   const normalizedOld = oldDocuments.map((document) => {
     if (isComplaintPhotoId(document?.documentId)) return document;
     if (isExcludedDocument(document)) return { ...document, internalEvidence: true };
-    try { return normalizeExisting(previous, document, definitionFor(document, definitions)); }
+    try { return normalizeExisting(previous, document, reviewDocumentDefinition(document, definitions)); }
     catch { return { ...document, status: DocumentReviewStatus.ATTACHED, review: undefined, receipt: undefined }; }
   });
   const animalIds = (previous.animals || []).map((animal) => animal?.id).filter(Boolean);
@@ -94,14 +91,14 @@ export async function applyDocumentReviews(_client, { previous, patch, user, mun
     seenReviews.add(review.attachmentId);
     // Sending a document back for correction always says what has to be corrected; the tutor is told it.
     const note = review.decision === DocumentReviewStatus.REJECTED && typeof review.note === "string" ? review.note.trim() : "";
-    if (review.decision === DocumentReviewStatus.REJECTED && (!note || note.length > MAX_REVIEW_NOTE)) throw documentError(`Informe o que precisa ser corrigido no documento (até ${MAX_REVIEW_NOTE} caracteres).`);
+    if (review.decision === DocumentReviewStatus.REJECTED && (!note || note.length > MAX_DOCUMENT_REVIEW_NOTE)) throw documentError(`Informe o que precisa ser corrigido no documento (até ${MAX_DOCUMENT_REVIEW_NOTE} caracteres).`);
     const document = documents.find((item) => item.attachmentId === review.attachmentId);
     if (!document || isExcludedDocument(document) || isComplaintPhotoId(document.documentId)) throw documentError("O arquivo a revisar não está mais disponível.", 409);
     if (document.status !== DocumentReviewStatus.ATTACHED) throw documentError("Esta versão do documento já foi analisada.", 409);
     if (review.decision === DocumentReviewStatus.APPROVED && !assignedUserId) {
       throw documentError("Atribua um usuário ao processo antes de deferir documentos.", 409);
     }
-    const definition = definitionFor(document, definitions);
+    const definition = reviewDocumentDefinition(document, definitions);
     const content = decodeDocumentContent(document, definition);
     document.status = review.decision;
     document.review = { decision: review.decision, reviewedBy: user.id, reviewedAt: now.toISOString(),

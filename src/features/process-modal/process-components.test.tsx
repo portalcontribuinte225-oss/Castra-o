@@ -31,6 +31,7 @@ const pendingRequest = {
   workflow_data: { assignedSectorId: "clinic", assignedUserId: "operator", scheduleOccurrenceKey: "day:centro", scheduleSlotTime: "08:00" },
 };
 const buttonMarkup = (html: string, label: string) => html.match(/<button\b[^>]*>[\s\S]*?<\/button>/g)?.find((button) => button.endsWith(`${label}</button>`));
+const checkboxMarkup = (html: string, label: string) => html.match(/<input\b[^>]*>/g)?.find((input) => input.includes(`aria-label="${label}"`));
 const scheduleTrigger = (html: string) => html.match(/<button\b[^>]*aria-haspopup="menu"[^>]*>[\s\S]*?<\/button>/)?.[0];
 const scheduleActions = ["Confirmar Agenda", "Reagendar", "Atendimento Encerrado", "Não compareceu"];
 
@@ -116,14 +117,14 @@ describe("ProcessModal", () => {
       attachmentId: "identity-upload", status: DocumentReviewStatus.ATTACHED }] };
     const unassigned = { ...request, workflow_data: { ...request.workflow_data, assignedUserId: "" } };
     const blocked = renderToStaticMarkup(<ProcessModal request={unassigned} readOnly={false} onClose={noop} />);
-    expect(buttonMarkup(blocked, "Deferir")).toContain("disabled");
-    expect(buttonMarkup(blocked, "Indeferir")).toBeDefined();
-    expect(buttonMarkup(blocked, "Indeferir")).not.toContain("disabled");
+    expect(checkboxMarkup(blocked, "Deferir Identidade")).toContain("disabled");
+    expect(checkboxMarkup(blocked, "Indeferir Identidade")).toBeDefined();
+    expect(checkboxMarkup(blocked, "Indeferir Identidade")).not.toContain("disabled");
     expect(blocked).toContain("Atribua um usuário ao processo antes de deferir documentos.");
 
     const assigned = renderToStaticMarkup(<ProcessModal request={request} readOnly={false} onClose={noop} />);
-    expect(buttonMarkup(assigned, "Deferir")).toBeDefined();
-    expect(buttonMarkup(assigned, "Deferir")).not.toContain("disabled");
+    expect(checkboxMarkup(assigned, "Deferir Identidade")).toBeDefined();
+    expect(checkboxMarkup(assigned, "Deferir Identidade")).not.toContain("disabled");
   });
 
   it("offers the explicit reschedule action for an expired reservation", () => {
@@ -209,7 +210,7 @@ it("allows assigning only a sector and lists the current operator among eligible
   expect(html).not.toContain("Outra equipe");
 });
 
-it("shows document decisions for the pending version and disables completed reviews", () => {
+it("shows a draft decision and justification for the pending version and one save action", () => {
   const rows = buildAttachmentRows({
     documentTypes: [{ id: "identity", name: "Identidade" }],
     requestDocument: { label: "Procedimento", protocol: "123" },
@@ -219,9 +220,14 @@ it("shows document decisions for the pending version and disables completed revi
     ],
   });
   const html = renderToStaticMarkup(<AttachmentsTab rows={rows} reviewRequired canReview hasAssignedUser canAttach busy={false} uploadingEvidence={false} error=""
-    onPreview={noop} onDownload={noop} onApprove={noop} onReject={noop} onEvidence={noop} />);
-  expect(html).toMatch(/<button\b(?![^>]*\bdisabled\b)[^>]*aria-label="Deferir Identidade"/);
-  expect(html).toMatch(/<button\b(?=[^>]*\bdisabled\b)[^>]*aria-label="Indeferir Comprovante de Residência"/);
+    decisions={{ pending: { decision: DocumentReviewStatus.REJECTED, note: "Envie a página inteira." } }}
+    onPreview={noop} onDownload={noop} onDecision={noop} onDecisionNote={noop} onSaveReviews={noop} onEvidence={noop} />);
+  expect(checkboxMarkup(html, "Deferir Identidade")).not.toContain("checked");
+  expect(checkboxMarkup(html, "Indeferir Identidade")).toContain("checked");
+  expect(checkboxMarkup(html, "Indeferir Comprovante de Residência")).toBeUndefined();
+  expect(html).toContain('aria-label="Justificativa de Identidade"');
+  expect(html).toContain("Envie a página inteira.");
+  expect(buttonMarkup(html, "Salvar")).not.toContain("disabled");
   expect(html).toContain("Envie a página completa");
   expect(html).toContain("Documentos complementares");
   expect(html).toContain("multiple");

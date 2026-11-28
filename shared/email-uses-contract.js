@@ -55,12 +55,15 @@ function emailUse(key, kind, { variables = [], requestFields = [], defaultActive
 // e-mail confirms an e-mail. Only password recovery starts on.
 export const emailUses = Object.freeze([
   emailUse(NotificationEvent.REQUEST_REGISTERED, EmailUseKind.NOTICE, { variables: noticeVariables }),
+  emailUse(NotificationEvent.DOCUMENTS_REVIEWED, EmailUseKind.NOTICE, { variables: noticeVariables, requestFields: [field.DOCUMENT_NAME, field.DOCUMENT_STATUS] }),
   emailUse(NotificationEvent.SCHEDULE_CONFIRMED, EmailUseKind.NOTICE, { variables: noticeVariables, requestFields: scheduleFields }),
   emailUse(NotificationEvent.SCHEDULE_REMINDER, EmailUseKind.NOTICE, { variables: noticeVariables, requestFields: scheduleFields }),
   emailUse(NotificationEvent.SCHEDULE_CHANGED, EmailUseKind.NOTICE, { variables: noticeVariables, requestFields: scheduleFields }),
   emailUse(NotificationEvent.NO_SHOW, EmailUseKind.NOTICE, { variables: noticeVariables, requestFields: noShowFields }),
   emailUse(NotificationEvent.COMPLETED, EmailUseKind.NOTICE, { variables: noticeVariables }),
-  emailUse(NotificationEvent.REQUEST_REJECTED, EmailUseKind.NOTICE, { variables: noticeVariables }),
+  emailUse(NotificationEvent.REQUEST_REJECTED, EmailUseKind.NOTICE, {
+    variables: noticeVariables, requestFields: [field.REQUEST_TYPE, field.REQUEST_IDENTIFICATION, field.REJECTION_REASON, field.GUIDANCE],
+  }),
   emailUse(AuthPurpose.PASSWORD_RESET, EmailUseKind.ACCESS, { variables: codeVariables, defaultActive: true }),
   emailUse(AuthPurpose.VERIFY_EMAIL, EmailUseKind.ACCESS, { variables: codeVariables }),
   emailUse(AuthPurpose.REQUEST_TRACKING, EmailUseKind.ACCESS, { variables: codeVariables }),

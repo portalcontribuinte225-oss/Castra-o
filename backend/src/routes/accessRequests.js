@@ -7,11 +7,14 @@ import { isGlobalUser, pickMunicipalityId } from "../tenant.js";
 import { logAudit, auditCtx, AUDIT_ACTIONS } from "../services/audit.js";
 import { isValidCpfOrCnpj, isValidPhone } from "../utils.js";
 import { accessRequestAddressIssues, normalizeAccessRequestAddress } from "../../../shared/access-request-address-contract.js";
+import { AccessRequestStatus, accessRequestStatusOf } from "../../../shared/access-request-contract.js";
+import { RequestStatus } from "../../../shared/request-contract.js";
+import { appendAccessRequestHistory } from "../repositories/request-history.js";
+import { notifyRequestChanges } from "../services/request-change-notifications.js";
 
 const router = Router();
 
 const REQUESTER_TYPES = new Set(["ONG", "PROTETOR"]);
-const REQUEST_STATUSES = new Set(["PENDENTE", "APROVADO", "RECUSADO"]);
 
 const roleByType = {
   ONG: "ong",
@@ -41,7 +44,7 @@ function temporaryPassword() {
 function publicAccessRequest(row = {}) {
   if (!row) return row;
   const { temporary_password, credential, ...safe } = row;
-  return safe;
+  return { ...safe, status: accessRequestStatusOf(safe.status) };
 }
 
 const internalOnly = requireRole("admin_municipal", "analista", "servidor_publico");
@@ -129,14 +132,17 @@ router.post("/", async (req, res) => {
 
 router.patch("/:id/review", auth, internalOnly, async (req, res) => {
   const body = req.body || {};
-  const status = String(body.status || "").trim().toUpperCase();
+  const status = accessRequestStatusOf(String(body.status || "").trim().toUpperCase());
   const reviewNote = String(body.review_note || body.reviewNote || "").trim();
 
-  if (!REQUEST_STATUSES.has(status) || status === "PENDENTE") {
+  if (![AccessRequestStatus.APPROVED, AccessRequestStatus.REJECTED].includes(status)) {
     return res.status(400).json({ error: "Decisao invalida para credenciamento." });
   }
 
   const client = await pool.connect();
+  let previous;
+  let saved;
+  let password = "";
   try {
     await client.query("BEGIN");
     const scope = isGlobalUser(req.user) ? "" : " AND municipality_id = $2";
@@ -148,10 +154,10 @@ router.patch("/:id/review", auth, internalOnly, async (req, res) => {
       return res.status(404).json({ error: "Solicitacao de credenciamento nao encontrada." });
     }
 
+    previous = accessRequest;
     let createdUserId = accessRequest.created_user_id || null;
-    let password = "";
 
-    if (status === "APROVADO" && !createdUserId) {
+    if (status === AccessRequestStatus.APPROVED && !createdUserId) {
       const email = normalizeEmail(accessRequest.email);
       const { rows: existingUsers } = await client.query("SELECT id FROM users WHERE lower(email) = $1 FOR UPDATE", [email]);
       if (existingUsers.length) {
@@ -183,7 +189,7 @@ router.patch("/:id/review", auth, internalOnly, async (req, res) => {
 
     const historyEntry = {
       status,
-      notes: reviewNote || (status === "APROVADO" ? "Credenciamento aprovado." : "Credenciamento recusado."),
+      notes: reviewNote || (status === AccessRequestStatus.APPROVED ? "Credenciamento aprovado." : "Credenciamento indeferido."),
       by: req.user.id,
       at: new Date(),
     };
@@ -211,14 +217,26 @@ router.patch("/:id/review", auth, internalOnly, async (req, res) => {
       changes: { status, reviewNote, createdUserId },
     });
 
+    saved = rows[0];
     await client.query("COMMIT");
-    res.set("Cache-Control", "no-store").json({ ...publicAccessRequest(rows[0]), ...(password ? { credential: { temporaryPassword: password } } : {}) });
   } catch (err) {
     await client.query("ROLLBACK").catch(() => {});
-    res.status(500).json({ error: "Não foi possível revisar o credenciamento." });
+    return res.status(500).json({ error: "Não foi possível revisar o credenciamento." });
   } finally {
     client.release();
   }
+
+  const rejected = status === AccessRequestStatus.REJECTED && accessRequestStatusOf(previous.status) !== AccessRequestStatus.REJECTED;
+  const feedback = rejected && saved.email && saved.municipality_id ? await notifyRequestChanges({ status: RequestStatus.NEW }, {
+    id: saved.id, municipality_id: saved.municipality_id, status: RequestStatus.REJECTED,
+    tutor_name: saved.responsible_name, notification_request_type: "credenciamento",
+    history: saved.history,
+    workflow_data: {
+      followUp: { enabled: true, email: saved.email },
+      rejectionReason: typeof body.notice_reason === "string" ? body.notice_reason : "",
+    },
+  }, { appendHistory: appendAccessRequestHistory }) : {};
+  res.set("Cache-Control", "no-store").json({ ...publicAccessRequest(saved), ...feedback, ...(password ? { credential: { temporaryPassword: password } } : {}) });
 });
 
 export default router;

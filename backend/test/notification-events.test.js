@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { selectNotificationEvents } from "../src/services/notifications/notification-events.js";
-import { NO_SHOW_CANCEL_REASON, NotificationEvent, REJECTED_CANCEL_REASON } from "../../shared/notification-contract.js";
+import { NO_SHOW_CANCEL_REASON, NotificationEvent } from "../../shared/notification-contract.js";
+import { LEGACY_REJECTION_CANCEL_REASON, RequestStatus } from "../../shared/request-contract.js";
 
 test("confirmation and completion only notify on transitions", () => {
   assert.deepEqual(selectNotificationEvents({ status: "NOVA" }, { status: "AGENDADA" }), [NotificationEvent.SCHEDULE_CONFIRMED]);
@@ -22,12 +23,14 @@ test("only a no-show of a scheduled request notifies; any other cancellation, or
 });
 
 test("a rejection notifies once, whether the request was new or scheduled; another cancellation or a later edit does not", () => {
-  const rejected = { status: "CANCELADA", workflow_data: { cancelReason: REJECTED_CANCEL_REASON } };
+  const rejected = { status: RequestStatus.REJECTED };
+  const legacy = { status: RequestStatus.CANCELLED, workflow_data: { cancelReason: LEGACY_REJECTION_CANCEL_REASON } };
   assert.deepEqual(selectNotificationEvents({ status: "NOVA" }, rejected), [NotificationEvent.REQUEST_REJECTED]);
   assert.deepEqual(selectNotificationEvents({ status: "AGENDADA" }, rejected), [NotificationEvent.REQUEST_REJECTED]);
   assert.deepEqual(selectNotificationEvents(rejected, { ...rejected, notes: "updated" }), []);
   assert.deepEqual(selectNotificationEvents({ status: "NOVA" }, { status: "CANCELADA", workflow_data: { cancelReason: "Cancelado" } }), []);
-  assert.deepEqual(selectNotificationEvents({ status: "NOVA" }, { status: "NOVA", workflow_data: { cancelReason: REJECTED_CANCEL_REASON } }), []);
+  assert.deepEqual(selectNotificationEvents({ status: "NOVA" }, legacy), []);
+  assert.deepEqual(selectNotificationEvents(legacy, rejected), []);
 });
 
 test("real schedule changes include date, time and place, but not assignment or notes", () => {
@@ -42,7 +45,7 @@ test("real schedule changes include date, time and place, but not assignment or 
 const attachment = (attachmentId, documentId = "identity", fields = {}) => ({ attachmentId, documentId, status: "attached", ...fields });
 const decision = (document, status) => ({ ...document, status, review: { decision: status } });
 
-test("reviewing documents notifies nobody, whatever the decisions", () => {
+test("merely changing attachment data does not select a document review notice", () => {
   const documents = [attachment("identity-a"), attachment("identity-b"), attachment("address", "address"), attachment("other", "other")];
   const reviewed = documents.map((document, index) => decision(document, index < 2 ? "approved" : "rejected"));
   assert.deepEqual(selectNotificationEvents({ documents }, { documents: reviewed }), []);

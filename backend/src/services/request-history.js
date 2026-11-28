@@ -1,6 +1,6 @@
-import { RequestOrigin, RequestStatus } from "../../../shared/request-contract.js";
-import { NO_SHOW_CANCEL_REASON, REJECTED_CANCEL_REASON } from "../../../shared/notification-contract.js";
-import { CLOSED_WITHOUT_ATTENDANCE } from "../../../shared/request-procedure-contract.js";
+import { RequestOrigin, RequestStatus, requestStatusOf } from "../../../shared/request-contract.js";
+import { NO_SHOW_CANCEL_REASON } from "../../../shared/notification-contract.js";
+import { CLOSED_WITHOUT_ATTENDANCE, isClosedRequest } from "../../../shared/request-procedure-contract.js";
 import { RequestHistoryCategory } from "../../../shared/request-history-contract.js";
 import { pool } from "../db/index.js";
 import { findRequestHistory, findRequestHistoryActors } from "../repositories/request-history.js";
@@ -28,8 +28,8 @@ function closingEvent(history, currentStatus) {
 
 function outcomeLabel(request) {
   if (request.status === RequestStatus.COMPLETED) return "Processo concluído";
+  if (requestStatusOf(request) === RequestStatus.REJECTED) return "Processo indeferido";
   if (request.cancel_reason === NO_SHOW_CANCEL_REASON) return "Processo encerrado por não comparecimento";
-  if (request.cancel_reason === REJECTED_CANCEL_REASON) return "Processo indeferido";
   if (request.cancel_reason === CLOSED_WITHOUT_ATTENDANCE) return CLOSED_WITHOUT_ATTENDANCE;
   return "Processo cancelado";
 }
@@ -49,7 +49,7 @@ export function buildRequestHistory(request, actors) {
     title: text(entry?.title),
     category: Object.values(RequestHistoryCategory).includes(entry?.category) ? entry.category : undefined,
   })).sort(chronology);
-  const closed = [RequestStatus.COMPLETED, RequestStatus.CANCELLED].includes(request.status);
+  const closed = isClosedRequest(request);
   const closure = closed ? closingEvent(history, request.status) : undefined;
   const events = history.flatMap((entry) => {
     if (entry === closure) return [{ kind: "end", at: entry.at, label: entry.title || outcomeLabel(request), actor: actor(entry.by), detail: entry.notes }];

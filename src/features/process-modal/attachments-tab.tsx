@@ -1,8 +1,11 @@
 import { useId, useRef, useState } from "react";
-import { Check, CircleAlert, Download, Eye, FileText, Paperclip } from "lucide-react";
+import { Download, Eye, FileText, Paperclip } from "lucide-react";
+import { DocumentReviewStatus, MAX_DOCUMENT_REVIEW_NOTE } from "../../../shared/document-reuse-contract.js";
 import { AiAnalysisDetails } from "../document-analysis/ai-analysis-details";
 import { Button } from "../../components/button";
 import { Card } from "../../components/card";
+import { configTextareaStyle } from "../../components/ui";
+import type { AttachmentReviewDraft, ReviewStatus } from "../registered-animals/document-review-decisions";
 import type { AttachmentRow } from "./attachment-rows";
 import { attachmentDescription, attachmentStateClasses, attachmentStateLabels, canReviewAttachment, isBlockingAttachment, AttachmentKind, AttachmentState } from "./attachment-rows";
 
@@ -17,16 +20,24 @@ interface AttachmentsTabProps {
   error: string;
   onPreview: (row: AttachmentRow, trigger: HTMLButtonElement) => void;
   onDownload: (row: AttachmentRow) => void;
-  onApprove: (row: AttachmentRow) => void;
-  onReject: (row: AttachmentRow) => void;
+  decisions: Record<string, AttachmentReviewDraft>;
+  onDecision: (id: string, decision: ReviewStatus) => void;
+  onDecisionNote: (id: string, note: string) => void;
+  onSaveReviews: (rows: AttachmentRow[]) => void;
   onEvidence: (files: File[]) => void;
 }
 
 export function AttachmentsTab({ rows, reviewRequired, canReview, hasAssignedUser, canAttach, busy, uploadingEvidence, error,
-  onPreview, onDownload, onApprove, onReject, onEvidence }: AttachmentsTabProps) {
+  decisions, onPreview, onDownload, onDecision, onDecisionNote, onSaveReviews, onEvidence }: AttachmentsTabProps) {
   const blocking = rows.filter(isBlockingAttachment);
   const assignmentNoteId = useId();
-  const showAssignmentNote = reviewRequired && canReview && !hasAssignedUser && rows.some(canReviewAttachment);
+  const reviewable = reviewRequired && canReview ? rows.filter(canReviewAttachment) : [];
+  const marked = reviewable.filter((row) => Boolean(decisions[row.id]));
+  const incomplete = marked.some((row) => {
+    const { decision, note } = decisions[row.id];
+    return decision === DocumentReviewStatus.REJECTED ? !note.trim() : !hasAssignedUser;
+  });
+  const showAssignmentNote = !hasAssignedUser && reviewable.length > 0;
   const evidenceInput = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const complementary = rows.filter((row) => row.document?.internalEvidence || row.document?.documentId?.startsWith?.("evidencia-"));
@@ -36,9 +47,8 @@ export function AttachmentsTab({ rows, reviewRequired, canReview, hasAssignedUse
     const state = !reviewRequired && row.state === AttachmentState.PENDING ? AttachmentState.INFO : row.state;
     const stateClass = attachmentStateClasses[state];
     const fileButtonClass = row.kind === AttachmentKind.REQUEST_DOCUMENT ? "prm-icon-button" : undefined;
-    const reviewable = row.kind === AttachmentKind.MISSING || row.kind === AttachmentKind.ATTACHMENT && row.state !== AttachmentState.INFO;
-    const pendingReview = canReviewAttachment(row);
-    const decisionDisabled = busy || !pendingReview;
+    const pendingReview = reviewable.includes(row);
+    const draft = decisions[row.id];
     return (
       <Card as="article" key={`${row.kind}-${row.id}`} className={`process-attachment-row process-attachment-row--${stateClass}`}>
         <div className="process-attachment-main">
@@ -64,17 +74,24 @@ export function AttachmentsTab({ rows, reviewRequired, canReview, hasAssignedUse
             <Button variant="outline" className={fileButtonClass} aria-label={`Baixar ${row.fileName || row.title}`} title="Baixar" disabled={busy}
               onClick={() => onDownload(row)}><Download size={16} aria-hidden="true" /></Button>
           </div>}
-          {reviewable && reviewRequired && canReview && <div className="process-attachment-review-actions">
-            <Button variant="outline" className="prm-approve-document" aria-label={`Deferir ${row.title}`}
-              aria-describedby={showAssignmentNote && pendingReview ? assignmentNoteId : undefined}
-              disabled={decisionDisabled || !hasAssignedUser} onClick={() => onApprove(row)}>
-              <Check size={15} aria-hidden="true" /> Deferir
-            </Button>
-            <Button variant="outline" className="prm-reject-document" aria-label={`Indeferir ${row.title}`} disabled={decisionDisabled} onClick={() => onReject(row)}>
-              <CircleAlert size={15} aria-hidden="true" /> Indeferir
-            </Button>
+          {pendingReview && <div className="prm-review-columns">
+            <label className="prm-review-choice">
+              <input type="checkbox" aria-label={`Deferir ${row.title}`} checked={draft?.decision === DocumentReviewStatus.APPROVED}
+                aria-describedby={showAssignmentNote ? assignmentNoteId : undefined} disabled={busy || !hasAssignedUser}
+                onChange={() => onDecision(row.id, DocumentReviewStatus.APPROVED)} />
+            </label>
+            <label className="prm-review-choice">
+              <input type="checkbox" aria-label={`Indeferir ${row.title}`} checked={draft?.decision === DocumentReviewStatus.REJECTED}
+                disabled={busy} onChange={() => onDecision(row.id, DocumentReviewStatus.REJECTED)} />
+            </label>
           </div>}
         </div>
+        {pendingReview && draft?.decision === DocumentReviewStatus.REJECTED && <label className="prm-field prm-review-note">
+          <span>Justificativa do indeferimento</span>
+          <textarea data-ui-input="" className={configTextareaStyle} aria-label={`Justificativa de ${row.title}`} required
+            value={draft.note} maxLength={MAX_DOCUMENT_REVIEW_NOTE} disabled={busy} rows={2}
+            onChange={(event) => onDecisionNote(row.id, event.target.value)} />
+        </label>}
       </Card>
     );
   }
@@ -84,10 +101,14 @@ export function AttachmentsTab({ rows, reviewRequired, canReview, hasAssignedUse
       {error && <p className="form-error-msg" role="alert">{error}</p>}
       <h3 className="prm-section-title">Conferência de documentos</h3>
       {showAssignmentNote && <p className="prm-muted-note" id={assignmentNoteId}>Atribua um usuário ao processo antes de deferir documentos.</p>}
+      {reviewable.length > 0 && <div className="prm-review-columns prm-review-headings" aria-hidden="true"><span>Deferir</span><span>Indeferir</span></div>}
       <div className="process-attachments-list">
         {regular.map((row) => rowView(row))}
       </div>
       {blocking.length > 0 && <p className="prm-documents-warning"><strong>Pendência documental.</strong> A confirmação de agendamentos fica disponível após o deferimento de: {blocking.map((row) => row.title).join(", ")}.</p>}
+      {reviewable.length > 0 && <div className="tw:mt-3 tw:flex tw:justify-end">
+        <Button disabled={busy || !marked.length || incomplete} onClick={() => onSaveReviews(marked)}>Salvar</Button>
+      </div>}
       {(canAttach || complementary.length > 0) && <div className="process-attachments-list prm-complementary">
         {complementary.map((row) => rowView(row, true))}
         {canAttach && <>

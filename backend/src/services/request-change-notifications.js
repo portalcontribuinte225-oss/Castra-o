@@ -5,6 +5,7 @@ import { RequestHistoryCategory } from "../../../shared/request-history-contract
 import { scheduleDate } from "../../../shared/schedule-contract.js";
 import { selectNotificationEvents } from "./notifications/notification-events.js";
 import { dispatchNotification } from "./notifications/dispatch-notification.js";
+import { documentReviewNotice } from "./notifications/notification-message.js";
 
 const channelLabels = {
   [NotificationChannel.EMAIL]: "E-mail", [NotificationChannel.WHATSAPP]: "WhatsApp", [NotificationChannel.SMS]: "SMS",
@@ -29,12 +30,19 @@ export function requestForProcedure(request, { procedure, animal }) {
   };
 }
 
-function deliveries(before, after, action, outcomes) {
-  if (!action) return selectNotificationEvents(before, after).map((event) => ({ event, request: after }));
+function deliveries(before, after, action, outcomes, reviewedDocuments) {
+  if (!action) {
+    const notices = selectNotificationEvents(before, after).map((event) => ({ event, request: after }));
+    if (reviewedDocuments.length) {
+      const document_notice = documentReviewNotice(reviewedDocuments, after.documentStage);
+      notices.push({ event: NotificationEvent.DOCUMENTS_REVIEWED, request: { ...after, document_notice } });
+    }
+    return notices;
+  }
   if (action === ProcedureAction.CONFIRM_SCHEDULE) return [{ event: NotificationEvent.SCHEDULE_CONFIRMED, request: after }];
   if (action === ProcedureAction.RESCHEDULE) return after.status === RequestStatus.SCHEDULED ? [{ event: NotificationEvent.SCHEDULE_CHANGED, request: after }] : [];
   if (action === ProcedureAction.CLOSE) {
-    return selectNotificationEvents(before, after).filter((event) => event === NotificationEvent.COMPLETED)
+    return selectNotificationEvents(before, after).filter((event) => [NotificationEvent.COMPLETED, NotificationEvent.REQUEST_REJECTED].includes(event))
       .map((event) => ({ event, request: after }));
   }
   if (action !== ProcedureAction.NO_SHOW) return [];
@@ -75,11 +83,11 @@ export async function recordNotificationResults(notificationResults, request, { 
   return feedback;
 }
 
-export async function notifyRequestChanges(before, after, { appendHistory, dispatch = dispatchNotification, procedureAction, outcomes = [] }) {
+export async function notifyRequestChanges(before, after, { appendHistory, dispatch = dispatchNotification, procedureAction, outcomes = [], reviewedDocuments = [] }) {
   if (after.workflow_data?.followUp?.enabled !== true) return { notificationResults: [] };
   const results = [];
   const failedEvents = [];
-  for (const { event, request } of deliveries(before, after, procedureAction, outcomes)) {
+  for (const { event, request } of deliveries(before, after, procedureAction, outcomes, reviewedDocuments)) {
     try {
       results.push(...await dispatch({ event, request }));
     } catch {

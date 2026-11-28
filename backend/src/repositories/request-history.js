@@ -8,6 +8,13 @@ export function appendRequestHistory(entries, id, municipalityId) {
   );
 }
 
+export function appendAccessRequestHistory(entries, id, municipalityId) {
+  return pool.query(
+    "UPDATE access_requests SET history = COALESCE(history, '[]'::jsonb) || $1::jsonb WHERE id = $2 AND municipality_id = $3",
+    [JSON.stringify(entries), id, municipalityId],
+  );
+}
+
 export async function findRequestHistory(database, { id, municipalityId, tutorAuditAction }) {
   const { rows } = await database.query(
     `SELECT r.municipality_id, r.created_at, r.origin, r.status, r.history,

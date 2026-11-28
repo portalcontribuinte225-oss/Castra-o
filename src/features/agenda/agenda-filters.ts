@@ -33,6 +33,7 @@ export const agendaStatusOptions: RequestFilterOption[] = [
   { value: RequestStatus.SCHEDULED, label: "Agendada" },
   { value: RequestStatus.COMPLETED, label: "Realizada" },
   { value: RequestStatus.CANCELLED, label: "Cancelada" },
+  { value: RequestStatus.REJECTED, label: "Indeferida" },
 ];
 
 function matchesTypes(request: AnyRecord, types: string[]): boolean {

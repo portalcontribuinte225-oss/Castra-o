@@ -45,12 +45,13 @@ function codeText({ town, action, code, minutes }) {
 
 const templates = Object.freeze({
   [NotificationEvent.REQUEST_REGISTERED]: (d) => `${d.town}: solicitação registrada. Aguarde a análise. Protocolo: ${d.protocol}.`,
+  [NotificationEvent.DOCUMENTS_REVIEWED]: (d) => `${d.town}: ${d.document} - ${d.documentStatus}. Protocolo: ${d.protocol}. Consulte o sistema.`,
   [NotificationEvent.SCHEDULE_CONFIRMED]: (d) => `${d.town}: agendamento confirmado${visit(d)}. Protocolo: ${d.protocol}.`,
   [NotificationEvent.SCHEDULE_REMINDER]: (d) => `${d.town}: atendimento amanhã${d.date ? ` (${d.date})` : ""}${d.time ? `, às ${d.time}` : ""}${d.place}. Protocolo: ${d.protocol}.`,
   [NotificationEvent.SCHEDULE_CHANGED]: (d) => `${d.town}: agendamento alterado${visit(d)}. Protocolo: ${d.protocol}.`,
   [NotificationEvent.NO_SHOW]: (d) => `${d.town}: registramos não comparecimento${d.date ? ` em ${d.date}` : ""}. Fale com nossa equipe. Protocolo: ${d.protocol}.`,
   [NotificationEvent.COMPLETED]: (d) => `${d.town}: atendimento concluído. Protocolo: ${d.protocol}.`,
-  [NotificationEvent.REQUEST_REJECTED]: (d) => `${d.town}: sua solicitação foi indeferida${d.cause}. Fale com nossa equipe. Protocolo: ${d.protocol}.`,
+  [NotificationEvent.REQUEST_REJECTED]: (d) => `${d.town}: ${d.requestType ? `pedido de ${d.requestType} indeferido` : "sua solicitação foi indeferida"}${d.cause}. Fale com nossa equipe.${d.protocol ? ` Protocolo: ${d.protocol}.` : ""}`,
   [AuthPurpose.PASSWORD_RESET]: codeText,
   [AuthPurpose.VERIFY_PHONE]: codeText,
   [AuthPurpose.REQUEST_TRACKING]: codeText,
@@ -74,6 +75,9 @@ export function buildSmsText(use, data = {}) {
     code: data.code,
     minutes,
     fields: clip(data.fields, MAX_FIELDS) || "contato",
+    document: clip(data.document, 40) || "Documentos analisados",
+    documentStatus: clip(data.documentStatus, 48) || "Confira o resultado",
+    requestType: clip(data.requestType, 35),
   };
   const bare = template({ ...fields, place: "", cause: "" }).length;
   const room = (separatorLength) => SMS_MAX_LENGTH - bare - separatorLength;
@@ -94,6 +98,7 @@ export function smsTextPreview(use, municipality = "Município") {
   const data = {
     town: clip(municipality, MAX_MUNICIPALITY) || "Prefeitura", protocol: "{protocolo}", date: "{data}", time: "{horario}",
     place: `${PLACE_SEPARATOR}{unidade}`, cause: " ({motivo})", action: AuthCodeAction[use], code: "{codigo}", minutes: "{minutos}", fields: "{campos_alterados}",
+    document: "{documento}", documentStatus: "{status_documento}", requestType: "{tipo_solicitacao}",
   };
   return templates[use](data);
 }

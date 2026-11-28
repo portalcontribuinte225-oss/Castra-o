@@ -12,6 +12,7 @@ import {
   isCompletedRequest,
   isNoShowRequest,
   isOpenRequest,
+  isRejectedRequest,
   outcomeDateOf,
   waitingDaysOf,
 } from "./request-outcome";
@@ -66,6 +67,7 @@ export function volumeParts(requests: AnyRecord[], range: PeriodRange): ChartIte
     { label: "Aguardando procedimento", value: requests.filter((request) => request.status === RequestStatus.SCHEDULED).length },
     { label: "Realizadas no período", value: closed.filter(isCompletedRequest).length },
     { label: "Canceladas no período", value: closed.filter(isCancelledRequest).length },
+    { label: "Indeferidas no período", value: closed.filter(isRejectedRequest).length },
   ];
 }
 

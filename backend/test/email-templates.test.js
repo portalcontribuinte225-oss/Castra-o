@@ -26,12 +26,12 @@ function configured(extra = {}) {
   } });
 }
 
-test("there are seven active notice types and four access messages, with irrelevant uses left out", () => {
-  assert.equal(emailUses.length, 11);
-  assert.equal(emailUses.filter(({ kind }) => kind === EmailUseKind.NOTICE).length, 7);
+test("there are eight active notice types and four access messages, with irrelevant uses left out", () => {
+  assert.equal(emailUses.length, 12);
+  assert.equal(emailUses.filter(({ kind }) => kind === EmailUseKind.NOTICE).length, 8);
   assert.equal(emailUses.filter(({ kind }) => kind === EmailUseKind.ACCESS).length, 4);
   assert.equal(getEmailUse("initial_password"), null);
-  assert.equal(new Set(emailUses.map(({ key }) => key)).size, 11);
+  assert.equal(new Set(emailUses.map(({ key }) => key)).size, 12);
   for (const event of Object.values(NotificationEvent)) assert.ok(getEmailUse(event), event);
   assert.equal(getEmailUse(AuthPurpose.VERIFY_PHONE), null);
   assert.deepEqual(emailUses.filter(({ defaultActive }) => defaultActive).map(({ key }) => key), [RESET]);

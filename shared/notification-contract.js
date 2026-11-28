@@ -1,8 +1,10 @@
 import { MOBILE_PHONE_MESSAGE, isMobilePhone, onlyPhoneDigits } from "./phone-contract.js";
 import { AuthPurpose } from "./auth-contract.js";
+import { LEGACY_REJECTION_CANCEL_REASON } from "./request-contract.js";
 
 export const NotificationEvent = Object.freeze({
   REQUEST_REGISTERED: "request_registered",
+  DOCUMENTS_REVIEWED: "documents_reviewed",
   SCHEDULE_CONFIRMED: "schedule_confirmed",
   SCHEDULE_REMINDER: "schedule_reminder",
   SCHEDULE_CHANGED: "schedule_changed",
@@ -13,6 +15,7 @@ export const NotificationEvent = Object.freeze({
 
 export const NotificationLabel = Object.freeze({
   [NotificationEvent.REQUEST_REGISTERED]: "Solicitação registrada",
+  [NotificationEvent.DOCUMENTS_REVIEWED]: "Análise de documentos",
   [NotificationEvent.SCHEDULE_CONFIRMED]: "Agendamento confirmado",
   [NotificationEvent.SCHEDULE_REMINDER]: "Lembrete de procedimento",
   [NotificationEvent.SCHEDULE_CHANGED]: "Agendamento alterado",
@@ -29,9 +32,6 @@ export const NotificationLabel = Object.freeze({
 // The reason the staff screen stores when the tutor did not come to a scheduled visit; it is what tells a no-show from any other cancellation.
 export const NO_SHOW_CANCEL_REASON = "Não compareceu";
 
-// What the staff screen stores when a request is rejected: the cancel reason that tells a rejection from any other cancellation, and the
-// reason chosen in the list (`rejectionReason`).
-export const REJECTED_CANCEL_REASON = "Indeferido";
 export const OTHER_REJECTION_REASON = "Outro";
 export const REJECTION_REASONS = Object.freeze([
   "Documentação incompleta",
@@ -47,7 +47,7 @@ const MAX_REJECTION_REASON = 60;
 // given). The staff's internal note is never shared.
 export function rejectionReasonText(workflow) {
   const reason = typeof workflow?.rejectionReason === "string" ? workflow.rejectionReason.replace(/\s+/g, " ").trim() : "";
-  return reason && reason !== OTHER_REJECTION_REASON && reason !== REJECTED_CANCEL_REASON ? reason.slice(0, MAX_REJECTION_REASON).trim() : "";
+  return reason && reason !== OTHER_REJECTION_REASON && reason !== LEGACY_REJECTION_CANCEL_REASON ? reason.slice(0, MAX_REJECTION_REASON).trim() : "";
 }
 
 export const NotificationChannel = Object.freeze({ EMAIL: "email", WHATSAPP: "whatsapp", SMS: "sms" });

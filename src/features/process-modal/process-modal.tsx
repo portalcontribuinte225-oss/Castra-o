@@ -10,7 +10,7 @@ import { Button } from "../../components/button";
 import { DocumentPreviewModal } from "../../components/document-preview-modal";
 import { useModalFocus } from "../../components/modal-focus";
 import { StatusBadge } from "../../components/ui";
-import { RequestType, displayText, getItemMunicipalityId, normalizeRequest, normalizeRequestType, requestTypeDomainLabels, requestTypeLabel } from "../../domain";
+import { RequestType, displayText, getItemMunicipalityId, normalizeRequest, normalizeRequestType, requestResultLabel, requestTypeDomainLabels, requestTypeLabel } from "../../domain";
 import type { AnyRecord } from "../../types";
 import { getUserUploadedProcessDocuments } from "../../utils";
 import { neighborhoodNames } from "../neighborhoods/neighborhoods";
@@ -19,7 +19,6 @@ import type { TutorData } from "../tutor-data/tutor-data";
 import { generateProcessReportPdf } from "../process-report/process-report-pdf";
 import { AttachmentsTab } from "./attachments-tab";
 import { buildAttachmentRows, isBlockingAttachment } from "./attachment-rows";
-import type { AttachmentRow } from "./attachment-rows";
 import { AbsenceDialog, FinishAttendanceDialog } from "./process-attendance-dialogs";
 import { AssignDialog, NoteDialog, RejectDialog, UnsavedChangesDialog } from "./process-dialogs";
 import { downloadProcessFile } from "./process-document-preview";
@@ -38,9 +37,8 @@ import { getSpecialRequestSection, specialRequestConfirmLabel } from "./special-
 import { useAttachmentActions } from "./use-attachment-actions";
 import { useProcessProcedures } from "./use-process-procedures";
 
-enum DialogKind { ASSIGN, RESCHEDULE, ABSENCE, REMOVE, FINISH, PRESCRIPTION, REJECT_DOCUMENT, SPECIAL_REJECT, COMPLAINT, UNSAVED }
-type Dialog = { kind: DialogKind.REMOVE; target: ProcedureTarget } | { kind: DialogKind.REJECT_DOCUMENT; row: AttachmentRow }
-  | { kind: Exclude<DialogKind, DialogKind.REMOVE | DialogKind.REJECT_DOCUMENT> };
+enum DialogKind { ASSIGN, RESCHEDULE, ABSENCE, REMOVE, FINISH, PRESCRIPTION, SPECIAL_REJECT, COMPLAINT, UNSAVED }
+type Dialog = { kind: DialogKind.REMOVE; target: ProcedureTarget } | { kind: Exclude<DialogKind, DialogKind.REMOVE> };
 type Assignment = { sectorId: string; userId: string };
 
 interface ProcessModalProps {
@@ -212,7 +210,6 @@ export function ProcessModal({ request, readOnly = true, neighborhoods = [], req
 
   const closeDialog = () => {
     if (pending) return;
-    if (dialog?.kind === DialogKind.REJECT_DOCUMENT) attachments.clearError();
     setDialog(null);
     setActionError(null);
   };
@@ -223,16 +220,19 @@ export function ProcessModal({ request, readOnly = true, neighborhoods = [], req
     animalIndex === dialog.target.animalIndex && procedure.requestTypeId === dialog.target.requestTypeId) : undefined;
   const specialTitle = SpecialSection ? requestTypeLabel(normalized) : "Atendimento de animais";
   const currentError = actionError?.dialog === dialog ? actionError.message : "";
-  const reviewingDocument = dialog?.kind === DialogKind.REJECT_DOCUMENT;
+  const rejected = normalized.status === RequestStatus.REJECTED;
+  const appointmentStatus = closed ? normalized.status === RequestStatus.COMPLETED ? POSITIVE_CLOSURE
+    : rejected ? "Solicitação indeferida" : CLOSED_WITHOUT_ATTENDANCE
+    : confirmed ? "Confirmado" : normalized.documentStage ? requestResultLabel(normalized) : "Aguardando confirmação";
 
   return (
-    <ProcessDialogErrorContext.Provider value={reviewingDocument ? attachments.error : dialog ? currentError : ""}>
+    <ProcessDialogErrorContext.Provider value={dialog ? currentError : ""}>
       <div className="modal-backdrop prm-backdrop" data-managed-dialog="" ref={overlay}>
         <div className="prm-modal" role="dialog" aria-modal="true" aria-labelledby={`${panelId}-title`}>
           <ProcessHeader protocol={normalized.protocol} title={specialTitle} subtitle={`Tutor: ${displayText(normalized.tutor)}`}
             appointment={SpecialSection ? <StatusBadge status={normalized.status} /> : <AppointmentSummary requested={requested} current={retainedSchedules}
-              tone={normalized.status === RequestStatus.CANCELLED ? "negative" : confirmed || closed ? "positive" : "neutral"}
-              status={closed ? normalized.status === RequestStatus.COMPLETED ? POSITIVE_CLOSURE : CLOSED_WITHOUT_ATTENDANCE : confirmed ? "Confirmado" : "Aguardando confirmação"} />}
+              tone={normalized.status === RequestStatus.CANCELLED || rejected ? "negative" : confirmed || closed ? "positive" : "neutral"}
+              status={appointmentStatus} />}
             tabs={[{ id: ProcessTab.ATTACHMENTS, label: "Análise de documentos" },
               { id: ProcessTab.PROCEDURES, label: SpecialSection ? specialTitle : "Procedimento e saúde" },
               { id: ProcessTab.TUTOR, label: "Dados do tutor" },
@@ -244,12 +244,11 @@ export function ProcessModal({ request, readOnly = true, neighborhoods = [], req
             {!dialog && currentError && <p className="form-error-msg" role="alert">{currentError}</p>}
             {tab === ProcessTab.ATTACHMENTS && <AttachmentsTab rows={rows} reviewRequired={!internal} canReview={editable}
               hasAssignedUser={Boolean(normalized.assignedUserId)} canAttach={editable} busy={pending}
-              uploadingEvidence={attachments.uploadingEvidence} error={reviewingDocument ? "" : attachments.error}
+              uploadingEvidence={attachments.uploadingEvidence} error={attachments.error}
               onPreview={(row, trigger) => { attachmentTrigger.current = trigger; void attachments.open(row); }} onDownload={attachments.save}
-              onApprove={attachments.approve} onReject={(row) => {
-                attachments.clearError();
-                setDialog({ kind: DialogKind.REJECT_DOCUMENT, row });
-              }} onEvidence={attachments.attachEvidence} />}
+              decisions={attachments.decisions} onDecision={attachments.markDecision} onDecisionNote={attachments.changeDecisionNote}
+              onSaveReviews={async (marked) => { if (await attachments.saveReviews(marked)) setHistoryCount(undefined); }}
+              onEvidence={attachments.attachEvidence} />}
             {tab === ProcessTab.PROCEDURES && (SpecialSection ? <SpecialSection request={normalized} /> :
               <ProceduresTab animals={animals} animalIndex={procedures.animalIndex} selectedType={procedures.selectedProcedure?.requestTypeId || ""}
                 health={procedures.health} marked={marked} scheduled={scheduled} readOnly={!editable} busy={pending}
@@ -281,9 +280,6 @@ export function ProcessModal({ request, readOnly = true, neighborhoods = [], req
       {attachments.preview && <DocumentPreviewModal document={attachments.preview} onClose={attachments.closePreview} returnFocus={attachmentTrigger.current} />}
       {dialog?.kind === DialogKind.ASSIGN && <AssignDialog sectors={localSectors} users={localUsers} initial={{ sectorId: normalized.assignedSectorId, userId: normalized.assignedUserId }}
         currentUserId={currentUserId} busy={pending} onClose={closeDialog} onConfirm={(assignment) => void perform(() => onAssign?.(request, assignment))} />}
-      {dialog?.kind === DialogKind.REJECT_DOCUMENT && <NoteDialog title={`Indeferir ${dialog.row.title}`} label="Justificativa do indeferimento"
-        placeholder="Explique o motivo do indeferimento." confirmLabel="Indeferir documento" busy={pending} maxLength={500} onClose={closeDialog}
-        onConfirm={async (note) => { if (await attachments.reject(dialog.row, note)) { setDialog(null); setHistoryCount(undefined); } }} />}
       {dialog?.kind === DialogKind.RESCHEDULE && <RescheduleDialog requestId={normalized.id} municipalityId={normalized.municipalityId} schedules={current}
         animalCount={animalCount} busy={pending} onClose={closeDialog}
         onConfirm={(schedule, reason) => act({ action: ProcedureAction.RESCHEDULE, data: { schedule, reason } },

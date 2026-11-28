@@ -10,9 +10,10 @@ import { accessContactDigest, accessCpfDigest, readAccessStartInput } from "../s
 import { createAccessToken, readAccessToken } from "../src/services/request-access/access-token.js";
 import { AuthPurpose, AUTH_CHALLENGE_SECONDS, AUTH_RETRY_SECONDS } from "../../shared/auth-contract.js";
 import { NotificationChannel } from "../../shared/notification-contract.js";
-import { REQUEST_ACCESS_TOKEN_SECONDS } from "../../shared/request-access-contract.js";
+import { PublicRequestEvent, REQUEST_ACCESS_TOKEN_SECONDS } from "../../shared/request-access-contract.js";
+import { RequestDocumentStage } from "../../shared/document-reuse-contract.js";
 import { RequestKind, RequestStatus } from "../../shared/request-contract.js";
-import { RequestHistoryCategory, RequestScheduleHistoryTitle } from "../../shared/request-history-contract.js";
+import { RequestDocumentHistoryTitle, RequestHistoryCategory, RequestScheduleHistoryTitle } from "../../shared/request-history-contract.js";
 import { POSITIVE_CLOSURE } from "../../shared/request-procedure-contract.js";
 
 const MUNICIPALITY = "11111111-1111-4111-8111-111111111111";
@@ -214,6 +215,24 @@ test("public status selects one municipality and publishes only dated movements,
   const other = await f.status(OTHER_MUNICIPALITY, PROTOCOL);
   assert.deepEqual([other.status, other.body], [200, { protocol: PROTOCOL, status: RequestStatus.CANCELLED, events: [{ type: "received", date: "2026-11-05" }] }]);
   assert.equal(f.deliveries.length + f.challenges.size + f.channelReads.length, 0);
+});
+
+test("document movements expose only the current stage and dates", async (t) => {
+  const row = accessRow({ history: [
+    { category: RequestHistoryCategory.DOCUMENTS, title: RequestDocumentHistoryTitle.REVIEWED,
+      documentStage: RequestDocumentStage.CORRECTION, notes: "PRIVATE_REASON", at: "2026-11-04T16:00:00Z" },
+    { category: RequestHistoryCategory.DOCUMENTS, title: RequestDocumentHistoryTitle.REPLACED,
+      documentStage: RequestDocumentStage.PENDING, notes: "PRIVATE_DOCUMENT", at: "2026-11-05T16:00:00Z" },
+  ] });
+  const f = await fixture(t, { rows: [row] });
+  const { status, body } = await f.status(MUNICIPALITY, PROTOCOL);
+  assert.equal(status, 200);
+  assert.equal(body.documentStage, RequestDocumentStage.PENDING);
+  assert.deepEqual(body.events.slice(1), [
+    { type: PublicRequestEvent.DOCUMENTS_REVIEWED, date: "2026-11-04" },
+    { type: PublicRequestEvent.DOCUMENT_REPLACED, date: "2026-11-05" },
+  ]);
+  assert.doesNotMatch(JSON.stringify(body), /PRIVATE/);
 });
 
 test("public status treats confidential, unsupported, inactive and missing requests alike", async (t) => {

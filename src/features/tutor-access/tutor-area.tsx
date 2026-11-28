@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { api } from "../../api";
+import type { DocumentReplacementResult } from "../../api";
+import type { AnyRecord } from "../../types";
 import { Button } from "../../components/button";
 import { Card } from "../../components/card";
 import { TutorProfileDialog } from "./tutor-profile";
@@ -17,7 +19,7 @@ import type { AnimalRecord, AnimalService, AnimalSummary } from "../animal-servi
 enum TutorAreaTab { REQUESTS = "requests", ANIMALS = "animals", FORM = "form", SERVICE = "service" }
 
 function useTutorRequests(enabled: boolean) {
-  const [requests, setRequests] = useState([]);
+  const [requests, setRequests] = useState<AnyRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -30,10 +32,16 @@ function useTutorRequests(enabled: boolean) {
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [attempt, enabled]);
-  return { requests, loading, error, retry: () => setAttempt((current) => current + 1) };
+  function replaceDocument(requestId: string, attachmentId: string, result: DocumentReplacementResult) {
+    setRequests((current) => current.map((request) => request.id === requestId ? {
+      ...request, documentStage: result.documentStage, updated_at: result.updated_at,
+      documents: request.documents.map((document: AnyRecord) => document?.attachmentId === attachmentId ? result.document : document),
+    } : request));
+  }
+  return { requests, loading, error, retry: () => setAttempt((current) => current + 1), replaceDocument };
 }
 
-export function TutorArea({ user, intent, onIntentConsumed, onSession, onLogout, renderRequests, renderForm, downloadRecordPdf, createRequirement }: { user: SessionUser; intent?: ProcedureIntent | null; onIntentConsumed: () => void; onSession: (user: SessionUser) => void; onLogout: () => void; renderRequests: (requests: unknown[]) => React.ReactNode; renderForm: (input: TutorRequestFormInput) => React.ReactNode; downloadRecordPdf: (record: AnimalRecord) => Promise<void>; createRequirement: RequirementBuilder }) {
+export function TutorArea({ user, intent, onIntentConsumed, onSession, onLogout, renderRequests, renderForm, downloadRecordPdf, createRequirement }: { user: SessionUser; intent?: ProcedureIntent | null; onIntentConsumed: () => void; onSession: (user: SessionUser) => void; onLogout: () => void; renderRequests: (requests: AnyRecord[], replaceDocument: (requestId: string, attachmentId: string, result: DocumentReplacementResult) => void) => React.ReactNode; renderForm: (input: TutorRequestFormInput) => React.ReactNode; downloadRecordPdf: (record: AnimalRecord) => Promise<void>; createRequirement: RequirementBuilder }) {
   const [tab, setTab] = useState(intent ? TutorAreaTab.ANIMALS : TutorAreaTab.REQUESTS);
   const [animalId, setAnimalId] = useState<string | undefined>();
   const [serviceSelection, setServiceSelection] = useState<AnimalServiceSelection | null>(null);
@@ -65,7 +73,7 @@ export function TutorArea({ user, intent, onIntentConsumed, onSession, onLogout,
           <p className="form-error" role="alert">{state.error}</p>
           <Button variant="outline" onClick={state.retry}>Tentar novamente</Button>
         </Card>
-        : state.requests.length ? renderRequests(state.requests)
+        : state.requests.length ? renderRequests(state.requests, state.replaceDocument)
         : <Card as="section" className="tw:grid tw:gap-2 tw:p-5">
           <h2 className="tw:m-0">Minhas solicitações</h2>
           <p className="tw:m-0">Nenhuma solicitação vinculada a este acesso.</p>

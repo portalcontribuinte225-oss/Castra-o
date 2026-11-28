@@ -80,6 +80,7 @@ import {
   normalizeScheduleDay,
   normalizeScheduleSlots,
   parseScheduleDate,
+  requestResultLabel,
   requestTypeLabel,
   RequestType,
   sumScheduleSlotsVacancies,
@@ -170,7 +171,8 @@ import {
   withProceduresAt,
 } from "./features/request-procedures/request-procedures";
 import { animalRequestTypeIds, combineRequestFees, deriveRequestTypeFields, resolveRequestTypes } from "../shared/request-types-contract.js";
-import { isProcedureRequest, RequestOrigin } from "../shared/request-contract.js";
+import { isProcedureRequest, RequestOrigin, RequestStatus } from "../shared/request-contract.js";
+import { AccessRequestStatus, accessRequestStatusOf } from "../shared/access-request-contract.js";
 import { isPubliclyTrackableRequest, normalizeRequestProtocol, readAccessLink } from "../shared/request-access-contract.js";
 import { BreedsConfig } from "./features/breeds/breeds-config";
 import { NeighborhoodsConfig } from "./features/neighborhoods/neighborhoods-config";
@@ -208,6 +210,7 @@ import { TutorFields } from "./features/tutor-data/tutor-fields";
 import { tutorAddressOf } from "../shared/tutor-address.js";
 import { PasswordChangeForm } from "./features/tutor-access/password-change-form";
 import { TutorArea } from "./features/tutor-access/tutor-area";
+import { TutorRequestDocuments } from "./features/tutor-access/tutor-request-documents";
 
 import { stripEphemeralCredentials, stripMunicipalityBootstrap } from "./features/tutor-access/submission-envelope";
 import { validateTutorName } from "./features/tutor-access/tutor-identity";
@@ -375,7 +378,7 @@ export default function App() {
   const logout = useCallback(() => { setProcedureIntent(null); session.logout(); }, [session.logout]);
   useEffect(() => { if (session.ready && !session.user) setProcedureIntent((current) => current?.ownerId ? null : current); }, [session.ready, session.user]);
   return <SessionBoundary session={{ ...session, accept, logout }}
-    renderTutor={(user) => <TutorArea key={user.id} user={user} intent={procedureIntent} onIntentConsumed={() => setProcedureIntent(null)} onSession={accept} onLogout={logout} downloadRecordPdf={async (record) => downloadAnimalRecordPdf({ history: record, municipality: await loadMunicipalityRecord(user.municipalityId || "") })} createRequirement={createRequestDocumentDataUrl} renderRequests={(rows) => <TutorDashboard requests={rows} currentUser={user} />}
+    renderTutor={(user) => <TutorArea key={user.id} user={user} intent={procedureIntent} onIntentConsumed={() => setProcedureIntent(null)} onSession={accept} onLogout={logout} downloadRecordPdf={async (record) => downloadAnimalRecordPdf({ history: record, municipality: await loadMunicipalityRecord(user.municipalityId || "") })} createRequirement={createRequestDocumentDataUrl} renderRequests={(rows, replaceDocument) => <TutorDashboard requests={rows} currentUser={user} replaceDocument={replaceDocument} />}
       renderForm={(input) => <NewRequest key={input.context?.animal.id || "new-animal"} createRequest={(payload) => api.createRequest(buildRequestPayload(payload, user))} currentUser={user} selectedMunicipalityId={user.municipalityId || ""} initialMunicipalityId={user.municipalityId || ""} municipality={input.options[MUNICIPALITY_OPTION]} initialSchedule={input.intent?.schedule || ""} initialType={input.context?.requestTypes.find((type) => type.id === input.requestTypeId)?.name || input.intent?.requestTypeId || ""} onBack={input.onBack} onDone={input.onDone}
         requestTypes={input.context?.requestTypes || input.options[CONFIG_KEYS.requestTypes] || []} documentTypes={input.context?.documentTypes || input.options[CONFIG_KEYS.documentTypes] || []} speciesOptions={input.options[CONFIG_KEYS.species] || []} sizeOptions={input.options[CONFIG_KEYS.sizes] || []} breeds={input.options[CONFIG_KEYS.breeds] || []} neighborhoods={input.options[CONFIG_KEYS.neighborhoods] || []} aiSettings={input.options.ai || initialAiSettings} registeredContext={input.context} contextLoading={input.contextLoading} onRequestTypeChange={input.onRequestTypeChange} />}
     />}
@@ -723,7 +726,7 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
     setAccessRequests((current) => current.map((item) => (item.id === normalized.id ? normalized : item)));
 
     const createdUserId = updated.createdUserId || updated.created_user_id;
-    if (normalized.status === "APROVADO" && createdUserId) {
+    if (normalized.status === AccessRequestStatus.APPROVED && createdUserId) {
       const sector = (teams.sectors || []).find(
         (s: AnyRecord) => normalizeText(s.name) === normalizeText(normalized.assignedSector),
       );
@@ -752,7 +755,8 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
       });
     }
 
-    return { accessRequest: normalized, credential: updated.credential };
+    return { accessRequest: normalized, credential: updated.credential, notificationResults: updated.notificationResults,
+      notificationDispatchFailed: updated.notificationDispatchFailed, notificationHistoryFailed: updated.notificationHistoryFailed };
   }
 
   function registerCreatedRequest(newRequest, options: AnyRecord = {}) {
@@ -1246,7 +1250,7 @@ function normalizeAccessRequest(item: AnyRecord = {}): AnyRecord {
     reviewNote: item.reviewNote || item.review_note || "",
     createdAt: item.createdAt || item.created_at || "",
     reviewedAt: item.reviewedAt || item.reviewed_at || "",
-    status: item.status || "PENDENTE",
+    status: accessRequestStatusOf(item.status) || AccessRequestStatus.PENDING,
   };
 }
 
@@ -2103,9 +2107,10 @@ function MunicipalitySelectorChip({ municipalities, selectedMunicipalityId, onSe
 
 const GUEST_USER = { role: "guest", name: "", email: "", cpf: "", phone: "" };
 
-function TutorDashboard({ requests, currentUser }: AnyRecord) {
+function TutorDashboard({ requests, currentUser, replaceDocument }: AnyRecord) {
   const safeRequests = useMemo(() => (Array.isArray(requests) ? requests : []).map(normalizeRequest), [requests]);
-  const [detailsRequest, setDetailsRequest] = useState(null);
+  const [detailsId, setDetailsId] = useState<string | null>(null);
+  const detailsRequest = safeRequests.find((request) => request.id === detailsId);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
 
   return (
@@ -2121,10 +2126,10 @@ function TutorDashboard({ requests, currentUser }: AnyRecord) {
                 <small>{requestTypeLabel(request)}</small>
               </div>
               <div className="tw:grid tw:justify-items-start tw:gap-1">
-                <StatusBadge status={request.status} className="card-status-plain" />
+                <StatusBadge status={request.status} label={requestResultLabel(request)} className="card-status-plain" />
                 <span className="tw:text-sm tw:text-ui-muted">{request.appointment || request.preferredSchedule || request.createdAt}</span>
               </div>
-              <Button variant="outline" className="tw:justify-self-start" onClick={() => setDetailsRequest(request)}>
+              <Button variant="outline" className="tw:justify-self-start" onClick={() => setDetailsId(request.id)}>
                 Detalhes
                 <ChevronRight size={16} aria-hidden="true" />
               </Button>
@@ -2140,15 +2145,16 @@ function TutorDashboard({ requests, currentUser }: AnyRecord) {
         const microchip = animal.microchip || req.animalMicrochip || "—";
         const performed = wf.performedProcedures || req.performedProcedures || "";
         const prescriptions = issuedPrescriptions(resolveRequestProcedures(req), { completedOnly: true });
-        const cancelReason = wf.cancelReason || req.rejectionReason || "";
+        const rejected = req.status === RequestStatus.REJECTED;
+        const outcomeReason = rejected ? req.rejectionReason : wf.cancelReason || "";
         return (
-          <div className="modal-backdrop">
+          <div className="modal-backdrop" data-managed-dialog="">
             <div className="public-request-details-modal prontuario-modal" role="dialog" aria-modal="true" aria-label={`Prontuário · #${req.protocol}`}>
               <div className="prontuario-modal-header">
                 <div className="prontuario-modal-title">
                   <span className="prontuario-modal-eyebrow">Prontuário · #{req.protocol}</span>
                   <h2>{animal.name || "Animal não informado"}</h2>
-                  <StatusBadge status={req.status} />
+                  <StatusBadge status={req.status} label={requestResultLabel(req)} />
                 </div>
                 <div className="prontuario-modal-actions">
                   <Button
@@ -2170,7 +2176,7 @@ function TutorDashboard({ requests, currentUser }: AnyRecord) {
                   >
                     <Download size={16} aria-hidden="true" />
                   </Button>
-                  <CloseButton onClick={() => setDetailsRequest(null)} aria-label="Fechar prontuário" />
+                  <CloseButton onClick={() => setDetailsId(null)} aria-label="Fechar prontuário" />
                 </div>
               </div>
 
@@ -2214,7 +2220,11 @@ function TutorDashboard({ requests, currentUser }: AnyRecord) {
                   </div>
                 </div>
 
-                {(performed || prescriptions.length > 0 || cancelReason) && (
+                <TutorRequestDocuments key={req.id} requestId={req.id} documents={req.documents}
+                  canReplace={req.status === RequestStatus.NEW || req.status === RequestStatus.SCHEDULED}
+                  onReplaced={(attachmentId, result) => replaceDocument(req.id, attachmentId, result)} />
+
+                {(performed || prescriptions.length > 0 || outcomeReason) && (
                   <div className="prontuario-section">
                     <span className="prontuario-section-label">Atendimento</span>
                     <div className="prontuario-grid">
@@ -2223,7 +2233,7 @@ function TutorDashboard({ requests, currentUser }: AnyRecord) {
                       {prescriptions.map(({ id, subtitle, prescription }) => (
                         <InfoTile key={id} label={`Receita · ${subtitle}`} value={prescription.text} />
                       ))}
-                      {cancelReason && <InfoTile label="Motivo cancelamento" value={cancelReason} />}
+                      {outcomeReason && <InfoTile label={rejected ? "Motivo do indeferimento" : "Motivo do cancelamento"} value={outcomeReason} />}
                     </div>
                   </div>
                 )}
@@ -3111,7 +3121,8 @@ function AdminDashboard({
         responsible: item.assignedSector || "",
         preferredSchedule: "",
         appointment: "",
-        status: item.status === "APROVADO" ? "REALIZADA" : item.status === "RECUSADO" ? "CANCELADA" : "NOVA",
+        status: item.status === AccessRequestStatus.APPROVED ? RequestStatus.COMPLETED
+          : accessRequestStatusOf(item.status) === AccessRequestStatus.REJECTED ? RequestStatus.REJECTED : RequestStatus.NEW,
         tags: [],
         rescheduleCount: 0,
       })),
@@ -3212,12 +3223,12 @@ function AdminDashboard({
                 </span>
               ))}
               <span className="tw:flex tw:min-w-0 tw:flex-col tw:items-start tw:gap-1.5 tw:min-[1101px]:items-end">
-                {(request.status === "REALIZADA" || request.status === "CANCELADA") ? (
-                  <span className={`tc-result-badge tc-result-badge--${request.status === "REALIZADA" ? "success" : "canceled"}`}>
-                    {request.status === "REALIZADA" ? "Realizada" : "Cancelada"}
+                {([RequestStatus.COMPLETED, RequestStatus.CANCELLED, RequestStatus.REJECTED].includes(request.status)) ? (
+                  <span className={`tc-result-badge tc-result-badge--${request.status === RequestStatus.COMPLETED ? "success" : "canceled"}`}>
+                    {request.status === RequestStatus.CANCELLED ? "Cancelada" : requestResultLabel(request)}
                   </span>
                 ) : (
-                  <StatusBadge status={request.status} className={`triage-status-badge ${triageStatusTone(request)}`} />
+                  <StatusBadge status={request.status} label={requestResultLabel(request)} className={`triage-status-badge ${triageStatusTone(request)}`} />
                 )}
                 {request.rescheduleCount > 0 && (
                   <span className="prm-reschedule-badge">

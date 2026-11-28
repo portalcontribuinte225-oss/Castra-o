@@ -1,6 +1,7 @@
 import { useId } from "react";
 import { PublicRequestEvent } from "../../../shared/request-access-contract.js";
 import { RequestStatus } from "../../../shared/request-contract.js";
+import { RequestDocumentStageLabel } from "../../../shared/document-reuse-contract.js";
 import { RequestHistoryCategory } from "../../../shared/request-history-contract.js";
 import { Button } from "../../components/button";
 import { Card } from "../../components/card";
@@ -15,6 +16,7 @@ const statusLabels: Record<PublicRequestStatus["status"], string> = {
   [RequestStatus.SCHEDULED]: "Agendado",
   [RequestStatus.COMPLETED]: "Concluído",
   [RequestStatus.CANCELLED]: "Encerrado",
+  [RequestStatus.REJECTED]: "Indeferida",
 };
 
 const eventPresentation: Record<PublicRequestStatus["events"][number]["type"], Omit<ProcessHistoryEvent, "at" | "actor">> = {
@@ -23,6 +25,9 @@ const eventPresentation: Record<PublicRequestStatus["events"][number]["type"], O
   [PublicRequestEvent.DATE_CHANGED]: { kind: "event", label: "Data alterada", category: RequestHistoryCategory.SCHEDULE },
   [PublicRequestEvent.COMPLETED]: { kind: "end", label: "Concluído" },
   [PublicRequestEvent.CLOSED]: { kind: "end", label: "Encerrado" },
+  [PublicRequestEvent.REJECTED]: { kind: "end", label: "Solicitação indeferida" },
+  [PublicRequestEvent.DOCUMENTS_REVIEWED]: { kind: "event", label: "Documentos analisados", category: RequestHistoryCategory.DOCUMENTS },
+  [PublicRequestEvent.DOCUMENT_REPLACED]: { kind: "event", label: "Documento corrigido enviado", category: RequestHistoryCategory.DOCUMENTS },
 };
 
 interface PublicRequestTrackingProps {
@@ -36,6 +41,7 @@ export function PublicRequestTracking({ municipalityId, municipalityName, initia
   const tracking = usePublicRequestStatus(municipalityId, initialProtocol);
   const errorId = useId();
   const events = tracking.result?.events.map(({ type, date }) => ({ ...eventPresentation[type], at: date, actor: null }));
+  const documentLabel = tracking.result?.documentStage ? RequestDocumentStageLabel[tracking.result.documentStage] : "";
 
   return <section className="tw:grid tw:gap-4">
     {municipalityId ? <p className="tw:m-0">Município: <strong>{municipalityName}</strong></p>
@@ -59,7 +65,7 @@ export function PublicRequestTracking({ municipalityId, municipalityName, initia
       </div>
     </form>
     {tracking.result && <Card as="section" className="tw:grid tw:gap-3 tw:p-4">
-      <h3 className="tw:m-0" role="status">Solicitação #{tracking.result.protocol} · {statusLabels[tracking.result.status]}</h3>
+      <h3 className="tw:m-0" role="status">Solicitação #{tracking.result.protocol} · {documentLabel || statusLabels[tracking.result.status]}</h3>
       {events?.length ? <ProcessHistoryTimeline events={events} dateOnly /> : null}
     </Card>}
   </section>;

@@ -52,7 +52,7 @@ const filled = dashboardData({
 
 const TABS = [
   { name: "overview", Tab: OverviewTab, expected: ["Entradas e realizadas", "Pede atenção hoje"] },
-  { name: "queue", Tab: QueueTab, expected: ["Idade da fila", "Motivos de cancelamento"] },
+  { name: "queue", Tab: QueueTab, expected: ["Idade da fila", "Encerradas sem atendimento"] },
   { name: "schedule", Tab: ScheduleTab, expected: ["Ocupação de cada dia", "Quando as solicitações chegam"] },
   { name: "neighborhoods", Tab: NeighborhoodsTab, expected: ["Nunca atendido", "O que se pede em cada bairro"] },
   { name: "team", Tab: TeamTab, expected: ["Concentração da fila", "Fila por setor"] },

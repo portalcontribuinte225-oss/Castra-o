@@ -12,6 +12,7 @@ function smsUse(key, kind, defaultActive = false) {
 // a phone. Only password recovery starts on, as it already worked once the channel was active.
 export const smsUses = Object.freeze([
   smsUse(NotificationEvent.REQUEST_REGISTERED, SmsUseKind.NOTICE),
+  smsUse(NotificationEvent.DOCUMENTS_REVIEWED, SmsUseKind.NOTICE),
   smsUse(NotificationEvent.SCHEDULE_CONFIRMED, SmsUseKind.NOTICE),
   smsUse(NotificationEvent.SCHEDULE_REMINDER, SmsUseKind.NOTICE),
   smsUse(NotificationEvent.SCHEDULE_CHANGED, SmsUseKind.NOTICE),

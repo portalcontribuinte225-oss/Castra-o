@@ -1,4 +1,4 @@
-import { RequestStatus } from "./request-contract.js";
+import { RequestStatus, requestStatusOf } from "./request-contract.js";
 import { hasStoredProcedures, holdsSchedulePlace } from "./request-procedure-contract.js";
 
 const DAY_MS = 86400000;
@@ -111,6 +111,7 @@ export function buildScheduleOccurrences(stored, rules, from, to) {
 // The places a request holds in the agenda. With procedures stored, each date, location and time of a procedure that holds a place
 // counts each animal once; a request saved before that holds one place per animal on its own date, unless cancelled.
 export function requestScheduleBookings(request) {
+  if (requestStatusOf(request) === RequestStatus.REJECTED) return [];
   if (hasStoredProcedures(request)) {
     const groups = new Map();
     (request.animals || []).forEach((animal, index) => {
