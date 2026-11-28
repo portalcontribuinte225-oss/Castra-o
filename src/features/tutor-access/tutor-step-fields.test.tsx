@@ -4,14 +4,15 @@ import { describe, expect, it, vi } from "vitest";
 import { MOBILE_PHONE_MESSAGE } from "../../../shared/phone-contract.js";
 import { TutorStepFields } from "./tutor-step-fields";
 import type { TutorStepData } from "./tutor-step-fields";
-import { RegistrationContactFields, registrationContactIssues } from "./registration-contact-fields";
+import { RegistrationContactFields } from "./registration-contact-fields";
+import { registrationContactIssues } from "../tutor-data/tutor-data";
 
 const data: TutorStepData = {
-  tutor: "Maria Silva", cpf: "529.982.247-25", cep: "88801-600", number: "88", state: "SC", address: "Rua Ararangua",
+  tutor: "Maria Silva", cpf: "529.982.247-25", cep: "88801-600", state: "SC", address: "Rua Ararangua, 88",
   neighborhood: "Centro", city: "Criciuma", latitude: "", longitude: "", email: "", phone: "",
 };
 const noop = vi.fn();
-const props = { data, identityRequired: false, nameInvalid: false, nameIssue: "", cpfInvalid: false, neighborhoodNames: ["Centro", "Liri"], showErrors: false, onField: noop, onMaskedField: noop, onCepChange: noop };
+const props = { data, identityRequired: false, nameInvalid: false, nameIssue: "", cpfInvalid: false, neighborhoodNames: ["Centro", "Liri"], showErrors: false, onChange: noop };
 const html = (overrides: Partial<React.ComponentProps<typeof TutorStepFields>> = {}) => renderToStaticMarkup(<TutorStepFields {...props} {...overrides} />);
 
 describe("the mobile in the registration contact", () => {
@@ -27,27 +28,27 @@ describe("the mobile in the registration contact", () => {
 });
 
 describe("the Tutor step", () => {
-  it("shows who is responsible, the address and the contact, in that order, for both forms", () => {
+  it("uses the common tutor field order and shows the number in the full address", () => {
     const markup = html();
-    const order = ["Responsável", "Endereço", "Contato de cadastro"].map((text) => markup.indexOf(text));
+    const order = ["Dados do tutor", "Nome completo", "CPF", "E-mail", "Telefone", "Endereço</h3>", "CEP", "UF", "Endereço completo", "Bairro", "Cidade"].map((text) => markup.indexOf(text));
     expect(order.every((position) => position >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    for (const value of ["Maria Silva", "529.982.247-25", "88801-600", "Rua Ararangua", "Criciuma"]) expect(markup).toContain(value);
+    for (const value of ["Maria Silva", "529.982.247-25", "88801-600", "Rua Ararangua, 88", "Criciuma"]) expect(markup).toContain(value);
+    expect(markup).not.toContain(">Número</span>");
   });
 
   it("asks for the mobile as required and the e-mail as optional, and no longer calls the whole contact optional", () => {
     const markup = html();
-    expect(markup).toContain('>Celular<span class="required-asterisk">*</span></span>'); expect(markup).toContain(">E-mail (opcional)</span>");
-    expect(markup).toContain("Contato de cadastro"); expect(markup).not.toContain("Contato de cadastro (opcional)");
-    expect(markup).toMatch(/<input[^>]*required=""[^>]*aria-label="Celular de cadastro"/);
-    expect(markup).not.toMatch(/<input[^>]*required=""[^>]*aria-label="E-mail de cadastro"/);
+    expect(markup).toContain('>Telefone<span class="required-asterisk" aria-hidden="true">*</span></span>');
+    expect(markup).toMatch(/<input(?=[^>]*required="")(?=[^>]*type="tel")/);
+    expect(markup).not.toMatch(/<input(?=[^>]*required="")(?=[^>]*type="email")/);
   });
 
   it("marks the name and the CPF as required in their titles only when the tutor is identified, never in the hints", () => {
     const required = html({ identityRequired: true });
-    expect(required).toContain('>Nome completo<span class="required-asterisk">*</span></span>');
-    expect(required).toContain('>CPF<span class="required-asterisk">*</span></span>');
-    expect(required).toMatch(/<input[^>]*required=""[^>]*aria-label="Nome completo"/);
+    expect(required).toContain('>Nome completo<span class="required-asterisk" aria-hidden="true">*</span></span>');
+    expect(required).toContain('>CPF<span class="required-asterisk" aria-hidden="true">*</span></span>');
+    expect(required).toMatch(/Nome completo[^<]*<span[^>]*>\*<\/span><\/span><input[^>]*required=""/);
     expect(html()).toContain(">Nome completo</span>"); expect(html()).toContain(">CPF</span>");
     for (const markup of [required, html()]) expect(markup).not.toMatch(/placeholder="[^"]*\*/);
   });
@@ -63,8 +64,8 @@ describe("the Tutor step", () => {
   });
 
   it("offers the registered neighborhoods as a list, and free text when there are none", () => {
-    expect(html()).toMatch(/<select[^>]*aria-label="Bairro"/);
-    expect(html({ neighborhoodNames: [] })).toMatch(/<input[^>]*aria-label="Bairro"/);
+    expect(html()).toMatch(/<span>Bairro<\/span><select\b/);
+    expect(html({ neighborhoodNames: [] })).toMatch(/<span>Bairro<\/span><input\b/);
   });
 
   it("shows the registered place when there is one", () => {
@@ -74,7 +75,7 @@ describe("the Tutor step", () => {
 
   it("uses the shared input with its accessible label in the same step for staff and tutors", () => {
     const markup = html();
-    expect(markup).toMatch(/<input(?=[^>]*aria-label="Celular de cadastro")(?=[^>]*data-ui-input)/);
+    expect(markup).toMatch(/>Telefone<span[^>]*>\*<\/span><\/span><input(?=[^>]*data-ui-input)(?=[^>]*type="tel")/);
     expect(markup).not.toContain("cadunico-row"); expect(markup).not.toContain("Se aplica"); expect(markup).not.toContain("Identificação");
     expect(markup).not.toContain("CadÚnico"); expect(markup).not.toContain("cadunico-square-toggle");
   });
@@ -89,7 +90,7 @@ describe("the contacts for the notices of an animal without a tutor", () => {
   });
 
   it("are asked as contacts for the notices, with neither marked as required", () => {
-    const markup = renderToStaticMarkup(<RegistrationContactFields notices email="" phone="" onEmailChange={noop} onPhoneChange={noop} showErrors />);
+    const markup = renderToStaticMarkup(<RegistrationContactFields email="" phone="" onEmailChange={noop} onPhoneChange={noop} showErrors />);
     expect(markup).toContain("Contato para os avisos");
     expect(markup).toMatch(/<span[^>]*>E-mail<\/span>/);
     expect(markup).toMatch(/<span[^>]*>Celular<\/span>/);
@@ -99,7 +100,7 @@ describe("the contacts for the notices of an animal without a tutor", () => {
   });
 
   it("links each invalid contact to its own error message", () => {
-    const markup = renderToStaticMarkup(<RegistrationContactFields notices email="bad" phone="123" onEmailChange={noop} onPhoneChange={noop} showErrors />);
+    const markup = renderToStaticMarkup(<RegistrationContactFields email="bad" phone="123" onEmailChange={noop} onPhoneChange={noop} showErrors />);
     const errors = [...markup.matchAll(/<input[^>]*aria-invalid="true" aria-describedby="([^"]+)"[^>]*\/><small id="([^"]+)"[^>]*>([^<]+)<\/small>/g)];
     expect(errors.map(([, , , message]) => message)).toEqual(["Informe um e-mail válido.", MOBILE_PHONE_MESSAGE]);
     expect(errors.every(([, descriptionId, messageId]) => descriptionId === messageId)).toBe(true);

@@ -55,6 +55,50 @@ test("only one concurrent reset consumes a code and previous sessions are revoke
   assert.equal((await fixture.request("/protected", { token: oldToken })).status, 401);
 });
 
+test("a tutor edits only the name and address of their own profile in the session municipality", async (t) => {
+  const tutor = authUser({ address: "Rua Anterior, 10", city: "Test City", state: "SC" });
+  const foreign = authUser({ municipality_id: OTHER, name: "Other tutor", address: "Other address" });
+  const staff = authUser({ role: "analista", email: "staff@example.test", cpf: null });
+  const fixture = await authHttpFixture(t, [tutor, foreign, staff]);
+  const path = "/auth/tutor/profile";
+  const token = fixture.token(tutor);
+  const patch = (body, session = token) => fixture.request(path, { method: "PATCH", token: session, body });
+  const read = await fixture.request(path, { token });
+  assert.equal(read.status, 200);
+  assert.equal(read.cacheControl, "no-store");
+  assert.deepEqual([read.body.profile.address, read.body.profile.city, read.body.profile.version], ["Rua Anterior, 10", "Test City", 0]);
+  assert.equal((await patch({ version: 0, name: "Novo nome" }, "")).status, 401);
+  assert.equal((await patch({ version: 0, name: "Novo nome" }, fixture.token(staff))).status, 403);
+  for (const field of ["id", "cpf", "municipalityId", "email", "phone", "microchip", "password", "role"]) {
+    assert.equal((await patch({ version: 0, [field]: "alteração indevida" })).status, 400, field);
+  }
+  assert.equal((await patch({ version: 0, cep: "888", state: "sc" })).status, 400);
+
+  const saved = await patch({ version: 0, name: " Maria Souza ", address: "Rua Nova, 25, ap. 2", cep: "88801-000", city: "Outra cidade", state: "rs" });
+  assert.equal(saved.status, 200);
+  assert.equal(saved.cacheControl, "no-store");
+  assert.deepEqual(saved.body.profile, { ...read.body.profile, name: "Maria Souza", address: "Rua Nova, 25, ap. 2", cep: "88801000",
+    city: "Outra cidade", state: "RS", version: 1 });
+  const session = await fixture.request("/auth/me", { token });
+  assert.deepEqual([session.body.user.name, session.body.user.city, session.body.user.municipalityId], ["Maria Souza", "Outra cidade", MUNICIPALITY]);
+  assert.equal(fixture.users.get(foreign.id).address, "Other address");
+  assert.equal((await patch({ version: 0, name: "Versão antiga" })).status, 409);
+  const audit = fixture.calls.find(({ sql }) => sql.includes("INSERT INTO audit_logs"));
+  assert.deepEqual(audit.values.slice(0, 4), [tutor.id, MUNICIPALITY, "TUTOR_DATA_UPDATE", tutor.id]);
+  assert.deepEqual(JSON.parse(audit.values[4]), { fields: ["name", "address", "city", "state", "cep"] });
+});
+
+test("a profile edit rolls back the name, address and version if the audit fails", async (t) => {
+  const tutor = authUser({ address: "Rua Anterior", cep: "88800000" });
+  const fixture = await authHttpFixture(t, [tutor], { failAudit: true });
+  const token = fixture.token(tutor);
+  const path = "/auth/tutor/profile";
+  const { body: before } = await fixture.request(path, { token });
+  const failed = await fixture.request(path, { token, method: "PATCH", body: { version: 0, name: "Maria Souza", address: "Rua Nova" } });
+  assert.equal(failed.status, 500);
+  assert.deepEqual((await fixture.request(path, { token })).body, before);
+});
+
 test("contact confirmation updates only opted-in active requests owned by this municipal tutor", async (t) => {
   const user = authUser({ email_verified_at: new Date() }); const fixture = await authHttpFixture(t, [user]); const token = fixture.token(user);
   fixture.followUps.push(...[

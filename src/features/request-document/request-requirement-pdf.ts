@@ -1,6 +1,6 @@
 import { animalProcedureLabels, normalizeRequest, normalizeScheduleDateText, requestTypeLabel } from "../../domain";
 import type { AnyRecord } from "../../types";
-import { formatCep, normalizeText, onlyDigits } from "../../utils";
+import { tutorStreetAddress } from "../../../shared/tutor-address.js";
 import {
   animalAgeLabel, animalBreedLabel, animalMicrochipLabel, animalWeightLabel, documentCep, documentCpf, documentPhone, requestTutorName, yesNoAnswer,
 } from "../municipal-documents/document-fields";
@@ -14,18 +14,6 @@ import { DECLARATION_TITLE, RECOMMENDATIONS_TITLE, declarationIntro, renderDecla
 
 const TO_DEFINE = "A definir";
 const ACCEPTANCE_TEXT = "O(a) tutor(a) declarou ciência e concordância com os termos acima ao confirmar o requerimento. O aceite ficou registrado eletronicamente e vinculado a este protocolo.";
-
-// The street and number of the tutor; a saved address may still carry the other fields at its end, which have their own cells.
-function tutorStreetAddress(request: AnyRecord): string {
-  const parts = String(request.address || "").split(",").map((part) => part.trim()).filter(Boolean);
-  const cep = String(request.cep || "");
-  const separateFields = [request.neighborhood, request.city, request.state, cep, onlyDigits(cep), formatCep(cep)]
-    .filter(Boolean).map((part) => normalizeText(String(part)));
-  while (parts.length > 1 && separateFields.includes(normalizeText(parts[parts.length - 1]))) parts.pop();
-  const number = String(request.number || (request.workflowData || request.workflow_data || {}).number || "").trim();
-  if (number && !parts.includes(number)) parts.push(number);
-  return parts.join(", ");
-}
 
 function drawRequestInformation(flow: MunicipalPdfFlow, request: AnyRecord) {
   drawSectionHeading(flow, "01", "INFORMAÇÕES DO ATENDIMENTO");

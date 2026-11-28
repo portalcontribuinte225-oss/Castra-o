@@ -5,6 +5,7 @@ import { normalizeCpf, isValidCpf, isValidPhone } from "../utils.js";
 import { isGlobalUser, pickMunicipalityId, requireMunicipality } from "../tenant.js";
 import { ADOPTION_OPERATOR_ROLES, canManageAdoptions, publicAdoption } from "../services/adoption-public-view.js";
 import { MAX_ADOPTION_PHOTO_BYTES } from "../../../shared/adoption-contract.js";
+import { addressWithNumber } from "../../../shared/tutor-address.js";
 
 const router = Router();
 const requireAdoptionOperator = requireRole(...ADOPTION_OPERATOR_ROLES);
@@ -117,7 +118,7 @@ async function ensureAdoptedAnimal(client, adoption, microchip, tutor, notes, ad
       tutor.email || null,
       tutor.cpf || null,
       tutor.phone || null,
-      [tutor.address, tutor.number].filter(Boolean).join(", ") || null,
+      addressWithNumber(tutor.address, tutor.number) || null,
       tutor.neighborhood || null,
       tutor.city || null,
       tutor.state || null,

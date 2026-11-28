@@ -47,8 +47,8 @@ export function registeredAnimalDatabase() {
     }
     if (sql.startsWith("SELECT a.id,r.data")) return { rows: state.records.filter((record) => record.request_id === values[0] && record.municipality_id === values[1])
       .map((record) => ({ id: record.animal_id, source_index: record.data.sourceAnimalIndex == null ? null : String(record.data.sourceAnimalIndex), metadata_index: state.animals.get(record.animal_id)?.metadata?.source?.animalIndex?.toString() })) };
-    if (sql.startsWith("SELECT u.name,p.cpf")) {
-      const profile = state.profiles.get(values[0]); return { rows: profile?.municipality_id === values[1] ? [profile] : [] };
+    if (sql.startsWith("SELECT p.*, u.name FROM tutor_profiles")) {
+      const profile = state.profiles.get(values[0]); return { rows: profile?.municipality_id === values[1] ? [{ ...profile, user_id: values[0] }] : [] };
     }
     if (sql.startsWith("SELECT address,neighborhood")) return { rows: [{ address: "Endereço próprio", neighborhood: "Centro", city: "Cidade" }] };
     if (sql.startsWith("SELECT id FROM animals WHERE microchip")) return { rows: [...state.animals.values()].filter((row) => row.microchip === values[0] && row.id !== values[1]).map((row) => ({ id: row.id })) };

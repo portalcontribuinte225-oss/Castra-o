@@ -2,6 +2,7 @@ import { AnimalTutorship } from "../../../shared/request-tutorship-contract.js";
 import { availableFollowUpContacts, getFollowUpIssues } from "../request-follow-up/follow-up";
 import type { FollowUpValue, TutorContacts } from "../request-follow-up/follow-up";
 import { RegistrationContactFields } from "../tutor-access/registration-contact-fields";
+import { formatPhone } from "../../utils";
 import { TutorStepFields } from "../tutor-access/tutor-step-fields";
 import type { TutorStepFieldsProps } from "../tutor-access/tutor-step-fields";
 import { FollowUpQuestion } from "./follow-up-question";
@@ -58,8 +59,8 @@ export function RequesterStep({ entry, tutorship, tutorshipFixed, tutorKnown, sh
           {question(null)}
           {followUp.enabled && (
             <div className="requester-reveal">
-              <RegistrationContactFields notices email={tutorFields.data.email} phone={tutorFields.data.phone} showErrors={showErrors}
-                onEmailChange={(value) => tutorFields.onField("email", value)} onPhoneChange={(value) => tutorFields.onMaskedField("phone", value)} />
+              <RegistrationContactFields email={tutorFields.data.email} phone={tutorFields.data.phone} showErrors={showErrors}
+                onEmailChange={(email) => tutorFields.onChange({ email })} onPhoneChange={(value) => tutorFields.onChange({ phone: formatPhone(value) })} />
               {issue}
             </div>
           )}

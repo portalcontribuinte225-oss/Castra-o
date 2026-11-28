@@ -1,55 +1,105 @@
-import React, { useState } from "react";
-import { formatPhone } from "../../utils";
-import { maskFollowUpEmail, maskFollowUpPhone } from "../request-follow-up/follow-up";
-import { useAuthChallengeClock } from "./use-auth-challenge-clock";
-import { useTutorProfile } from "./use-tutor-profile";
+import { useId, useState } from "react";
+import type { FormEvent } from "react";
+import { Pencil, Save } from "lucide-react";
 import { ContactKind } from "../../../shared/auth-contract.js";
 import { Button } from "../../components/button";
-import { Card } from "../../components/card";
-import { Input } from "../../components/input";
-import { authErrorStyle, authFieldStyle, authFormStyle, authLabelStyle, authTitleStyle } from "./auth-form-styles";
+import { CloseButton } from "../../components/close-button";
+import { ConfigDialogBackdrop } from "../../components/config-dialog";
+import { useBackLayer } from "../public-navigation/use-back-layer";
+import { tutorDetailsIssues, tutorDetailsPayload, tutorFieldValues } from "../tutor-data/tutor-data";
+import type { TutorFieldsValues } from "../tutor-data/tutor-data";
+import { TutorFields } from "../tutor-data/tutor-fields";
+import type { SessionUser, TutorContactKind, TutorProfile } from "./auth-types";
+import { PasswordChangeForm } from "./password-change-form";
+import { TutorContactForm } from "./tutor-contact-form";
+import { useTutorProfile } from "./use-tutor-profile";
 
-export function TutorProfileView() {
-  const state = useTutorProfile();
-  const [kind, setKind] = useState<string>(ContactKind.EMAIL);
-  const [value, setValue] = useState("");
-  const [currentPassword, setCurrentPassword] = useState("");
-  const [code, setCode] = useState("");
-  const [success, setSuccess] = useState(false);
-  const clock = useAuthChallengeClock(state.challenge);
-  async function submit(event: React.FormEvent) {
-    event.preventDefault(); setSuccess(false);
-    if (state.challenge) {
-      if (clock.expiresIn > 0 && await state.confirm(code)) { setCode(""); setValue(""); setCurrentPassword(""); setSuccess(true); }
-    } else if (await state.requestCode(kind, value.trim(), currentPassword)) setCurrentPassword("");
-  }
-  if (state.loading) return <p role="status">Carregando seu perfil...</p>;
-  if (!state.profile) return <Card className="tw:grid tw:justify-items-start tw:gap-3 tw:p-5">
-    <p className={authErrorStyle} role="alert">{state.error}</p>
-    <Button variant="outline" onClick={state.retry}>Tentar novamente</Button>
-  </Card>;
+interface TutorProfileDialogProps {
+  returnFocus: HTMLElement;
+  onClose: () => void;
+  onProfileChanged: (profile: TutorProfile) => void;
+  onPasswordChanged: (user: SessionUser) => void;
+}
+
+export function TutorProfileDialog({ returnFocus, onClose, onProfileChanged, onPasswordChanged }: TutorProfileDialogProps) {
+  const titleId = useId();
+  const state = useTutorProfile(onProfileChanged);
+  const [draft, setDraft] = useState<TutorFieldsValues | null>(null);
+  const [contact, setContact] = useState<TutorContactKind | null>(null);
+  const [passwordOpen, setPasswordOpen] = useState(false);
+  const [passwordBusy, setPasswordBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const working = state.saving || passwordBusy;
+  const sectionOpen = Boolean(draft || contact || passwordOpen);
   const profile = state.profile;
-  return <Card as="section" className="tw:grid tw:gap-3 tw:p-5">
-    <h2 className={authTitleStyle}>Meu perfil</h2>
-    <p className="tw:m-0">{profile.name} · CPF {profile.cpf}</p>
-    <p className="tw:m-0">E-mail: {profile.email ? maskFollowUpEmail(profile.email) : "Não informado"} · {profile.emailVerified ? "Confirmado" : "Não confirmado"}</p>
-    <p className="tw:m-0">Telefone: {profile.phone ? maskFollowUpPhone(profile.phone) : "Não informado"} · {profile.phoneVerified ? "Confirmado" : "Não confirmado"}</p>
-    <p className="tw:m-0 tw:text-ui-muted">Confirme seus contatos para recuperar o acesso sem precisar de atendimento presencial. Confirmar um contato não altera sua escolha de receber avisos.</p>
-    <form className={authFormStyle} onSubmit={submit}>
-      <h3 className="tw:m-0 tw:text-lg">Confirmar ou alterar contato</h3>
-      {!state.challenge ? <>
-        <label className="field"><span>Contato</span><select value={kind} onChange={(event) => { setKind(event.target.value); setValue(""); setSuccess(false); }} disabled={state.saving}><option value={ContactKind.EMAIL}>E-mail</option><option value={ContactKind.PHONE}>Telefone</option></select></label>
-        <label className={authFieldStyle}><span className={authLabelStyle}>{kind === ContactKind.EMAIL ? "E-mail a confirmar" : "Telefone a confirmar"}</span><Input type={kind === ContactKind.EMAIL ? "email" : "tel"} autoComplete={kind === ContactKind.EMAIL ? "email" : "tel"} required maxLength={kind === ContactKind.EMAIL ? 254 : 16} value={value} onChange={(event) => setValue(kind === ContactKind.PHONE ? formatPhone(event.target.value) : event.target.value)} disabled={state.saving} /></label>
-        <label className={authFieldStyle}><span className={authLabelStyle}>Senha atual</span><Input type="password" autoComplete="current-password" required value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} disabled={state.saving} /></label>
-        <p>O código será enviado somente ao contato informado acima. O contato atual permanece até a confirmação.</p>
+  const issues = draft ? tutorDetailsIssues(draft) : {};
+  const payload = draft ? tutorDetailsPayload(draft) : null;
+  const changed = payload && profile && JSON.stringify(payload) !== JSON.stringify(tutorDetailsPayload(profile));
+  const canSave = changed && !state.conflict && !working && !Object.keys(issues).length;
+
+  function close() { if (!working) onClose(); }
+  useBackLayer(true, close);
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    if (canSave && payload && await state.saveDetails(payload)) {
+      setDraft(null);
+      setNotice("Dados atualizados.");
+    }
+  }
+
+  function cancelSection() {
+    setDraft(null);
+    setContact(null);
+    setPasswordOpen(false);
+    state.cancel();
+  }
+
+  function contactAction(kind: TutorContactKind, label: string, verified: boolean, value: string) {
+    const action = !value ? "Adicionar" : verified ? "Alterar" : "Confirmar ou alterar";
+    return <div className="tutor-profile-contact">
+      <span>{!value ? "Não informado" : verified ? "Confirmado" : "Não confirmado"}</span>
+      <Button variant="outline" disabled={sectionOpen || working} onClick={() => { setNotice(""); setContact(kind); }}>{action} {label}</Button>
+    </div>;
+  }
+
+  return <ConfigDialogBackdrop returnFocus={returnFocus}>
+    <section className="prm-dialog tutor-profile-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+      <header className="prm-dialog-head">
+        <h2 id={titleId}>Meu perfil</h2>
+        <CloseButton aria-label="Fechar perfil" onClick={close} disabled={working} />
+      </header>
+      {state.loading ? <p role="status">Carregando seu perfil...</p> : !profile ? <>
+        <p className="form-error-msg" role="alert">{state.error}</p>
+        <Button variant="outline" onClick={state.retry}>Tentar novamente</Button>
       </> : <>
-        <p>Digite o código recebido no contato novo. {clock.expiresIn > 0 ? `Ele expira em ${clock.expiresIn}s.` : "O código expirou."}</p>
-        <label className={authFieldStyle}><span className={authLabelStyle}>Código recebido</span><Input inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, ""))} disabled={state.saving || clock.expiresIn === 0} /></label>
-        <Button variant="outline" onClick={() => { state.cancel(); setCode(""); setCurrentPassword(""); }} disabled={state.saving || clock.retryIn > 0}>{clock.retryIn > 0 ? `Novo envio disponível em ${clock.retryIn}s` : "Solicitar outro código"}</Button>
+        <form onSubmit={save}>
+          <TutorFields values={draft || tutorFieldValues(profile)} onChange={draft ? (patch) => setDraft((current) => current && { ...current, ...patch }) : undefined}
+            disabled={working} issues={issues} requiredFields={["name"]} readOnlyFields={["cpf", "email", "phone"]}
+            contactActions={{
+              email: contactAction(ContactKind.EMAIL, "e-mail", profile.emailVerified, profile.email),
+              phone: contactAction(ContactKind.PHONE, "telefone", profile.phoneVerified, profile.phone),
+            }} />
+          {draft && state.error && <p className="form-error-msg" role="alert">{state.error}</p>}
+          <div className="tutor-auth-actions">
+            {draft ? <>
+              <Button type="submit" disabled={!canSave}><Save size={15} aria-hidden="true" />{state.saving ? "Salvando..." : "Salvar alterações"}</Button>
+              <Button variant="outline" onClick={cancelSection} disabled={working}>Cancelar</Button>
+              {state.conflict && <Button variant="outline" onClick={() => { cancelSection(); state.retry(); }}>Recarregar os dados</Button>}
+            </> : <Button variant="outline" disabled={sectionOpen || working} onClick={() => { setNotice(""); setDraft(tutorFieldValues(profile)); }}>
+              <Pencil size={15} aria-hidden="true" /> Editar dados
+            </Button>}
+          </div>
+        </form>
+        {contact && <TutorContactForm kind={contact} savedValue={profile[contact]} state={state} onCancel={cancelSection}
+          onConfirmed={() => { cancelSection(); setNotice("Contato confirmado."); }} />}
+        <div className="prm-section-block">
+          {passwordOpen ? <PasswordChangeForm external embedded onBusy={setPasswordBusy} onCancel={cancelSection}
+            onChanged={(user) => { onPasswordChanged(user); cancelSection(); setNotice("Senha alterada. As sessões anteriores foram encerradas."); }} />
+            : <Button variant="outline" disabled={sectionOpen || working} onClick={() => { setNotice(""); setPasswordOpen(true); }}>Alterar senha</Button>}
+        </div>
+        {notice && <p className="form-success-msg" role="status">{notice}</p>}
       </>}
-      {state.error && <p className={authErrorStyle} role="alert">{state.error}</p>}
-      {success && <p className="form-success-msg" role="status">Contato confirmado e atualizado. Os avisos autorizados das solicitações em andamento usarão esse contato.</p>}
-      <Button type="submit" disabled={state.saving || (Boolean(state.challenge) && (clock.expiresIn === 0 || code.length !== 6))}>{state.saving ? "Aguarde..." : state.challenge ? "Confirmar contato" : "Enviar código ao contato"}</Button>
-    </form>
-  </Card>;
+    </section>
+  </ConfigDialogBackdrop>;
 }

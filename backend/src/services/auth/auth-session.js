@@ -3,6 +3,7 @@ import { AuthAudience, AuthErrorCode, SessionScope } from "../../../../shared/au
 import { findAuthUser } from "../../repositories/auth-users.js";
 import { GLOBAL_ROLES } from "../../tenant.js";
 import { authenticatedDigest, authError, requireJwtSecret } from "./auth-security.js";
+import { tutorAddressOf } from "../../../../shared/tutor-address.js";
 
 const invalidSession = () => authError(401, "Sessão inválida ou expirada.", AuthErrorCode.SESSION_INVALID);
 
@@ -16,6 +17,8 @@ export function publicAuthUser(user) {
   return {
     id: user.id, name: user.name, role: user.role,
     email: tutor ? user.profile_email || "" : user.email || "", phone: user.profile_phone || "", cpf: user.cpf || "",
+    ...(tutor ? tutorAddressOf({ address: user.profile_address, neighborhood: user.profile_neighborhood,
+      city: user.profile_city, state: user.profile_state, cep: user.profile_cep }) : {}),
     municipalityId: user.municipality_id || null, municipalityName: user.municipality_name || "", municipalityState: user.municipality_state || "",
     mustChangePassword: Boolean(user.must_change_password), profileComplete: tutor && Boolean(user.cpf && user.name),
   };

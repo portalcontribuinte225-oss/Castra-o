@@ -93,6 +93,12 @@ async function fixture(t, { existing, failHistory = false, failChannelLookup = f
         if (sql.includes("INSERT INTO auth_rate_limits")) return { rows: [{ attempts: 1 }] };
         if (sql.includes("DELETE FROM auth_rate_limits")) return { rows: [] };
         if (sql.includes("pg_advisory_xact_lock")) { if (!heldKeys.has(values[0])) { unlocks.push(await acquireLock(values[0])); heldKeys.add(values[0]); } return { rows: [] }; }
+        if (sql.startsWith("SELECT p.*, u.name FROM tutor_profiles")) {
+          const user = sessionUsers.get(values[0]);
+          return { rows: user?.municipality_id === values[1] && user.cpf
+            ? [{ user_id: user.id, municipality_id: user.municipality_id, name: "Tutor Atual", cpf: user.cpf,
+              email: "tutor@example.test", phone: "48999990000", address: "Rua Atual, 12", neighborhood: "Centro", city: "Cidade", state: "SC", cep: "88800000" }] : [] };
+        }
         if (sql.startsWith("SELECT cpf FROM tutor_profiles")) {
           const user = sessionUsers.get(values[0]);
           return { rows: user?.municipality_id === values[1] && user.cpf ? [{ cpf: user.cpf }] : [] };
@@ -319,6 +325,20 @@ test("a public request with a tutor creates no account nor password, and the ans
   assert.equal(row().tutor_id, null);
   assert.equal(stats.calls.some(({ sql }) => sql.includes("INSERT INTO users") || sql.includes("tutor_profiles")), false);
   assert.equal(stats.calls.some(({ sql, values }) => sql.includes("pg_advisory_xact_lock") && !String(values[0]).startsWith("schedule:")), false);
+});
+
+test("a tutor's new request and its accepted details use the current municipal profile", async (t) => {
+  const { request, row } = await fixture(t);
+  const tutor = { ...ADMIN, role: "tutor" };
+  const response = await request({ user: tutor, body: procedureBody({ cpf: VALID_CPF,
+    tutor_name: "Nome antigo", tutor_email: "antigo@example.test", address: "Rua antiga, 1",
+    workflow_data: { tutorship: AnimalTutorship.WITH_TUTOR, followUp: { enabled: true, email: "antigo@example.test" } } }) });
+  assert.equal(response.status, 201);
+  assert.equal(row().tutor_id, tutor.id);
+  assert.equal(row().cpf, VALID_CPF);
+  assert.deepEqual([row().tutor_name, row().tutor_email, row().address], ["Tutor Atual", "tutor@example.test", "Rua Atual, 12"]);
+  assert.ok(row().signed_at instanceof Date);
+  assert.deepEqual(row().workflow_data.followUp, { enabled: true, email: "tutor@example.test", phone: "" });
 });
 
 test("a public confidential complaint saves photos and shares reporter identity and photos only with authorized staff", async (t) => {

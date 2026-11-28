@@ -1,4 +1,5 @@
-import { normalizeFollowUp } from "../../../shared/notification-contract.js";
+import { followUpContacts, normalizeFollowUp } from "../../../shared/notification-contract.js";
+import { AuthAudience } from "../../../shared/auth-contract.js";
 import { AnimalTutorship, isAnimalTutorship, tutorshipRequiresTutor } from "../../../shared/request-tutorship-contract.js";
 import { MOBILE_PHONE_MESSAGE, isMobilePhone } from "../../../shared/phone-contract.js";
 import { REQUEST_CONTACT_CPF_KEY } from "../../../shared/request-contract.js";
@@ -51,7 +52,11 @@ export function prepareRequestSubmission({ body, user, municipalityId, workflow,
       invalid("Dados do animal inválidos.");
     }
     tutorRequired = tutorshipRequiresTutor(selectTutorship());
-    nextWorkflow.followUp = normalizeFollowUp(workflow.followUp, { phoneEnabled: canReachByPhone(settings, env) });
+    const options = { phoneEnabled: canReachByPhone(settings, env) };
+    const followUp = user?.role === AuthAudience.TUTOR && workflow.followUp?.enabled === true
+      ? { enabled: true, ...followUpContacts({ email: body.tutor_email, phone: body.phone }, options) }
+      : workflow.followUp;
+    nextWorkflow.followUp = normalizeFollowUp(followUp, options);
   } else if (workflow.followUp !== undefined) {
     nextWorkflow.followUp = normalizeFollowUp(workflow.followUp, { phoneEnabled: canReachByPhone(settings, env) });
   }
@@ -59,12 +64,12 @@ export function prepareRequestSubmission({ body, user, municipalityId, workflow,
   // Staff register a tutor too, unless they answer that the animal has none; the request types never dispense it.
   if (internal && !isComplaint) tutorRequired = tutorshipRequiresTutor(selectTutorship());
 
-  if ((hasCpfInput || tutorRequired || isComplaint || user?.role === "tutor") && !isValidCpf(cleanCpf)) {
+  if ((hasCpfInput || tutorRequired || isComplaint || user?.role === AuthAudience.TUTOR) && !isValidCpf(cleanCpf)) {
     invalid(isComplaint ? "CPF válido é obrigatório para registrar a denúncia." : "Informe um CPF válido para o tutor.");
   }
   // The mobile is how the municipality reaches the tutor, whoever fills the form. A logged tutor's comes from their profile, and a
   // complaint has its own phone rule below.
-  if (tutorRequired && !isComplaint && user?.role !== "tutor" && !isMobilePhone(body.phone)) invalid(MOBILE_PHONE_MESSAGE);
+  if (tutorRequired && !isComplaint && user?.role !== AuthAudience.TUTOR && !isMobilePhone(body.phone)) invalid(MOBILE_PHONE_MESSAGE);
   if (isComplaint) {
     const name = body.tutor_name ?? body.tutorName ?? body.tutor;
     if (typeof name !== "string" || !name.trim()) invalid("Nome do denunciante é obrigatório.");

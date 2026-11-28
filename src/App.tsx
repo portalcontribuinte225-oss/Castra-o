@@ -10,7 +10,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
-  ClipboardCheck,
   Download,
   Dog,
   Edit3,
@@ -32,7 +31,6 @@ import {
   Search,
   Settings,
   ShieldCheck,
-  Shield,
   UploadCloud,
   Users,
   Mail,
@@ -49,7 +47,7 @@ import { PublicAccessRequestForm } from "./features/access-request/public-access
 import { RequestTextField } from "./features/request-steps/request-text-field";
 import { HeroCard } from "./features/public-home/hero-card";
 import { PublicMetrics } from "./features/public-home/public-metrics";
-import { PUBLIC_PHONE_QUERY, PublicMenuButton, PublicServiceButtons, PublicServicesMenu } from "./features/public-home/public-services-menu";
+import { PUBLIC_PHONE_QUERY, REQUEST_ACCESS_SERVICE, publicHomeServices, PublicMenuButton, PublicServiceButtons, PublicServicesMenu } from "./features/public-home/public-services-menu";
 import { useBackLayer } from "./features/public-navigation/use-back-layer";
 import type { AnyRecord } from "./types";
 import {
@@ -123,8 +121,6 @@ import { downloadAnimalRecordPdf } from "./features/municipal-documents/animal-r
 import { loadMunicipalityRecord } from "./features/municipal-documents/document-municipality";
 import { DeclarationDialog } from "./features/request-document/declaration-dialog";
 import {
-  formatCep,
-  formatCpf,
   formatDateTime,
   formatPhone,
   getDataUrlMimeType,
@@ -183,7 +179,7 @@ import { MunicipalityAddressFields } from "./features/municipality-form/municipa
 import { MunicipalityImageField } from "./features/municipality-form/municipality-image-field";
 import { emptyMunicipalityForm, formFromMunicipality, municipalityContactIssue } from "./features/municipality-form/municipality-address";
 import type { MunicipalityForm } from "./features/municipality-form/municipality-address";
-import { findNeighborhoodName, neighborhoodNames } from "./features/neighborhoods/neighborhoods";
+import { neighborhoodNames } from "./features/neighborhoods/neighborhoods";
 import { RequestStep, requestSteps } from "./features/request-steps/request-steps";
 import { RequestFormLayout } from "./features/request-steps/request-form-layout";
 import { availableFollowUpContacts, buildFollowUpPayload, emptyFollowUp, getFollowUpIssues } from "./features/request-follow-up/follow-up";
@@ -207,7 +203,9 @@ import { IntegrationConfigItem } from "../shared/config-permission-contract.js";
 import { canUseIntegration, integrationTabItems } from "./features/integrations/integration-access";
 import { PublicRequestTracking } from "./features/request-access/public-request-tracking";
 import { PublicReportPanel } from "./features/complaint/public-report-panel";
-import { registrationContactIssues } from "./features/tutor-access/registration-contact-fields";
+import { registrationContactIssues, tutorFieldValues } from "./features/tutor-data/tutor-data";
+import { TutorFields } from "./features/tutor-data/tutor-fields";
+import { tutorAddressOf } from "../shared/tutor-address.js";
 import { PasswordChangeForm } from "./features/tutor-access/password-change-form";
 import { TutorArea } from "./features/tutor-access/tutor-area";
 
@@ -1290,16 +1288,6 @@ function canManagePublicAnimalFlows(role = "") {
   ].includes(normalizeText(role));
 }
 
-// Public tracking opens from the menu, the registration notice, or the request receipt.
-const REQUEST_ACCESS_SERVICE = "request_access";
-
-const publicHomeServices = [
-  { id: "procedure_form", label: "Solicitar procedimento", icon: ClipboardCheck },
-  { id: REQUEST_ACCESS_SERVICE, label: "Acompanhar solicitação", icon: Search },
-  { id: "credential", label: "Credenciamento", icon: Shield },
-  { id: "report", label: "Denunciar", icon: AlertCircle, danger: true },
-];
-
 function resolveConfiguredDocument(document: AnyRecord = {}, documentTypes: AnyRecord[] = []): AnyRecord {
   const documentMunicipalityId = getItemMunicipalityId(document);
   const configured = (Array.isArray(documentTypes) ? documentTypes : []).find((item) => (
@@ -2113,7 +2101,7 @@ function MunicipalitySelectorChip({ municipalities, selectedMunicipalityId, onSe
   );
 }
 
-const GUEST_USER = { role: "guest", name: "", email: "", neighborhood: "", address: "", cpf: "", cep: "", number: "", city: "", state: "", phone: "" };
+const GUEST_USER = { role: "guest", name: "", email: "", cpf: "", phone: "" };
 
 function TutorDashboard({ requests, currentUser }: AnyRecord) {
   const safeRequests = useMemo(() => (Array.isArray(requests) ? requests : []).map(normalizeRequest), [requests]);
@@ -2295,19 +2283,14 @@ function NewRequest({
   const tutorKnown = registered || (currentUser.role === "tutor" && currentUser.profileComplete && isValidCpf(currentUser.cpf || ""));
   const [requestData, setRequestData] = useState({
     tutor: registeredContext?.tutor.name || registeredContext?.tutor.tutor || (canManagePublicAnimalFlows(currentUser.role) ? "" : currentUser.name),
-    neighborhood: registeredContext?.tutor.neighborhood || currentUser.neighborhood || "",
-    address: registeredContext?.tutor.address || currentUser.address || "",
+    ...tutorAddressOf(registeredContext?.tutor || currentUser),
     cpf: registeredContext?.tutor.cpf || currentUser.cpf || "",
-    email: currentUser.role === "tutor" ? currentUser.email || "" : "",
-    cep: currentUser.cep || "",
-    number: currentUser.number || "",
-    city: currentUser.city || "",
-    state: currentUser.state || "",
+    email: currentUser.role === "tutor" ? registeredContext?.tutor.email ?? currentUser.email ?? "" : "",
     isFarmer: Boolean(currentUser.isFarmer || currentUser.is_farmer),
     latitude: "",
     longitude: "",
     tutorship: registeredContext?.animal.tutorship || "",
-    phone: currentUser.role === "tutor" ? currentUser.phone || "" : "",
+    phone: currentUser.role === "tutor" ? registeredContext?.tutor.phone ?? currentUser.phone ?? "" : "",
     notes: "",
     schedule: initialSchedule,
     municipalityId: initialMunicipalityId || currentUser.municipalityId || "",
@@ -2351,7 +2334,9 @@ function NewRequest({
     if (!registeredContext) return;
     // The procedure chosen for the animal outlives the refresh of its context that the choice itself triggers.
     setAnimals((current) => [{ ...animalForRequest(registeredContext.animal), requestTypeIds: animalRequestTypeIds(current[0]) }]);
-    setRequestData((current) => ({ ...current, tutor: registeredContext.tutor.name || registeredContext.tutor.tutor || "", cpf: registeredContext.tutor.cpf, address: registeredContext.tutor.address || "", neighborhood: registeredContext.tutor.neighborhood || "", city: registeredContext.tutor.city || "", state: registeredContext.tutor.state || "", cep: registeredContext.tutor.cep || "", tutorship: registeredContext.animal.tutorship || "" }));
+    const tutor = registeredContext.tutor;
+    setRequestData((current) => ({ ...current, ...tutorAddressOf(tutor), tutor: tutor.name || tutor.tutor || "", cpf: tutor.cpf,
+      email: tutor.email ?? current.email, phone: tutor.phone ?? current.phone, tutorship: registeredContext.animal.tutorship || "" }));
   }, [registeredContext]);
 
   useEffect(() => {
@@ -2404,7 +2389,7 @@ function NewRequest({
   const noticesIssues = followUp.enabled ? getFollowUpIssues(followUp, tutorContacts, followUpPolicy.phoneEnabled) : [];
   // Without a tutor nothing about one is sent, whatever was typed before the answer changed; the contacts go only for the notices.
   const sent = requiresTutorIdentity ? requestData
-    : { ...requestData, tutor: "", cpf: "", cep: "", number: "", address: "", neighborhood: "", city: "", state: "", latitude: "", longitude: "", ...(noticesEnabled ? {} : { email: "", phone: "" }) };
+    : { ...requestData, tutor: "", cpf: "", cep: "", address: "", neighborhood: "", city: "", state: "", latitude: "", longitude: "", ...(noticesEnabled ? {} : { email: "", phone: "" }) };
   const selectedTypeDocuments = mergeProcedureDocuments(selectedRequestTypes.map((type) => (type.documents || [])
     .map((document) => resolveConfiguredDocument(document, documentTypes))
     .map(normalizeDocumentType)
@@ -2496,16 +2481,6 @@ function NewRequest({
 
   function updateRequestField(field, value) {
     setRequestData((current) => ({ ...current, [field]: value }));
-  }
-
-  function updateMaskedRequestField(field, value) {
-    const masks = {
-      cpf: formatCpf,
-      phone: formatPhone,
-      cep: formatCep,
-      state: (input) => input.replace(/[^a-zA-Z]/g, "").slice(0, 2).toUpperCase(),
-    };
-    updateRequestField(field, masks[field] ? masks[field](value) : value);
   }
 
   function getRequestValidationIssues() {
@@ -2625,32 +2600,6 @@ function NewRequest({
     setSubmitAttempted(false);
     setFormStep(targetStep);
   }
-  async function lookupCep(value) {
-    const cleanCep = value.replace(/\D/g, "");
-    const maskedCep = formatCep(value);
-    updateRequestField("cep", maskedCep);
-
-    if (cleanCep.length !== 8) return;
-
-    try {
-      const response = await fetch(`https://viacep.com.br/ws/${cleanCep}/json/`);
-      const data = await response.json();
-
-      if (data.erro) return;
-
-      setRequestData((current) => ({
-        ...current,
-        cep: maskedCep,
-        address: data.logradouro || current.address,
-        neighborhood: neighborhoodList.length ? findNeighborhoodName(neighborhoodList, data.bairro) || current.neighborhood : data.bairro || current.neighborhood,
-        city: data.localidade || current.city,
-        state: data.uf || current.state,
-      }));
-    } catch {
-      // busca de CEP é apenas conveniência; falha silenciosa não bloqueia o preenchimento manual
-    }
-  }
-
   async function handleDocumentFile(document: AnyRecord, file?: File) {
     if (!file) return;
     const generation = documentUploadGeneration.current;
@@ -2786,7 +2735,7 @@ function NewRequest({
   async function buildRequestSubmission() {
     const { day: selectedScheduleDay, time: selectedScheduleTime } = selectedRequestSchedule();
     const mapsApiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || "";
-    const addressString = [sent.address, sent.number, sent.neighborhood, sent.city, sent.state, sent.cep].filter(Boolean).join(", ");
+    const addressString = [sent.address, sent.neighborhood, sent.city, sent.state, sent.cep].filter(Boolean).join(", ");
     const hasGpsCoords = sent.latitude && sent.longitude;
     const { latitude, longitude } = hasGpsCoords
       ? { latitude: sent.latitude, longitude: sent.longitude }
@@ -2795,10 +2744,7 @@ function NewRequest({
     return {
       tutor: sent.tutor || (currentUser.role === "tutor" ? currentUser.name : ""),
       neighborhood: sent.neighborhood || "Bairro não informado",
-      address:
-        [sent.address, sent.number, sent.neighborhood, sent.city, sent.state]
-          .filter(Boolean)
-          .join(", ") || "Endereço não informado",
+      address: sent.address.trim() || "Endereço não informado",
       type: procedureFields.requestType,
       fee: combineRequestFees(selectedRequestTypes),
       phone: sent.phone || "",
@@ -2846,7 +2792,10 @@ function NewRequest({
         setSubmissionError("Não foi possível obter o protocolo. Confira o envio antes de tentar novamente.");
         return;
       }
-      onDone?.(normalizeRequest({ ...payload, ...created, workflowData: created.workflow_data || created.workflowData || payload.workflowData, protocol }));
+      onDone?.(normalizeRequest({ ...payload, ...created,
+        tutor: created.tutor_name ?? created.tutor,
+        email: created.tutor_email ?? created.email,
+        workflowData: created.workflow_data || created.workflowData || payload.workflowData, protocol }));
     } catch (err) {
       if (err?.status === 409) availability.refresh();
       setSubmissionError(err?.message || "Falha ao enviar solicitação. Tente novamente.");
@@ -2903,9 +2852,7 @@ function NewRequest({
                 cpfInvalid: showInvalid("cpf"),
                 neighborhoodNames: neighborhoodList,
                 showErrors: submitAttempted,
-                onField: updateRequestField,
-                onMaskedField: updateMaskedRequestField,
-                onCepChange: lookupCep,
+                onChange: (patch) => setRequestData((current) => ({ ...current, ...patch })),
               }}
               contacts={tutorContacts}
               followUp={followUp}
@@ -3508,14 +3455,13 @@ function AdoptionView({
   const [editingAnimalId, setEditingAnimalId] = useState(null);
   const [selectedAdoptionAnimal, setSelectedAdoptionAnimal] = useState<AnyRecord | null>(null);
   const emptyAdoptionModalForm = {
-    tutor: "", cpf: "", cep: "", number: "", address: "", neighborhood: "", city: "", state: "", email: "", phone: "",
+    name: "", cpf: "", cep: "", address: "", neighborhood: "", city: "", state: "", email: "", phone: "",
     procedimentos: "", adopted_at: new Date().toISOString().slice(0, 10),
     doencas: "", alergias: "", comportamento: "", vacinas: "",
   };
   const [adoptionConfirmModal, setAdoptionConfirmModal] = useState(null);
   const [adoptionModalForm, setAdoptionModalForm] = useState(emptyAdoptionModalForm);
   const [adoptionModalStep, setAdoptionModalStep] = useState(0);
-  const [adoptionModalCepStatus, setAdoptionModalCepStatus] = useState("");
   const [isSavingAdoption, setIsSavingAdoption] = useState(false);
   const canManageAdoptions = canManagePublicAnimalFlows(currentUser.role);
   const adoptionToolbar = useRef<HTMLDivElement>(null);
@@ -3789,9 +3735,11 @@ function AdoptionView({
   function openAdoptionConfirmModal(animal: AnyRecord, trigger: HTMLButtonElement) {
     confirmTrigger.current = trigger;
     setAdoptionConfirmModal(animal);
-    setAdoptionModalForm({ ...emptyAdoptionModalForm, adopted_at: new Date().toISOString().slice(0, 10) });
+    const tutor = animal.adoption_tutor || {};
+    setAdoptionModalForm({ ...emptyAdoptionModalForm,
+      ...tutorFieldValues({ ...emptyAdoptionModalForm, ...tutor, ...tutorAddressOf(tutor), name: tutor.tutor || "" }),
+      adopted_at: new Date().toISOString().slice(0, 10) });
     setAdoptionModalStep(0);
-    setAdoptionModalCepStatus("");
   }
 
   function closeAdoptionConfirmModal() {
@@ -3804,34 +3752,6 @@ function AdoptionView({
     setAdoptionModalForm((prev) => ({ ...prev, [field]: value }));
   }
 
-  function updateAdoptionModalMasked(field, value) {
-    const masks = { cpf: formatCpf, phone: formatPhone, cep: (v) => formatCep(v) };
-    updateAdoptionModalForm(field, masks[field] ? masks[field](value) : value);
-    if (field === "cep") lookupAdoptionCep(value);
-  }
-
-  async function lookupAdoptionCep(value) {
-    const clean = value.replace(/\D/g, "");
-    if (clean.length !== 8) { setAdoptionModalCepStatus(""); return; }
-    setAdoptionModalCepStatus("Buscando endereço...");
-    try {
-      const res = await fetch(`https://viacep.com.br/ws/${clean}/json/`);
-      const data = await res.json();
-      if (data.erro) { setAdoptionModalCepStatus("CEP não encontrado."); return; }
-      setAdoptionModalForm((prev) => ({
-        ...prev,
-        cep: formatCep(value),
-        address: data.logradouro || prev.address,
-        neighborhood: data.bairro || prev.neighborhood,
-        city: data.localidade || prev.city,
-        state: data.uf || prev.state,
-      }));
-      setAdoptionModalCepStatus("Endereço preenchido.");
-    } catch {
-      setAdoptionModalCepStatus("Não foi possível buscar o CEP.");
-    }
-  }
-
   async function submitAdoptionConfirm() {
     if (isSavingAdoption) return;
     setIsSavingAdoption(true);
@@ -3840,10 +3760,9 @@ function AdoptionView({
         status: "adotado",
         adopted_at: adoptionModalForm.adopted_at ? new Date(adoptionModalForm.adopted_at + "T12:00:00").toISOString() : new Date().toISOString(),
         adoption_tutor: {
-          tutor: adoptionModalForm.tutor,
+          tutor: adoptionModalForm.name,
           cpf: adoptionModalForm.cpf,
           cep: adoptionModalForm.cep,
-          number: adoptionModalForm.number,
           address: adoptionModalForm.address,
           neighborhood: adoptionModalForm.neighborhood,
           city: adoptionModalForm.city,
@@ -4197,21 +4116,8 @@ function AdoptionView({
             <div className="adoption-confirm-body" role="tabpanel" id={confirmPanel} aria-labelledby={`${confirmPanel}-${adoptionModalStep}`}>
               {adoptionModalStep === 0 && (
                 <div className="adoption-confirm-panel">
-                  <ConfigField label="Nome" value={adoptionModalForm.tutor} onChange={(v) => updateAdoptionModalForm("tutor", v)} placeholder="Nome do tutor ou responsável" />
-                  <ConfigField label="CPF" value={adoptionModalForm.cpf} inputMode="numeric" onChange={(v) => updateAdoptionModalMasked("cpf", v)} placeholder="000.000.000-00" />
-                  <div className="address-lookup-grid">
-                    <ConfigField label="CEP" value={adoptionModalForm.cep} inputMode="numeric" onChange={(v) => updateAdoptionModalMasked("cep", v)} placeholder="00000-000" />
-                    <ConfigField label="Número" value={adoptionModalForm.number} onChange={(v) => updateAdoptionModalForm("number", v)} placeholder="123" />
-                  </div>
-                  {adoptionModalCepStatus && <p className="cep-status" role="status">{adoptionModalCepStatus}</p>}
-                  <ConfigField label="Endereço completo" value={adoptionModalForm.address} onChange={(v) => updateAdoptionModalForm("address", v)} placeholder="Rua, complemento" />
-                  <ConfigField label="Bairro" value={adoptionModalForm.neighborhood} onChange={(v) => updateAdoptionModalForm("neighborhood", v)} placeholder="Informe o bairro" />
-                  <div className="two-column-fields">
-                    <ConfigField label="Cidade" value={adoptionModalForm.city} onChange={(v) => updateAdoptionModalForm("city", v)} placeholder="Cidade" />
-                    <ConfigField label="UF" value={adoptionModalForm.state} onChange={(v) => updateAdoptionModalForm("state", v.replace(/[^a-zA-Z]/g, "").slice(0, 2).toUpperCase())} placeholder="SP" />
-                  </div>
-                  <ConfigField label="E-mail" value={adoptionModalForm.email} inputMode="email" onChange={(v) => updateAdoptionModalForm("email", v)} placeholder="email@exemplo.com" />
-                  <ConfigField label="Celular" value={adoptionModalForm.phone} inputMode="tel" onChange={(v) => updateAdoptionModalMasked("phone", v)} placeholder="(00) 00000-0000" />
+                  <TutorFields values={adoptionModalForm} disabled={isSavingAdoption}
+                    onChange={(patch) => setAdoptionModalForm((current) => ({ ...current, ...patch }))} />
                 </div>
               )}
 

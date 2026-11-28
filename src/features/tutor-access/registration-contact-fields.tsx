@@ -1,16 +1,6 @@
-import { MOBILE_PHONE_MESSAGE, isMobilePhone } from "../../../shared/phone-contract.js";
 import { Card } from "../../components/card";
 import { RequestTextField } from "../request-steps/request-text-field";
-
-// The tutor's mobile is required (it is how the municipality reaches them); the e-mail is optional, but must be valid when given. When the
-// contacts are only for the notices of an animal without a tutor, neither is required by itself, and each must be valid when given.
-export function registrationContactIssues(email: string, phone: string, active = true, phoneRequired = true) {
-  if (!active) return { email: "", phone: "" };
-  return {
-    email: email && (email.trim().length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) ? "Informe um e-mail válido." : "",
-    phone: (phoneRequired || phone.trim()) && !isMobilePhone(phone) ? MOBILE_PHONE_MESSAGE : "",
-  };
-}
+import { registrationContactIssues } from "../tutor-data/tutor-data";
 
 interface RegistrationContactFieldsProps {
   email: string;
@@ -18,21 +8,18 @@ interface RegistrationContactFieldsProps {
   onEmailChange: (value: string) => void;
   onPhoneChange: (value: string) => void;
   showErrors?: boolean;
-  // The contacts are only for the notices (an animal without a tutor): either one is enough.
-  notices?: boolean;
 }
 
-export function RegistrationContactFields({ email, phone, onEmailChange, onPhoneChange, showErrors = false, notices = false }: RegistrationContactFieldsProps) {
-  const issues = registrationContactIssues(email, phone, showErrors, !notices);
-  const purpose = notices ? "para os avisos" : "de cadastro";
+export function RegistrationContactFields({ email, phone, onEmailChange, onPhoneChange, showErrors = false }: RegistrationContactFieldsProps) {
+  const issues = registrationContactIssues(email, phone, showErrors, false);
   return (
     <Card className="form-sub-card">
-      <span className="form-sub-card-title">{notices ? "Contato para os avisos" : "Contato de cadastro"}</span>
+      <span className="form-sub-card-title">Contato para os avisos</span>
       <div className="two-column-fields">
         <RequestTextField
-          label={notices ? "E-mail" : "E-mail (opcional)"}
+          label="E-mail"
           error={issues.email}
-          aria-label={`E-mail ${purpose}`}
+          aria-label="E-mail para os avisos"
           type="email"
           autoComplete="email"
           maxLength={254}
@@ -43,14 +30,13 @@ export function RegistrationContactFields({ email, phone, onEmailChange, onPhone
         <RequestTextField
           label="Celular"
           error={issues.phone}
-          aria-label={`Celular ${purpose}`}
+          aria-label="Celular para os avisos"
           type="tel"
           autoComplete="tel"
           maxLength={16}
           placeholder="Celular com DDD"
           value={phone}
           onChange={(event) => onPhoneChange(event.target.value)}
-          required={!notices}
         />
       </div>
     </Card>

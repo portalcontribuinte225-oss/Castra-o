@@ -1,23 +1,60 @@
 import bcrypt from "bcryptjs";
 import { AUDIT_ACTIONS } from "../audit.js";
 import { AuthAudience, AuthErrorCode, AuthPurpose, AUTH_CHALLENGE_SECONDS, AUTH_RETRY_SECONDS } from "../../../../shared/auth-contract.js";
-import { getTutorProfile, publicTutorProfile, saveVerifiedContact } from "../../repositories/tutor-profiles.js";
+import { getTutorProfile, publicTutorProfile, saveVerifiedContact, updateTutorDetails } from "../../repositories/tutor-profiles.js";
 import { findAuthUser, strictAuthAudit, withAuthTransaction } from "../../repositories/auth-users.js";
 import { createChallenge, findChallenge, consumeChallenge, recordChallengeDelivery } from "../../repositories/auth-challenges.js";
 import { consumeAuthLimit, allowAuthAttempt } from "../../repositories/auth-limits.js";
 import { authError } from "./auth-security.js";
 import { deliverAuthMessage } from "./auth-message-delivery.js";
 import { isActiveAccount } from "./auth-session.js";
+import { readTutorDetails, TUTOR_EDITABLE_FIELDS } from "./tutor-input.js";
 
 function requireTutor(req) {
   if (req.user.role !== AuthAudience.TUTOR) throw authError(403, "Acesso restrito ao tutor.");
+}
+
+async function lockTutorSession(req, client) {
+  const user = await findAuthUser(req.user.id, client, true, req.user.municipalityId);
+  if (!isActiveAccount(user) || user.role !== AuthAudience.TUTOR || user.municipality_id !== req.authUser.municipality_id
+    || user.password !== req.authUser.password || user.session_version !== req.authUser.session_version) {
+    throw authError(401, "Sessão expirada.", AuthErrorCode.SESSION_INVALID);
+  }
+  return user;
 }
 
 export async function profile(req, res) {
   requireTutor(req);
   const current = await getTutorProfile(req.user.id, req.user.municipalityId);
   if (!current) throw authError(404, "Perfil indisponível.");
-  res.json({ profile: publicTutorProfile(current) });
+  res.set("Cache-Control", "no-store").json({ profile: await publicTutorProfile(current) });
+}
+
+export async function updateProfile(req, res) {
+  requireTutor(req);
+  const { id: userId, municipalityId } = req.user;
+  const { version, ...changes } = req.body || {};
+  if (!Number.isInteger(version) || version < 0 || Object.entries(changes).some(([key, value]) =>
+    !TUTOR_EDITABLE_FIELDS.includes(key) || typeof value !== "string")) {
+    throw authError(400, "Envie apenas o nome, o endereço e a versão do cadastro.");
+  }
+  const conflict = () => authError(409, "Seu cadastro foi atualizado. Recarregue seus dados antes de salvar.");
+  const profile = await withAuthTransaction(async (client) => {
+    await lockTutorSession(req, client);
+    const current = await getTutorProfile(userId, municipalityId, client);
+    if (!current) throw authError(404, "Perfil indisponível.");
+    if (current.version !== version) throw conflict();
+    const before = await publicTutorProfile(current, client);
+    const input = readTutorDetails({ ...before, ...changes });
+    if (!input.name) throw authError(400, "Informe o nome do tutor.");
+    const fields = TUTOR_EDITABLE_FIELDS.filter((field) => before[field] !== input[field]);
+    if (!fields.length) return before;
+    const saved = await updateTutorDetails(client, { userId, municipalityId, version, input });
+    if (!saved) throw conflict();
+    await strictAuthAudit(client, { actorId: userId, userId, municipalityId, action: AUDIT_ACTIONS.TUTOR_DATA_UPDATE, changes: { fields } });
+    return publicTutorProfile(saved, client);
+  });
+  res.set("Cache-Control", "no-store").json({ profile });
 }
 
 export async function requestContactChallenge(req, res) {
@@ -33,9 +70,7 @@ export async function requestContactChallenge(req, res) {
   const purpose = kind === "email" ? AuthPurpose.VERIFY_EMAIL : AuthPurpose.VERIFY_PHONE;
   if (!await consumeAuthLimit(["contact-send", req.user.id, purpose], { limit: 1, seconds: AUTH_RETRY_SECONDS })) throw authError(429, "Aguarde 60 segundos para solicitar outro código.");
   const pending = await withAuthTransaction(async (client) => {
-    const user = await findAuthUser(req.user.id, client, true);
-    if (!isActiveAccount(user) || user.role !== req.authUser.role || user.municipality_id !== req.authUser.municipality_id
-      || user.password !== req.authUser.password || user.session_version !== req.authUser.session_version) throw authError(401, "Sessão expirada.", AuthErrorCode.SESSION_INVALID);
+    const user = await lockTutorSession(req, client);
     if (!await bcrypt.compare(currentPassword, user.password)) throw authError(400, "Senha atual inválida.");
     return { ...await createChallenge(client, { user, purpose, destination: value }), user };
   });
@@ -56,9 +91,7 @@ export async function confirmContactChallenge(req, res) {
   const allowed = await allowAuthAttempt({ purpose: "contact-confirm", audience: AuthAudience.TUTOR, identifier: req.user.id, municipalityId: req.user.municipalityId, ip: req.ip });
   if (!allowed) throw authError(429, "Muitas tentativas. Aguarde alguns minutos.");
   const result = await withAuthTransaction(async (client) => {
-    const user = await findAuthUser(req.user.id, client, true);
-    if (!isActiveAccount(user) || user.role !== req.authUser.role || user.municipality_id !== req.authUser.municipality_id
-      || user.session_version !== req.authUser.session_version || user.password !== req.authUser.password) throw authError(401, "Sessão expirada.", AuthErrorCode.SESSION_INVALID);
+    const user = await lockTutorSession(req, client);
     const challenge = await findChallenge(candidate.id, client, true);
     const purpose = challenge?.purpose;
     if (purpose !== AuthPurpose.VERIFY_EMAIL && purpose !== AuthPurpose.VERIFY_PHONE) return null;
@@ -68,7 +101,8 @@ export async function confirmContactChallenge(req, res) {
     const kind = purpose === AuthPurpose.VERIFY_EMAIL ? "email" : "phone";
     await saveVerifiedContact(client, { userId: user.id, municipalityId: user.municipality_id, kind, value: challenge.destination });
     await strictAuthAudit(client, { actorId: user.id, userId: user.id, municipalityId: user.municipality_id, action: AUDIT_ACTIONS.TUTOR_CONTACT_CHANGE, changes: { kind } });
-    return { user, kind, profile: await getTutorProfile(user.id, user.municipality_id, client) };
+    const current = await getTutorProfile(user.id, user.municipality_id, client);
+    return { user, kind, profile: await publicTutorProfile(current, client) };
   });
   if (!result) throw authError(400, "Código inválido ou expirado.");
   try {
@@ -76,5 +110,5 @@ export async function confirmContactChallenge(req, res) {
       email: result.user.profile_email, phone: result.user.profile_phone, changedFields: [result.kind === "email" ? "e-mail" : "telefone"],
       emailVerified: Boolean(result.user.email_verified_at), phoneVerified: Boolean(result.user.phone_verified_at) });
   } catch { /* Contact was already committed; notification failure cannot undo verification. */ }
-  res.json({ profile: publicTutorProfile(result.profile) });
+  res.set("Cache-Control", "no-store").json({ profile: result.profile });
 }

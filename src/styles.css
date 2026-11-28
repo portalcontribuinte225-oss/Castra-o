@@ -5709,10 +5709,9 @@ body * {
 
 /* grid layouts */
 .svc-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-.svc-grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; }
 
 @media (max-width: 600px) {
-  .svc-grid-2, .svc-grid-3 { grid-template-columns: 1fr; }
+  .svc-grid-2 { grid-template-columns: 1fr; }
 }
 
 .svc-modal-footer {
@@ -7603,7 +7602,7 @@ main {
   display: flex;
   flex-direction: column;
   gap: 5px;
-  margin: 0 0 13px;
+  margin: var(--prm-field-margin, 0 0 13px);
 }
 
 :is(.prm-modal, .prm-dialog) .prm-field > span {
@@ -7636,9 +7635,12 @@ main {
 .prm-modal .prm-procedure-detail .prm-field:last-child { margin-bottom: 0; }
 .prm-modal .prm-procedure-detail .prm-field textarea { min-height: 65px; }
 
-.prm-tutor-data .two-column-fields { gap: 0 13px; }
-.prm-tutor-data .prm-section-block + .prm-section-block { margin-top: 0; }
-.prm-tutor-data .prm-field input[readonly] { background: #f5f7f9; color: #52647a; cursor: default; }
+.tutor-fields { --prm-field-margin: 0; display: grid; gap: 18px; }
+.tutor-fields .prm-section-block { display: grid; gap: 10px; margin: 0; }
+.tutor-fields .prm-section-title { margin: 0; }
+.tutor-fields .two-column-fields { gap: 10px 13px; }
+.tutor-fields .prm-field input[readonly] { background: #f5f7f9; color: #52647a; cursor: default; }
+.prm-tutor-data > .prm-section-block { margin-top: 13px; }
 
 .prm-modal .process-attachments-list {
   display: grid;
@@ -7961,7 +7963,7 @@ main {
   .prm-appointment-summary::before { content: none; }
   .prm-tabs > button { padding: 8px 12px; }
   .prm-body { padding: 17px 15px; }
-  .prm-tutor-data .two-column-fields { grid-template-columns: minmax(0, 1fr); }
+  .tutor-fields .two-column-fields { grid-template-columns: minmax(0, 1fr); }
   .prm-history-event-heading { align-items: flex-start; }
   .prm-modal .process-attachment-actions { margin-left: 0; justify-content: flex-start; }
   .prm-footer { padding: 10px 14px; justify-content: flex-start; }
@@ -8157,6 +8159,17 @@ form textarea:where(:not([data-ui-input])):focus,
 
 .prm-dialog-head h3 { margin: 0; font-size: 18px; font-weight: 700; }
 .prm-dialog-head [data-ui-close-button] { width: 29px; height: 29px; }
+.tutor-profile-dialog {
+  width: min(720px, 100%);
+  max-height: calc(100dvh - 48px);
+  display: grid;
+  gap: 16px;
+}
+.tutor-profile-dialog .prm-dialog-head { margin: 0; }
+.tutor-profile-dialog .prm-dialog-head h2 { margin: 0; font-size: 20px; }
+.tutor-profile-dialog > form > .tutor-auth-actions { margin-top: 14px; }
+.tutor-profile-dialog > .prm-section-block { margin-top: 0; padding-top: 14px; border-top: 1px solid var(--prm-line); }
+.tutor-profile-contact { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 6px; color: var(--prm-muted); }
 .prm-dialog-description { margin: 0 0 16px; color: var(--prm-muted); font-size: 13px; }
 
 .prm-dialog-actions {
@@ -8952,7 +8965,6 @@ form textarea:where(:not([data-ui-input])):focus,
   }
 
   .public-service-panel .svc-grid-2,
-  .public-service-panel .svc-grid-3,
   .public-report-inline :is(.two-column-fields, .address-lookup-grid, .address-city-grid),
   .nr-shell .documents-step-grid {
     grid-template-columns: 1fr;

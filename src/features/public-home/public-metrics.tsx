@@ -1,10 +1,9 @@
-import { ClipboardCheck, HeartHandshake, Users } from "lucide-react";
+import { ClipboardCheck, HeartHandshake } from "lucide-react";
 import { Metric } from "../../components/ui";
 
 const metrics = [
   { title: "adotados", icon: HeartHandshake },
-  { title: "castrações", icon: ClipboardCheck },
-  { title: "ONGs parceiras", icon: Users },
+  { title: "procedimentos", icon: ClipboardCheck },
 ];
 
 export function PublicMetrics() {

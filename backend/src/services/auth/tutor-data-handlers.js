@@ -3,15 +3,15 @@ import { AUDIT_ACTIONS } from "../audit.js";
 import { pool } from "../../db/index.js";
 import { isInternalUser, pickMunicipalityId } from "../../tenant.js";
 import { findAuthUser, savePassword, strictAuthAudit, withAuthTransaction } from "../../repositories/auth-users.js";
+import { tutorProfileAddress } from "../../repositories/tutor-profiles.js";
 import { consumeAuthLimit } from "../../repositories/auth-limits.js";
 import { isValidCpf, normalizeCpf } from "../../utils.js";
 import { authError, requireNewPassword } from "./auth-security.js";
 import { normalizeAuthEmail, normalizeAuthPhone } from "./auth-contacts.js";
 import { MOBILE_PHONE_MESSAGE, isMobilePhone } from "../../../../shared/phone-contract.js";
 import { REQUEST_CONTACT_CPF_KEY } from "../../../../shared/request-contract.js";
-
-const TEXT_LIMITS = { address: 200, neighborhood: 120, city: 120 };
-const ADDRESS_FIELDS = ["address", "neighborhood", "city", "state", "cep"];
+import { tutorAddressOf } from "../../../../shared/tutor-address.js";
+import { readTutorDetails } from "./tutor-input.js";
 
 function staffMunicipality(req) {
   if (!isInternalUser(req.user)) throw authError(403, "Operação restrita à equipe de atendimento.");
@@ -30,29 +30,19 @@ async function findRequestTutor(client, { requestId, municipalityId, lock = fals
   if (!request) throw authError(404, "Solicitação não encontrada.");
   if (isRequestContactOnly(request)) return { request, tutor: null };
   const { rows } = await client.query(`SELECT u.id, u.name, u.active, p.cpf, p.email, p.phone, p.email_verified_at, p.phone_verified_at,
-      p.address, p.neighborhood, p.city, p.state, p.cep
+      p.address, p.neighborhood, p.city, p.state, p.cep, p.version
     FROM users u JOIN tutor_profiles p ON p.user_id = u.id AND p.municipality_id = u.municipality_id
     WHERE u.municipality_id = $1 AND u.role = 'tutor' AND (u.id = $2 OR p.cpf = $3)
     ORDER BY (u.id = $2) DESC LIMIT 1 ${lock ? "FOR UPDATE OF u, p" : ""}`, [municipalityId, request.tutor_id, request.cpf]);
   return { request, tutor: rows[0] || null };
 }
 
-// A profile without an address of its own shows the one of the tutor's latest request, which is where it was typed so far.
-async function addressOf(client, tutor, municipalityId) {
-  const own = Object.fromEntries(ADDRESS_FIELDS.map((field) => [field, tutor[field]]));
-  if (Object.values(own).some(Boolean)) return own;
-  const { rows } = await client.query(`SELECT address, neighborhood, city, state, cep FROM requests
-    WHERE municipality_id = $1 AND (tutor_id = $2 OR cpf = $3) ORDER BY created_at DESC LIMIT 1`, [municipalityId, tutor.id, tutor.cpf]);
-  return Object.fromEntries(ADDRESS_FIELDS.map((field) => [field, rows[0]?.[field]]));
-}
-
-const addressView = (source) => Object.fromEntries(ADDRESS_FIELDS.map((field) => [field, source[field] || ""]));
-
 async function publicTutor(client, tutor, municipalityId) {
   return {
     id: tutor.id, hasAccess: true, name: tutor.name || "", cpf: tutor.cpf, email: tutor.email || "", phone: tutor.phone || "",
     emailVerified: Boolean(tutor.email_verified_at), phoneVerified: Boolean(tutor.phone_verified_at),
-    ...addressView(await addressOf(client, tutor, municipalityId)),
+    version: tutor.version,
+    ...await tutorProfileAddress(client, { ...tutor, user_id: tutor.id, municipality_id: municipalityId }),
   };
 }
 
@@ -62,7 +52,7 @@ function requestTutor(request) {
   return { id: null, hasAccess: false, name: request.tutor_name || "",
     cpf: contactOnly ? request.workflow_data?.[REQUEST_CONTACT_CPF_KEY] || "" : request.cpf || "",
     ...(contactOnly ? { contactOnly } : {}), email: request.tutor_email || "", phone: request.phone || "",
-    emailVerified: false, phoneVerified: false, ...addressView(request) };
+    emailVerified: false, phoneVerified: false, ...tutorAddressOf(request) };
 }
 
 export async function getRequestTutor(req, res) {
@@ -73,41 +63,24 @@ export async function getRequestTutor(req, res) {
   res.json({ tutor: request.cpf || isRequestContactOnly(request) ? requestTutor(request) : null });
 }
 
-function cleanText(value, limit, label) {
-  const text = typeof value === "string" ? value.trim() : "";
-  if (text.length > limit) throw authError(400, `${label} deve ter no máximo ${limit} caracteres.`);
-  return text;
-}
-
 // Validates what the staff typed; the password is optional and only changes when it comes filled.
 function readTutorInput(body = {}) {
-  const name = cleanText(body.name, 160, "Nome");
-  if (name && name.length < 2) throw authError(400, "Informe o nome do tutor.");
   const emailText = typeof body.email === "string" ? body.email.trim() : "";
   const email = emailText ? normalizeAuthEmail(emailText) : "";
   if (emailText && !email) throw authError(400, "Informe um e-mail válido.");
   const phoneText = typeof body.phone === "string" ? body.phone.trim() : "";
   if (phoneText && !isMobilePhone(phoneText)) throw authError(400, MOBILE_PHONE_MESSAGE);
   const phone = normalizeAuthPhone(phoneText);
-  const state = cleanText(body.state, 2, "UF").toUpperCase();
-  if (state && !/^[A-Z]{2}$/.test(state)) throw authError(400, "Informe a UF com duas letras.");
-  const cep = typeof body.cep === "string" ? body.cep.replace(/\D/g, "") : "";
-  if (cep && cep.length !== 8) throw authError(400, "Informe um CEP com 8 dígitos.");
   const password = typeof body.password === "string" && body.password !== "" ? requireNewPassword(body.password) : "";
-  return {
-    name, email, phone, state, cep, password,
-    address: cleanText(body.address, TEXT_LIMITS.address, "Endereço"),
-    neighborhood: cleanText(body.neighborhood, TEXT_LIMITS.neighborhood, "Bairro"),
-    city: cleanText(body.city, TEXT_LIMITS.city, "Cidade"),
-  };
+  return { ...readTutorDetails(body), email, phone, password };
 }
 
-// The tutor's requests still in progress follow the new data (and the one being edited, whatever its status, when the tutor has no
-// account to keep it); the finished ones stay as they were registered.
+// Unsigned requests in progress can follow the new data. The request itself keeps the details if there is no account.
 async function propagate(client, { tutorId, cpf, requestId, input, municipalityId }) {
   await client.query(`UPDATE requests SET tutor_name = $3, tutor_email = $4, phone = $5, address = $6, neighborhood = $7, city = $8,
-      state = $9, cep = $10, updated_at = NOW()
-    WHERE municipality_id = $1 AND ((status IN ('NOVA', 'AGENDADA') AND (tutor_id = $2 OR cpf = $11)) OR ($12::uuid IS NOT NULL AND id = $12))`,
+      state = $9, cep = $10, workflow_data = COALESCE(workflow_data, '{}'::jsonb) - 'number', updated_at = NOW()
+    WHERE municipality_id = $1 AND ((signed_at IS NULL AND status IN ('NOVA', 'AGENDADA') AND (tutor_id = $2 OR cpf = $11))
+      OR ($12::uuid IS NOT NULL AND id = $12))`,
   [municipalityId, tutorId, input.name, input.email || null, input.phone || null, input.address || null, input.neighborhood || null,
     input.city || null, input.state || null, input.cep || null, cpf, tutorId ? null : requestId]);
   for (const [column, value] of [["email", input.email], ["phone", input.phone]]) {
@@ -131,6 +104,7 @@ const changedFields = (before, input) => Object.entries({ name: before.name || "
 async function saveAccount(client, { req, tutor, input, municipalityId }) {
   const account = await findAuthUser(tutor.id, client, true, municipalityId);
   if (!account || account.role !== "tutor" || account.municipality_id !== municipalityId) throw authError(404, "Tutor não encontrado neste município.");
+  if (tutor.version !== req.body?.version) throw authError(409, "O cadastro do tutor foi atualizado. Recarregue os dados antes de salvar.");
   const emailChanged = (tutor.email || "") !== input.email;
   const phoneChanged = (tutor.phone || "") !== input.phone;
   await client.query("UPDATE users SET name = $2, updated_at = NOW() WHERE id = $1", [tutor.id, input.name]);
@@ -140,15 +114,15 @@ async function saveAccount(client, { req, tutor, input, municipalityId }) {
       phone_verified_at = CASE WHEN $11::boolean THEN NOW() ELSE phone_verified_at END,
       version = version + 1, updated_at = NOW()
     WHERE user_id = $1 AND municipality_id = $2`,
-  [tutor.id, municipalityId, input.email || null, input.phone || null, input.address || null, input.neighborhood || null,
-    input.city || null, input.state || null, input.cep || null, emailChanged && Boolean(input.email), phoneChanged && Boolean(input.phone)]);
+  [tutor.id, municipalityId, input.email || null, input.phone || null, input.address, input.neighborhood,
+    input.city, input.state, input.cep, emailChanged && Boolean(input.email), phoneChanged && Boolean(input.phone)]);
   // The password the staff types is the one the tutor uses from now on: no temporary password, no forced change.
   if (input.password) await savePassword(client, tutor.id, await bcrypt.hash(input.password, 10), false);
   await propagate(client, { tutorId: tutor.id, cpf: tutor.cpf, requestId: req.params.requestId, input, municipalityId });
   await strictAuthAudit(client, { actorId: req.user.id, userId: tutor.id, municipalityId, action: AUDIT_ACTIONS.TUTOR_DATA_UPDATE,
     changes: { requestId: req.params.requestId, fields: changedFields(tutor, input), passwordChanged: Boolean(input.password) } });
   const { rows } = await client.query(`SELECT u.id, u.name, p.cpf, p.email, p.phone, p.email_verified_at, p.phone_verified_at,
-      p.address, p.neighborhood, p.city, p.state, p.cep
+      p.address, p.neighborhood, p.city, p.state, p.cep, p.version
     FROM users u JOIN tutor_profiles p ON p.user_id = u.id AND p.municipality_id = u.municipality_id WHERE u.id = $1`, [tutor.id]);
   return publicTutor(client, rows[0], municipalityId);
 }
@@ -157,7 +131,9 @@ async function saveRequestData(client, { req, request, input, municipalityId }) 
   await propagate(client, { tutorId: null, cpf: request.cpf, requestId: request.id, input, municipalityId });
   await strictAuthAudit(client, { actorId: req.user.id, municipalityId, action: AUDIT_ACTIONS.TUTOR_DATA_UPDATE, entityType: "request", entityId: request.id,
     changes: { requestId: request.id, fields: changedFields({ name: request.tutor_name, email: request.tutor_email, ...request }, input), passwordChanged: false } });
-  return requestTutor({ ...request, tutor_name: input.name, tutor_email: input.email, phone: input.phone, address: input.address,
+  const workflow = { ...request.workflow_data };
+  delete workflow.number;
+  return requestTutor({ ...request, workflow_data: workflow, tutor_name: input.name, tutor_email: input.email, phone: input.phone, address: input.address,
     neighborhood: input.neighborhood, city: input.city, state: input.state, cep: input.cep });
 }
 
@@ -170,7 +146,7 @@ async function saveRequestContact(client, { req, request, input, municipalityId 
   }
   const { rows } = await client.query(`UPDATE requests SET tutor_name = $3, tutor_email = $4, phone = $5, address = $6,
       neighborhood = $7, city = $8, state = $9, cep = $10,
-      workflow_data = COALESCE(workflow_data, '{}'::jsonb) || $11::jsonb, updated_at = NOW()
+      workflow_data = (COALESCE(workflow_data, '{}'::jsonb) - 'number') || $11::jsonb, updated_at = NOW()
     WHERE municipality_id = $1 AND id = $2 AND tutor_id IS NULL AND NULLIF(cpf, '') IS NULL
     RETURNING id, tutor_id, cpf, tutor_name, tutor_email, phone, address, neighborhood, city, state, cep, workflow_data`,
   [municipalityId, request.id, input.name || null, input.email || null, input.phone || null, input.address || null,

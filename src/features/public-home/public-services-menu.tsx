@@ -1,5 +1,5 @@
 import { forwardRef } from "react";
-import { Menu, User } from "lucide-react";
+import { ClipboardCheck, Menu, Search, Shield, User } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Button } from "../../components/button";
 import { SidePanel } from "../../components/side-panel";
@@ -11,8 +11,16 @@ export interface PublicService {
   id: string;
   label: string;
   icon: LucideIcon;
-  danger?: boolean;
 }
+
+// Tracking also opens from the registration notice and the request receipt.
+export const REQUEST_ACCESS_SERVICE = "request_access";
+
+export const publicHomeServices: PublicService[] = [
+  { id: "procedure_form", label: "Solicitar procedimento", icon: ClipboardCheck },
+  { id: REQUEST_ACCESS_SERVICE, label: "Acompanhar solicitação", icon: Search },
+  { id: "credential", label: "Credenciamento", icon: Shield },
+];
 
 interface PublicServiceButtonsProps {
   services: PublicService[];
@@ -27,7 +35,7 @@ export function PublicServiceButtons({ services, activeServiceId, fullWidth = fa
   const layout = fullWidth ? " tw:w-full tw:justify-start" : "";
   return (
     <>
-      {services.map(({ id, label, icon: Icon, danger }) => (
+      {services.map(({ id, label, icon: Icon }) => (
         <Button
           key={id}
           variant="menu"
@@ -35,7 +43,7 @@ export function PublicServiceButtons({ services, activeServiceId, fullWidth = fa
           className={`tw:text-[color:var(--ink-700)]${layout}`}
           onClick={() => onSelect(id)}
         >
-          <Icon size={14} aria-hidden="true" className={danger ? "tw:shrink-0 tw:text-[#b5482f]" : "tw:shrink-0 tw:text-[color:var(--ui-action)]"} />
+          <Icon size={14} aria-hidden="true" className="tw:shrink-0 tw:text-[color:var(--ui-action)]" />
           <span>{label}</span>
         </Button>
       ))}

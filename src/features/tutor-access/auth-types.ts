@@ -1,8 +1,10 @@
-import { AuthAudience } from "../../../shared/auth-contract.js";
+import { AuthAudience, ContactKind } from "../../../shared/auth-contract.js";
 import { NotificationChannel } from "../../../shared/notification-contract.js";
+import type { TutorDetails, TutorFieldsValues } from "../tutor-data/tutor-data";
 
 export type AuthAudienceValue = typeof AuthAudience[keyof typeof AuthAudience];
 export type AuthChannel = typeof NotificationChannel[keyof typeof NotificationChannel];
+export type TutorContactKind = typeof ContactKind[keyof typeof ContactKind];
 
 export interface AuthRequestOptions {
   signal?: AbortSignal;
@@ -11,7 +13,7 @@ export interface AuthRequestOptions {
   bearerToken?: string;
 }
 
-export interface SessionUser {
+export interface SessionUser extends Partial<Omit<TutorDetails, "name">> {
   id: string;
   name: string;
   role: string;
@@ -51,16 +53,13 @@ export interface RecoveryContext {
   municipalityId: string;
 }
 
-export interface TutorProfile {
+export interface TutorProfile extends TutorFieldsValues {
   id: string;
-  name: string;
-  cpf: string;
   municipalityId: string;
-  email: string;
-  phone: string;
+  version: number;
   emailVerified: boolean;
   phoneVerified: boolean;
-  emailVerifiedAt?: string;
-  phoneVerifiedAt?: string;
+  emailVerifiedAt?: string | null;
+  phoneVerifiedAt?: string | null;
 }
 

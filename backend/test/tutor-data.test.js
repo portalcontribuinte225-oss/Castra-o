@@ -33,12 +33,12 @@ test("the tutor data of a request is read by the staff of the municipality only"
   const result = await fixture.request(path(), { token: fixture.token(analyst) });
   assert.equal(result.status, 200); assert.equal(result.cacheControl, "no-store");
   assert.deepEqual(result.body.tutor, { id: tutor.id, hasAccess: true, name: "Maria Silva", cpf: tutor.cpf, email: "tutor@example.test", phone: "48999990000", emailVerified: false,
-    phoneVerified: false, address: "Rua Velha, 10", neighborhood: "Centro", city: "Criciúma", state: "SC", cep: "88800000" });
+    phoneVerified: false, version: 0, address: "Rua Velha, 10", neighborhood: "Centro", city: "Criciúma", state: "SC", cep: "88800000" });
 });
 
 test("saving the tutor data and a typed password updates the account, the open requests and the audit, never the CPF", async (t) => {
   const { fixture, tutor, analyst, path } = await fixtureWithTutor(t);
-  const result = await fixture.request(path(), { method: "PUT", token: fixture.token(analyst), body: { ...changes, cpf: "11144477735", password: "senha digitada pelo atendente" } });
+  const result = await fixture.request(path(), { method: "PUT", token: fixture.token(analyst), body: { ...changes, version: 0, cpf: "11144477735", password: "senha digitada pelo atendente" } });
   assert.equal(result.status, 200); assert.equal(result.body.passwordChanged, true);
   const saved = fixture.users.get(tutor.id);
   assert.equal(saved.name, "Maria Souza"); assert.equal(saved.profile_email, "maria@example.test"); assert.equal(saved.profile_phone, "48988887777");
@@ -56,6 +56,40 @@ test("saving the tutor data and a typed password updates the account, the open r
   assert.equal(audit.values[2], "TUTOR_DATA_UPDATE"); assert.equal(logged.passwordChanged, true);
   assert.deepEqual(logged.fields, ["name", "email", "phone", "address", "neighborhood", "cep"]);
   assert.equal(JSON.stringify(logged).includes("senha digitada"), false);
+});
+
+test("the citizen edit appears in the linked process and makes any older staff draft stale", async (t) => {
+  const { fixture, tutor, analyst, path } = await fixtureWithTutor(t);
+  const originalRows = structuredClone(fixture.requestRows);
+  const tutorToken = fixture.token(tutor);
+  const staffToken = fixture.token(analyst);
+  const saved = await fixture.request("/auth/tutor/profile", { method: "PATCH", token: tutorToken,
+    body: { version: 0, name: "Maria Atualizada", address: "Rua Atual, 30, apto 2" } });
+  assert.equal(saved.status, 200);
+  const process = await fixture.request(path(), { token: staffToken });
+  assert.equal(process.body.tutor.name, "Maria Atualizada");
+  assert.equal(process.body.tutor.address, "Rua Atual, 30, apto 2");
+  assert.equal(process.body.tutor.version, 1);
+  assert.deepEqual(fixture.requestRows, originalRows);
+  const stale = await fixture.request(path(), { method: "PUT", token: staffToken, body: { ...changes, version: 0 } });
+  assert.equal(stale.status, 409);
+  const current = await fixture.request(path(), { method: "PUT", token: staffToken, body: { ...changes, version: 1 } });
+  assert.equal(current.status, 200);
+  const staleProfile = await fixture.request("/auth/tutor/profile", { method: "PATCH", token: tutorToken, body: { version: 1, name: "Antigo" } });
+  assert.equal(staleProfile.status, 409);
+});
+
+test("an accepted requirement keeps its details when staff edits the linked profile", async (t) => {
+  const { fixture, tutor, analyst, path } = await fixtureWithTutor(t);
+  const request = fixture.requestRows[0];
+  request.signed_at = new Date();
+  request.workflow_data.number = "10";
+  const result = await fixture.request(path(), { method: "PUT", token: fixture.token(analyst), body: { ...changes, version: 0 } });
+  assert.equal(result.status, 200);
+  assert.equal(fixture.users.get(tutor.id).address, "Rua Nova, 20");
+  assert.equal(request.address, "Rua Velha, 10");
+  assert.equal(request.workflow_data.number, "10");
+  assert.equal(request.workflow_data.followUp.email, "maria@example.test");
 });
 
 test("a request registered by the staff has no account: its own data is read and edited, and there is no password to set", async (t) => {
@@ -116,7 +150,7 @@ test("a request without a tutor exposes editable contact data and saves it only 
 test("without a password the current one is kept and no session is revoked", async (t) => {
   const { fixture, tutor, analyst, path } = await fixtureWithTutor(t);
   const before = fixture.users.get(tutor.id).password;
-  const result = await fixture.request(path(), { method: "PUT", token: fixture.token(analyst), body: { ...changes, password: "" } });
+  const result = await fixture.request(path(), { method: "PUT", token: fixture.token(analyst), body: { ...changes, version: 0, password: "" } });
   assert.equal(result.status, 200); assert.equal(result.body.passwordChanged, false);
   assert.equal(fixture.users.get(tutor.id).password, before); assert.equal(fixture.users.get(tutor.id).session_version, 0);
 });
@@ -136,7 +170,7 @@ test("invalid data is refused before anything is written", async (t) => {
 
 test("the change is rolled back when the mandatory audit fails", async (t) => {
   const { fixture, tutor, analyst, path } = await fixtureWithTutor(t, true);
-  const result = await fixture.request(path(), { method: "PUT", token: fixture.token(analyst), body: { ...changes, password: "senha digitada pelo atendente" } });
+  const result = await fixture.request(path(), { method: "PUT", token: fixture.token(analyst), body: { ...changes, version: 0, password: "senha digitada pelo atendente" } });
   assert.equal(result.status, 500);
   assert.equal(fixture.users.get(tutor.id).password, tutor.password); assert.equal(fixture.users.get(tutor.id).session_version, 0);
   assert.equal(fixture.calls.some(({ sql }) => sql === "ROLLBACK"), true);

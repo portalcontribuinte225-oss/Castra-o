@@ -6,10 +6,10 @@ import { RequesterStep } from "./requester-step";
 import type { RequesterStepProps } from "./requester-step";
 
 const noop = vi.fn();
-const data: TutorStepData = { tutor: "", cpf: "", cep: "", number: "", state: "", address: "", neighborhood: "", city: "", latitude: "", longitude: "", email: "", phone: "" };
+const data: TutorStepData = { tutor: "", cpf: "", cep: "", state: "", address: "", neighborhood: "", city: "", latitude: "", longitude: "", email: "", phone: "" };
 const props: RequesterStepProps = {
   tutorship: "", tutorshipFixed: false, tutorKnown: false, showErrors: false, onTutorshipChange: noop,
-  tutorFields: { data, identityRequired: false, nameInvalid: false, nameIssue: "", cpfInvalid: false, neighborhoodNames: [], showErrors: false, onField: noop, onMaskedField: noop, onCepChange: noop },
+  tutorFields: { data, identityRequired: false, nameInvalid: false, nameIssue: "", cpfInvalid: false, neighborhoodNames: [], showErrors: false, onChange: noop },
   contacts: { email: "", phone: "" }, followUp: { enabled: null }, onFollowUpChange: noop,
   policy: { loading: false, error: "", phoneEnabled: true, retry: noop },
 };
@@ -56,7 +56,7 @@ describe("the question about the tutor", () => {
     const markup = html();
     expect(markup).toContain("Sim, tem tutor"); expect(markup).toContain("Não tem tutor");
     expect(markup).not.toMatch(chosen);
-    for (const hidden of ["Responsável</span>", "Contato", "Quer acompanhar", 'type="checkbox"']) expect(markup, hidden).not.toContain(hidden);
+    for (const hidden of ["Dados do tutor</h3>", "Contato", "Quer acompanhar", 'type="checkbox"']) expect(markup, hidden).not.toContain(hidden);
   });
 
   it("is marked invalid only when the person tried to go on without answering", () => {
@@ -73,7 +73,7 @@ describe("the question about the tutor", () => {
   it("is not asked of a tutor that is already known: the account or the registered animal answer it", () => {
     const markup = html({ tutorship: AnimalTutorship.WITH_TUTOR, tutorshipFixed: true });
     expect(markup).not.toContain("Esse animal tem alguém");
-    expect(markup).toContain("Responsável");
+    expect(markup).toContain("Dados do tutor");
   });
 });
 
@@ -81,7 +81,7 @@ describe("with a tutor", () => {
   const markup = html({ tutorship: AnimalTutorship.WITH_TUTOR });
 
   it("opens the tutor's data and contact, and then asks about the notices with nothing marked", () => {
-    const order = ["Responsável", "Endereço", "Contato de cadastro", "Quer receber avisos sobre esta solicitação?"].map((text) => markup.indexOf(text));
+    const order = ["Dados do tutor", "Telefone", "Endereço", "Quer receber avisos sobre esta solicitação?"].map((text) => markup.indexOf(text));
     expect(order.every((position) => position >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(markup).not.toMatch(chosen); expect(markup).not.toContain('type="checkbox"');
@@ -132,14 +132,14 @@ describe("without a tutor", () => {
     expect(markup).toContain("Se aceitar, você fica por dentro de tudo: confirmação ou mudança do agendamento");
     expect(markup).toContain("Você pode acompanhar com o número do protocolo.");
     expect(markup).not.toMatch(chosen); expect(markup).not.toMatch(yesDisabled);
-    for (const hidden of ["Responsável</span>", "Endereço", "Contato", 'type="email"', 'type="tel"', "CPF"]) expect(markup, hidden).not.toContain(hidden);
+    for (const hidden of ["Dados do tutor</h3>", "Endereço", "Contato", 'type="email"', 'type="tel"', "CPF"]) expect(markup, hidden).not.toContain(hidden);
   });
 
   it("asks how to reach them after yes, and either contact is enough", () => {
     const yes = html({ tutorship: AnimalTutorship.WITHOUT_TUTOR, followUp: { enabled: true } });
     expect(yes).toContain("Quer receber avisos sobre esta solicitação? <strong>Sim, quero</strong>");
     expect(yes).toContain("Contato para os avisos"); expect(yes).toContain('type="email"'); expect(yes).toContain('type="tel"');
-    expect(yes).not.toContain("Responsável</span>");
+    expect(yes).not.toContain("Dados do tutor</h3>");
   });
 
   it("asks nothing more after no", () => {
@@ -164,7 +164,7 @@ describe("a tutor that is already known", () => {
     expect(markup).toContain("t*****@example.com"); expect(markup).toContain("(48) *****-1234");
     expect(markup).not.toContain("tutor@example.com"); expect(markup).not.toContain("99999-1234");
     expect(markup).toContain("por dentro de tudo por e-mail e celular:"); expect(markup).toContain("Quer receber avisos sobre esta solicitação?");
-    for (const hidden of ["Esse animal tem alguém", "Como deseja solicitar", "Responsável</span>", 'type="email"', 'type="tel"']) expect(markup, hidden).not.toContain(hidden);
+    for (const hidden of ["Esse animal tem alguém", "Como deseja solicitar", "Dados do tutor</h3>", 'type="email"', 'type="tel"']) expect(markup, hidden).not.toContain(hidden);
   });
 
   it("cannot say yes when the registration has no contact that receives notices", () => {

@@ -19,7 +19,7 @@ const footer = {} as HTMLDivElement;
 function view(item: TutorData, readOnly = false) {
   vi.mocked(useTutorData).mockReturnValue({
     tutor: item, form: formFromTutor(item), loading: false,
-    error: "", saving: false, saveError: "", notice: "", change: vi.fn(), save: vi.fn(), retry: vi.fn(),
+    error: "", saving: false, saveError: "", conflict: false, notice: "", change: vi.fn(), save: vi.fn(), retry: vi.fn(),
   });
   return renderToStaticMarkup(<TutorDataTab requestId="request-a" municipalityId="city-a" neighborhoodNames={[]} readOnly={readOnly} actionsSlot={footer} />);
 }
@@ -44,7 +44,7 @@ describe("TutorDataTab", () => {
   it("shows that a contact-only request still needs to identify the tutor", () => {
     const contact = { ...tutor, id: null, hasAccess: false, contactOnly: true, name: "", cpf: "", email: "", phone: "" };
     const html = view(contact);
-    expect(html).toMatch(/O tutor ainda não se identificou nesta solicitação\.[\s\S]*<span>Nome<\/span>/);
+    expect(html).toMatch(/O tutor ainda não se identificou nesta solicitação\.[\s\S]*<span>Nome completo<\/span>/);
     expect(html).toMatch(/CPF<\/span><input\b(?=[^>]*inputMode="numeric")(?=[^>]*value="")[^>]*>/);
     expect(html).not.toContain("Nova senha");
     expect(renderToStaticMarkup(vi.mocked(createPortal).mock.calls[0][0])).toContain("Editar dados");

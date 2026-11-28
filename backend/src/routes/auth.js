@@ -2,7 +2,7 @@ import { Router } from "express";
 import { auth, restrictedAuth } from "../middleware/auth.js";
 import { login, me, changePassword } from "../services/auth/session-handlers.js";
 import { recoveryOptions, forgotPassword, resetPassword } from "../services/auth/recovery-handlers.js";
-import { profile, requestContactChallenge, confirmContactChallenge } from "../services/auth/profile-handlers.js";
+import { profile, updateProfile, requestContactChallenge, confirmContactChallenge } from "../services/auth/profile-handlers.js";
 import { getRequestTutor, updateRequestTutor } from "../services/auth/tutor-data-handlers.js";
 import { upsertInternalUser } from "../services/auth/internal-user-handlers.js";
 
@@ -16,6 +16,7 @@ router.post("/recovery-options", endpoint(recoveryOptions));
 router.post("/reset-password", endpoint(resetPassword));
 router.put("/users", auth, endpoint(upsertInternalUser));
 router.get("/tutor/profile", auth, endpoint(profile));
+router.patch("/tutor/profile", auth, endpoint(updateProfile));
 router.post("/tutor/contact-challenges", auth, endpoint(requestContactChallenge));
 router.post("/tutor/contact-challenges/:id/confirm", auth, endpoint(confirmContactChallenge));
 router.get("/request-tutor/:requestId", auth, endpoint(getRequestTutor));

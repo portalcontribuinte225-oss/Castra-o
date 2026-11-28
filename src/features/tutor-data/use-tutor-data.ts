@@ -12,11 +12,12 @@ export function useTutorData(requestId: string, municipalityId: string, onSaved?
   const [attempt, setAttempt] = useState(0);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
+  const [conflict, setConflict] = useState(false);
   const [notice, setNotice] = useState("");
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true); setError("");
+    setLoading(true); setError(""); setSaveError(""); setConflict(false);
     api.getRequestTutor(requestId, municipalityId)
       .then((result) => { if (!cancelled) { setTutor(result.tutor || null); setForm(result.tutor ? formFromTutor(result.tutor) : null); } })
       .catch((failure) => { if (!cancelled) setError(failure instanceof ApiError ? failure.message : "Não foi possível carregar os dados do tutor."); })
@@ -33,16 +34,19 @@ export function useTutorData(requestId: string, municipalityId: string, onSaved?
     if (!tutor || !form || saving) return false;
     setSaving(true); setSaveError(""); setNotice("");
     try {
-      const result = await api.updateRequestTutor(requestId, tutorPayload(form, tutor.contactOnly), municipalityId);
+      const result = await api.updateRequestTutor(requestId, {
+        ...tutorPayload(form, tutor.contactOnly), ...(tutor.version === undefined ? {} : { version: tutor.version }),
+      }, municipalityId);
       setTutor(result.tutor); setForm(formFromTutor(result.tutor));
       setNotice(result.passwordChanged ? "Dados e senha atualizados." : "Dados atualizados.");
       await onSaved?.(result.tutor);
       return true;
     } catch (failure) {
+      setConflict(failure instanceof ApiError && failure.status === 409);
       setSaveError(failure instanceof ApiError ? failure.message : "Não foi possível salvar os dados do tutor.");
       return false;
     } finally { setSaving(false); }
   }
 
-  return { tutor, form, loading, error, saving, saveError, notice, change, save, retry: () => setAttempt((current) => current + 1) };
+  return { tutor, form, loading, error, saving, saveError, conflict, notice, change, save, retry: () => setAttempt((current) => current + 1) };
 }

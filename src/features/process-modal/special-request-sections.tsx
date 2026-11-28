@@ -1,6 +1,8 @@
 import { ConfigField } from "../../components/ui";
 import type { AnyRecord } from "../../types";
 import { RequestType, normalizeRequestType } from "../../domain";
+import { tutorFieldValues } from "../tutor-data/tutor-data";
+import { TutorFields } from "../tutor-data/tutor-fields";
 
 export function DeathAnalysisSection({ request }: { request: AnyRecord }) {
   const wf = request.workflowData || request.workflow_data || {};
@@ -21,30 +23,21 @@ export function DeathAnalysisSection({ request }: { request: AnyRecord }) {
 }
 
 export function TutorTransferAnalysisSection({ request }: { request: AnyRecord }) {
-  const targetTutor = {
+  const targetTutor = tutorFieldValues({
     name: request.target_tutor_name || request.targetTutorName || "",
     cpf: request.target_tutor_cpf || request.targetTutorCpf || "",
     phone: request.target_tutor_phone || request.targetTutorPhone || "",
     email: request.target_tutor_email || request.targetTutorEmail || "",
-    address: [request.target_tutor_address, request.target_tutor_neighborhood, request.target_tutor_city, request.target_tutor_state]
-      .filter(Boolean)
-      .join(", "),
-  };
+    address: request.target_tutor_address || request.targetTutorAddress || "",
+    neighborhood: request.target_tutor_neighborhood || request.targetTutorNeighborhood || "",
+    city: request.target_tutor_city || request.targetTutorCity || "",
+    state: request.target_tutor_state || request.targetTutorState || "",
+    cep: request.target_tutor_cep || request.targetTutorCep || "",
+  });
 
   return (
     <div className="prm-section prm-section--procedure">
-      <div className="prm-section-block">
-        <p className="prm-section-title">Novo tutor</p>
-        <div className="prm-procedure-fields">
-          <ConfigField label="Nome" value={targetTutor.name} readOnly placeholder="Não informado" />
-          <ConfigField label="CPF" value={targetTutor.cpf} readOnly placeholder="Não informado" />
-          <ConfigField label="Telefone" value={targetTutor.phone} readOnly placeholder="Não informado" />
-          <ConfigField label="E-mail" value={targetTutor.email} readOnly placeholder="Não informado" />
-        </div>
-        {targetTutor.address && (
-          <p className="prm-muted-note">Endereço: {targetTutor.address}</p>
-        )}
-      </div>
+      <TutorFields title="Novo tutor" values={targetTutor} />
     </div>
   );
 }

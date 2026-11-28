@@ -1,6 +1,7 @@
 import { authError } from "../services/auth/auth-security.js";
 import { normalizeAnimalData, animalFingerprint, validUuid } from "../services/registered-animals/animal-data.js";
 import { AnimalTutorship } from "../../../shared/request-tutorship-contract.js";
+import { getTutorProfile, tutorProfileAddress } from "./tutor-profiles.js";
 
 // The registered animals with their tutors and records. Every identity lookup keeps the municipality in its predicates.
 export async function findOwnedAnimal(client, { id, userId, municipalityId, lock = false, internal = false }) {
@@ -68,13 +69,10 @@ export async function saveRequestAnimalIds(client, request, snapshots) {
 }
 
 export async function trustedTutorSnapshot(client, user, municipalityId) {
-  const { rows } = await client.query(`SELECT u.name,p.cpf,p.email,p.phone FROM tutor_profiles p JOIN users u ON u.id=p.user_id
-    WHERE p.user_id=$1 AND p.municipality_id=$2 AND u.role='tutor'`, [user.id, municipalityId]);
-  if (!rows[0]) throw authError(403, "Perfil de tutor indisponível.");
-  const { rows: addresses } = await client.query(`SELECT address,neighborhood,city,state,cep FROM requests
-    WHERE tutor_id=$1 AND municipality_id=$2 ORDER BY created_at DESC LIMIT 1`, [user.id, municipalityId]);
-  return { tutor: rows[0].name, name: rows[0].name, cpf: rows[0].cpf, email: rows[0].email || "", phone: rows[0].phone || "",
-    address: addresses[0]?.address || "", neighborhood: addresses[0]?.neighborhood || "", city: addresses[0]?.city || "", state: addresses[0]?.state || "", cep: addresses[0]?.cep || "", number: "" };
+  const profile = await getTutorProfile(user.id, municipalityId, client);
+  if (!profile) throw authError(403, "Perfil de tutor indisponível.");
+  return { tutor: profile.name, name: profile.name, cpf: profile.cpf, email: profile.email || "", phone: profile.phone || "",
+    ...await tutorProfileAddress(client, profile) };
 }
 
 export async function listOwnedAnimals(client, { userId, municipalityId, query = "", cursor = "", limit = 25 }) {

@@ -32,6 +32,13 @@ export function authUser(overrides = {}) {
     profile_phone: "", email_verified_at: null, phone_verified_at: null, profile_version: 0, ...overrides };
 }
 
+function tutorProfileOf(user) {
+  return { user_id: user.id, name: user.name, municipality_id: user.municipality_id, cpf: user.cpf,
+    email: user.profile_email, phone: user.profile_phone, version: user.profile_version,
+    email_verified_at: user.email_verified_at, phone_verified_at: user.phone_verified_at,
+    address: user.address, neighborhood: user.neighborhood, city: user.city, state: user.state, cep: user.cep };
+}
+
 export async function authHttpFixture(t, initialUsers = [authUser()], { failAudit = false, emailEnabled = false, configs = {}, credentials = {}, mockTransport } = {}) {
   const original = { query: pool.query, connect: pool.connect, fetch: globalThis.fetch };
   const environment = ["JWT_SECRET", "ADMIN_EMAIL"];
@@ -76,14 +83,13 @@ export async function authHttpFixture(t, initialUsers = [authUser()], { failAudi
         else if (sql.includes("u.role = 'tutor'")) result = result.filter((user) => user.role === "tutor" && user.municipality_id === values[0]
           && (user.cpf === values[1] || user.profile_email?.toLowerCase() === values[2]));
         else result = result.filter((user) => user.role !== "tutor" && user.email?.toLowerCase() === values[0]);
-        return { rows: structuredClone(result) };
+        return { rows: structuredClone(result.map((user) => ({ ...user, profile_address: user.address, profile_neighborhood: user.neighborhood,
+          profile_city: user.city, profile_state: user.state, profile_cep: user.cep }))) };
       }
       if (sql.startsWith("SELECT * FROM users WHERE lower(email)")) return { rows: structuredClone([...users.values()].filter((user) => user.email?.toLowerCase() === values[0])) };
       if (sql.includes("SELECT p.*, u.name FROM tutor_profiles")) {
         const user = users.get(values[0]);
-        return { rows: user?.role === "tutor" && user.municipality_id === values[1] ? [{ user_id: user.id, name: user.name,
-          municipality_id: user.municipality_id, cpf: user.cpf, email: user.profile_email, phone: user.profile_phone,
-          email_verified_at: user.email_verified_at, phone_verified_at: user.phone_verified_at, version: user.profile_version }] : [] };
+        return { rows: user?.role === "tutor" && user.municipality_id === values[1] ? [tutorProfileOf(user)] : [] };
       }
       if (sql.startsWith("INSERT INTO auth_rate_limits")) {
         const previous = limits.get(values[0]); const attempts = previous && previous.expires > values[1] ? previous.attempts + 1 : 1;
@@ -127,10 +133,24 @@ export async function authHttpFixture(t, initialUsers = [authUser()], { failAudi
           : item.municipality_id === values[0] && (item.id === values[1] || item.cpf === values[2])));
         return { rows: user ? [{ id: user.id, name: user.name, active: user.active, cpf: user.cpf, email: user.profile_email, phone: user.profile_phone,
           email_verified_at: user.email_verified_at, phone_verified_at: user.phone_verified_at, address: user.address, neighborhood: user.neighborhood,
-          city: user.city, state: user.state, cep: user.cep }] : [] };
+          city: user.city, state: user.state, cep: user.cep, version: user.profile_version }] : [] };
       }
-      if (sql.startsWith("SELECT address, neighborhood, city, state, cep FROM requests")) return { rows: [] };
-      if (sql.startsWith("UPDATE users SET name = $2")) { users.get(values[0]).name = values[1]; return { rows: [] }; }
+      if (sql.startsWith("SELECT address,neighborhood,city,state,cep,workflow_data FROM requests")) {
+        const row = requestRows.find((item) => item.tutor_id === values[0] && item.municipality_id === values[1]);
+        return { rows: row ? [structuredClone(row)] : [] };
+      }
+      if (sql.startsWith("UPDATE users SET name = $2")) {
+        const user = users.get(values[0]);
+        if (values[2]) assertMunicipality(user, values[2]);
+        user.name = values[1]; return { rows: [] };
+      }
+      if (sql.startsWith("UPDATE tutor_profiles SET address = $3")) {
+        const [id, municipality, address, neighborhood, city, state, cep, version] = values;
+        const user = users.get(id); assertMunicipality(user, municipality);
+        if (user.profile_version !== version) return { rows: [] };
+        Object.assign(user, { address, neighborhood, city, state, cep, profile_version: version + 1 });
+        return { rows: [tutorProfileOf(user)] };
+      }
       if (sql.startsWith("UPDATE tutor_profiles SET email = $3, phone = $4")) {
         const user = users.get(values[0]); assertMunicipality(user, values[1]);
         Object.assign(user, { profile_email: values[2], profile_phone: values[3], address: values[4], neighborhood: values[5], city: values[6], state: values[7], cep: values[8] });
@@ -140,6 +160,7 @@ export async function authHttpFixture(t, initialUsers = [authUser()], { failAudi
       if (sql.startsWith("UPDATE requests SET tutor_name") && sql.includes("tutor_id IS NULL")) {
         const request = requestRows.find((row) => row.municipality_id === values[0] && row.id === values[1] && !row.tutor_id && !row.cpf);
         if (!request) return { rows: [] };
+        delete request.workflow_data?.number;
         Object.assign(request, {
           tutor_name: values[2], tutor_email: values[3], phone: values[4], address: values[5], neighborhood: values[6],
           city: values[7], state: values[8], cep: values[9], workflow_data: { ...request.workflow_data, ...JSON.parse(values[10]) },
@@ -147,8 +168,11 @@ export async function authHttpFixture(t, initialUsers = [authUser()], { failAudi
         return { rows: [structuredClone(request)] };
       }
       if (sql.startsWith("UPDATE requests SET tutor_name")) {
-        for (const request of requestRows) if (request.municipality_id === values[0] && ((["NOVA", "AGENDADA"].includes(request.status)
-          && (request.tutor_id === values[1] || request.cpf === values[10])) || (values[11] && request.id === values[11]))) Object.assign(request, { tutor_name: values[2], tutor_email: values[3], phone: values[4], address: values[5], neighborhood: values[6], city: values[7], state: values[8], cep: values[9] });
+        for (const request of requestRows) if (request.municipality_id === values[0] && ((!request.signed_at && ["NOVA", "AGENDADA"].includes(request.status)
+          && (request.tutor_id === values[1] || request.cpf === values[10])) || (values[11] && request.id === values[11]))) {
+          delete request.workflow_data?.number;
+          Object.assign(request, { tutor_name: values[2], tutor_email: values[3], phone: values[4], address: values[5], neighborhood: values[6], city: values[7], state: values[8], cep: values[9] });
+        }
         return { rows: [] };
       }
       if (sql.startsWith("UPDATE animal_tutors")) { animalTutorUpdates.push(values); return { rows: [] }; }

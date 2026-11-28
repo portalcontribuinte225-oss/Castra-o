@@ -3,7 +3,9 @@ import { AuthAudience } from "../../../shared/auth-contract.js";
 
 const USER_SELECT = `SELECT u.*, m.name AS municipality_name, m.state AS municipality_state,
   m.active AS municipality_active, p.cpf, p.email AS profile_email, p.phone AS profile_phone,
-  p.email_verified_at, p.phone_verified_at, p.version AS profile_version
+  p.email_verified_at, p.phone_verified_at, p.version AS profile_version,
+  p.address AS profile_address, p.neighborhood AS profile_neighborhood, p.city AS profile_city,
+  p.state AS profile_state, p.cep AS profile_cep
   FROM users u LEFT JOIN municipalities m ON m.id = u.municipality_id
   LEFT JOIN tutor_profiles p ON p.user_id = u.id AND p.municipality_id = u.municipality_id`;
 

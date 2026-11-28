@@ -8,6 +8,7 @@ import { MAX_REQUEST_ANIMALS, animalRequestTypeIds } from "../../../../shared/re
 import { isAnimalTutorship } from "../../../../shared/request-tutorship-contract.js";
 import { resolveRequestProcedures } from "../../../../shared/request-procedure-contract.js";
 import { storeResolvedProcedures } from "../procedure-actions/procedure-request-state.js";
+import { AuthAudience } from "../../../../shared/auth-contract.js";
 
 // The procedures the client chose for an animal, kept when the registered animal replaces what the client sent about it.
 const chosenProcedures = (animal) => animal && typeof animal === "object" && Object.hasOwn(animal, "requestTypeIds")
@@ -24,10 +25,19 @@ export function tutorshipForAnimal(animal) {
   return tutorship;
 }
 
+function withTutorSnapshot(body, tutor) {
+  return { ...body, tutor_name: tutor.name, tutorName: tutor.name, tutor: tutor.name, tutor_email: tutor.email,
+    tutorEmail: tutor.email, email: tutor.email, phone: tutor.phone, address: tutor.address, neighborhood: tutor.neighborhood,
+    city: tutor.city, state: tutor.state, cep: tutor.cep };
+}
+
 export async function prepareRegisteredRequest(client, { body, user, municipalityId }) {
+  if (!user || !isProcedureRequest(body)) return body;
   const requestedIds = [...new Set([body.animal_id, body.animalId, ...(Array.isArray(body.animals) ? body.animals.map((item) => item?.id) : [])].filter(Boolean))];
-  if (!requestedIds.length || !isProcedureRequest(body)) return body;
-  if (!user) return body;
+  if (!requestedIds.length) {
+    // The normal CPF check still runs for a request with a new animal.
+    return user.role === AuthAudience.TUTOR ? withTutorSnapshot(body, await trustedTutorSnapshot(client, user, municipalityId)) : body;
+  }
   if (isInternalUser(user)) {
     const resolved = new Map();
     for (const id of [...requestedIds].sort()) {
@@ -36,7 +46,7 @@ export async function prepareRegisteredRequest(client, { body, user, municipalit
     }
     return { ...body, animals: (body.animals || [{ id: requestedIds[0] }]).map((animal) => animal.id ? { ...resolved.get(animal.id), ...chosenProcedures(animal) } : animal) };
   }
-  if (user.role !== "tutor") return body;
+  if (user.role !== AuthAudience.TUTOR) return body;
   if (requestedIds.length !== 1 || (Array.isArray(body.animals) && body.animals.length !== 1)) throw authError(400, "Escolha um animal cadastrado por solicitação.");
   const animal = await findOwnedAnimal(client, { id: requestedIds[0], userId: user.id, municipalityId, lock: true });
   requireLiveAnimal(animal);
@@ -44,9 +54,7 @@ export async function prepareRegisteredRequest(client, { body, user, municipalit
   if (gap) throw authError(409, gap);
   const tutorship = tutorshipForAnimal(animal);
   const tutor = await trustedTutorSnapshot(client, user, municipalityId);
-  return { ...body, tutor_name: tutor.name, tutorName: tutor.name, tutor: tutor.name, cpf: tutor.cpf,
-    tutor_email: tutor.email, email: tutor.email, phone: tutor.phone, address: tutor.address, neighborhood: tutor.neighborhood,
-    city: tutor.city, state: tutor.state, cep: tutor.cep,
+  return { ...withTutorSnapshot(body, tutor), cpf: tutor.cpf,
     animal_id: animal.id, animalId: animal.id, animal_microchip: animal.microchip || null,
     animal_name: animal.name, species: animal.species, size: animal.size,
     animals: [{ ...animalView(animal), ...chosenProcedures(Array.isArray(body.animals) ? body.animals[0] : null) }],

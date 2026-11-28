@@ -1,4 +1,15 @@
 import { describe, expect, it } from "vitest";
+import { addressWithNumber, tutorStreetAddress } from "../../../shared/tutor-address.js";
+
+describe("legacy tutor addresses", () => {
+  it("keeps the number and complement for a request or adoption with a separate number", () => {
+    expect(tutorStreetAddress({ address: "Rua Nova, apto 2, Centro, Cidade, SC", neighborhood: "Centro",
+      city: "Cidade", state: "SC", workflow_data: { number: "25" } })).toBe("Rua Nova, apto 2, 25");
+    expect(tutorStreetAddress({ address: "Rua Nova, 25, apto 2, Centro, Cidade, SC", neighborhood: "Centro",
+      city: "Cidade", state: "SC", number: "25" })).toBe("Rua Nova, 25, apto 2");
+    expect(addressWithNumber("Rua Nova, 25", "25")).toBe("Rua Nova, 25");
+  });
+});
 import { formFromTutor, hasTutorChanges, tutorFormIssues, tutorPayload } from "./tutor-data";
 import type { TutorData } from "./tutor-data";
 

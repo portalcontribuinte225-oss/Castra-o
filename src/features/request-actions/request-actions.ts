@@ -56,10 +56,10 @@ export function useRequestActions({
     setPreviewRequest(null);
   }
 
-  // The tutor data saved in the attendance replaces the data of the request on screen, which is a copy taken when it was opened.
+  // An accepted request keeps its original details. Unsigned requests can show the saved data while the list refreshes.
   async function updatePreviewTutor(tutor: AnyRecord, refresh?: () => Promise<AnyRecord[] | undefined>) {
     const id = previewRequest?.id;
-    setPreviewRequest((current) => current ? normalizeRequest({ ...current, tutor: tutor.name, tutor_name: tutor.name, email: tutor.email, tutor_email: tutor.email,
+    setPreviewRequest((current) => current && !current.signedAt && !current.signed_at ? normalizeRequest({ ...current, tutor: tutor.name, tutor_name: tutor.name, email: tutor.email, tutor_email: tutor.email,
       phone: tutor.phone, address: tutor.address, neighborhood: tutor.neighborhood, city: tutor.city, state: tutor.state, cep: tutor.cep }) : current);
     const refreshed = (await refresh?.())?.find((item) => item.id === id);
     if (refreshed) setPreviewRequest((current) => current?.id === id ? refreshed : current);

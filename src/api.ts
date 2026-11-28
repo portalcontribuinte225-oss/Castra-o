@@ -1,6 +1,7 @@
 import { AuthAudience, AuthErrorCode } from "../shared/auth-contract.js";
 import { readSubmittedRequest } from "./features/tutor-access/submission-envelope";
-import type { AuthChallenge, AuthRequestOptions, RecoveryContext, SessionUser } from "./features/tutor-access/auth-types";
+import type { AuthChallenge, AuthRequestOptions, RecoveryContext, SessionUser, TutorContactKind, TutorProfile } from "./features/tutor-access/auth-types";
+import type { TutorDetails } from "./features/tutor-data/tutor-data";
 import type { PreviousAnimalCandidate, ReusedDocumentReference } from "./features/registered-animals/registered-animal-types";
 import type { AnimalDeathPayload, AnimalRecord, AnimalTransferPayload, CreatedAnimalRequest } from "./features/animal-services/animal-service-types";
 import type { AccessChannel, AccessSession, AccessStartBody, PublicRequestStatus } from "./features/request-access/access-types";
@@ -124,11 +125,15 @@ export const api = {
     api.logout();
     return data;
   },
-  getTutorProfile: () => request("GET", "/auth/tutor/profile"),
-  requestContactChallenge: (body) => request("POST", "/auth/tutor/contact-challenges", body),
-  confirmContactChallenge: (challengeId: string, code: string) => request("POST", `/auth/tutor/contact-challenges/${encodeURIComponent(challengeId)}/confirm`, { code }),
+  getTutorProfile: (options?: AuthRequestOptions): Promise<{ profile: TutorProfile }> => request("GET", "/auth/tutor/profile", undefined, "json", options),
+  updateTutorProfile: (body: Partial<TutorDetails> & { version: number }, options?: AuthRequestOptions): Promise<{ profile: TutorProfile }> =>
+    request("PATCH", "/auth/tutor/profile", body, "json", options),
+  requestContactChallenge: (body: { kind: TutorContactKind; value: string; currentPassword: string }, options?: AuthRequestOptions): Promise<AuthChallenge> =>
+    request("POST", "/auth/tutor/contact-challenges", body, "json", options),
+  confirmContactChallenge: (challengeId: string, code: string, options?: AuthRequestOptions): Promise<{ profile: TutorProfile }> =>
+    request("POST", `/auth/tutor/contact-challenges/${encodeURIComponent(challengeId)}/confirm`, { code }, "json", options),
   getRequestTutor: (requestId: string, municipalityId = "") => request("GET", `/auth/request-tutor/${encodeURIComponent(requestId)}${municipalityId ? `?municipalityId=${encodeURIComponent(municipalityId)}` : ""}`),
-  updateRequestTutor: (requestId: string, body: Record<string, string>, municipalityId = "") => request("PUT", `/auth/request-tutor/${encodeURIComponent(requestId)}`, municipalityId ? { ...body, municipalityId } : body),
+  updateRequestTutor: (requestId: string, body: Record<string, string | number>, municipalityId = "") => request("PUT", `/auth/request-tutor/${encodeURIComponent(requestId)}`, municipalityId ? { ...body, municipalityId } : body),
   async upsertAuthUser(body, ownAccount = false) {
     const token = getToken();
     const version = sessionMutationVersion;

@@ -24,7 +24,7 @@ interface AddressFieldsProps {
   issues?: Partial<Record<keyof AddressValues, string>>;
 }
 
-// The address fields of the public forms (the tutor's and the credentialing's): the same fields, in the same places.
+// The address of a credentialing applicant, including the separate street number.
 export function AddressFields({ values, neighborhoodNames, onField, onCepChange, onStateChange, issues = {} }: AddressFieldsProps) {
   return (
     <>
