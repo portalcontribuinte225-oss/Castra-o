@@ -37,22 +37,29 @@ test("there are eight active notice types and four access messages, with irrelev
   assert.deepEqual(emailUses.filter(({ defaultActive }) => defaultActive).map(({ key }) => key), [RESET]);
 });
 
-test("every use carries the recipient and the municipality identity, and only agenda notices carry the schedule fields", () => {
+test("each EmailJS template lists only the recipient, municipal identity and data it needs", () => {
+  const common = ["to_email", "to_name", "municipality_name", "municipality_brasao_url", "department_name", "department_logo_url",
+    "municipality_contact", "municipality_email"];
+  const visit = ["protocol", "schedule_date", "schedule_time", "schedule_location_name"];
+  const appointment = [...visit, "schedule_address"];
+  const code = ["code", "validity_minutes"];
+  const fields = {
+    [NotificationEvent.REQUEST_REGISTERED]: [...visit, "schedule_confirmed", "tracking_url"],
+    [NotificationEvent.DOCUMENTS_REVIEWED]: ["protocol", "document_name", "document_status"],
+    [CONFIRMED]: appointment,
+    [NotificationEvent.SCHEDULE_REMINDER]: appointment,
+    [NotificationEvent.SCHEDULE_CHANGED]: appointment,
+    [NotificationEvent.NO_SHOW]: visit,
+    [NotificationEvent.COMPLETED]: ["protocol"],
+    [NotificationEvent.REQUEST_REJECTED]: ["protocol", "request_type", "rejection_reason"],
+    [RESET]: code,
+    [AuthPurpose.VERIFY_EMAIL]: code,
+    [AuthPurpose.REQUEST_TRACKING]: code,
+    [AuthPurpose.CONTACT_CHANGED]: ["changed_fields"],
+  };
   for (const use of emailUses) {
-    for (const name of ["to_email", "to_name", "municipality_name", "municipality_brasao_url", "department_name", "department_logo_url", "municipality_contact", "municipality_email", "municipality_address"]) {
-      assert.ok(use.variables.includes(name), `${use.key} must carry ${name}`);
-    }
+    assert.deepEqual(use.variables, [...common, ...fields[use.key]], use.key);
   }
-  const schedule = [NotificationEvent.SCHEDULE_CONFIRMED, NotificationEvent.SCHEDULE_REMINDER, NotificationEvent.SCHEDULE_CHANGED, NotificationEvent.NO_SHOW];
-  for (const use of emailUses) assert.equal(use.variables.includes("schedule_date"), schedule.includes(use.key), use.key);
-  assert.equal(emailUses.some(({ variables }) => variables.includes("documents_result")), false);
-  assert.ok(getEmailUse(AuthPurpose.CONTACT_CHANGED).variables.includes("changed_fields"));
-  for (const use of [RESET, AuthPurpose.VERIFY_EMAIL, AuthPurpose.REQUEST_TRACKING]) {
-    for (const name of ["subject", "message", "code", "validade", "validity_minutes"]) {
-      assert.ok(getEmailUse(use).variables.includes(name), `${use} must carry ${name}`);
-    }
-  }
-  assert.equal(emailUses.some(({ variables }) => variables.includes("temporary_password")), false);
 });
 
 test("stored templates and switches keep only known uses, and an explicit false survives the password default", () => {

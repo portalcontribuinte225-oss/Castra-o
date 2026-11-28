@@ -13,6 +13,20 @@ export const NotificationEvent = Object.freeze({
   REQUEST_REJECTED: "request_rejected",
 });
 
+export const NoticeField = Object.freeze({
+  PROTOCOL: "protocol",
+  SCHEDULE_DATE: "schedule_date",
+  SCHEDULE_TIME: "schedule_time",
+  SCHEDULE_LOCATION_NAME: "schedule_location_name",
+  SCHEDULE_ADDRESS: "schedule_address",
+  SCHEDULE_CONFIRMED: "schedule_confirmed",
+  TRACKING_URL: "tracking_url",
+  DOCUMENT_NAME: "document_name",
+  DOCUMENT_STATUS: "document_status",
+  REQUEST_TYPE: "request_type",
+  REJECTION_REASON: "rejection_reason",
+});
+
 export const NotificationLabel = Object.freeze({
   [NotificationEvent.REQUEST_REGISTERED]: "Solicitação registrada",
   [NotificationEvent.DOCUMENTS_REVIEWED]: "Análise de documentos",

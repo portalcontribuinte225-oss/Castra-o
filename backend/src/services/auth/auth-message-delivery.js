@@ -1,5 +1,5 @@
 import { AuthCodeAction, AuthPurpose, AUTH_CHALLENGE_SECONDS, isAuthCode } from "../../../../shared/auth-contract.js";
-import { NotificationChannel, NotificationLabel, DeliveryStatus, DeliveryCode } from "../../../../shared/notification-contract.js";
+import { NotificationChannel, DeliveryStatus, DeliveryCode } from "../../../../shared/notification-contract.js";
 import { EmailVariable } from "../../../../shared/email-uses-contract.js";
 import { sendEmailTemplate } from "../email.js";
 import { loadEmailIdentityParams } from "../email-identity.js";
@@ -39,22 +39,7 @@ function codeMinutes(expiresAt) {
 
 // The data that changed, as the notice names it ("e-mail", "telefone"); the contact the tutor just confirmed.
 function changedFieldsText(input) {
-  return (Array.isArray(input.changedFields) ? input.changedFields : []).join(", ") || "contato";
-}
-
-function emailParameters(input) {
-  const common = { [EmailVariable.TO_NAME]: input.user?.name || "Tutor", [EmailVariable.PURPOSE]: input.purpose,
-    [EmailVariable.SUBJECT]: NotificationLabel[input.purpose] };
-  if (input.purpose === AuthPurpose.CONTACT_CHANGED) {
-    const changed = changedFieldsText(input);
-    return { ...common, [EmailVariable.CHANGED_FIELDS]: changed,
-      [EmailVariable.MESSAGE]: `Seus dados cadastrais foram atualizados. Informações alteradas: ${changed}. Se você não reconhece essa alteração, entre em contato com nossa equipe.` };
-  }
-  const minutes = codeMinutes(input.expiresAt);
-  const validity = `${minutes} ${minutes === "1" ? "minuto" : "minutos"}`;
-  return { ...common, [EmailVariable.CODE]: input.code,
-    [EmailVariable.VALIDITY]: validity, [EmailVariable.VALIDITY_MINUTES]: minutes,
-    [EmailVariable.MESSAGE]: `Use o código ${input.code} para ${AuthCodeAction[input.purpose]}. Válido por ${validity}. Não compartilhe este código.` };
+  return Array.isArray(input.changedFields) ? input.changedFields.join(", ") : "";
 }
 
 function whatsappComponents(input) {
@@ -94,13 +79,21 @@ async function tryEmail(input, dependencies, { platform = false } = {}) {
   if (municipalityId && !(await dependencies.consumeQuota(NotificationChannel.EMAIL, municipalityId)).allowed) {
     return unavailable(input.purpose, NotificationChannel.EMAIL, DeliveryCode.QUOTA_UNAVAILABLE);
   }
-  const sent = await dependencies.sendEmail({ toEmail: input.email, templateId: resolved.templateId,
-    templateParams: { ...identity, ...emailParameters(input) }, expiresAt: input.expiresAt });
+  const fields = input.purpose === AuthPurpose.CONTACT_CHANGED
+    ? { [EmailVariable.CHANGED_FIELDS]: changedFieldsText(input) }
+    : { [EmailVariable.CODE]: input.code, [EmailVariable.VALIDITY_MINUTES]: codeMinutes(input.expiresAt) };
+  const sent = await dependencies.sendEmail({
+    toEmail: input.email,
+    use: input.purpose,
+    templateId: resolved.templateId,
+    templateParams: { ...identity, [EmailVariable.TO_NAME]: input.user?.name, ...fields },
+    expiresAt: input.expiresAt,
+  });
   return safeResult(input.purpose, NotificationChannel.EMAIL, sent);
 }
 
 async function trySms(input, dependencies, selected = false) {
-  const data = input.purpose === AuthPurpose.CONTACT_CHANGED ? { fields: changedFieldsText(input) }
+  const data = input.purpose === AuthPurpose.CONTACT_CHANGED ? { fields: changedFieldsText(input) || "contato" }
     : { code: input.code, minutes: codeMinutes(input.expiresAt) };
   const sent = await dependencies.sendSms({ municipalityId: input.municipalityId, use: input.purpose, phone: input.phone, data,
     messageId: input.challengeId, expiresAt: input.expiresAt });

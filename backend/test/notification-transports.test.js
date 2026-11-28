@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createEmailSender, sendNotificationEmail } from "../src/services/email.js";
+import { createEmailSender } from "../src/services/email.js";
 import { sendWhatsappTemplateComponents } from "../src/services/whatsapp.js";
 import { buildBodyComponents } from "../src/services/notifications/whatsapp-template-parameters.js";
 import { DeliveryStatus, DeliveryCode, NotificationEvent } from "../../shared/notification-contract.js";
@@ -10,35 +10,27 @@ clearServerCredentials();
 
 const emailAccount = { serviceId: "test-service", publicKey: "test-public", privateKey: "test-private" };
 const loadAccount = async () => emailAccount;
-const emailInput = { toEmail: "citizen@example.com", templateId: "notice-template", templateParams: { protocol: "1/2026" } };
+const emailInput = { toEmail: "citizen@example.com", use: NotificationEvent.COMPLETED, templateId: "notice-template", templateParams: { protocol: "1/2026" } };
 
-test("EmailJS uses an explicit notification template and sanitizes content", async () => {
+test("EmailJS uses the selected template, recipient and only the variables of its use", async () => {
   const sender = createEmailSender({ loadAccount, fetchImpl: async (_url, options) => {
     const body = JSON.parse(options.body);
     assert.equal(body.template_id, "notice-template");
     assert.equal(body.template_params.protocol, "1/2026");
     assert.equal(body.template_params.to_email, "citizen@example.com");
-    assert.equal(body.template_params.code, undefined);
-    assert.equal(JSON.stringify(body.template_params).includes("secret-key"), false);
+    assert.equal(body.template_params.schedule_date, undefined);
+    assert.equal(body.template_params.subject, undefined);
+    assert.equal(body.template_params.message, undefined);
+    assert.equal(body.template_params.internal_token, undefined);
+    assert.equal(body.template_params.to_name, "");
     assert.ok(options.signal instanceof AbortSignal);
     return { ok: true };
   } });
-  const result = await sendNotificationEmail({ toEmail: emailInput.toEmail, templateId: emailInput.templateId, event: NotificationEvent.COMPLETED,
-    request: { protocol: "1/2026", internal_token: "secret-key", documents: [{ message: "private reason" }] } }, sender);
+  const result = await sender({ ...emailInput, templateParams: {
+    ...emailInput.templateParams, to_email: "other@example.com", schedule_date: "20/11/2026", subject: "Old subject",
+    message: "Old message", internal_token: "secret-key",
+  } });
   assert.equal(result.status, DeliveryStatus.SENT);
-});
-
-test("agenda notification content contains readable date, slot and location", async () => {
-  await sendNotificationEmail({ toEmail: "citizen@example.com", templateId: "notice", event: NotificationEvent.SCHEDULE_CHANGED,
-    request: { protocol: "1/2026", schedule_date: "2026-11-20", schedule_location_name: "Centro", schedule_address: "Rua A", workflow_data: { scheduleSlotTime: "09:15" } },
-  }, async ({ templateParams }) => {
-    assert.match(templateParams.message, /20\/11\/2026/);
-    assert.match(templateParams.message, /09:15/);
-    assert.match(templateParams.message, /Centro/);
-    assert.match(templateParams.message, /em Centro\. Protocolo: 1\/2026\./);
-    assert.equal(templateParams.schedule_address, "Rua A", "the address still reaches the template as its own variable");
-    return { status: DeliveryStatus.SENT };
-  });
 });
 
 test("EmailJS gate reserves at most one next slot with a bounded wait", async () => {
@@ -59,11 +51,12 @@ test("EmailJS gate reserves at most one next slot with a bounded wait", async ()
   assert.equal(sent, 3);
 });
 
-test("missing email credentials/template never call a provider", async () => {
+test("missing email credentials, template or known use never call a provider", async () => {
   const sender = createEmailSender({ loadAccount: async () => ({}), fetchImpl: async () => { assert.fail("provider must not be contacted"); } });
   assert.equal((await sender(emailInput)).status, DeliveryStatus.SKIPPED);
   const configured = createEmailSender({ loadAccount, fetchImpl: async () => { assert.fail("provider must not be contacted"); } });
   assert.equal((await configured({ ...emailInput, templateId: "" })).status, DeliveryStatus.SKIPPED);
+  assert.equal((await configured({ ...emailInput, use: "unknown" })).code, DeliveryCode.NOT_CONFIGURED);
 });
 
 test("email errors and rate limits never return raw provider bodies", async () => {
@@ -84,24 +77,6 @@ test("transport failures keep finite diagnostic codes", async () => {
   ]) {
     const sender = createEmailSender({ loadAccount, fetchImpl });
     assert.equal((await sender(emailInput)).code, expected);
-  }
-});
-
-test("every notice carries its full text, the new subject and, for the no-show, the date of the missed visit", async () => {
-  const request = { protocol: "1/2026", schedule_date: "2026-11-20", schedule_location_name: "Centro", workflow_data: { scheduleTime: "09:15" } };
-  const expected = {
-    [NotificationEvent.SCHEDULE_CONFIRMED]: ["Agendamento confirmado", "Seu agendamento foi confirmado em 20/11/2026, às 09:15, em Centro. Protocolo: 1/2026."],
-    [NotificationEvent.NO_SHOW]: ["Não comparecimento", "Registramos não comparecimento no atendimento em 20/11/2026, às 09:15, em Centro. Para mais informações, fale com nossa equipe. Protocolo: 1/2026."],
-    [NotificationEvent.COMPLETED]: ["Atendimento concluído", "Seu atendimento foi concluído. Protocolo: 1/2026."],
-    [NotificationEvent.REQUEST_REJECTED]: ["Solicitação indeferida", "Seu pedido de procedimento (protocolo 1/2026) foi analisado e não foi aprovado. Se tiver dúvidas, fale com a equipe do município."],
-  };
-  for (const [event, [subject, message]] of Object.entries(expected)) {
-    await sendNotificationEmail({ toEmail: "citizen@example.com", templateId: "notice", event, request }, async ({ templateParams }) => {
-      assert.equal(templateParams.subject, subject);
-      assert.equal(templateParams.message, message);
-      assert.equal("documents_result" in templateParams, false, "no notice carries the review of documents");
-      return { status: DeliveryStatus.SENT };
-    });
   }
 });
 
@@ -166,58 +141,4 @@ test("an incomplete account, the private key included, never reaches the provide
     assert.equal(result.code, DeliveryCode.NOT_CONFIGURED);
   }
   assert.equal((await createEmailSender({ fetchImpl })(emailInput)).code, DeliveryCode.NOT_CONFIGURED, "no account in the server's variables");
-});
-
-test("agenda notices carry date, time and place as separate variables next to the municipality identity", async () => {
-  const request = { protocol: "1/2026", tutor_name: "Maria", schedule_date: "2026-11-20", schedule_location_name: "Centro", schedule_address: "Rua A",
-    workflow_data: { scheduleSlotTime: "09:15" } };
-  const identityParams = { municipality_name: "Test Town", municipality_brasao_url: "https://system.example.test/brasao" };
-  await sendNotificationEmail({ toEmail: "citizen@example.com", templateId: "notice", event: NotificationEvent.SCHEDULE_CONFIRMED, request, identityParams },
-    async ({ templateParams }) => {
-      assert.equal(templateParams.schedule_date, "20/11/2026");
-      assert.equal(templateParams.schedule_time, "09:15");
-      assert.equal(templateParams.schedule_location_name, "Centro");
-      assert.equal(templateParams.schedule_address, "Rua A");
-      assert.equal(templateParams.municipality_name, "Test Town");
-      assert.equal(templateParams.municipality_brasao_url, "https://system.example.test/brasao");
-      assert.equal(templateParams.protocol, "1/2026");
-      assert.equal(templateParams.event, NotificationEvent.SCHEDULE_CONFIRMED);
-      return { status: DeliveryStatus.SENT };
-    });
-  await sendNotificationEmail({ toEmail: "citizen@example.com", templateId: "notice", event: NotificationEvent.COMPLETED, request },
-    async ({ templateParams }) => {
-      assert.equal(Object.hasOwn(templateParams, "schedule_date"), false);
-      assert.equal(templateParams.to_name, "Solicitante");
-      return { status: DeliveryStatus.SENT };
-    });
-});
-
-test("the rejection e-mail tells the reason the staff chose and nothing of the internal note", async () => {
-  const request = { protocol: "1/2026", workflow_data: { rejectionReason: "Fora da área de atendimento", rejectionNote: "private staff note" } };
-  await sendNotificationEmail({ toEmail: "citizen@example.com", templateId: "notice", event: NotificationEvent.REQUEST_REJECTED, request }, async ({ templateParams }) => {
-    assert.equal(templateParams.subject, "Solicitação indeferida");
-    assert.equal(templateParams.message, "Seu pedido de procedimento (protocolo 1/2026) foi analisado e não foi aprovado. Motivo: Fora da área de atendimento. Se tiver dúvidas, fale com a equipe do município.");
-    assert.equal(templateParams.rejection_reason, "Fora da área de atendimento");
-    assert.doesNotMatch(JSON.stringify(templateParams), /private staff note/);
-    return { status: DeliveryStatus.SENT };
-  });
-});
-
-test("document review and accreditation rejection supply the fields of their own reusable templates", async () => {
-  const documentRequest = { protocol: "1/2026", document_notice: { document: "Identidade", documentStatus: "Precisa de correção" },
-    documents: [{ review: { note: "private detail" } }] };
-  await sendNotificationEmail({ toEmail: "citizen@example.com", toName: "Ana", templateId: "notice",
-    event: NotificationEvent.DOCUMENTS_REVIEWED, request: documentRequest }, async ({ templateParams }) => {
-    assert.deepEqual([templateParams.to_name, templateParams.protocol, templateParams.document_name, templateParams.document_status],
-      ["Ana", "1/2026", "Identidade", "Precisa de correção"]);
-    assert.doesNotMatch(JSON.stringify(templateParams), /private detail/);
-    return { status: DeliveryStatus.SENT };
-  });
-  await sendNotificationEmail({ toEmail: "contact@example.com", templateId: "notice", event: NotificationEvent.REQUEST_REJECTED,
-    request: { notification_request_type: "credenciamento" } }, async ({ templateParams }) => {
-    assert.equal(templateParams.request_identification, "Seu pedido de credenciamento");
-    assert.equal(templateParams.protocol, "");
-    assert.doesNotMatch(templateParams.message, /protocolo/);
-    return { status: DeliveryStatus.SENT };
-  });
 });

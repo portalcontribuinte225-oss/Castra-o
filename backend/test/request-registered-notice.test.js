@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { DeliveryStatus, NotificationChannel, NotificationEvent } from "../../shared/notification-contract.js";
 import { buildAccessPath, buildAccessUrl, readAccessLink } from "../../shared/request-access-contract.js";
-import { buildNotificationMessage } from "../src/services/notifications/notification-message.js";
+import { buildWhatsappNoticeText } from "../src/services/notifications/notification-message.js";
 import { loadAccessLink, notifyRequestRegistered } from "../src/services/notify-request-registered.js";
 
 const MUNICIPALITY = "11111111-1111-4111-8111-111111111111";
@@ -33,11 +33,11 @@ test("the access link is the public address with the municipality, never the pro
   assert.equal(readAccessLink(undefined), null);
 });
 
-test("the notice gives the protocol, the visit, that it is under analysis and the link, by e-mail and WhatsApp alike", () => {
+test("the WhatsApp notice gives the protocol, the visit, that it is under analysis and the link", () => {
   const request = registeredRequest({ access_link: { url: URL } });
-  const message = (input) => buildNotificationMessage(EVENT, input).message;
+  const message = (input) => buildWhatsappNoticeText(EVENT, input);
   const text = `Solicitação registrada. Protocolo: 000123/2026. Horário solicitado em 20/11/2026, às 09:00, em Unidade Municipal. Sua solicitação está em análise. Para acompanhar com o protocolo, acesse: ${URL}`;
-  assert.deepEqual(buildNotificationMessage(EVENT, request), { subject: "Solicitação registrada", message: text });
+  assert.equal(message(request), text);
   assert.equal(message(registeredRequest({ schedule_date: null, access_link: null, schedule_location_name: "", workflow_data: {} })), "Solicitação registrada. Protocolo: 000123/2026. Sua solicitação está em análise.");
   assert.equal(message(registeredRequest({ schedule_location_name: "", workflow_data: {} })),
     "Solicitação registrada. Protocolo: 000123/2026. Horário solicitado em 20/11/2026. Sua solicitação está em análise.");

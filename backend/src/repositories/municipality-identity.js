@@ -3,7 +3,7 @@ import { pool } from "../db/index.js";
 // The identity a municipality puts on its e-mails. Its images (large data URLs) are not loaded here, only whether each one exists.
 export async function loadMunicipalityIdentity(municipalityId, database = pool) {
   const { rows } = await database.query(
-    `SELECT id, name, department_name, contact, email, address, updated_at, (COALESCE(brasao, '') <> '') AS has_brasao,
+    `SELECT id, name, department_name, contact, email, updated_at, (COALESCE(brasao, '') <> '') AS has_brasao,
             (COALESCE(department_logo, '') <> '') AS has_department_logo
        FROM municipalities WHERE id = $1`,
     [municipalityId],

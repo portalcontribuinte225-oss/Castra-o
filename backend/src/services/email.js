@@ -1,6 +1,5 @@
 import { DeliveryStatus, DeliveryCode } from "../../../shared/notification-contract.js";
 import { EmailVariable, getEmailUse } from "../../../shared/email-uses-contract.js";
-import { buildNotificationMessage, resolveNoticeField } from "./notifications/notification-message.js";
 import { deliveryFailure } from "./notifications/delivery-result.js";
 import { isEmailAccountConfigured, readEmailAccount } from "./email-account.js";
 
@@ -10,9 +9,10 @@ export function createEmailSender({ fetchImpl = (...args) => globalThis.fetch(..
 } = {}) {
   let lastStartedAt = -Infinity;
   let nextSlotReserved = false;
-  return async function sendEmailTemplate({ toEmail, templateId, templateParams, expiresAt }) {
+  return async function sendEmailTemplate({ toEmail, use, templateId, templateParams, expiresAt }) {
     const account = await loadAccount();
-    if (!isEmailAccountConfigured(account) || !templateId) {
+    const template = getEmailUse(use);
+    if (!isEmailAccountConfigured(account) || !templateId || !template) {
       return deliveryFailure(DeliveryStatus.SKIPPED, DeliveryCode.NOT_CONFIGURED);
     }
     if (!toEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(toEmail)) {
@@ -36,11 +36,12 @@ export function createEmailSender({ fetchImpl = (...args) => globalThis.fetch(..
       return deliveryFailure(DeliveryStatus.SKIPPED, DeliveryCode.PREPARATION_FAILED);
     }
     lastStartedAt = now();
+    const values = { ...templateParams, [EmailVariable.TO_EMAIL]: toEmail };
     const body = {
       service_id: account.serviceId,
       template_id: templateId,
       user_id: account.publicKey,
-      template_params: { ...templateParams, [EmailVariable.TO_EMAIL]: toEmail },
+      template_params: Object.fromEntries(template.variables.map((name) => [name, values[name] ?? ""])),
       accessToken: account.privateKey,
     };
     try {
@@ -61,22 +62,3 @@ export function createEmailSender({ fetchImpl = (...args) => globalThis.fetch(..
 }
 
 export const sendEmailTemplate = createEmailSender();
-
-// The agenda notices also carry date, time and place as separate variables, taken from the same safe whitelist WhatsApp uses.
-export async function sendNotificationEmail({ toEmail, toName, event, request, templateId, identityParams = {} }, sender = sendEmailTemplate) {
-  const { subject, message } = buildNotificationMessage(event, request);
-  const requestFields = Object.fromEntries((getEmailUse(event)?.requestFields || []).map((name) => [name, resolveNoticeField(name, request)]));
-  return sender({
-    toEmail,
-    templateId,
-    templateParams: {
-      ...identityParams,
-      [EmailVariable.TO_NAME]: toName || "Solicitante",
-      [EmailVariable.EVENT]: event,
-      [EmailVariable.PROTOCOL]: request.protocol || "",
-      [EmailVariable.SUBJECT]: subject,
-      [EmailVariable.MESSAGE]: message,
-      ...requestFields,
-    },
-  });
-}

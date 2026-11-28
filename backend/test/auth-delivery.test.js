@@ -78,7 +78,10 @@ test("new e-mail verification cannot be redirected to a phone or old contact", a
   await deliverAuthMessage({ ...f.input, purpose: AuthPurpose.VERIFY_EMAIL, email: "new@example.test", emailVerified: false }, f.dependencies);
   assert.equal(f.calls.some(([type]) => type === "whatsapp"), false);
   assert.deepEqual(f.calls.filter(([type]) => type === "quota"), [["quota", NotificationChannel.EMAIL, "municipality-a"]]);
-  assert.equal(f.calls.find(([type]) => type === "email")[1].toEmail, "new@example.test");
+  const email = f.calls.find(([type]) => type === "email")[1];
+  assert.equal(email.toEmail, "new@example.test");
+  assert.equal(email.use, AuthPurpose.VERIFY_EMAIL);
+  assert.equal(email.templateParams.code, "012345");
 });
 
 test("an e-mail spends the municipality's e-mail contract and is not sent when there is none, while the platform staff recovery spends nothing", async () => {
@@ -162,9 +165,9 @@ test("a changed contact is told by the phone chain with e-mail as the reserve", 
   const reserve = fixture(); reserve.dependencies.loadWhatsappConfig = async () => ({ active: false });
   const viaEmail = await deliverAuthMessage({ ...reserve.input, purpose: AuthPurpose.CONTACT_CHANGED, code: undefined, channel: undefined, changedFields: ["telefone"] }, reserve.dependencies);
   assert.deepEqual(viaEmail.map(({ channel }) => channel), [NotificationChannel.WHATSAPP, NotificationChannel.EMAIL]);
-  const params = reserve.calls.find(([type]) => type === "email")[1].templateParams;
-  assert.equal(params.changed_fields, "telefone");
-  assert.equal(params.message, "Seus dados cadastrais foram atualizados. Informações alteradas: telefone. Se você não reconhece essa alteração, entre em contato com nossa equipe.");
+  const email = reserve.calls.find(([type]) => type === "email")[1];
+  assert.equal(email.use, AuthPurpose.CONTACT_CHANGED);
+  assert.deepEqual(email.templateParams, { to_name: "Tutor", municipality_name: "Test Town", changed_fields: "telefone" });
 });
 
 test("a municipal e-mail use that is switched off is skipped with the channel-disabled code and nothing is sent", async () => {
@@ -177,21 +180,15 @@ test("a municipal e-mail use that is switched off is skipped with the channel-di
   assert.equal(f.calls.some(([type]) => type === "email" || type === "identity"), false);
 });
 
-test("the reset e-mail carries the municipality identity and keeps the variable names templates already use", async () => {
+test("the reset e-mail supplies the code and its validity, along with the municipal identity", async () => {
   const f = fixture();
   await deliverAuthMessage({ ...f.input, channel: NotificationChannel.EMAIL, phone: "" }, f.dependencies);
   const sent = f.calls.find(([type]) => type === "email")[1];
   assert.equal(sent.templateId, "email_password_reset");
+  assert.equal(sent.use, AuthPurpose.PASSWORD_RESET);
   assert.deepEqual(f.calls.find(([type]) => type === "emailTemplate"), ["emailTemplate", "municipality-a", AuthPurpose.PASSWORD_RESET]);
   assert.deepEqual(f.calls.find(([type]) => type === "identity"), ["identity", "municipality-a"]);
-  const { templateParams } = sent;
-  assert.deepEqual([templateParams.code, templateParams.validade, templateParams.validity_minutes],
-    ["012345", "10 minutos", "10"]);
-  assert.equal(Object.hasOwn(templateParams, "codigo"), false);
-  assert.equal(Object.hasOwn(templateParams, "codigo_recuperacao"), false);
-  assert.deepEqual([templateParams.to_name, templateParams.purpose, templateParams.municipality_name], ["Tutor", AuthPurpose.PASSWORD_RESET, "Test Town"]);
-  assert.equal(templateParams.subject, "Recuperação de senha");
-  assert.equal(templateParams.message, "Use o código 012345 para redefinir sua senha. Válido por 10 minutos. Não compartilhe este código.");
+  assert.deepEqual(sent.templateParams, { to_name: "Tutor", municipality_name: "Test Town", code: "012345", validity_minutes: "10" });
 });
 
 test("a malformed or expired recovery code never reaches any provider", async () => {
@@ -292,7 +289,7 @@ test("email admission delay cannot release a recovery code that expired while wa
   let sends = 0;
   const sender = createEmailSender({ loadAccount: async () => ({ serviceId: "test", publicKey: "test", privateKey: "test" }),
     now: () => current, wait: async (delay) => { current += delay; }, fetchImpl: async () => { sends += 1; return { ok: true }; } });
-  const input = { toEmail: "test@example.test", templateId: "test", templateParams: { code: "123456" } };
+  const input = { toEmail: "test@example.test", use: AuthPurpose.PASSWORD_RESET, templateId: "test", templateParams: { code: "123456" } };
   assert.equal((await sender(input)).status, DeliveryStatus.SENT);
   assert.equal((await sender({ ...input, expiresAt: new Date(current + 250) })).code, DeliveryCode.PREPARATION_FAILED);
   assert.equal(sends, 1);
@@ -308,6 +305,7 @@ test("the access code goes only by the chosen channel, to the destination the us
   const sent = f.calls.find(([type]) => type === "email")[1];
   assert.equal(sent.toEmail, "citizen@example.test");
   assert.equal(sent.templateId, "email_request_tracking");
+  assert.equal(sent.use, AuthPurpose.REQUEST_TRACKING);
   assert.equal(sent.templateParams.code, "123456");
   assert.equal(f.calls.some(([type, channel]) => type === "whatsapp" || type === "sms" || (type === "quota" && channel !== NotificationChannel.EMAIL)), false);
 

@@ -1,4 +1,4 @@
-import { NotificationEvent, NotificationLabel } from "./notification-contract.js";
+import { NoticeField, NotificationEvent, NotificationLabel } from "./notification-contract.js";
 import { AuthPurpose } from "./auth-contract.js";
 
 export const WHATSAPP_ACTIVE_TEMPLATES_CONFIG_KEY = "whatsapp_active_templates";
@@ -15,21 +15,21 @@ export const WHATSAPP_TEMPLATE_PREFIX = "castracao_";
 
 export const WhatsappTemplateField = Object.freeze({
   TUTOR_NAME: "tutor_name",
-  PROTOCOL: "protocol",
-  SCHEDULE_DATE: "schedule_date",
-  SCHEDULE_TIME: "schedule_time",
-  SCHEDULE_LOCATION_NAME: "schedule_location_name",
-  SCHEDULE_ADDRESS: "schedule_address",
+  PROTOCOL: NoticeField.PROTOCOL,
+  SCHEDULE_DATE: NoticeField.SCHEDULE_DATE,
+  SCHEDULE_TIME: NoticeField.SCHEDULE_TIME,
+  SCHEDULE_LOCATION_NAME: NoticeField.SCHEDULE_LOCATION_NAME,
+  SCHEDULE_ADDRESS: NoticeField.SCHEDULE_ADDRESS,
   SCHEDULE_ADDRESS_URL: "schedule_address_url",
   ANIMAL_NAME: "animal_name",
   SPECIES: "species",
   CITY: "city",
   NOTIFICATION_MESSAGE: "notification_message",
-  DOCUMENT_NAME: "document_name",
-  DOCUMENT_STATUS: "document_status",
-  REQUEST_TYPE: "request_type",
+  DOCUMENT_NAME: NoticeField.DOCUMENT_NAME,
+  DOCUMENT_STATUS: NoticeField.DOCUMENT_STATUS,
+  REQUEST_TYPE: NoticeField.REQUEST_TYPE,
   REQUEST_IDENTIFICATION: "request_identification",
-  REJECTION_REASON: "rejection_reason",
+  REJECTION_REASON: NoticeField.REJECTION_REASON,
   GUIDANCE: "guidance",
 });
 

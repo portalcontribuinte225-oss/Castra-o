@@ -116,11 +116,11 @@ test("discovery sends nothing; explicit choice sends one code, enforces cooldown
   assert.equal(f.messages.length, 1); assert.equal(f.messages[0].template_params.to_email, user.profile_email);
   assert.equal(new Date(sent.body.expiresAt) - new Date(sent.body.retryAt), 540000);
   assert.equal((await f.request("/auth/forgot-password", { method: "POST", body })).status, 429);
-  const code = f.messages[0].template_params.code;
-  const params = f.messages[0].template_params;
+  const { code, validity_minutes: validity, ...identity } = f.messages[0].template_params;
   assert.match(code, /^\d{6}$/);
-  assert.equal(params.subject, "Recuperação de senha");
-  assert.match(params.message, new RegExp(`Use o código ${code} para redefinir sua senha`));
+  assert.equal(validity, "10");
+  assert.deepEqual(Object.keys(identity), ["to_email", "to_name", "municipality_name", "municipality_brasao_url", "department_name",
+    "department_logo_url", "municipality_contact", "municipality_email"]);
   assert.deepEqual(sent.body.delivery, [{ channel: NotificationChannel.EMAIL, status: "sent" }]);
   assert.equal(Object.hasOwn(sent.body, "code"), false);
   assert.equal((await f.request("/auth/reset-password", { method: "POST", body: { ...context, challengeId: sent.body.challengeId,

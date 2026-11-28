@@ -1,5 +1,4 @@
-import { WhatsappTemplateField } from "../../../../shared/whatsapp-templates-contract.js";
-import { resolveNoticeField } from "./notification-message.js";
+import { whatsappNoticeFields } from "./notification-message.js";
 
 const MAX_PARAMETER_LENGTH = 1024;
 const EMPTY_PARAMETER = "não informado";
@@ -11,14 +10,14 @@ function parameterText(value) {
 
 // `fields` is the field of each numbered variable, as the template was configured or in the use's own order: parameter n receives fields[n - 1].
 export function buildBodyComponents(fields, request) {
-  const parameters = fields.map((item) => ({ type: "text", text: parameterText(resolveNoticeField(item, request)) }));
+  const values = whatsappNoticeFields(request);
+  const parameters = fields.map((field) => ({ type: "text", text: parameterText(Object.hasOwn(values, field) ? values[field] : "") }));
   return parameters.length ? [{ type: "body", parameters }] : [];
 }
 
 // What each field shows in the preview of a template being configured, from the same example request the test send uses.
 export function previewFieldValues() {
-  const request = previewRequest();
-  return Object.fromEntries(Object.values(WhatsappTemplateField).map((field) => [field, resolveNoticeField(field, request)]));
+  return whatsappNoticeFields(previewRequest());
 }
 
 export function previewRequest() {

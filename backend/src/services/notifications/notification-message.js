@@ -1,4 +1,4 @@
-import { NotificationEvent, NotificationLabel, rejectionReasonText } from "../../../../shared/notification-contract.js";
+import { NoticeField, NotificationEvent, rejectionReasonText } from "../../../../shared/notification-contract.js";
 import { RequestKind, RequestStatus } from "../../../../shared/request-contract.js";
 import { DocumentReviewStatus, RequestDocumentStage } from "../../../../shared/document-reuse-contract.js";
 import { displayScheduleDate } from "../../../../shared/schedule-contract.js";
@@ -9,14 +9,27 @@ const requestTypeNames = new Map([
   [RequestKind.TRANSFER, "troca de tutor"],
   [RequestKind.COMPLAINT, "denúncia"],
 ]);
+const rejectionGuidance = "Se tiver dúvidas, fale com a equipe do município.";
+const whatsappFieldDefaults = Object.freeze({
+  [NoticeField.SCHEDULE_DATE]: "data a confirmar",
+  [NoticeField.SCHEDULE_TIME]: "hora a confirmar",
+  [NoticeField.SCHEDULE_LOCATION_NAME]: "local a confirmar",
+  [NoticeField.SCHEDULE_ADDRESS]: "endereço a confirmar",
+  [NoticeField.DOCUMENT_NAME]: "Documento",
+  [NoticeField.DOCUMENT_STATUS]: "Analisado",
+  [NoticeField.REJECTION_REASON]: "o pedido não atende aos critérios de atendimento",
+});
 
 export function rejectionNoticeFields(request) {
   const kind = typeof request.request_type === "string" && request.request_type.trim();
   const type = request.notification_request_type || requestTypeNames.get(kind)
     || (kind && kind !== RequestKind.PROCEDURE ? kind : "procedimento");
   const reason = rejectionReasonText(request.workflow_data || request.workflowData);
-  const identification = `Seu pedido de ${type}${request.protocol ? ` (protocolo ${request.protocol})` : ""}`;
-  return { type, reason, identification, guidance: "Se tiver dúvidas, fale com a equipe do município." };
+  return { type, reason };
+}
+
+function requestIdentification(type, protocol) {
+  return `Seu pedido de ${type}${protocol ? ` (protocolo ${protocol})` : ""}`;
 }
 
 export function documentReviewNotice(documents, documentStage) {
@@ -43,30 +56,47 @@ export function notificationSchedule(request) {
   };
 }
 
-// Template fields only expose the request details that are safe to include in a notice.
-export function resolveNoticeField(field, request) {
+function registrationNoticeDetails(request) {
+  return { confirmed: request.status === RequestStatus.SCHEDULED, trackingUrl: request.access_link?.url };
+}
+
+// Only request data that can be sent to the applicant is available to templates.
+export function notificationRequestFields(request) {
   const { date, time, location } = notificationSchedule(request);
-  const rejection = rejectionNoticeFields(request);
+  const { type, reason } = rejectionNoticeFields(request);
+  const { confirmed, trackingUrl } = registrationNoticeDetails(request);
+  return {
+    [NoticeField.PROTOCOL]: request.protocol,
+    [NoticeField.SCHEDULE_DATE]: date,
+    [NoticeField.SCHEDULE_TIME]: time,
+    [NoticeField.SCHEDULE_LOCATION_NAME]: location,
+    [NoticeField.SCHEDULE_ADDRESS]: request.schedule_address || request.scheduleAddress,
+    [NoticeField.SCHEDULE_CONFIRMED]: confirmed,
+    [NoticeField.TRACKING_URL]: trackingUrl,
+    [NoticeField.DOCUMENT_NAME]: request.document_notice?.document,
+    [NoticeField.DOCUMENT_STATUS]: request.document_notice?.documentStatus,
+    [NoticeField.REQUEST_TYPE]: type,
+    [NoticeField.REJECTION_REASON]: reason,
+  };
+}
+
+export function whatsappNoticeFields(request) {
+  const data = notificationRequestFields(request);
   const values = {
+    ...data,
     [WhatsappTemplateField.TUTOR_NAME]: request.tutor_name || "Solicitante",
-    [WhatsappTemplateField.PROTOCOL]: request.protocol,
-    [WhatsappTemplateField.SCHEDULE_DATE]: date || "data a confirmar",
-    [WhatsappTemplateField.SCHEDULE_TIME]: time || "hora a confirmar",
-    [WhatsappTemplateField.SCHEDULE_LOCATION_NAME]: location || "local a confirmar",
-    [WhatsappTemplateField.SCHEDULE_ADDRESS]: request.schedule_address || request.scheduleAddress || "endereço a confirmar",
     [WhatsappTemplateField.SCHEDULE_ADDRESS_URL]: request.schedule_address_url || request.scheduleAddressUrl || "link indisponível",
     [WhatsappTemplateField.ANIMAL_NAME]: request.animal_name || "animal",
     [WhatsappTemplateField.SPECIES]: request.species || "espécie não informada",
     [WhatsappTemplateField.CITY]: request.city || request.schedule_municipality || "município não informado",
     [WhatsappTemplateField.NOTIFICATION_MESSAGE]: request.notification_message || "Há uma atualização na solicitação.",
-    [WhatsappTemplateField.DOCUMENT_NAME]: request.document_notice?.document || "Documento",
-    [WhatsappTemplateField.DOCUMENT_STATUS]: request.document_notice?.documentStatus || "Analisado",
-    [WhatsappTemplateField.REQUEST_TYPE]: rejection.type,
-    [WhatsappTemplateField.REQUEST_IDENTIFICATION]: rejection.identification,
-    [WhatsappTemplateField.REJECTION_REASON]: rejection.reason || "o pedido não atende aos critérios de atendimento",
-    [WhatsappTemplateField.GUIDANCE]: rejection.guidance,
+    [WhatsappTemplateField.REQUEST_IDENTIFICATION]: requestIdentification(data[NoticeField.REQUEST_TYPE], data[NoticeField.PROTOCOL]),
+    [WhatsappTemplateField.GUIDANCE]: rejectionGuidance,
   };
-  return Object.hasOwn(values, field) ? String(values[field] ?? "") : "";
+  for (const [field, fallback] of Object.entries(whatsappFieldDefaults)) {
+    values[field] ||= fallback;
+  }
+  return Object.fromEntries(Object.values(WhatsappTemplateField).map((field) => [field, String(values[field] ?? "")]));
 }
 
 function visit({ date, time, location }) {
@@ -75,20 +105,19 @@ function visit({ date, time, location }) {
 
 function registeredNoticeText(request, protocol) {
   const schedule = visit(notificationSchedule(request));
-  const confirmed = request.status === RequestStatus.SCHEDULED;
+  const { confirmed, trackingUrl } = registrationNoticeDetails(request);
   const appointment = schedule ? ` ${confirmed ? "Agendamento confirmado" : "Horário solicitado"}${schedule}.` : "";
   const review = confirmed ? "" : " Sua solicitação está em análise.";
-  const link = request.access_link?.url;
-  const access = link
-    ? ` Para acompanhar com o protocolo, acesse: ${link}` : "";
+  const access = trackingUrl ? ` Para acompanhar com o protocolo, acesse: ${trackingUrl}` : "";
   return `Solicitação registrada. Protocolo: ${protocol}.${appointment}${review}${access}`;
 }
 
-const texts = Object.freeze({
+const whatsappNoticeTexts = Object.freeze({
   [NotificationEvent.REQUEST_REGISTERED]: registeredNoticeText,
   [NotificationEvent.DOCUMENTS_REVIEWED]: (request, protocol) => {
-    const document = resolveNoticeField(WhatsappTemplateField.DOCUMENT_NAME, request);
-    const status = resolveNoticeField(WhatsappTemplateField.DOCUMENT_STATUS, request);
+    const fields = whatsappNoticeFields(request);
+    const document = fields[NoticeField.DOCUMENT_NAME];
+    const status = fields[NoticeField.DOCUMENT_STATUS];
     return `Há uma atualização na análise dos documentos da sua solicitação ${protocol}. ${document} · ${status}. Acesse o sistema para acompanhar sua solicitação.`;
   },
   [NotificationEvent.SCHEDULE_CONFIRMED]: (request, protocol) => `Seu agendamento foi confirmado${visit(notificationSchedule(request))}. Protocolo: ${protocol}.`,
@@ -97,16 +126,13 @@ const texts = Object.freeze({
   [NotificationEvent.NO_SHOW]: (request, protocol) => `Registramos não comparecimento no atendimento${visit(notificationSchedule(request))}. Para mais informações, fale com nossa equipe. Protocolo: ${protocol}.`,
   [NotificationEvent.COMPLETED]: (_request, protocol) => `Seu atendimento foi concluído. Protocolo: ${protocol}.`,
   [NotificationEvent.REQUEST_REJECTED]: (request) => {
-    const { identification, reason, guidance } = rejectionNoticeFields(request);
-    return `${identification} foi analisado e não foi aprovado.${reason ? ` Motivo: ${reason}.` : ""} ${guidance}`;
+    const { type, reason } = rejectionNoticeFields(request);
+    return `${requestIdentification(type, request.protocol)} foi analisado e não foi aprovado.${reason ? ` Motivo: ${reason}.` : ""} ${rejectionGuidance}`;
   },
 });
 
-// E-mail and WhatsApp templates with a message variable receive the same complete notice.
-export function buildNotificationMessage(event, request) {
+// Existing WhatsApp templates can map a numbered variable to the complete notice.
+export function buildWhatsappNoticeText(event, request) {
   const protocol = String(request.protocol || "");
-  return {
-    subject: NotificationLabel[event] || "Atualização da solicitação",
-    message: texts[event]?.(request, protocol) || `Há uma atualização na solicitação. Protocolo: ${protocol}.`,
-  };
+  return whatsappNoticeTexts[event]?.(request, protocol) || `Há uma atualização na solicitação. Protocolo: ${protocol}.`;
 }

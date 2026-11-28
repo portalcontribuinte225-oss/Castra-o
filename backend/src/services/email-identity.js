@@ -1,14 +1,11 @@
 import { EmailImageStatus } from "../../../shared/email-contract.js";
-import { EMAIL_IDENTITY_VARIABLES, EmailVariable } from "../../../shared/email-uses-contract.js";
+import { EmailVariable } from "../../../shared/email-uses-contract.js";
 import { loadMunicipalityIdentity } from "../repositories/municipality-identity.js";
 import { MunicipalityImage, hasMunicipalityImage, municipalityImageUrl } from "./municipality-images.js";
 import { readPublicUrl } from "./public-url.js";
 
-const MAX_NAME_LENGTH = 200;
-const MAX_ADDRESS_LENGTH = 300;
-const emptyIdentity = Object.freeze(Object.fromEntries(EMAIL_IDENTITY_VARIABLES.map((name) => [name, ""])));
-
-const text = (value, max) => String(value ?? "").trim().slice(0, max);
+const MAX_IDENTITY_TEXT_LENGTH = 200;
+const text = (value) => String(value ?? "").trim().slice(0, MAX_IDENTITY_TEXT_LENGTH);
 
 function imageStatus(identity, image, publicUrl) {
   if (!hasMunicipalityImage(identity, image)) return EmailImageStatus.MISSING;
@@ -17,22 +14,21 @@ function imageStatus(identity, image, publicUrl) {
 
 // The identity is cosmetic: when it cannot be read the message still goes, just without it.
 export async function loadEmailIdentityParams(municipalityId, { database, env = process.env } = {}) {
-  if (!municipalityId) return { ...emptyIdentity };
+  if (!municipalityId) return {};
   try {
     const identity = await loadMunicipalityIdentity(municipalityId, database);
-    if (!identity) return { ...emptyIdentity };
+    if (!identity) return {};
     const publicUrl = readPublicUrl(env).url;
     return {
-      [EmailVariable.MUNICIPALITY_NAME]: text(identity.name, MAX_NAME_LENGTH),
+      [EmailVariable.MUNICIPALITY_NAME]: text(identity.name),
       [EmailVariable.MUNICIPALITY_BRASAO_URL]: municipalityImageUrl(identity, MunicipalityImage.BRASAO, publicUrl),
-      [EmailVariable.DEPARTMENT_NAME]: text(identity.department_name, MAX_NAME_LENGTH),
+      [EmailVariable.DEPARTMENT_NAME]: text(identity.department_name),
       [EmailVariable.DEPARTMENT_LOGO_URL]: municipalityImageUrl(identity, MunicipalityImage.DEPARTMENT_LOGO, publicUrl),
-      [EmailVariable.MUNICIPALITY_CONTACT]: text(identity.contact, MAX_NAME_LENGTH),
-      [EmailVariable.MUNICIPALITY_EMAIL]: text(identity.email, MAX_NAME_LENGTH),
-      [EmailVariable.MUNICIPALITY_ADDRESS]: text(identity.address, MAX_ADDRESS_LENGTH),
+      [EmailVariable.MUNICIPALITY_CONTACT]: text(identity.contact),
+      [EmailVariable.MUNICIPALITY_EMAIL]: text(identity.email),
     };
   } catch {
-    return { ...emptyIdentity };
+    return {};
   }
 }
 
@@ -41,8 +37,8 @@ export async function loadEmailIdentitySummary(municipalityId, publicUrl, { data
   const identity = await loadMunicipalityIdentity(municipalityId, database);
   if (!identity) return null;
   return {
-    name: text(identity.name, MAX_NAME_LENGTH),
-    departmentName: text(identity.department_name, MAX_NAME_LENGTH),
+    name: text(identity.name),
+    departmentName: text(identity.department_name),
     brasao: imageStatus(identity, MunicipalityImage.BRASAO, publicUrl),
     departmentLogo: imageStatus(identity, MunicipalityImage.DEPARTMENT_LOGO, publicUrl),
   };

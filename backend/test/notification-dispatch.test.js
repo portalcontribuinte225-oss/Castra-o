@@ -2,8 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { setImmediate } from "node:timers/promises";
 import { dispatchNotification } from "../src/services/notifications/dispatch-notification.js";
-import { buildNotificationMessage } from "../src/services/notifications/notification-message.js";
+import { createEmailSender } from "../src/services/email.js";
 import { NotificationEvent, NotificationChannel, DeliveryStatus, DeliveryCode } from "../../shared/notification-contract.js";
+import { RequestStatus } from "../../shared/request-contract.js";
 import { getWhatsappUse, WhatsappTemplateField, templateFields } from "../../shared/whatsapp-templates-contract.js";
 import { buildSmsText } from "../../shared/sms-messages-contract.js";
 import { getSmsUse } from "../../shared/sms-uses-contract.js";
@@ -43,6 +44,15 @@ function fixture() {
   return { calls, request, active, dependencies };
 }
 
+function captureEmails(f) {
+  const emails = [];
+  f.dependencies.sendEmail = createEmailSender({
+    loadAccount: () => ({ serviceId: "test-service", publicKey: "test-public", privateKey: "test-private" }),
+    fetchImpl: async (_url, { body }) => { emails.push(JSON.parse(body)); return { ok: true }; },
+  });
+  return emails;
+}
+
 const texts = (components) => components[0].parameters.map(({ text }) => text);
 const sent = (event, channel) => ({ event, channel, status: DeliveryStatus.SENT });
 const ran = (f, kind) => f.calls.some(([name]) => name === kind);
@@ -51,21 +61,40 @@ const SCHEDULE_CONFIRMED = NotificationEvent.SCHEDULE_CONFIRMED;
 const smsOff = { status: DeliveryStatus.SKIPPED, code: DeliveryCode.CHANNEL_DISABLED };
 
 test("all request notices are defined across the three channels and resolve an independent payload for each one", async () => {
+  const visit = { schedule_date: "20/11/2026", schedule_time: "09:00", schedule_location_name: "Unidade Municipal" };
+  const appointment = { ...visit, schedule_address: "Rua A" };
+  const details = {
+    [NotificationEvent.REQUEST_REGISTERED]: { ...visit, schedule_confirmed: false, tracking_url: "" },
+    [NotificationEvent.DOCUMENTS_REVIEWED]: { document_name: "Identidade", document_status: "Precisa de correção" },
+    [SCHEDULE_CONFIRMED]: appointment,
+    [NotificationEvent.SCHEDULE_REMINDER]: appointment,
+    [NotificationEvent.SCHEDULE_CHANGED]: appointment,
+    [NotificationEvent.NO_SHOW]: visit,
+    [NotificationEvent.COMPLETED]: {},
+    [NotificationEvent.REQUEST_REJECTED]: { request_type: "procedimento", rejection_reason: "" },
+  };
   for (const event of Object.values(NotificationEvent)) {
     const f = fixture();
+    const emails = captureEmails(f);
     assert.ok(getSmsUse(event), `SMS use: ${event}`);
     const email = getEmailUse(event);
     const whatsapp = getWhatsappUse(event);
     assert.ok(email && whatsapp, event);
     f.active[event] = `castracao_${whatsapp.namePart}`;
+    f.request.schedule_address = "Rua A";
+    f.request.document_notice = { document: "Identidade", documentStatus: "Precisa de correção" };
 
     const results = await dispatchNotification({ event, request: f.request }, f.dependencies);
     assert.deepEqual(results, Object.values(NotificationChannel).map((channel) => sent(event, channel)), event);
-    const sentEmail = f.calls.find(([name]) => name === "email")[1];
-    assert.equal(sentEmail.templateId, `email_${event}`);
-    const notice = buildNotificationMessage(event, sentEmail.request);
-    assert.equal(notice.subject, email.label);
-    assert.ok(notice.message.includes(f.request.protocol), event);
+    assert.equal(emails.length, 1, event);
+    const [{ template_id: id, template_params: params }] = emails;
+    assert.equal(id, `email_${event}`);
+    assert.deepEqual(Object.keys(params), email.variables, event);
+    assert.deepEqual(params, {
+      to_email: "citizen@example.com", to_name: "Maria", municipality_name: "Test Town", municipality_brasao_url: "",
+      department_name: "", department_logo_url: "", municipality_contact: "", municipality_email: "", protocol: "123/2026",
+      ...details[event],
+    }, event);
     const sentSms = f.calls.find(([name]) => name === "sms")[1];
     assert.ok(buildSmsText(sentSms.use, sentSms.data).includes(f.request.protocol), event);
     const [, settings, , components] = f.calls.find(([name]) => name === "whatsapp");
@@ -81,9 +110,10 @@ test("a notice goes out by every channel the municipality uses, each on its own,
   assert.deepEqual(f.calls.filter(([kind]) => ["email", "whatsapp", "sms"].includes(kind)).map(([kind]) => kind).sort(), ["email", "sms", "whatsapp"]);
   const email = f.calls.find(([kind]) => kind === "email")[1];
   assert.equal(email.toEmail, "citizen@example.com");
-  assert.equal(email.toName, "Maria");
+  assert.equal(email.use, SCHEDULE_CONFIRMED);
+  assert.equal(email.templateParams.to_name, "Maria");
   assert.equal(email.templateId, `email_${SCHEDULE_CONFIRMED}`);
-  assert.deepEqual(email.identityParams, { municipality_name: "Test Town" });
+  assert.equal(email.templateParams.municipality_name, "Test Town");
   assert.equal(f.calls.find(([kind]) => kind === "whatsapp")[2], "48999999999");
   assert.deepEqual(f.calls.filter(([kind]) => kind === "quota").sort(), [["quota", NotificationChannel.EMAIL, "municipality-a"], ["quota", NotificationChannel.WHATSAPP, "municipality-a"]]);
   assert.deepEqual(f.calls.find(([kind]) => kind === "template"), ["template", "municipality-a", SCHEDULE_CONFIRMED]);
@@ -99,9 +129,25 @@ test("the reminder uses the existing Meta template order and sends tomorrow's vi
   assert.equal(settings.templateName, "lembrete_agendamento_procedimento");
   assert.deepEqual(texts(components), ["Maria", "123/2026", "20/11/2026", "09:00", "Unidade Municipal"]);
   const [, email] = f.calls.find(([name]) => name === "email");
-  assert.match(buildNotificationMessage(event, email.request).message, /amanhã em 20\/11\/2026, às 09:00/);
+  assert.deepEqual([email.templateParams.schedule_date, email.templateParams.schedule_time], ["20/11/2026", "09:00"]);
   const [, sms] = f.calls.find(([name]) => name === "sms");
   assert.match(buildSmsText(sms.use, sms.data), /amanhã \(20\/11\/2026\), às 09:00/);
+});
+
+test("the registration e-mail can distinguish optional visit details, confirmation and the tracking URL", async () => {
+  const trackingUrl = "https://castracao.example.test/?m=test-town&acessar";
+  for (const [overrides, expected] of [
+    [{ access_link: { url: trackingUrl } }, ["20/11/2026", "09:00", "Unidade Municipal", false, trackingUrl]],
+    [{ status: RequestStatus.SCHEDULED }, ["20/11/2026", "09:00", "Unidade Municipal", true, ""]],
+    [{ schedule_date: null, schedule_location_name: "", workflow_data: { followUp: { enabled: true, email: "citizen@example.com" } } },
+      ["", "", "", false, ""]],
+  ]) {
+    const f = fixture();
+    const emails = captureEmails(f);
+    await dispatchNotification({ event: NotificationEvent.REQUEST_REGISTERED, request: { ...f.request, ...overrides } }, f.dependencies);
+    const [{ template_params: params }] = emails;
+    assert.deepEqual([params.schedule_date, params.schedule_time, params.schedule_location_name, params.schedule_confirmed, params.tracking_url], expected);
+  }
 });
 
 test("a pending e-mail does not delay WhatsApp or SMS", async () => {
@@ -351,6 +397,7 @@ test("dispatcher preserves only known finite transport codes and replaces unsafe
 
 test("a rejection reaches every channel in use with its reason, and never the staff's internal note", async () => {
   const f = fixture();
+  const emails = captureEmails(f);
   const event = NotificationEvent.REQUEST_REJECTED;
   f.active[event] = "castracao_solicitacao_indeferida";
   f.request.workflow_data = { ...f.request.workflow_data, rejectionReason: "Tutor não localizado", rejectionNote: "private staff note" };
@@ -361,7 +408,18 @@ test("a rejection reaches every channel in use with its reason, and never the st
   assert.deepEqual(texts(whatsapp[3]), ["123/2026", "Seu pedido de procedimento (protocolo 123/2026) foi analisado e não foi aprovado. Motivo: Tutor não localizado. Se tiver dúvidas, fale com a equipe do município."]);
   const sms = f.calls.find(([kind]) => kind === "sms")[1];
   assert.deepEqual([sms.use, sms.phone, sms.data.reason, sms.data.protocol], [event, "48999999999", "Tutor não localizado", "123/2026"]);
-  assert.doesNotMatch(JSON.stringify([whatsapp, sms]), /private staff note/);
+  const [{ template_params: params }] = emails;
+  assert.deepEqual([params.request_type, params.protocol, params.rejection_reason], ["procedimento", "123/2026", "Tutor não localizado"]);
+  assert.doesNotMatch(JSON.stringify([whatsapp, sms, params]), /private staff note/);
+});
+
+test("the rejection e-mail also covers accreditation without a protocol or a stated reason", async () => {
+  const f = fixture();
+  const emails = captureEmails(f);
+  await dispatchNotification({ event: NotificationEvent.REQUEST_REJECTED,
+    request: { ...f.request, protocol: undefined, notification_request_type: "credenciamento" } }, f.dependencies);
+  const [{ template_params: params }] = emails;
+  assert.deepEqual([params.request_type, params.protocol, params.rejection_reason], ["credenciamento", "", ""]);
 });
 
 test("a request without follow-up is not notified on any channel", async () => {

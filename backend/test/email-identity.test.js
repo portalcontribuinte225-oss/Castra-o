@@ -2,7 +2,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { loadEmailIdentityParams, loadEmailIdentitySummary } from "../src/services/email-identity.js";
 import { EmailImageStatus } from "../../shared/email-contract.js";
-import { EMAIL_IDENTITY_VARIABLES } from "../../shared/email-uses-contract.js";
 import { fakeEmailDatabase } from "./fixtures/email-config-db.js";
 import { clearServerCredentials } from "./fixtures/server-credentials.js";
 
@@ -18,7 +17,6 @@ const town = {
   name: "  Test Town  ", department_name: "Animal Department", contact: "(48) 3000-0000", email: "town@example.test", address: "Main Street, 1",
   brasao: "data:image/png;base64,AAAA", department_logo: "data:image/png;base64,BBBB", updated_at: UPDATED,
 };
-const empty = Object.fromEntries(EMAIL_IDENTITY_VARIABLES.map((name) => [name, ""]));
 const link = (path) => `${PUBLIC_URL}/api/public/municipalities/${MUNICIPALITY}/${path}?v=${UPDATED.getTime()}`;
 
 function fixture(municipality = town) {
@@ -33,7 +31,6 @@ test("the municipality identity becomes trimmed template variables with versione
     department_logo_url: link("department-logo"),
     municipality_contact: "(48) 3000-0000",
     municipality_email: "town@example.test",
-    municipality_address: "Main Street, 1",
   });
 });
 
@@ -52,18 +49,17 @@ test("an image the municipality does not keep has an empty link, without the pub
 });
 
 test("no municipality, an unknown one or an unreadable database yield empty identity, never an error or another municipality", async () => {
-  assert.deepEqual(await loadEmailIdentityParams(null, { database: fixture(), env: ENV }), empty);
-  assert.deepEqual(await loadEmailIdentityParams(OTHER, { database: fixture(), env: ENV }), empty);
+  assert.deepEqual(await loadEmailIdentityParams(null, { database: fixture(), env: ENV }), {});
+  assert.deepEqual(await loadEmailIdentityParams(OTHER, { database: fixture(), env: ENV }), {});
   const broken = { query: async () => { throw new Error("database secret detail"); } };
-  assert.deepEqual(await loadEmailIdentityParams(MUNICIPALITY, { database: broken }), empty);
+  assert.deepEqual(await loadEmailIdentityParams(MUNICIPALITY, { database: broken }), {});
 });
 
 test("values are bounded so a long registration cannot flood a template", async () => {
-  const long = fixture({ ...town, name: "N".repeat(500), address: "A".repeat(900), contact: "C".repeat(500) });
+  const long = fixture({ ...town, name: "N".repeat(500), contact: "C".repeat(500) });
   const params = await loadEmailIdentityParams(MUNICIPALITY, { database: long, env: ENV });
   assert.equal(params.municipality_name.length, 200);
   assert.equal(params.municipality_contact.length, 200);
-  assert.equal(params.municipality_address.length, 300);
 });
 
 test("the municipal screen learns whether the brasão and the department logo will reach the e-mail", async () => {

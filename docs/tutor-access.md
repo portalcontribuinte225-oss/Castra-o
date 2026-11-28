@@ -22,11 +22,10 @@ Os templates de e-mail são globais: a conta do EmailJS vem das variáveis do se
 | `request_tracking` | Código de primeiro acesso enviado pelo canal escolhido ao contato do tutor que está na solicitação |
 | `contact_changed` | Aviso de alteração ao contato anterior confirmado |
 
-E-mail usa a conta global do EmailJS e o mesmo controle de admissão do envio operacional. Parâmetros:
+Escreva o assunto e o corpo no painel do EmailJS e preencha **To Email** com `{{to_email}}`. A coluna **Variáveis** da aba E-mail mostra os campos de cada template a partir do mesmo [catálogo usado no envio](../shared/email-uses-contract.js).
 
-- Comuns: `to_email`, `to_name`, `purpose` e a identidade do município (`municipality_name`, `municipality_brasao_url`, `department_name`, `municipality_contact`, `municipality_email`, `municipality_address`). O brasão sai por uma rota pública (`/api/public/municipalities/:id/brasao`) e depende do endereço público do sistema (`APP_PUBLIC_URL`, nas variáveis do servidor).
-- Para e-mails com código, `{{subject}}` traz o assunto e `{{message}}` traz a mensagem completa com o código e a validade. Use `{{code}}` para inserir o código em um texto próprio. A validade está disponível em `{{validade}}` e `{{validity_minutes}}`. Antes de publicar esta alteração, atualize os templates do EmailJS que usam `{{codigo}}` ou `{{codigo_recuperacao}}` para usar `{{code}}`.
-- O aviso de contato alterado fornece `subject`, `message` e `changed_fields`.
+- Os templates recebem o nome do destinatário e a identidade municipal quando disponíveis. Os links públicos do brasão e do logo dependem de `APP_PUBLIC_URL`.
+- Nos e-mails com código, use `{{code}}` e `{{validity_minutes}}` para informar o código e sua validade em minutos. O aviso de contato alterado recebe `{{changed_fields}}`.
 
 A recuperação de senha de equipe global (sem município) usa o template global de `password_reset`, sem interruptor. Sem a conta ou o template, o e-mail fica indisponível. Não editar `.env` para esta configuração.
 
@@ -69,6 +68,8 @@ Tutores atendidos no balcão que nunca acessarem ficam sem conta, de propósito.
 
 O evento `request_registered` sai após o cadastro público ou no balcão, quando o solicitante aceitou os avisos (`followUp.enabled === true`). E-mail e WhatsApp usam o protocolo, o horário solicitado quando houver reserva e a situação da análise. Quando há endereço público configurado, o aviso de um procedimento elegível inclui um link para acompanhar pelo protocolo. O SMS informa o protocolo e a situação da análise. As tentativas ficam no histórico.
 
+No EmailJS, `schedule_confirmed` indica se o agendamento já foi confirmado. Use seções condicionais para exibir apenas os dados de agendamento preenchidos e o botão de acompanhamento quando `tracking_url` tiver valor.
+
 ## Entrada e recuperação
 
 - O botão público **Entrar** abre o acesso da equipe. **Animal já cadastrado** e **Acessar minha área** abrem o login de tutor.
@@ -99,7 +100,7 @@ Em **Minhas solicitações**, o tutor usa **Enviar documento corrigido** para su
 
 O indeferimento do pedido inteiro usa a situação **Indeferida** e aciona **Solicitação indeferida**. A migration de `requests.status` deve ser aplicada com autorização explícita antes de escrever a nova situação no ambiente.
 
-**Campos dos avisos.** No EmailJS, **Análise de documentos** inclui `to_name`, `protocol`, `document_name` e `document_status`. O padrão do WhatsApp segue a mesma ordem, com `tutor_name` no primeiro campo. Vincule `castracao_documentos_analisados` conforme os campos do modelo cadastrado. Para **Solicitação indeferida**, `request_identification` reúne tipo e protocolo quando houver. Os demais campos são `request_type`, `rejection_reason` e `guidance`. Configure o link fixo do sistema no template do canal. O SMS usa o texto curto do catálogo.
+**Campos dos avisos.** No EmailJS, **Análise de documentos** recebe `document_name` e `document_status`. **Solicitação indeferida** recebe `request_type` e `rejection_reason`. Use `protocol` quando disponível. No WhatsApp, vincule `castracao_documentos_analisados` conforme os campos do modelo cadastrado. O campo `request_identification` do WhatsApp reúne tipo e protocolo quando houver. O SMS usa o texto curto do catálogo.
 
 ## SMSMais em Configurações → Integrações → SMS
 
@@ -109,7 +110,7 @@ O token nunca é gravado no banco nem devolvido, nem em parte. Trocar o token no
 
 **Usos.** Os três canais oferecem 12 mensagens na mesma ordem. Solicitação registrada, Análise de documentos, Agendamento confirmado, Lembrete de procedimento, Agendamento alterado, Não comparecimento, Atendimento concluído, Solicitação indeferida, Recuperação de senha, Confirmação de contato, Primeiro acesso e Contato alterado. Cada mensagem tem um interruptor por município em `sms_active_uses` (`PUT /sms/uses/active`, auditado como `SMS_USE_UPDATE`). Só a recuperação de senha vem ligada. Ligar um uso exige o SMS integrado. Cada aviso sai em paralelo pelos canais ativados que têm integração, cota e contato consentido. O formulário pede telefone quando o WhatsApp ou o SMS está disponível no município.
 
-**Lembrete de procedimento.** O backend procura procedimentos confirmados para o dia seguinte a cada 15 minutos, das 9h às 20h no horário de Brasília. Cada visita da solicitação recebe uma tentativa por canal ativo, registrada antes do envio para evitar duplicatas. No SMS, ative a mensagem. No e-mail, configure o ID de um template do EmailJS que aceite `{{subject}}` e `{{message}}` e ative a mensagem. No WhatsApp, sincronize e ative o template aprovado `lembrete_agendamento_procedimento`. Os campos padrão são, em ordem, nome do tutor, protocolo, data, horário e local.
+**Lembrete de procedimento.** O backend procura procedimentos confirmados para o dia seguinte a cada 15 minutos, das 9h às 20h no horário de Brasília. Cada visita da solicitação recebe uma tentativa por canal ativo, registrada antes do envio para evitar duplicatas. No SMS, ative a mensagem. No e-mail, configure o ID do template e use as variáveis de data, horário, unidade e endereço indicadas na aba E-mail. No WhatsApp, sincronize e ative o template aprovado `lembrete_agendamento_procedimento`. Os campos padrão do WhatsApp são, em ordem, nome do tutor, protocolo, data, horário e local.
 
 **Textos.** Os SMS são definidos em `shared/sms-messages-contract.js` e começam pelo nome do município. Com acentos, cada SMS leva até 70 caracteres. Textos maiores seguem em partes de 67, com limite de três partes. Os modelos de código exigem seis dígitos válidos e informam a validade. A recuperação envia, por exemplo, `Içara: use o código 123456 para redefinir sua senha. Válido por 10 minutos. Não compartilhe.`
 
