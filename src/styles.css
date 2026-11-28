@@ -7060,7 +7060,8 @@ main {
 }
 
 .prm-modal,
-.prm-dialog {
+.prm-dialog,
+.prm-history-timeline {
   --prm-line: #dfe6ee;
   --prm-green: #087a54;
   --prm-mint: #ebfaf3;

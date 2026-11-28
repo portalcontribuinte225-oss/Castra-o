@@ -26,7 +26,7 @@ export function ProcessHistoryTimeline({ events, dateOnly = false }: { events: P
     groups.set(day, group);
   }
   return (
-    <section aria-label="Linha do tempo do processo">
+    <section className="prm-history-timeline" aria-label="Linha do tempo do processo">
       <h3 className="prm-history-heading">Histórico do processo</h3>
       {[...groups].map(([day, entries]) => (
         <section key={day} className="prm-history-day">

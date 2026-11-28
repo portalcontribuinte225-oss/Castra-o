@@ -29,6 +29,7 @@ describe("public request tracking", () => {
       { type: PublicRequestEvent.SCHEDULE_CONFIRMED, date: "2026-11-04" },
     ] } });
     expect(html).toContain("Solicitação #000123/2026 · Agendado");
+    expect(html).toContain('class="prm-history-timeline" aria-label="Linha do tempo do processo"');
     expect(html).toContain("Agendamento confirmado");
     expect(html).toContain("Data alterada");
     expect(html).toContain("4 de novembro de 2026");
