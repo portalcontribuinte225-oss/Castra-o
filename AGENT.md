@@ -11,7 +11,7 @@ Sistema de castração animal multi-prefeitura. Frontend React + Vite + TypeScri
 ## Git, PRs e deploy
 
 - Fluxo deste projeto (definido pelas skills `implementar`/`finalizar`): commit e push direto em `main`, sem `staging` e sem PR. Isso prevalece sobre qualquer menção a `staging`/PR em documentos antigos.
-- Publicação em produção exige pedido explícito. Chamar a skill `finalizar` já autoriza o commit e o push em `main` que aciona o deploy no Render. Use `[skip render]` quando o pedido for enviar somente ao GitHub.
+- Chamar a skill `finalizar` autoriza a revisão, as validações e o commit local. A skill apresenta opções numeradas após o commit. Publique em produção apenas quando o usuário autorizar o envio dos commits apresentados. O push em `main` aciona o deploy no Render. Use `[skip render]` quando o pedido for enviar somente ao GitHub.
 - Commits pequenos e focados, Conventional Commits em inglês (`feat:`, `fix:`, `refactor:`, `chore:`). Sem `git push --force` e sem reset destrutivo, salvo pedido explícito e confirmado.
 - Não commitar secrets, tokens, `.pem`, `.key`, certificados nem arquivos privados.
 - Não alterar CI/CD, Render, Dockerfiles, scripts de deploy, start/build commands, health checks ou portas sem necessidade explícita.
@@ -21,7 +21,7 @@ Sistema de castração animal multi-prefeitura. Frontend React + Vite + TypeScri
 
 ## Qualidade e validação
 
-- Para alterações de código, valide com `npm run typecheck`, `npm test`, `node --test backend/test/*.test.js` e `npm run build`. A skill `finalizar` reaproveita os resultados feitos sobre o código atual e executa os checks pendentes. Documente erros preexistentes.
+- Para alterações de código, valide com `npm run typecheck`, `npm test`, `node --test backend/test/*.test.js` e `npm run build`. A skill `finalizar` reaproveita os resultados aprovados sobre a mesma versão do código e executa os checks pendentes. Falhas em validações obrigatórias bloqueiam o commit de finalização e o push. Documente erros preexistentes.
 - Não atualize dependências nem lockfiles sem necessidade; não adicione dependência se o que já existe resolve.
 - Código novo em inglês (arquivos, pastas, funções, tipos, variáveis, enums, tabelas, colunas, migrations, testes, componentes, hooks, comentários técnicos). Código legado em português permanece; não renomeie em massa sem pedido.
 - Sem código morto, imports não usados, `TODO`/`FIXME`, gambiarras temporárias, `console.log` ou debug. Sem `as unknown as` (se inevitável, escopo mínimo e motivo documentado). Sem efeitos colaterais ocultos ou abstrações surpreendentes.
