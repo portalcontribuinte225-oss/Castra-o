@@ -108,10 +108,13 @@ describe("dashboard animals and adoption", () => {
     const requests = [
       testRequest({ origin: "INTERNA", animals: [{ species: "Gato", sex: "Fêmea", size: "Médio" }, { species: "Cão", sex: "Macho", size: "Pequeno" }] }),
       testRequest(),
+      testRequest({ origin: "WHATSAPP", animals: [] }),
       testRequest({ createdAt: "2026-01-01T10:00:00" }),
     ];
     expect(animalProfile(requests, range).species).toEqual([{ label: "Cão", value: 2 }, { label: "Gato", value: 1 }]);
-    expect(requestOrigins(requests, range).map((origin) => origin.value)).toEqual([1, 1]);
+    expect(requestOrigins(requests, range)).toEqual([
+      { label: "Formulário público", value: 1 }, { label: "WhatsApp", value: 1 }, { label: "Cadastro interno", value: 1 },
+    ]);
   });
 
   it("dates an adoption by the day of adoption and measures the time it took", () => {

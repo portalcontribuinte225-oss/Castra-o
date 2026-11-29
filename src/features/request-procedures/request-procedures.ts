@@ -1,6 +1,6 @@
 import { animalRequestTypeIds, distinctRequestTypeIds, isRequestTypeCharged } from "../../../shared/request-types-contract.js";
 import type { AnyRecord } from "../../types";
-import { getBreedOptions, findSpeciesIdByName } from "../breeds/breeds";
+import { withoutStaleBreed } from "../../../shared/breed-options-contract.js";
 
 // What one animal of a request asks for: the procedures (request types of the municipality) chosen for it.
 export function blankAnimal(): AnyRecord {
@@ -16,25 +16,9 @@ export interface BreedContext {
   speciesOptions: AnyRecord[];
 }
 
-function linkedBreedFilter(animal: AnyRecord, { requestTypes, speciesOptions }: BreedContext) {
-  const chosen = animalRequestTypeIds(animal);
-  const breedIds = [...new Set(requestTypes.filter((type) => chosen.includes(type.id)).flatMap((type) => (Array.isArray(type.breedIds) ? type.breedIds : [])))];
-  return { breedIds, speciesId: findSpeciesIdByName(speciesOptions, animal.species) };
-}
-
-// Use the procedure's choices when they are available for this species, otherwise use the municipality's species catalog.
-export function breedOptionsFor(animal: AnyRecord, context: BreedContext): AnyRecord[] {
-  const filter = linkedBreedFilter(animal, context);
-  const linked = getBreedOptions(context.breeds, filter);
-  return linked.length ? linked : getBreedOptions(context.breeds, { speciesId: filter.speciesId });
-}
-
 // Only an explicit list of linked breeds limits the choice when the procedures change.
 export function withProcedures(animal: AnyRecord, ids: string[], context: BreedContext): AnyRecord {
-  const next: AnyRecord = { ...animal, requestTypeIds: [...ids] };
-  const options = getBreedOptions(context.breeds, linkedBreedFilter(next, context));
-  const stale = next.breedType === "Definida" && options.length > 0 && !options.some((breed) => breed.name === next.breedDescription);
-  return stale ? { ...next, breedDescription: "" } : next;
+  return withoutStaleBreed({ ...animal, requestTypeIds: [...ids] }, context);
 }
 
 export function withProceduresAt(animals: AnyRecord[], index: number, ids: string[], context: BreedContext): AnyRecord[] {

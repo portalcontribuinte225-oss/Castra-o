@@ -4,7 +4,7 @@ import { AuthAudience, validateNewPassword } from "../../../shared/auth-contract
 import { DocumentReviewStatus } from "../../../shared/document-reuse-contract.js";
 import { SessionBoundary } from "./session-boundary";
 import { readSubmittedRequest, stripEphemeralCredentials, stripMunicipalityBootstrap } from "./submission-envelope";
-import { validateTutorName } from "./tutor-identity";
+import { validateTutorName } from "../../../shared/tutor-identity-contract.js";
 import { AuthEntry } from "./auth-entry";
 import type { SessionUser } from "./auth-types";
 import { challengeWindow } from "./use-auth-challenge-clock";

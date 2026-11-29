@@ -31,6 +31,7 @@ export interface AdoptionSummary {
 const ORIGIN_LABELS: Record<string, string> = {
   [RequestOrigin.PUBLIC]: "Formulário público",
   [RequestOrigin.INTERNAL]: "Cadastro interno",
+  [RequestOrigin.WHATSAPP]: "WhatsApp",
 };
 
 // Counts values typed in different ways ("Cão", " cão") as one, shown as first written; blanks count as "Não informado".
@@ -69,10 +70,10 @@ export function animalCounts(requests: AnyRecord[], range: PeriodRange): AnimalC
   return { requested: requested.length, served, microchipShare: percent(chipped, requested.length) };
 }
 
-// Where the requests of the period came from: the public form or the staff's own registration.
+// Where the requests of the period came from: the public form, WhatsApp or the staff's own registration.
 export function requestOrigins(requests: AnyRecord[], range: PeriodRange): ChartItem[] {
   const arrived = arrivedInRange(requests, range);
-  return [RequestOrigin.PUBLIC, RequestOrigin.INTERNAL].map((origin) => ({
+  return [RequestOrigin.PUBLIC, RequestOrigin.WHATSAPP, RequestOrigin.INTERNAL].map((origin) => ({
     label: ORIGIN_LABELS[origin],
     value: arrived.filter((request) => (request.origin || RequestOrigin.PUBLIC) === origin).length,
   }));

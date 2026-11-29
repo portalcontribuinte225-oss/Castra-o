@@ -5,7 +5,7 @@ import { isGlobalUser, isMasterUser, isMunicipalAdmin, isInternalUser, pickMunic
 import { logAudit, auditCtx, AUDIT_ACTIONS } from "../services/audit.js";
 import { decryptSecret, encryptSecret, encryptSecretStrict, isEncryptedSecret } from "../services/config-secret-cipher.js";
 import { prepareWhatsappCredentials, publicWhatsappConfig } from "../services/whatsapp-credentials.js";
-import { testProviderKey } from "./ai.js";
+import { testProviderKey } from "../services/documents/ai-document-validation.js";
 import { BREEDS_CONFIG_KEY } from "../services/breed-defaults.js";
 import { NEIGHBORHOODS_CONFIG_KEY, buildDefaultNeighborhoods, normalizeNeighborhoodName } from "../services/neighborhood-defaults.js";
 import { normalizeDocumentReusePolicy, validateDocumentReusePolicy } from "../../../shared/document-reuse-contract.js";

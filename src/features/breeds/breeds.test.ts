@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { findSpeciesIdByName, getBreedOptions, groupBreedsBySpecies, hasDuplicateBreedName } from "./breeds";
+import { findSpeciesIdByName, getBreedOptions } from "../../../shared/breed-options-contract.js";
+import { groupBreedsBySpecies, hasDuplicateBreedName } from "./breeds";
 import type { Breed } from "./breeds";
 
 function breed(overrides: Partial<Breed> = {}): Breed {

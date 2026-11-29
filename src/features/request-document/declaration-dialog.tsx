@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef } from "react";
 import { CloseButton } from "../../components/close-button";
-import { declarationIntro, renderDeclaration } from "./request-declaration";
+import { declarationIntro, renderDeclaration } from "../../../shared/request-declaration-contract.js";
 
 // The declaration the tutor accepts on the web, as text on the screen: the same words the requirement prints.
 export function DeclarationDialog({ municipalityName = "", tutorName = "", onClose }: { municipalityName?: string; tutorName?: string; onClose: () => void }) {

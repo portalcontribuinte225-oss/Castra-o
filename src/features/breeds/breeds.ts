@@ -1,3 +1,4 @@
+import { compareByName, isUsableBreed } from "../../../shared/breed-options-contract.js";
 import { normalizeText } from "../../utils";
 
 export interface Breed {
@@ -10,11 +11,6 @@ export interface Breed {
 
 type BreedLike = Partial<Breed>;
 
-export interface BreedOptionsFilter {
-  breedIds?: string[];
-  speciesId?: string;
-}
-
 interface SpeciesLike {
   id?: string;
   name?: string;
@@ -24,24 +20,6 @@ interface SpeciesLike {
 export interface BreedGroup<TBreed, TSpecies> {
   species: TSpecies;
   breeds: TBreed[];
-}
-
-function isUsableBreed(breed: BreedLike): boolean {
-  return breed?.active !== false && typeof breed?.name === "string" && breed.name.trim() !== "";
-}
-
-function compareByName(left: { name?: string }, right: { name?: string }): number {
-  return (left.name ?? "").localeCompare(right.name ?? "", "pt-BR", { sensitivity: "base" });
-}
-
-// Active breeds of the species, optionally limited to the linked IDs.
-export function getBreedOptions<T extends BreedLike>(breeds: T[] | null | undefined, filter: BreedOptionsFilter): T[] {
-  const { breedIds, speciesId } = filter;
-  if (!Array.isArray(breeds) || breedIds?.length === 0 || !speciesId) return [];
-  const linkedIds = breedIds && new Set(breedIds);
-  return breeds
-    .filter((breed) => isUsableBreed(breed) && breed.speciesId === speciesId && typeof breed.id === "string" && (!linkedIds || linkedIds.has(breed.id)))
-    .sort(compareByName);
 }
 
 // Active species that have at least one active breed, each with its breeds; both in alphabetical order.
@@ -58,11 +36,6 @@ export function groupBreedsBySpecies<TBreed extends BreedLike, TSpecies extends 
     }))
     .filter((group) => group.breeds.length > 0)
     .sort((left, right) => compareByName(left.species, right.species));
-}
-
-export function findSpeciesIdByName(speciesOptions: SpeciesLike[] | null | undefined, speciesName: string): string | undefined {
-  if (!Array.isArray(speciesOptions) || !speciesName) return undefined;
-  return speciesOptions.find((species) => species?.active !== false && species?.name === speciesName)?.id;
 }
 
 // A breed name already used by another breed of the same species, ignoring case, accents and the item being edited.

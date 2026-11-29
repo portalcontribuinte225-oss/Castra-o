@@ -10,7 +10,7 @@ import {
   newMunicipalPdfPage, startMunicipalPdfFlow,
 } from "../municipal-documents/municipal-pdf-blocks";
 import type { MunicipalPdfFlow, PdfField } from "../municipal-documents/municipal-pdf-blocks";
-import { DECLARATION_TITLE, RECOMMENDATIONS_TITLE, declarationIntro, renderDeclaration } from "./request-declaration";
+import { DECLARATION_TITLE, RECOMMENDATIONS_TITLE, declarationIntro, renderDeclaration } from "../../../shared/request-declaration-contract.js";
 
 const TO_DEFINE = "A definir";
 const ACCEPTANCE_TEXT = "O(a) tutor(a) declarou ciência e concordância com os termos acima ao confirmar o requerimento. O aceite ficou registrado eletronicamente e vinculado a este protocolo.";

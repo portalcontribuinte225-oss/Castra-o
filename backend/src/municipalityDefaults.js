@@ -1,4 +1,4 @@
-import { DEFAULT_MINIMUM_CONFIDENCE } from "./routes/ai.js";
+import { DEFAULT_MINIMUM_CONFIDENCE } from "./services/documents/ai-document-providers.js";
 import { BREEDS_CONFIG_KEY, buildDefaultBreeds } from "./services/breed-defaults.js";
 import { REQUEST_TYPES_CONFIG_KEY, buildDefaultRequestTypes } from "./services/request-type-defaults.js";
 import { IntegrationConfigItem } from "../../shared/config-permission-contract.js";

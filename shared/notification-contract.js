@@ -99,7 +99,7 @@ export const DeliveryCode = Object.freeze({
 });
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const isEmailAddress = (value) => typeof value === "string" && value.length <= 254 && EMAIL_PATTERN.test(value.trim());
+export const isEmailAddress = (value) => typeof value === "string" && value.length <= 254 && EMAIL_PATTERN.test(value.trim());
 const isFilled = (value) => value !== undefined && value !== null && value !== "";
 
 // The contacts of a follow-up the municipality can use: the e-mail, and the mobile phone only when it has a phone channel (WhatsApp or SMS).

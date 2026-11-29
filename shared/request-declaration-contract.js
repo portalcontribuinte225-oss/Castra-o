@@ -1,13 +1,9 @@
-// The declaration the tutor accepts on the web and signs at the counter. The form shows it and the requirement prints it, from this text.
+// The declaration the tutor accepts on the web or on WhatsApp and signs at the counter. The form, the requirement and the WhatsApp
+// Flow show it from this text.
 const MUNICIPALITY_TOKEN = "{municipality}";
 const MAX_NAME_LENGTH = 120;
 
-interface DeclarationGroup {
-  title: string;
-  items: string[];
-}
-
-const DECLARATION_GROUPS: readonly DeclarationGroup[] = [
+const DECLARATION_GROUPS = Object.freeze([
   {
     title: "CUIDADOS E AUTORIZAÇÃO",
     items: [
@@ -27,17 +23,21 @@ const DECLARATION_GROUPS: readonly DeclarationGroup[] = [
       "Estou ciente de que omissões ou informações e documentos falsos ou divergentes podem ensejar responsabilização, inclusive nos termos do art. 299 do Código Penal.",
     ],
   },
-];
+]);
 
-const DECLARATION_RECOMMENDATIONS = [
+const DECLARATION_RECOMMENDATIONS = Object.freeze([
   "Transporte felino em caixa apropriada; quando indicado, levar roupa cirúrgica ou colar elizabetano. Jejum e demais cuidados devem seguir a orientação individual fornecida pelo(a) médico(a)-veterinário(a).",
-];
+]);
 
 export const DECLARATION_TITLE = "DECLARAÇÃO DE CIÊNCIA E RESPONSABILIDADES";
 export const RECOMMENDATIONS_TITLE = "ORIENTAÇÕES PARA O DIA DO ATENDIMENTO";
 
-// The declaration for the municipality of the request: a fresh copy each time, naming it once and literally.
-export function renderDeclaration({ municipalityName = "" }: { municipalityName?: string } = {}) {
+/**
+ * The declaration for the municipality of the request: a fresh copy each time, naming it once and literally.
+ * @param {{ municipalityName?: string }} [options]
+ * @returns {{ groups: Array<{ title: string, items: string[] }>, recommendations: string[] }}
+ */
+export function renderDeclaration({ municipalityName = "" } = {}) {
   const name = String(municipalityName ?? "").replace(/\s+/g, " ").trim().slice(0, MAX_NAME_LENGTH);
   const municipality = name ? `município de ${name}` : "município";
   return {
@@ -46,7 +46,8 @@ export function renderDeclaration({ municipalityName = "" }: { municipalityName?
   };
 }
 
-export function declarationIntro(tutor = ""): string {
-  const name = tutor.trim();
+/** @returns {string} */
+export function declarationIntro(tutor = "") {
+  const name = String(tutor || "").trim();
   return `Eu${name ? `, ${name},` : ","} na condição de tutor(a) ou responsável pelos animais identificados neste requerimento, declaro, para os devidos fins, que:`;
 }

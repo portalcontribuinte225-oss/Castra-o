@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { declarationIntro, renderDeclaration } from "./request-declaration";
+import { declarationIntro, renderDeclaration } from "../../../shared/request-declaration-contract.js";
 
 const declarationText = (municipalityName?: string) => renderDeclaration({ municipalityName }).groups.flatMap(({ items }) => items).join("\n");
 

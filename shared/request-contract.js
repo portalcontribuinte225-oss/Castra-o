@@ -9,8 +9,9 @@ export function requestStatusOf(request) {
     ? RequestStatus.REJECTED : request?.status;
 }
 
-// Who registered the request: the person, on the public form, or the staff, at the counter.
-export const RequestOrigin = Object.freeze({ PUBLIC: "PUBLICA", INTERNAL: "INTERNA" });
+// Who registered the request: the person, on the public form or on WhatsApp, or the staff, at the counter. Only the staff's is internal:
+// a request made on WhatsApp follows every rule of a public one.
+export const RequestOrigin = Object.freeze({ PUBLIC: "PUBLICA", INTERNAL: "INTERNA", WHATSAPP: "WHATSAPP" });
 // The marks a request carries besides its status: assigned to someone, rescheduled, or made from an animal's microchip, death or transfer.
 export const RequestTag = Object.freeze({
   ASSIGNED: "ATRIBUIDA", RESCHEDULED: "REAGENDADA", MICROCHIP: "MICROCHIP", DEATH: "OBITO", TRANSFER: "TROCA_TUTOR",

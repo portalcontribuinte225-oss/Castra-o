@@ -5,6 +5,10 @@ export const ServerCredential = Object.freeze({
   EMAILJS_SERVICE_ID: "EMAILJS_SERVICE_ID",
   EMAILJS_PUBLIC_KEY: "EMAILJS_PUBLIC_KEY",
   EMAILJS_PRIVATE_KEY: "EMAILJS_PRIVATE_KEY",
+  // The WhatsApp Flow's endpoint: the App Secret checks the Meta's signature, the private key (PEM) opens its requests.
+  WHATSAPP_APP_SECRET: "WHATSAPP_APP_SECRET",
+  WHATSAPP_FLOW_PRIVATE_KEY: "WHATSAPP_FLOW_PRIVATE_KEY",
+  WHATSAPP_FLOW_PRIVATE_KEY_PASSPHRASE: "WHATSAPP_FLOW_PRIVATE_KEY_PASSPHRASE",
 });
 
 // Why a credential cannot be used: the variable is not set, its value has the wrong shape, or (WhatsApp) the municipality chose none.

@@ -17,7 +17,7 @@ import type { FollowUpValue } from "../request-follow-up/follow-up";
 import { useFollowUpPolicy } from "../request-follow-up/use-follow-up-policy";
 import { applyProceduresToAll, blankAnimal, duplicateAnimal, needsProcedure, procedureSignature, withProceduresAt } from "../request-procedures/request-procedures";
 import { RequestStep, requestSteps } from "../request-steps/request-steps";
-import { validateTutorName } from "../tutor-access/tutor-identity";
+import { validateTutorName } from "../../../shared/tutor-identity-contract.js";
 import { registrationContactIssues } from "../tutor-data/tutor-data";
 import { buildProcedureRequestPayload } from "./procedure-request-payload";
 import type { ProcedureRequestFormProps } from "./procedure-request-form-props";

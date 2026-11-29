@@ -71,7 +71,8 @@ export function buildRequestHistory(request, actors) {
   if (closed && !closure) events.push({ kind: "end", at: null, label: outcomeLabel(request), actor: null });
   const source = request.origin === RequestOrigin.INTERNAL ? "Atendimento interno"
     : request.animal_origin ? "Cadastro do animal"
-    : request.origin === RequestOrigin.PUBLIC ? "Formulário público" : null;
+    : request.origin === RequestOrigin.PUBLIC ? "Formulário público"
+    : request.origin === RequestOrigin.WHATSAPP ? "WhatsApp" : null;
   return [{ kind: "start", at: eventDate(request.created_at), label: "Solicitação registrada", actor: source }, ...events.sort(chronology)];
 }
 

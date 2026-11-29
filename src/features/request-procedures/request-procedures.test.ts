@@ -4,7 +4,6 @@ import {
   animalHeader,
   applyProceduresToAll,
   blankAnimal,
-  breedOptionsFor,
   duplicateAnimal,
   mergeProcedureDocuments,
   needsProcedure,
@@ -14,6 +13,7 @@ import {
   withProceduresAt,
 } from "./request-procedures";
 import type { BreedContext } from "./request-procedures";
+import { breedOptionsForAnimal } from "../../../shared/breed-options-contract.js";
 
 const castration = { id: "castration", name: "Castração", breedIds: ["poodle", "siames"] };
 const microchip = { id: "microchip", name: "Microchipagem", breedIds: ["shih-tzu"] };
@@ -36,20 +36,20 @@ describe("blankAnimal", () => {
   });
 });
 
-describe("breedOptionsFor", () => {
+describe("breedOptionsForAnimal", () => {
   it("offers the breeds linked to any procedure of the animal, of its species", () => {
-    expect(breedOptionsFor(dog({ requestTypeIds: ["castration"] }), context).map((breed) => breed.name)).toEqual(["Poodle"]);
-    expect(breedOptionsFor(dog({ requestTypeIds: ["castration", "microchip"] }), context).map((breed) => breed.name)).toEqual(["Poodle", "Shih Tzu"]);
-    expect(breedOptionsFor({ ...dog({ requestTypeIds: ["castration", "microchip"] }), species: "Felino" }, context).map((breed) => breed.name)).toEqual(["Siamês"]);
+    expect(breedOptionsForAnimal(dog({ requestTypeIds: ["castration"] }), context).map((breed) => breed.name)).toEqual(["Poodle"]);
+    expect(breedOptionsForAnimal(dog({ requestTypeIds: ["castration", "microchip"] }), context).map((breed) => breed.name)).toEqual(["Poodle", "Shih Tzu"]);
+    expect(breedOptionsForAnimal({ ...dog({ requestTypeIds: ["castration", "microchip"] }), species: "Felino" }, context).map((breed) => breed.name)).toEqual(["Siamês"]);
   });
 
   it("offers the species catalog when there are no available linked breeds", () => {
     for (const requestTypeIds of [[], ["vaccine"]]) {
-      expect(breedOptionsFor(dog({ requestTypeIds }), context).map((breed) => breed.name)).toEqual(["Poodle", "Shih Tzu"]);
+      expect(breedOptionsForAnimal(dog({ requestTypeIds }), context).map((breed) => breed.name)).toEqual(["Poodle", "Shih Tzu"]);
     }
-    expect(breedOptionsFor({ ...dog({ requestTypeIds: ["microchip"] }), species: "Felino" }, context).map((breed) => breed.name)).toEqual(["Siamês"]);
-    expect(breedOptionsFor(dog({ requestTypeIds: ["castration"] }), { ...context, breeds: [] })).toEqual([]);
-    expect(breedOptionsFor({ ...dog({ requestTypeIds: ["castration"] }), species: "" }, context)).toEqual([]);
+    expect(breedOptionsForAnimal({ ...dog({ requestTypeIds: ["microchip"] }), species: "Felino" }, context).map((breed) => breed.name)).toEqual(["Siamês"]);
+    expect(breedOptionsForAnimal(dog({ requestTypeIds: ["castration"] }), { ...context, breeds: [] })).toEqual([]);
+    expect(breedOptionsForAnimal({ ...dog({ requestTypeIds: ["castration"] }), species: "" }, context)).toEqual([]);
   });
 });
 

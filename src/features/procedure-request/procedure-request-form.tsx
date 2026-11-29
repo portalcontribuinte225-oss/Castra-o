@@ -6,6 +6,8 @@ import { DocumentPreviewModal } from "../../components/document-preview-modal";
 import { configTextareaStyle } from "../../components/ui";
 import { initialAiSettings, initialSizes, initialSpecies } from "../../domain";
 import { animalRequestTypeIds } from "../../../shared/request-types-contract.js";
+import { breedOptionsForAnimal } from "../../../shared/breed-options-contract.js";
+import { sizeWeightLabel } from "../../../shared/animal-size-contract.js";
 import { RegisteredRequestSelection } from "../registered-animals/registered-request-selection";
 import { ReusableDocumentChoices } from "../registered-animals/reusable-document-choices";
 import { ReusableDocumentPreview } from "../registered-animals/reusable-document-preview";
@@ -14,7 +16,7 @@ import { emptyFollowUp } from "../request-follow-up/follow-up";
 import { AnimalAccordionCard } from "../request-procedures/animal-accordion-card";
 import { AnimalFields } from "../request-procedures/animal-fields";
 import { RequestProcedureList } from "../request-procedures/request-procedure-list";
-import { animalHeader, breedOptionsFor, needsProcedure } from "../request-procedures/request-procedures";
+import { animalHeader, needsProcedure } from "../request-procedures/request-procedures";
 import { RequesterStep } from "../request-requester/requester-step";
 import { RequestFormLayout } from "../request-steps/request-form-layout";
 import { RequestStep } from "../request-steps/request-steps";
@@ -49,16 +51,7 @@ export function ProcedureRequestForm(props: ProcedureRequestFormProps) {
       .filter(Boolean),
   ));
   const activeSizes = sizeOptions.filter((item) => item.active !== false);
-  const sizeChoiceOptions = activeSizes.map((s) => {
-    const unit = s.weightUnit || "kg";
-    const start = parseFloat(s.weightStart ?? "");
-    const end = parseFloat(s.weightEnd ?? "");
-    let subtitle = "";
-    if (!isNaN(start) && !isNaN(end)) subtitle = `${s.weightStart}–${s.weightEnd} ${unit}`;
-    else if (!isNaN(start)) subtitle = `A partir de ${s.weightStart} ${unit}`;
-    else if (!isNaN(end)) subtitle = `Até ${s.weightEnd} ${unit}`;
-    return { value: s.name, label: s.name, subtitle };
-  });
+  const sizeChoiceOptions = activeSizes.map((s) => ({ value: s.name, label: s.name, subtitle: sizeWeightLabel(s) }));
   const animalActionColor = internalSimple ? "tw:text-[color:var(--blue)]" : "tw:text-[color:var(--ui-action)]";
   const animalActionStyle = `tw:min-w-0 tw:flex-1 tw:text-center ${animalActionColor}`;
   const uploadedPhoto = documentUploads.animal_photo;
@@ -144,7 +137,7 @@ export function ProcedureRequestForm(props: ProcedureRequestFormProps) {
                     animal={animal}
                     speciesNames={activeSpecies}
                     sizeChoices={sizeChoiceOptions}
-                    breedOptions={breedOptionsFor(animal, breedContext)}
+                    breedOptions={breedOptionsForAnimal(animal, breedContext)}
                     neighborhoodNames={neighborhoodList}
                     submitAttempted={submitAttempted}
                     internal={internalSimple}

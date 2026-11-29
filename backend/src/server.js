@@ -17,6 +17,7 @@ import municipalityRoutes from "./routes/municipalities.js";
 import auditRoutes from "./routes/audit.js";
 import whatsappRoutes from "./routes/whatsapp.js";
 import whatsappTemplateRoutes from "./routes/whatsapp-templates.js";
+import whatsappFlowRoutes from "./routes/whatsapp-flow.js";
 import smsRoutes from "./routes/sms.js";
 import emailRoutes from "./routes/email.js";
 import messageQuotaRoutes from "./routes/message-quota.js";
@@ -30,6 +31,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const distPath = path.resolve(__dirname, "../../dist");
 
 app.use(cors());
+// The WhatsApp Flow's endpoint reads its own raw body (the Meta signs it), so it comes before the JSON parser.
+app.use("/api/whatsapp/flow", whatsappFlowRoutes);
 app.use(express.json({ limit: "16mb" }));
 app.use(express.urlencoded({ extended: true, limit: "16mb" }));
 app.use("/api", (_req, res, next) => { res.setHeader("Content-Type", "application/json; charset=utf-8"); next(); });

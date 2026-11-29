@@ -3,7 +3,8 @@ import { MAX_REQUEST_JSON_BYTES } from "../../../../shared/document-reuse-contra
 
 export function documentError(message, status = 400) { return Object.assign(new Error(message), { status }); }
 
-function sniffContentType(bytes) {
+// The type a file really has, read from its first bytes, whatever its name or the sender says.
+export function sniffContentType(bytes) {
   if (bytes.subarray(0, 5).toString() === "%PDF-") return "application/pdf";
   if (bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) return "image/png";
   if (bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255) return "image/jpeg";

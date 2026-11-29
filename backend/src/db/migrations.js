@@ -363,6 +363,21 @@ const SCHEMA = `
     PRIMARY KEY (notification_id, user_id)
   );
   CREATE INDEX IF NOT EXISTS staff_notification_reads_user_idx ON staff_notification_reads (user_id, notification_id);
+
+  CREATE TABLE IF NOT EXISTS whatsapp_flow_sessions (
+    token_hash TEXT PRIMARY KEY,
+    municipality_id UUID NOT NULL REFERENCES municipalities(id) ON DELETE CASCADE,
+    phone TEXT NOT NULL,
+    progress JSONB NOT NULL DEFAULT '{}'::jsonb,
+    screen TEXT,
+    request_id UUID REFERENCES requests(id) ON DELETE SET NULL,
+    protocol TEXT,
+    expires_at TIMESTAMPTZ NOT NULL,
+    created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  );
+  CREATE INDEX IF NOT EXISTS whatsapp_flow_sessions_expiry_idx ON whatsapp_flow_sessions (expires_at);
 `;
 
 export async function runMigrations(pool = migrationPool) {
