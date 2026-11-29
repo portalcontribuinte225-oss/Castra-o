@@ -23,7 +23,7 @@ export function availabilityPeriod(preferredDate = "", now = new Date()) {
   const parts = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(preferredDate);
   const target = parts ? new Date(Number(parts[3]), Number(parts[2]) - 1, Number(parts[1])) : now;
   const from = new Date(target.getFullYear(), target.getMonth(), 1);
-  const to = new Date(from); to.setDate(to.getDate() + 89);
+  const to = new Date(target.getFullYear(), target.getMonth() + 3, 0);
   return { from: localIsoDate(from), to: localIsoDate(to) };
 }
 
@@ -51,5 +51,5 @@ export function useScheduleAvailability(municipalityId: string, preferredDate = 
     return () => { cancelled = true; };
   }, [municipalityId, from, to, excludeRequestId, attempt]);
   const current = state.key === key;
-  return { days: current ? state.days : [], loading: !current || state.loading, error: current ? state.error : "", ready: Boolean(municipalityId) && current && !state.loading && !state.error, refresh };
+  return { from, days: current ? state.days : [], loading: !current || state.loading, error: current ? state.error : "", ready: Boolean(municipalityId) && current && !state.loading && !state.error, refresh };
 }

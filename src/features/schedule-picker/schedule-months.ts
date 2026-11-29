@@ -26,14 +26,14 @@ export function getCurrentScheduleMonthKey() {
   return `${String(today.getMonth() + 1).padStart(2, "0")}/${today.getFullYear()}`;
 }
 
-function getScheduleMonthKey(dateText) {
+export function getScheduleMonthKey(dateText: string) {
   const [, month, year] = normalizeScheduleDateText(dateText).split("/");
   if (!month || !year) return "";
   return `${month}/${year}`;
 }
 
-export function buildScheduleMonths(days) {
-  const monthSet = new Set([getCurrentScheduleMonthKey()]);
+export function buildScheduleMonths(days, firstMonth = getCurrentScheduleMonthKey()) {
+  const monthSet = new Set([firstMonth]);
 
   days.forEach((day) => {
     const monthKey = getScheduleMonthKey(day.date);

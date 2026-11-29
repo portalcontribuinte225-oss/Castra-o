@@ -134,8 +134,11 @@ describe("public aggregate availability", () => {
     expect(selectScheduleOccurrence(days, "30/11/2026", "day:full")?.occurrenceKey).toBe("day:full");
     expect(selectScheduleOccurrence(days, "30/11/2026", "removed")).toBeUndefined();
   });
-  it("queries a bounded period including the mutirão date", () => {
+  it("queries three complete months starting with the mutirão month", () => {
     const period = availabilityPeriod("25/02/2027", new Date(2026, 10, 13));
-    expect(period.from).toBe("2027-02-01"); expect(period.to).toBe("2027-05-01");
+    expect(period).toEqual({ from: "2027-02-01", to: "2027-04-30" });
+  });
+  it("queries the final day of the third month across years", () => {
+    expect(availabilityPeriod("", new Date(2026, 10, 29))).toEqual({ from: "2026-11-01", to: "2027-01-31" });
   });
 });

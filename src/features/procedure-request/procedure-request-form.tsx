@@ -172,17 +172,20 @@ export function ProcedureRequestForm(props: ProcedureRequestFormProps) {
           {formStep === RequestStep.SCHEDULE && <div className="form-section">
             {availability.loading && <p role="status">Carregando vagas disponíveis...</p>}
             {availability.error && <p className="form-error" role="alert">{availability.error} <Button variant="outline" onClick={availability.refresh}>Tentar novamente</Button></p>}
-            <PublicSchedulePicker
-              external
-              internal={internalSimple}
-              scheduleDays={scheduleDays}
-              selectedDate={requestData.schedule}
-              selectedOccurrenceKey={requestData.scheduleOccurrenceKey}
-              pendingReservation={{ date: requestData.schedule, count: animals.length }}
-              onSelect={(date, occurrenceKey) => setRequestData((current) => ({ ...current, schedule: date, scheduleOccurrenceKey: occurrenceKey }))}
-              title="Escolha o melhor dia para o atendimento"
-              hint="Os dias em destaque têm vagas. Toque em um para escolher."
-            />
+            {availability.ready && (
+              <PublicSchedulePicker
+                external
+                internal={internalSimple}
+                scheduleDays={scheduleDays}
+                rangeStart={availability.from}
+                selectedDate={requestData.schedule}
+                selectedOccurrenceKey={requestData.scheduleOccurrenceKey}
+                animalCount={animals.length}
+                onSelect={(date, occurrenceKey) => setRequestData((current) => ({ ...current, schedule: date, scheduleOccurrenceKey: occurrenceKey }))}
+                title="Escolha o melhor dia para o atendimento"
+                hint="Os dias em destaque têm vagas. Toque em um para escolher."
+              />
+            )}
             {internalSimple && (
               <label className="tw:grid tw:min-w-0 tw:gap-1.5 tw:text-sm tw:font-medium tw:text-ui-text">
                 <span>Observações internas</span>
