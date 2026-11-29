@@ -21,7 +21,7 @@ export function DocumentScannerUpload({ document, upload, aiActive, onUpload, on
     : upload?.status === "approved"
     ? "Documento confirmado."
     : upload?.status === "rejected"
-    ? "Não atende ao que foi pedido. Envie de novo."
+    ? (!upload.dataUrl && upload.message) || "Não atende ao que foi pedido. Envie de novo."
     : upload?.message;
 
   const statusIcon = needsReplacement ? <AlertCircle size={16} className="doc-status-icon is-err" /> : ({

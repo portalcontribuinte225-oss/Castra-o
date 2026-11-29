@@ -24,10 +24,9 @@ export function useProcedureRequestAttachments({
 }: AttachmentOptions) {
   const [accepted, setAccepted] = useState(false);
   const [documentUploads, setDocumentUploads] = useState<AnyRecord>({});
-  const documentUploadGeneration = useRef(0);
-  const animalPhotoGeneration = useRef(0);
+  const currentUploads = useRef(new Map<string, symbol>()).current;
   const [animalPhotoLoading, setAnimalPhotoLoading] = useState(false);
-  useEffect(() => () => { documentUploadGeneration.current += 1; }, []);
+  useEffect(() => () => currentUploads.clear(), [currentUploads]);
   const [reusedDocuments, setReusedDocuments] = useState<Record<string, ReusableDocumentCandidate>>({});
   const [reusedPreview, setReusedPreview] = useState<ReusableDocumentCandidate | null>(null);
   const [previewDocument, setPreviewDocument] = useState<AnyRecord | null>(null);
@@ -56,88 +55,74 @@ export function useProcedureRequestAttachments({
     ...(documentUploads.animal_photo ? [documentUploads.animal_photo] : []),
   ];
 
+  function startUpload(documentId: string) {
+    const upload = Symbol();
+    currentUploads.set(documentId, upload);
+    return () => currentUploads.get(documentId) === upload;
+  }
+
+  function saveUpload(documentId: string, upload: AnyRecord) {
+    setDocumentUploads((current) => ({ ...current, [documentId]: upload }));
+  }
+
   async function handleDocumentFile(document: AnyRecord, file?: File) {
     if (!file) return;
-    const generation = documentUploadGeneration.current;
-    setReusedDocuments((current) => { const next = { ...current }; delete next[document.id]; return next; });
+    const documentId = document.id;
+    const isCurrentUpload = startUpload(documentId);
+    const upload = {
+      documentId,
+      documentName: document.name,
+      fileName: file.name,
+      fileType: file.type,
+      fileSize: file.size,
+    };
+    setReusedDocuments((current) => removeReusedDocument(current, documentId));
+    saveUpload(documentId, { ...upload, status: "checking", message: "Lendo arquivo..." });
 
     try {
       const normalizedDocument = normalizeDocumentType(document);
       const documentUsesAi = normalizedDocument.analysisRules?.useAi !== false;
       const shouldAnalyzeWithAi = aiSettings.active && documentUsesAi;
       const dataUrl = await readFileAsDataUrl(file);
-      if (generation !== documentUploadGeneration.current) return;
-      setDocumentUploads((current) => ({
-        ...current,
-        [normalizedDocument.id]: {
-          documentId: normalizedDocument.id,
-          documentName: normalizedDocument.name,
-          fileName: file.name,
-          fileType: file.type,
-          fileSize: file.size,
-          dataUrl,
-          status: "checking",
-          message: shouldAnalyzeWithAi ? "Analisando documento e critérios cadastrados..." : "Arquivo anexado...",
-        },
-      }));
+      if (!isCurrentUpload()) return;
+      saveUpload(documentId, {
+        ...upload,
+        dataUrl,
+        status: "checking",
+        message: shouldAnalyzeWithAi ? "Analisando documento e critérios cadastrados..." : "Arquivo anexado...",
+      });
       const result = await validateDocumentWithAI(normalizedDocument, file, aiSettings, dataUrl, municipalityId);
-      if (generation !== documentUploadGeneration.current) return;
-      setDocumentUploads((current) => ({
-        ...current,
-        [normalizedDocument.id]: {
-          documentId: normalizedDocument.id,
-          documentName: normalizedDocument.name,
-          fileName: file.name,
-          fileType: file.type,
-          fileSize: file.size,
-          dataUrl,
-          ...result,
-        },
-      }));
-    } catch (err) {
-      if (generation !== documentUploadGeneration.current) return;
-      setDocumentUploads((current) => ({
-        ...current,
-        [document.id]: {
-          documentId: document.id,
-          documentName: document.name,
-          fileName: file.name,
-          fileType: file.type,
-          fileSize: file.size,
-          status: "attached",
-          message: "Arquivo anexado.",
-          confidence: null,
-          error: true,
-        },
-      }));
+      if (isCurrentUpload()) saveUpload(documentId, { ...upload, dataUrl, ...result });
+    } catch {
+      if (!isCurrentUpload()) return;
+      saveUpload(documentId, {
+        ...upload,
+        status: DocumentReviewStatus.REJECTED,
+        message: "Não foi possível ler este arquivo. Selecione-o novamente.",
+      });
     }
   }
 
   async function handleAnimalPhotoFile(file?: File) {
     if (!file) return;
-    const generation = documentUploadGeneration.current;
-    const photoGeneration = ++animalPhotoGeneration.current;
     setReusedDocuments((current) => removeReusedDocument(current, "animal_photo"));
     removeDocumentFile("animal_photo");
+    const isCurrentPhoto = startUpload("animal_photo");
     setAnimalPhotoLoading(true);
     onPhotoError("");
-    const isCurrentPhoto = () => generation === documentUploadGeneration.current && photoGeneration === animalPhotoGeneration.current;
     try {
       const dataUrl = await readFileAsDataUrl(file);
       if (!isCurrentPhoto()) return;
-      setDocumentUploads((current) => ({
-        ...current,
-        animal_photo: {
-          documentId: "animal_photo",
-          documentName: "Foto de registro animal",
-          fileName: file.name || `foto-animal-${Date.now()}.jpg`,
-          fileType: file.type || getDataUrlMimeType(dataUrl) || "image/jpeg",
-          fileSize: file.size || 0,
-          status: "attached",
-          message: "Foto opcional anexada ao cadastro do animal.",
-          dataUrl,
-        },
-      }));
+      saveUpload("animal_photo", {
+        documentId: "animal_photo",
+        documentName: "Foto de registro animal",
+        fileName: file.name || `foto-animal-${Date.now()}.jpg`,
+        fileType: file.type || getDataUrlMimeType(dataUrl) || "image/jpeg",
+        fileSize: file.size || 0,
+        status: DocumentReviewStatus.ATTACHED,
+        message: "Foto opcional anexada ao cadastro do animal.",
+        dataUrl,
+      });
     } catch {
       if (isCurrentPhoto()) onPhotoError("Não foi possível anexar a foto do animal. Selecione o arquivo novamente ou envie sem a foto opcional.");
     } finally {
@@ -146,6 +131,8 @@ export function useProcedureRequestAttachments({
   }
 
   function removeDocumentFile(documentId: string) {
+    currentUploads.delete(documentId);
+    if (documentId === "animal_photo") setAnimalPhotoLoading(false);
     setDocumentUploads((current) => {
       const next = { ...current };
       delete next[documentId];
@@ -154,7 +141,7 @@ export function useProcedureRequestAttachments({
   }
 
   function resetForProcedureChange() {
-    documentUploadGeneration.current += 1;
+    currentUploads.clear();
     setAnimalPhotoLoading(false);
     setReusedDocuments({});
     setDocumentUploads({});
@@ -162,10 +149,6 @@ export function useProcedureRequestAttachments({
   }
 
   function selectReusableDocument(documentId: string, candidate: ReusableDocumentCandidate) {
-    if (documentId === "animal_photo") {
-      animalPhotoGeneration.current += 1;
-      setAnimalPhotoLoading(false);
-    }
     removeDocumentFile(documentId);
     setReusedDocuments((current) => ({ ...current, [documentId]: candidate }));
   }
