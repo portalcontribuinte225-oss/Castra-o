@@ -4,10 +4,11 @@ import { assertActiveMunicipality, loadMunicipalityIdentity } from "../../reposi
 import { deleteExpiredFlowSessions, deleteFlowSession, insertFlowSession, lockFlowSession, saveFlowSession } from "../../repositories/whatsapp-flow-sessions.js";
 import { isMobilePhone, onlyPhoneDigits } from "../../../../shared/phone-contract.js";
 import { FLOW_SESSION_HOURS, FlowHttpStatus } from "./flow-contract.js";
-import { BUILDER_PREVIEW_PHONE, isPreviewToken } from "./flow-builder-preview.js";
+import { BUILDER_PREVIEW_PHONE, isBuilderToken, isPreviewToken } from "./flow-builder-preview.js";
 
 const BRAZIL_PREFIX = "55";
 const invalid = (message) => Object.assign(new Error(message), { status: 400 });
+const invalidSession = () => Object.assign(new Error("Sessão do Flow inválida ou vencida."), { status: FlowHttpStatus.INVALID_TOKEN });
 const sessionExpiry = (now) => new Date(now.getTime() + FLOW_SESSION_HOURS * 3600 * 1000);
 
 export const hashFlowToken = (token) => crypto.createHash("sha256").update(String(token)).digest("hex");
@@ -45,17 +46,15 @@ async function openPreviewSession(client, tokenHash, row, { municipalityId }, no
 // the session (progress, screen, the request it registered); what it changed is saved with the answer. An unknown or expired token is
 // refused with the status the Meta expects, unless it is a token of the Flow Builder's preview and the preview is on.
 export async function runInFlowSession(token, handle, { database = pool, now = new Date(), preview } = {}) {
+  const previewSession = isPreviewToken(token, preview);
+  if (isBuilderToken(token) && !previewSession) throw invalidSession();
   const client = await database.connect();
   try {
     await client.query("BEGIN");
     const tokenHash = token ? hashFlowToken(token) : "";
-    const previewSession = isPreviewToken(token, preview);
     let row = token ? await lockFlowSession(client, tokenHash) : null;
     if (previewSession) row = await openPreviewSession(client, tokenHash, row, preview, now);
-    if (!row || new Date(row.expires_at) < now) {
-      await client.query("ROLLBACK");
-      throw Object.assign(new Error("Sessão do Flow inválida ou vencida."), { status: FlowHttpStatus.INVALID_TOKEN });
-    }
+    if (!row || new Date(row.expires_at) < now) throw invalidSession();
     const session = { tokenHash: row.token_hash, municipalityId: row.municipality_id, phone: row.phone, progress: row.progress || {},
       screen: row.screen || "", requestId: row.request_id || "", protocol: row.protocol || "", preview: previewSession };
     const { response, afterCommit } = await handle(session, client);

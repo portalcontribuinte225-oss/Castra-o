@@ -91,7 +91,7 @@ export async function handleFlowPayload(payload, deps) {
       if (action === FlowRequestAction.INIT) Object.assign(session, { progress: {}, screen: "" });
       else if (session.progress.completed) return { response: renderDone(session.progress.previewProtocol) };
     }
-    if (session.requestId) return { response: renderDone(session.protocol) };
+    if (!session.preview && session.requestId) return { response: renderDone(session.protocol) };
     let catalog;
     try {
       catalog = await deps.loadCatalog(client, session.municipalityId);

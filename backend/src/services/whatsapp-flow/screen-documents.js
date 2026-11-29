@@ -3,7 +3,7 @@ import { DocumentReviewStatus, MAX_REQUEST_DOCUMENTS } from "../../../../shared/
 import { FlowScreen, MAX_DOCUMENT_TITLE } from "./flow-contract.js";
 import { flowOptions } from "./flow-catalog.js";
 import { FlowMediaIssue, flowFileAsUpload, readFlowMedia } from "./flow-media.js";
-import { RETRY_BUTTON, RETRY_NOTICE, notice, screen, shownText, text } from "./flow-response.js";
+import { notice, retryOptions, screen, shownText, text } from "./flow-response.js";
 import { documentDefinitions, isSendable, missingRequiredDocuments, pendingDocument, procedureSignature } from "./flow-progress.js";
 
 const FORMAT_NAMES = Object.freeze({ "application/pdf": "PDF", "image/jpeg": "JPG", "image/png": "PNG", "image/gif": "GIF", "image/webp": "WEBP" });
@@ -67,7 +67,8 @@ async function receiveFile(ctx, item, definition, { analyse = true } = {}) {
   try {
     file = await readFlowMedia(item, { fetchImpl: ctx.deps.fetchImpl });
   } catch (failure) {
-    return failure.issue === FlowMediaIssue.UNAVAILABLE ? { notice: RETRY_NOTICE, retry: true } : { notice: "Não foi possível ler este arquivo. Envie de novo.", error: "Arquivo inválido" };
+    if (failure.issue === FlowMediaIssue.UNAVAILABLE) return { retry: retryOptions(ctx, "media_download_failed", failure) };
+    return { notice: "Não foi possível ler este arquivo. Envie de novo.", error: "Arquivo inválido" };
   }
   const { upload, error } = flowFileAsUpload(file, definition);
   if (error) return { notice: error, error: "Arquivo não aceito" };
@@ -86,7 +87,7 @@ export async function continueFromPhoto(ctx, steps) {
   const item = firstFile(payload.animal_photo);
   if (item) {
     const received = await receiveFile(ctx, item, PHOTO_DEFINITION, { analyse: false });
-    if (!received.upload) return renderPhoto(ctx, { message: received.notice, button: received.retry ? RETRY_BUTTON : "Continuar" });
+    if (!received.upload) return renderPhoto(ctx, received.retry ?? { message: received.notice });
     progress.photo = received.upload;
   }
   progress.documentsSignature = procedureSignature(progress.animals || []);
@@ -102,7 +103,7 @@ async function attach(ctx, definition, item, render, { missingFile = "Anexe o ar
     return render({ message: `Uma solicitação aceita até ${MAX_REQUEST_DOCUMENTS} arquivos.` });
   }
   const received = await receiveFile(ctx, item, definition);
-  if (!received.upload) return render({ message: received.notice, error: received.error || "", button: received.retry ? RETRY_BUTTON : "Continuar" });
+  if (!received.upload) return render(received.retry ?? { message: received.notice, error: received.error || "" });
   progress.documents = { ...(progress.documents || {}), [definition.id]: received.upload };
   progress.skipped = (progress.skipped || []).filter((id) => id !== definition.id);
   return null;

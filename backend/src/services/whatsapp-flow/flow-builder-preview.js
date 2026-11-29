@@ -1,6 +1,6 @@
 // The interactive preview of the Flow Builder sends its own flow_token ("flows-builder-…"), which the system never created. With the
 // preview switched on (only in a demonstration or local environment), such a token opens a test session in the demonstration
-// municipality: every rule runs, nothing the person sends is kept.
+// municipality. The completed preview keeps its own protocol in the session.
 const BUILDER_TOKEN_PATTERN = /^flows-builder-[A-Za-z0-9]{1,64}$/;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ALLOW_VARIABLE = "WHATSAPP_FLOW_ALLOW_BUILDER_TOKEN";
@@ -8,7 +8,7 @@ const MUNICIPALITY_VARIABLE = "WHATSAPP_FLOW_BUILDER_MUNICIPALITY_ID";
 
 // A fictitious mobile phone (11 digits, area code and the 9, without the country code) for the preview's sessions.
 export const BUILDER_PREVIEW_PHONE = "48900000000";
-// The protocol a preview shows: the number the request would have taken, marked as a test.
+// A preview protocol belongs to its session.
 export const BUILDER_PREVIEW_PROTOCOL_PREFIX = "TESTE-";
 
 export const isBuilderToken = (token) => typeof token === "string" && BUILDER_TOKEN_PATTERN.test(token);

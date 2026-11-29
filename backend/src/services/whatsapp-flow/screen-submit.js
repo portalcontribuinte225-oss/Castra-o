@@ -1,8 +1,9 @@
+import { randomUUID } from "node:crypto";
 import { declarationIntro, renderDeclaration as declarationContent, DECLARATION_TITLE, RECOMMENDATIONS_TITLE } from "../../../../shared/request-declaration-contract.js";
 import { RequestOrigin } from "../../../../shared/request-contract.js";
 import { AnimalTutorship, isAnimalTutorship } from "../../../../shared/request-tutorship-contract.js";
 import { FlowScreen, MAX_TEXT_BODY, NoticesAnswer } from "./flow-contract.js";
-import { RETRY_BUTTON, RETRY_NOTICE, notice, screen } from "./flow-response.js";
+import { notice, retryOptions, screen } from "./flow-response.js";
 import { documentDefinitions, missingRequiredDocuments } from "./flow-progress.js";
 import { buildFlowRequestBody } from "./flow-request-payload.js";
 import { bookingStillOpen, renderSchedule } from "./screen-schedule.js";
@@ -44,7 +45,10 @@ function renderDeclarationText(ctx, { message = "", button = TEXT_BUTTON } = {})
   return screen(FlowScreen.DECLARATION_TEXT, { ...notice(message), texto: declarationText(ctx), botao: button });
 }
 
-export const renderDone = (protocol) => screen(FlowScreen.DONE, { protocolo: protocol, protocolo_texto: `Protocolo oficial: ${protocol}` });
+export function renderDone(protocol) {
+  const label = String(protocol).startsWith(BUILDER_PREVIEW_PROTOCOL_PREFIX) ? "Protocolo de teste" : "Protocolo oficial";
+  return screen(FlowScreen.DONE, { protocolo: protocol, protocolo_texto: `${label}: ${protocol}` });
+}
 
 // What the request still misses, and on which screen it is answered (the screens recheck their own fields).
 function missingStep({ catalog, progress }) {
@@ -59,10 +63,10 @@ function missingStep({ catalog, progress }) {
 
 // Sends the request through the site's own registration, inside the session's transaction. The same session never registers twice.
 // Answers from the screen it was sent from: a pending item reloads it (never an earlier screen), a full agenda goes to REAGENDAR.
-// The Flow Builder's preview registers too, then undoes it: every rule ran, and no request, protocol number, place or notice is left.
+// A Flow Builder preview completes only its session after the screen and schedule checks.
 export async function submitRequest(ctx, origin) {
   const { client, catalog, progress, session, deps } = ctx;
-  if (session.requestId) return { response: renderDone(session.protocol) };
+  if (!session.preview && session.requestId) return { response: renderDone(session.protocol) };
   const reload = (options) => (origin === FlowScreen.DECLARATION_TEXT ? renderDeclarationText(ctx, options)
     : origin === FlowScreen.RESCHEDULE ? renderSchedule(ctx, { screenName: FlowScreen.RESCHEDULE, button: SUBMIT_BUTTON, ...options })
     : renderDeclarationStep(ctx, options));
@@ -71,15 +75,14 @@ export async function submitRequest(ctx, origin) {
   if (!(await bookingStillOpen(ctx))) {
     return { response: await renderSchedule(ctx, { screenName: FlowScreen.RESCHEDULE, button: SUBMIT_BUTTON, message: RESCHEDULE_NOTICE }) };
   }
+  if (session.preview) {
+    const previewProtocol = `${BUILDER_PREVIEW_PROTOCOL_PREFIX}${randomUUID()}`;
+    session.progress = { completed: true, previewProtocol };
+    return { response: renderDone(previewProtocol) };
+  }
   await client.query("SAVEPOINT flow_request");
   try {
     const request = await deps.createRequest(client, { body: buildFlowRequestBody(ctx), user: null, municipalityId: catalog.municipalityId, origin: RequestOrigin.WHATSAPP });
-    if (session.preview) {
-      await client.query("ROLLBACK TO SAVEPOINT flow_request");
-      const previewProtocol = `${BUILDER_PREVIEW_PROTOCOL_PREFIX}${request.protocol}`;
-      session.progress = { completed: true, previewProtocol };
-      return { response: renderDone(previewProtocol) };
-    }
     await client.query("RELEASE SAVEPOINT flow_request");
     session.requestId = request.id;
     session.protocol = request.protocol;
@@ -92,13 +95,14 @@ export async function submitRequest(ctx, origin) {
       return { response: await renderSchedule(ctx, { screenName: FlowScreen.RESCHEDULE, button: SUBMIT_BUTTON, message: error.message || RESCHEDULE_NOTICE }) };
     }
     if (error.status && error.status < 500) return { response: await reload({ message: `${error.message} ${BACK_HINT}` }) };
-    return { response: await reload({ message: RETRY_NOTICE, button: RETRY_BUTTON }) };
+    return { response: await reload(retryOptions({ ...ctx, screen: origin }, "request_creation_failed", error)) };
   }
 }
 
 // "Enviar solicitação" on the declaration (its OptIn) or "Concordo e enviar" on its full text.
 export async function sendDeclaration(ctx) {
-  const { progress, payload, screen: origin } = ctx;
+  const { progress, payload, session } = ctx;
+  const origin = ctx.screen || session.screen;
   const accepted = payload.declarationAccepted === true || payload.declarationAccepted === "true";
   if (!accepted) {
     return { response: origin === FlowScreen.DECLARATION_TEXT ? renderDeclarationText(ctx, { message: "Leia e aceite a declaração para encerrar o cadastro." })

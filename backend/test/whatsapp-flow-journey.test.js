@@ -18,12 +18,12 @@ const sessionRow = () => ({ token_hash: hashFlowToken(TOKEN), municipality_id: M
   screen: null, request_id: null, protocol: null, expires_at: new Date("2026-12-04T12:00:00Z") });
 
 function harness({ catalog = flowCatalog(), days = () => [agendaDay("10/12/2026", 5)], analysis = { status: DocumentReviewStatus.APPROVED, aiVerdict: "approved", message: "Documento confirmado.", confidence: 0.9 }, createFailure = null,
-  token = TOKEN, row = sessionRow(), preview } = {}) {
+  token = TOKEN, row = sessionRow(), preview, fetchImpl } = {}) {
   const database = fakeSessionDatabase(row);
   const media = encryptFlowMedia(PNG);
   const calls = { created: [], notified: [], analysed: 0 };
   const deps = {
-    database, now: () => NOW, fetchImpl: fakeFetch(new Map([[media.item.cdn_url, media.file]])),
+    database, now: () => NOW, fetchImpl: fetchImpl ?? fakeFetch(new Map([[media.item.cdn_url, media.file]])),
     lookupCep: async () => ({ status: CepLookupStatus.FOUND, address: { address: "Rua das Flores", neighborhood: "centro", city: "Cidade Teste", state: "SC" } }),
     analyseDocument: async () => { calls.analysed += 1; return analysis; },
     loadCatalog: async () => catalog,
@@ -37,11 +37,12 @@ function harness({ catalog = flowCatalog(), days = () => [agendaDay("10/12/2026"
     preview,
   };
   const send = async (action, screen, data = {}) => {
+    const previousScreen = screen || database.state.row?.screen;
     const response = await handleFlowPayload({ version: "3.0", action, screen, data, flow_token: token }, deps);
     assert.deepEqual(Object.keys(response.data).sort(), SCREEN_DATA_KEYS[response.screen], `dados da tela ${response.screen}`);
     // The Meta refuses a screen the routing model does not lead to from the one that asked (invalid-screen-transition).
     if (action === "data_exchange") {
-      assert.ok(response.screen === screen || FLOW_ROUTES[screen].includes(response.screen), `transição ${screen} → ${response.screen}`);
+      assert.ok(response.screen === previousScreen || FLOW_ROUTES[previousScreen]?.includes(response.screen), `transição ${previousScreen} → ${response.screen}`);
     }
     // Back is a route of the routing model walked backwards: from the screen left to one that leads to it.
     if (action === "BACK" && screen) assert.ok(FLOW_ROUTES[response.screen]?.includes(screen), `voltar ${screen} → ${response.screen}`);
@@ -329,15 +330,16 @@ test("the arrow back answers the screen before the one being left, also when the
 
 const PREVIEW_TOKEN = "flows-builder-4df5c4a7";
 const DEMO_PREVIEW = { enabled: true, municipalityId: MUNICIPALITY_ID };
+const PREVIEW_DATE = "2026-12-16";
 
 async function previewUpToDeclaration(flow) {
   await flow.send("INIT", "");
   await flow.exchange(FlowScreen.START, FlowAction.START_CONTINUE, { tutorship: AnimalTutorship.WITH_TUTOR });
   await flow.exchange(FlowScreen.TUTOR, FlowAction.TUTOR_CONTINUE, tutor({ phone: BUILDER_PREVIEW_PHONE }));
   await flow.exchange(FlowScreen.NOTICES, FlowAction.NOTICES_CONTINUE, { notify: NoticesAnswer.YES });
-  await flow.exchange(FlowScreen.ANIMAL, FlowAction.ANIMAL_SAVE, animal({ requestTypeIds: ["vaccine"] }));
+  await flow.exchange(FlowScreen.ANIMAL, FlowAction.ANIMAL_SAVE, animal());
   await flow.exchange(FlowScreen.ANIMAL, FlowAction.ANIMAL_LIST, { escolha: "continuar" });
-  await flow.exchange(FlowScreen.SCHEDULE, FlowAction.SCHEDULE_CONTINUE, { schedule: DATE });
+  await flow.exchange(FlowScreen.SCHEDULE, FlowAction.SCHEDULE_CONTINUE, { schedule: PREVIEW_DATE });
   return flow.exchange(FlowScreen.PHOTO, FlowAction.PHOTO_CONTINUE, {});
 }
 
@@ -345,6 +347,10 @@ test("the preview of the Flow Builder is refused (427) unless it is switched on,
   const off = harness({ token: PREVIEW_TOKEN, row: null });
   await assert.rejects(off.send("INIT", ""), (error) => error.status === FlowHttpStatus.INVALID_TOKEN);
   assert.equal(off.database.state.row, null);
+  const existing = harness({ token: PREVIEW_TOKEN, row: { ...sessionRow(), token_hash: hashFlowToken(PREVIEW_TOKEN), screen: FlowScreen.DECLARATION } });
+  await assert.rejects(existing.send("data_exchange", undefined, { acao: FlowAction.SUBMIT, declarationAccepted: true }),
+    (error) => error.status === FlowHttpStatus.INVALID_TOKEN);
+  assert.deepEqual(existing.calls.created, []);
   const wrongFormat = harness({ token: "flows-builder-4df5-c4a7", row: null, preview: DEMO_PREVIEW });
   await assert.rejects(wrongFormat.send("INIT", ""), (error) => error.status === FlowHttpStatus.INVALID_TOKEN);
   const unknownMunicipality = harness({ token: PREVIEW_TOKEN, row: null, preview: { enabled: true, municipalityId: "22222222-2222-4222-8222-222222222222" } });
@@ -354,30 +360,78 @@ test("the preview of the Flow Builder is refused (427) unless it is switched on,
   assert.equal(readBuilderPreview({ WHATSAPP_FLOW_ALLOW_BUILDER_TOKEN: "true", WHATSAPP_FLOW_BUILDER_MUNICIPALITY_ID: "demo" }).enabled, false);
 });
 
-test("the preview runs the whole Flow in the demonstration municipality and undoes the registration: a test protocol, no request, no notice", async () => {
-  const flow = harness({ token: PREVIEW_TOKEN, row: null, preview: DEMO_PREVIEW });
+test("the builder submits a dog and a schedule with zero documents and stores a test protocol only in the session", async () => {
+  const catalog = flowCatalog();
+  catalog.requestTypes = catalog.requestTypes.map((type) => ({ ...type, documents: [] }));
+  catalog.settings = { ...catalog.settings, requestTypes: catalog.requestTypes, documentTypes: [] };
+  const flow = harness({ token: PREVIEW_TOKEN, row: null, preview: DEMO_PREVIEW, catalog,
+    days: () => [agendaDay("16/12/2026", 5)], createFailure: new TypeError("The preview must stay out of official registration") });
   const declaration = await previewUpToDeclaration(flow);
   assert.equal(declaration.screen, FlowScreen.DECLARATION);
+  assert.match(declaration.data.resumo, /16\/12\/2026 às 08:00/);
+  assert.match(declaration.data.resumo, /Documentos enviados:\*\* 0/);
   assert.equal(flow.database.state.row.phone, BUILDER_PREVIEW_PHONE);
   assert.equal(flow.database.state.row.municipality_id, MUNICIPALITY_ID);
   assert.equal(flow.database.state.row.token_hash, hashFlowToken(PREVIEW_TOKEN));
 
-  const done = await flow.exchange(FlowScreen.DECLARATION, FlowAction.SUBMIT, { declarationAccepted: true });
-  assert.deepEqual(done.data, { protocolo: "TESTE-000001/2026", protocolo_texto: "Protocolo oficial: TESTE-000001/2026" });
-  assert.equal(flow.calls.created.length, 1, "every rule of the registration ran");
-  assert.ok(flow.database.state.statements.includes("ROLLBACK"), "the registration was undone (ROLLBACK TO SAVEPOINT)");
-  assert.equal(flow.database.state.statements.includes("RELEASE"), false);
+  const submit = () => flow.send("data_exchange", undefined, { acao: FlowAction.SUBMIT, declarationAccepted: true });
+  const done = await submit();
+  assert.equal(done.screen, FlowScreen.DONE);
+  assert.match(done.data.protocolo, /^TESTE-.+/);
+  assert.equal(done.data.protocolo_texto, `Protocolo de teste: ${done.data.protocolo}`);
+  assert.deepEqual(flow.database.state.row.progress, { completed: true, previewProtocol: done.data.protocolo });
+  assert.deepEqual(flow.calls.created, []);
+  assert.equal(flow.database.state.statements.includes("SAVEPOINT"), false);
   assert.deepEqual(flow.calls.notified, []);
   assert.equal(flow.database.state.row.request_id, null);
+  assert.equal(flow.database.state.row.protocol, null);
 
-  const again = await flow.exchange(FlowScreen.DECLARATION, FlowAction.SUBMIT, { declarationAccepted: true });
-  assert.equal(again.data.protocolo, "TESTE-000001/2026");
-  assert.equal(flow.calls.created.length, 1);
+  assert.deepEqual(await submit(), done);
 
   const reopened = await flow.send("INIT", "");
   assert.equal(reopened.screen, FlowScreen.START);
   assert.equal(reopened.data.init_tutorship, "");
   assert.deepEqual(flow.database.state.row.progress, {});
+});
+
+test("a registration retry logs its cause and SQL state without the exception's private details", async (t) => {
+  const privateDetail = "private-test-email@example.test";
+  const failure = Object.assign(new Error(privateDetail), { status: 500, code: "23503", detail: privateDetail });
+  const warn = t.mock.method(console, "warn", () => {});
+  const flow = harness({ createFailure: failure });
+  await upToAgenda(flow, { requestTypeIds: ["vaccine"] });
+  await flow.exchange(FlowScreen.SCHEDULE, FlowAction.SCHEDULE_CONTINUE, { schedule: DATE });
+  await flow.exchange(FlowScreen.PHOTO, FlowAction.PHOTO_CONTINUE, {});
+  const retry = await flow.send("data_exchange", undefined, { acao: FlowAction.SUBMIT, declarationAccepted: true });
+  assert.equal(retry.screen, FlowScreen.DECLARATION);
+  assert.equal(retry.data.botao, "Tentar novamente");
+  assert.equal(warn.mock.callCount(), 1);
+  const [, entry] = warn.mock.calls[0].arguments;
+  assert.equal(entry.cause, "request_creation_failed");
+  assert.equal(entry.screen, FlowScreen.DECLARATION);
+  assert.equal(entry.sqlState, "23503");
+  assert.equal(entry.session, hashFlowToken(TOKEN).slice(0, 12));
+  assert.ok(!JSON.stringify(entry).includes(privateDetail));
+  assert.ok(!JSON.stringify(entry).includes(TOKEN));
+  assert.deepEqual(flow.calls.notified, []);
+});
+
+test("photo and document retries log the media provider status without the file URL", async (t) => {
+  const warn = t.mock.method(console, "warn", () => {});
+  const flow = harness({ fetchImpl: async () => ({ ok: false, status: 503 }) });
+  await upToAgenda(flow);
+  await flow.exchange(FlowScreen.SCHEDULE, FlowAction.SCHEDULE_CONTINUE, { schedule: DATE });
+  const photo = await flow.exchange(FlowScreen.PHOTO, FlowAction.PHOTO_CONTINUE, { animal_photo: [flow.media.item] });
+  assert.equal(photo.data.botao, "Tentar novamente");
+  await flow.exchange(FlowScreen.PHOTO, FlowAction.PHOTO_CONTINUE, {});
+  const document = await flow.exchange(FlowScreen.DOCUMENT, FlowAction.DOCUMENT_CONTINUE, { documentId: "residence", documento: [flow.media.item] });
+  assert.equal(document.data.botao, "Tentar novamente");
+  const entries = warn.mock.calls.map(({ arguments: [, entry] }) => entry);
+  assert.deepEqual(entries.map(({ cause, screen, status }) => ({ cause, screen, status })), [
+    { cause: "media_download_failed", screen: FlowScreen.PHOTO, status: 503 },
+    { cause: "media_download_failed", screen: FlowScreen.DOCUMENT, status: 503 },
+  ]);
+  assert.ok(!JSON.stringify(entries).includes(flow.media.item.cdn_url));
 });
 
 test("an expired preview session starts again, and an inactive demonstration municipality ends the preview with its contact", async () => {

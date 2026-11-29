@@ -34,7 +34,7 @@ export async function createRequest(client, { body: input, user, municipalityId,
   // The request type is derived from the procedures of the animals.
   body = { ...body, request_type: requestType, animals: procedureAnimals };
   await validateRequestAnimalLink(client, { body, user, municipalityId });
-  body = await reserveRequestSchedule(client, { body: { ...body, status: RequestStatus.NEW, workflow_data: submittedWorkflow }, municipalityId, user });
+  body = await reserveRequestSchedule(client, { body: { ...body, status: RequestStatus.NEW, workflow_data: submittedWorkflow }, municipalityId, user, internal });
   const workflow = body.workflow_data;
   // No account is made here: the tutor creates the password on the first access, with a code sent to the request's contact.
   const tutorId = await resolveRequestTutor(client, { cpf, municipalityId, user });

@@ -1,10 +1,31 @@
-import { MAX_FIELD_ERROR } from "./flow-contract.js";
+import { FlowScreen, MAX_FIELD_ERROR } from "./flow-contract.js";
 
 // A hidden text of the Flow cannot be blank: "-" stands in for it.
 const HIDDEN_TEXT = "-";
 
 export const RETRY_NOTICE = "Não conseguimos carregar agora. Toque em Tentar novamente.";
 export const RETRY_BUTTON = "Tentar novamente";
+const FLOW_SCREENS = new Set(Object.values(FlowScreen));
+const ERROR_TYPES = new Set(["Error", "TypeError", "ReferenceError", "RangeError", "SyntaxError", "AbortError", "TimeoutError"]);
+
+export function retryOptions({ screen, session }, cause, error) {
+  const screenName = screen || session.screen;
+  const failure = error?.cause ?? error;
+  const source = typeof failure?.stack === "string"
+    ? /\n[ \t]+at [^\n]*[\\/]backend[\\/]src[\\/]([A-Za-z0-9_./\\-]+\.js:\d+:\d+)\b/.exec(failure.stack)?.[1]?.replace(/\\/g, "/")
+    : undefined;
+  console.warn("[whatsapp-flow] Tentar novamente", {
+    cause,
+    screen: FLOW_SCREENS.has(screenName) ? screenName : undefined,
+    preview: session.preview === true,
+    session: /^[0-9a-f]{64}$/.test(session.tokenHash ?? "") ? session.tokenHash.slice(0, 12) : undefined,
+    errorType: ERROR_TYPES.has(failure?.name) ? failure.name : "Error",
+    status: Number.isInteger(error?.status) && error.status >= 400 && error.status <= 599 ? error.status : undefined,
+    sqlState: typeof failure?.code === "string" && /^[0-9A-Z]{5}$/.test(failure.code) ? failure.code : undefined,
+    source,
+  });
+  return { message: RETRY_NOTICE, button: RETRY_BUTTON };
+}
 
 // The notice band every screen that is not terminal carries.
 export function notice(text = "") {

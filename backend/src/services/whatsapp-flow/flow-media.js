@@ -7,7 +7,7 @@ const HMAC_BYTES = 10;
 const MAX_FLOW_FILE_BYTES = 25 * 1024 * 1024;
 
 export const FlowMediaIssue = Object.freeze({ UNAVAILABLE: "unavailable", INVALID: "invalid" });
-const mediaError = (issue) => Object.assign(new Error("Arquivo do Flow recusado."), { issue });
+const mediaError = (issue, { cause, status } = {}) => Object.assign(new Error("Arquivo do Flow recusado.", { cause }), { issue, status });
 const sha256 = (bytes) => crypto.createHash("sha256").update(bytes).digest("base64");
 
 // A file picked in the Flow, as the Meta describes it: downloaded from its CDN, checked (hash, HMAC) and opened with AES-256-CBC.
@@ -19,10 +19,10 @@ export async function readFlowMedia(item, { fetchImpl = globalThis.fetch, timeou
   let encrypted;
   try {
     const response = await fetchImpl(url.href, { signal: AbortSignal.timeout(timeoutMs) });
-    if (!response.ok) throw mediaError(FlowMediaIssue.UNAVAILABLE);
+    if (!response.ok) throw mediaError(FlowMediaIssue.UNAVAILABLE, { status: response.status });
     encrypted = Buffer.from(await response.arrayBuffer());
   } catch (error) {
-    throw error.issue ? error : mediaError(FlowMediaIssue.UNAVAILABLE);
+    throw error.issue ? error : mediaError(FlowMediaIssue.UNAVAILABLE, { cause: error });
   }
   try {
     if (encrypted.length <= HMAC_BYTES || encrypted.length > MAX_FLOW_FILE_BYTES + HMAC_BYTES + 16) throw new Error("size");
