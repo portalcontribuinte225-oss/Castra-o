@@ -1,0 +1,36 @@
+export async function enqueueWhatsappEvent(database, payload) {
+  await database.query("INSERT INTO whatsapp_events (payload) VALUES ($1)", [payload]);
+}
+
+export async function lockNextWhatsappEvent(client) {
+  const { rows } = await client.query(
+    `SELECT id, payload FROM whatsapp_events
+      WHERE processed_at IS NULL AND next_attempt_at <= NOW()
+      ORDER BY next_attempt_at, id LIMIT 1 FOR UPDATE SKIP LOCKED`,
+  );
+  return rows[0] ?? null;
+}
+
+export async function completeWhatsappEvent(client, eventId, { unassociatedChanges = [], error = null }) {
+  await client.query(
+    `UPDATE whatsapp_events SET processed_at = NOW(), unassociated_changes = $2::jsonb, error = $3 WHERE id = $1`,
+    [eventId, JSON.stringify(unassociatedChanges), error],
+  );
+}
+
+export async function retryWhatsappEvent(client, eventId, error) {
+  await client.query(
+    "UPDATE whatsapp_events SET next_attempt_at = NOW() + INTERVAL '30 seconds', error = $2 WHERE id = $1",
+    [eventId, error],
+  );
+}
+
+export async function findWhatsappMunicipality(client, phoneNumberId) {
+  const { rows } = await client.query(
+    `SELECT municipality_id FROM config
+      WHERE key = 'whatsapp' AND municipality_id IS NOT NULL AND value->>'phoneNumberId' = $1
+      LIMIT 2`,
+    [phoneNumberId],
+  );
+  return rows.length === 1 ? rows[0].municipality_id : null;
+}
