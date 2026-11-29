@@ -17,15 +17,16 @@ const DOCUMENTS: Record<string, { name: string; create: RequestDocumentBuilder }
 };
 const REQUIREMENT = { name: "Requerimento", create: createRequestRequirementPdf };
 
-function requestDocument(request: AnyRecord) {
-  return DOCUMENTS[normalizeRequestType(request.request_type || request.type)] || REQUIREMENT;
+export function resolveRequestDocument(request: AnyRecord) {
+  const { name, create } = DOCUMENTS[normalizeRequestType(request.request_type || request.type)] || REQUIREMENT;
+  return { name, fileName: documentFileName(name, request.protocol), create };
 }
 
 // The document the system generates for a request, with the municipality that issues it.
 export async function createRequestDocumentPdf(source: AnyRecord, municipality: AnyRecord | null): Promise<{ name: string; fileName: string; bytes: Uint8Array }> {
   const request = normalizeRequest(source);
-  const { name, create } = requestDocument(request);
-  return { name, fileName: documentFileName(name, request.protocol), bytes: await create(request, municipality) };
+  const { name, fileName, create } = resolveRequestDocument(request);
+  return { name, fileName, bytes: await create(request, municipality) };
 }
 
 export async function createRequestDocumentDataUrl(request: AnyRecord, municipality: AnyRecord | null): Promise<string> {

@@ -13,6 +13,7 @@ import { StatusBadge } from "../../components/ui";
 import { RequestType, displayText, getItemMunicipalityId, normalizeRequest, normalizeRequestType, requestResultLabel, requestTypeDomainLabels, requestTypeLabel } from "../../domain";
 import type { AnyRecord } from "../../types";
 import { getUserUploadedProcessDocuments } from "../../utils";
+import { resolveRequestDocument } from "../municipal-documents/request-document-pdf";
 import { neighborhoodNames } from "../neighborhoods/neighborhoods";
 import { TutorDataTab } from "../tutor-data/tutor-data-tab";
 import type { TutorData } from "../tutor-data/tutor-data";
@@ -138,11 +139,15 @@ export function ProcessModal({ request, readOnly = true, neighborhoods = [], req
   const documentDefinitions = requestDocumentTypes(request, localTypes, localDocumentTypes);
   const pendingDocumentIds = new Set(requestDocumentTypes({ created_at: request.created_at, animals: openProcedureSelections(animals) },
     localTypes, localDocumentTypes).filter((document) => document.required !== false).map((document) => document.id));
+  const { name: documentName, fileName } = resolveRequestDocument(normalized);
   const rows = buildAttachmentRows({ uploads: getUserUploadedProcessDocuments(request.documents),
     documentTypes: documentDefinitions.map((document) => ({
       ...document, required: !internal && (SpecialSection ? document.required !== false : pendingDocumentIds.has(document.id)),
     })),
-    requestDocument: { label: SpecialSection ? requestTypeDomainLabels[kind] || "Requerimento municipal" : "Procedimento", protocol: normalized.protocol },
+    requestDocument: {
+      label: SpecialSection ? requestTypeDomainLabels[kind] || "Requerimento municipal" : documentName.toUpperCase(),
+      protocol: normalized.protocol, fileName,
+    },
   });
   const assignmentRequired = !internal && !(normalized.assignedSectorId && normalized.assignedUserId);
   const documentsBlocked = rows.some(isBlockingAttachment);

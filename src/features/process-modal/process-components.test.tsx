@@ -107,6 +107,8 @@ describe("ProcessModal", () => {
 
     const external = renderToStaticMarkup(<ProcessModal request={{ ...pendingRequest, documents }}
       requestTypes={requestTypes} readOnly={false} onClose={noop} />);
+    expect(external).toMatch(/<strong>REQUERIMENTO<\/strong>[\s\S]*?>DEFERIR<\/span><span[^>]*>INDEFERIR<\/span>[\s\S]*?<strong>Identidade<\/strong>/);
+    expect(external).toContain('aria-label="Baixar Requerimento 123-2026.pdf"');
     expect(external).toContain('aria-label="Deferir Identidade"');
     expect(external).toContain('aria-label="Indeferir Identidade"');
     expect(buttonMarkup(external, "Confirmar Agenda")).toContain("disabled");
@@ -213,10 +215,11 @@ it("allows assigning only a sector and lists the current operator among eligible
 it("shows a draft decision and justification for the pending version and one save action", () => {
   const rows = buildAttachmentRows({
     documentTypes: [{ id: "identity", name: "Identidade" }],
-    requestDocument: { label: "Procedimento", protocol: "123" },
+    requestDocument: { label: "REQUERIMENTO", protocol: "123", fileName: "Requerimento 123.pdf" },
     uploads: [
       { documentId: "identity", documentName: "Identidade", attachmentId: "pending", status: DocumentReviewStatus.ATTACHED },
       { documentId: "address", documentName: "Comprovante de Residência", attachmentId: "reviewed", status: DocumentReviewStatus.REJECTED, review: { note: "Envie a página completa" } },
+      { documentId: "old-evidence", documentName: "Evidência da apuração", attachmentId: "evidence", fileName: "vistoria.pdf" },
     ],
   });
   const html = renderToStaticMarkup(<AttachmentsTab rows={rows} reviewRequired canReview hasAssignedUser canAttach busy={false} uploadingEvidence={false} error=""
@@ -229,6 +232,7 @@ it("shows a draft decision and justification for the pending version and one sav
   expect(html).toContain("Envie a página inteira.");
   expect(buttonMarkup(html, "Salvar")).not.toContain("disabled");
   expect(html).toContain("Envie a página completa");
+  expect(html).toMatch(/class="process-attachments-list prm-complementary">\s*<article[^>]*>[\s\S]*?<strong>vistoria\.pdf<\/strong>/);
   expect(html).toContain("Documentos complementares");
   expect(html).toContain("multiple");
 });

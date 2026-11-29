@@ -1,7 +1,6 @@
 import { isComplaintPhotoId } from "../../../shared/complaint-photo-contract.js";
 import { DocumentReviewStatus } from "../../../shared/document-reuse-contract.js";
 import type { AnyRecord } from "../../types";
-import { documentFileName } from "../municipal-documents/municipal-pdf";
 
 // Where a row of the documents list stands in the review.
 export enum AttachmentState {
@@ -39,9 +38,14 @@ function isAnimalPhoto(document: AnyRecord) {
   return document.documentId === PHOTO_DOCUMENT_ID || document.documentName === PHOTO_DOCUMENT_NAME;
 }
 
+export function isComplementaryDocument(document?: AnyRecord): boolean {
+  return Boolean(document?.internalEvidence)
+    || (typeof document?.documentId === "string" && document.documentId.startsWith("evidencia-"))
+    || document?.documentName === "Evidência da apuração";
+}
+
 function stateOf(document: AnyRecord): AttachmentState {
-  if (isComplaintPhotoId(document.documentId)) return AttachmentState.INFO;
-  if (document.internalEvidence || document.documentId?.startsWith?.("evidencia-") || document.documentName === "Evidência da apuração") return AttachmentState.INFO;
+  if (isComplaintPhotoId(document.documentId) || isComplementaryDocument(document)) return AttachmentState.INFO;
   if (document.status === DocumentReviewStatus.APPROVED) return AttachmentState.APPROVED;
   if (document.status === DocumentReviewStatus.REJECTED) return AttachmentState.REJECTED;
   return AttachmentState.PENDING;
@@ -53,9 +57,13 @@ function fileRow(document: AnyRecord, id: string, title: string, required: boole
 
 // The documents of a request in the order the staff reviews them: the request document, the animal photo, the documents its procedures
 // ask for (sent or not) and anything else attached.
-export function buildAttachmentRows({ uploads, documentTypes, requestDocument }: { uploads: AnyRecord[]; documentTypes: AnyRecord[]; requestDocument: { label: string; protocol: string } }): AttachmentRow[] {
+export function buildAttachmentRows({ uploads, documentTypes, requestDocument }: {
+  uploads: AnyRecord[];
+  documentTypes: AnyRecord[];
+  requestDocument: { label: string; protocol: string; fileName: string };
+}): AttachmentRow[] {
   const system: AttachmentRow = { id: `requerimento-${requestDocument.protocol || "processo"}`, kind: AttachmentKind.REQUEST_DOCUMENT, title: requestDocument.label,
-    fileName: documentFileName(requestDocument.label, requestDocument.protocol), state: AttachmentState.SYSTEM, required: false, available: true };
+    fileName: requestDocument.fileName, state: AttachmentState.SYSTEM, required: false, available: true };
   const photos: AttachmentRow[] = uploads.filter(isAnimalPhoto).map((photo, index) => ({
     id: photo.attachmentId || `${PHOTO_DOCUMENT_ID}-${index}`, kind: AttachmentKind.PHOTO, title: photo.documentName || PHOTO_DOCUMENT_NAME,
     fileName: photo.fileName || PHOTO_DOCUMENT_NAME, state: AttachmentState.INFO, required: false, available: true, document: photo,
@@ -96,7 +104,7 @@ export const attachmentStateLabels: Record<AttachmentState, string> = {
   [AttachmentState.MISSING]: "Não enviado",
 };
 
-// The class the status chip and the row already use for each state.
+// The CSS suffix for the status badge and rows with status-specific styling.
 export const attachmentStateClasses: Record<AttachmentState, string> = {
   [AttachmentState.SYSTEM]: "generated",
   [AttachmentState.INFO]: "generated",

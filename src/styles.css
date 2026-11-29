@@ -7461,7 +7461,7 @@ main {
   color: var(--prm-green);
 }
 
-.prm-procedure-list input[type="checkbox"] {
+:is(.prm-procedure-list, .prm-review-choice) input[type="checkbox"] {
   appearance: none;
   display: inline-grid;
   place-content: center;
@@ -7475,11 +7475,14 @@ main {
   cursor: pointer;
 }
 
-.prm-procedure-list input[type="checkbox"]:disabled { opacity: 1; cursor: default; }
-.prm-procedure-list input[type="checkbox"]:disabled:not(:checked) { border-color: #d8dde1; }
-.prm-procedure-list input[type="checkbox"]:checked { border-color: #24282b; background: #24282b; }
+:is(.prm-procedure-list, .prm-review-choice) input[type="checkbox"]:disabled { opacity: 1; cursor: default; }
+:is(.prm-procedure-list, .prm-review-choice) input[type="checkbox"]:disabled:not(:checked) { border-color: #d8dde1; }
+:is(.prm-procedure-list, .prm-review-choice) input[type="checkbox"]:checked {
+  border-color: var(--prm-checkbox-color, #24282b);
+  background: var(--prm-checkbox-color, #24282b);
+}
 
-.prm-procedure-list input[type="checkbox"]:checked::before {
+:is(.prm-procedure-list, .prm-review-choice) input[type="checkbox"]:checked::before {
   content: "";
   width: 7px;
   height: 4px;
@@ -7628,7 +7631,6 @@ main {
 
 :is(.prm-modal, .prm-dialog) .prm-field select { appearance: auto; }
 :is(.prm-modal, .prm-dialog) .prm-field textarea { resize: vertical; }
-:is(.prm-modal, .prm-dialog) .prm-field :is(input, textarea)::placeholder { color: #91a0b2; }
 :is(.prm-modal, .prm-dialog) .prm-field [aria-invalid="true"] { border-color: var(--prm-red); }
 
 .prm-modal .prm-procedure-detail .prm-field { margin-bottom: 9px; }
@@ -7820,11 +7822,14 @@ main {
 }
 
 .prm-review-headings {
-  margin: 0 15px 6px auto;
-  color: var(--prm-muted);
-  font-size: 0.78rem;
-  font-weight: 600;
+  margin: 0 15px 0 auto;
+  font-size: 0.75rem;
+  font-weight: 700;
 }
+
+.prm-review-columns > [data-tone="positive"] { --prm-checkbox-color: var(--prm-green); }
+.prm-review-columns > [data-tone="negative"] { --prm-checkbox-color: var(--prm-red); }
+.prm-review-headings > span { color: var(--prm-checkbox-color); }
 
 .prm-review-choice {
   display: grid;
@@ -7833,14 +7838,6 @@ main {
   min-height: 32px;
 }
 
-.prm-review-choice input[type="checkbox"] {
-  width: 18px;
-  height: 18px;
-  margin: 0;
-  accent-color: var(--prm-green);
-}
-
-.prm-review-choice:last-child input[type="checkbox"] { accent-color: var(--prm-red); }
 .prm-review-note { flex: 1 0 100%; }
 
 .prm-evidence-drop {
