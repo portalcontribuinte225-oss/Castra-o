@@ -27,20 +27,28 @@ function requiredDocumentReviews(settings, request, animals, reviewedDocuments) 
 
 export function assertRequiredDocumentsApproved(settings, request, animals) {
   if (request.origin === RequestOrigin.INTERNAL) return;
-  const pending = requiredDocumentReviews(settings, request, animals ?? resolveRequestProcedures(request))
+  const pending = requiredDocumentReviews(settings, request, animals ?? resolveRequestProcedures(request, settings.requestTypes))
     .filter(({ status }) => status !== DocumentReviewStatus.APPROVED).map(({ name }) => name);
   if (pending.length) throw documentError(`Resolva os documentos obrigatórios antes de confirmar a agenda: ${pending.join(", ")}.`, 409);
 }
 
-export function requestDocumentStage(settings, request, reviewedDocuments) {
-  if (request.origin === RequestOrigin.INTERNAL || request.status !== RequestStatus.NEW || !isProcedureRequest(request.request_type)) return undefined;
-  const required = requiredDocumentReviews(settings, request, resolveRequestProcedures(request), reviewedDocuments);
+function hasDocumentStage(request) {
+  return request.origin !== RequestOrigin.INTERNAL && request.status === RequestStatus.NEW && isProcedureRequest(request.request_type);
+}
+
+export function needsDocumentReviewSettings(request) {
+  return hasDocumentStage(request) || Boolean(request.documents?.length);
+}
+
+export function requestDocumentStage(settings = {}, request, reviewedDocuments) {
+  if (!hasDocumentStage(request)) return undefined;
+  const required = requiredDocumentReviews(settings, request, resolveRequestProcedures(request, settings.requestTypes), reviewedDocuments);
   if (!required.length) return undefined;
   if (required.some(({ status }) => status === DocumentReviewStatus.REJECTED)) return RequestDocumentStage.CORRECTION;
   return required.every(({ status }) => status === DocumentReviewStatus.APPROVED) ? RequestDocumentStage.APPROVED : RequestDocumentStage.PENDING;
 }
 
-export function withDocumentReviewState(request, settings) {
-  const decorated = decorateRequestDocuments(request, settings);
+export function withDocumentReviewState(request, settings, options) {
+  const decorated = decorateRequestDocuments(request, settings, options);
   return { ...decorated, documentStage: requestDocumentStage(settings, request, decorated.documents) };
 }

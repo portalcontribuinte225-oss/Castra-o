@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { RequestKind, RequestStatus } from "../../../shared/request-contract.js";
+import { RequestHistoryEvent } from "../../../shared/request-history-contract.js";
 import { ProcedureStatus } from "../../../shared/request-procedure-contract.js";
 import { ADOPTION_STATUS_ADOPTED, ADOPTION_STATUS_AVAILABLE } from "../adoption/adoption-status";
 import { adoptionSummary, adoptionsInRange, animalCounts, animalProfile, countLabels, requestOrigins } from "./animal-metrics";
@@ -61,6 +62,18 @@ describe("dashboard team", () => {
       { label: "Pessoa A", assigned: 2, closed: 0 },
       { label: "Pessoa A", assigned: 1, closed: 1 },
     ]);
+  });
+
+  it("assigns a closure to the operator even after the system logs notification delivery", () => {
+    const people = { users: [{ id: "u1", name: "Solicitação atribuída" }, { id: "u2", name: "Pessoa que encerrou" }], sectors: [] };
+    const completed = testRequest({ assignedUserId: "u1", status: RequestStatus.COMPLETED, preferredSchedule: "12/11/2026", rawHistory: [
+      { status: RequestStatus.COMPLETED, previousStatus: RequestStatus.SCHEDULED, event: RequestHistoryEvent.ATTENDANCE_CLOSED, by: "u2", at: "2026-11-12T10:00:00Z" },
+      { status: RequestStatus.COMPLETED, by: "sistema", at: "2026-11-12T10:01:00Z", notification: { status: "sent" } },
+    ] });
+    expect(personLoads([completed], range, people, null)).toEqual(expect.arrayContaining([
+      { label: "Pessoa que encerrou", assigned: 0, closed: 1 },
+      { label: "Solicitação atribuída", assigned: 1, closed: 0 },
+    ]));
   });
 });
 

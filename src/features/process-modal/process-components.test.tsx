@@ -2,18 +2,24 @@ import type { ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { DocumentReviewStatus } from "../../../shared/document-reuse-contract.js";
-import { RequestOrigin } from "../../../shared/request-contract.js";
+import { RequestOrigin, RequestStatus } from "../../../shared/request-contract.js";
+import { NO_SHOW_CANCEL_REASON } from "../../../shared/notification-contract.js";
 import { ProcedureStatus } from "../../../shared/request-procedure-contract.js";
 import { AttachmentsTab } from "./attachments-tab";
 import { buildAttachmentRows } from "./attachment-rows";
-import { ProcessModal } from "./process-modal";
+import { normalizeRequest } from "../../domain";
+import { ProcessModal as LoadedProcessModal, ProcessPreviewModal } from "./process-modal";
 import { ProcessDialog, ProcessDialogErrorContext } from "./process-dialog";
 import { ProcessFooter } from "./process-footer";
 import { ProcessHistoryTimeline } from "./process-history-tab";
 import { ProcessTab } from "./process-labels";
 import { ProceduresTab } from "./procedures-tab";
 import { AssignDialog } from "./process-dialogs";
-import { procedureTargetKey } from "./process-types";
+import { ProcessPreviewStatus, procedureTargetKey } from "./process-types";
+
+function ProcessModal({ request, ...props }: ComponentProps<typeof LoadedProcessModal>) {
+  return <LoadedProcessModal {...props} request={normalizeRequest(request)} />;
+}
 
 const noop = () => {};
 const castration = { requestTypeId: "castration", name: "Castração", status: ProcedureStatus.DONE };
@@ -47,6 +53,18 @@ it("announces an action failure inside the open dialog", () => {
 });
 
 describe("ProcessModal", () => {
+  it("keeps process actions unavailable until the detail is ready and offers a retry after a failure", () => {
+    const info = { id: pendingRequest.id, protocol: pendingRequest.protocol };
+    const loading = renderToStaticMarkup(<ProcessPreviewModal preview={{ ...info, status: ProcessPreviewStatus.LOADING }} onRetry={noop} onClose={noop} />);
+    const failed = renderToStaticMarkup(<ProcessPreviewModal preview={{ ...info, status: ProcessPreviewStatus.ERROR }} onRetry={noop} onClose={noop} />);
+    expect(loading).toContain("Carregando o processo");
+    expect(failed).toContain("Tentar novamente");
+    for (const html of [loading, failed]) {
+      expect(html).not.toContain("Gerir agendamento");
+      expect(html).not.toContain("Conferência de documentos");
+    }
+  });
+
   it("opens in document analysis and preserves the four tabs and the header actions", () => {
     const html = renderToStaticMarkup(<ProcessModal
       request={pendingRequest}
@@ -144,7 +162,7 @@ describe("ProcessModal", () => {
       readOnly={false} onClose={noop} />);
     expect(html).toContain("Óbito do animal");
     expect(html).toContain("Confirmar óbito");
-    expect(html).not.toContain("Todos realizados");
+    expect(html).not.toContain("Marcar agendados como realizados");
     expect(scheduleTrigger(html)).toBeUndefined();
   });
 
@@ -157,6 +175,13 @@ describe("ProcessModal", () => {
       })),
     }} readOnly={false} onClose={noop} />);
     expect(html).toContain("Agendamento atual: 03/12/2026 às 08:00 · Unidade Centro / 03/12/2026 às 08:00 · Unidade Norte");
+  });
+
+  it("keeps the recorded reason visible after closing an absence", () => {
+    const html = renderToStaticMarkup(<ProcessModal request={{ ...pendingRequest, status: RequestStatus.CANCELLED,
+      workflow_data: { ...pendingRequest.workflow_data, cancelReason: NO_SHOW_CANCEL_REASON } }} readOnly={false} onClose={noop} />);
+    expect(html).toContain(NO_SHOW_CANCEL_REASON);
+    expect(scheduleTrigger(html)).toBeUndefined();
   });
 });
 
@@ -194,12 +219,17 @@ describe("ProcessFooter", () => {
     expect(buttonMarkup(closure, "Atendimento Encerrado")).not.toContain("disabled");
     expect(buttonMarkup(closure, "Confirmar Agenda")).toContain("disabled");
   });
-  it.each([{ closed: true }, { busy: true }])("keeps the menu available with disabled actions when %j", (state) => {
-    const html = renderToStaticMarkup(<ProcessFooter {...props} {...state} />);
+  it("keeps the menu available with disabled actions during a save", () => {
+    const html = renderToStaticMarkup(<ProcessFooter {...props} busy />);
     expect(scheduleTrigger(html)).toContain("Gerir agendamento");
     expect(scheduleTrigger(html)).not.toContain("disabled");
     expect(buttonMarkup(html, "Definir responsável")).toContain("disabled");
     for (const action of scheduleActions) expect(buttonMarkup(html, action)).toContain("disabled");
+  });
+  it("removes the schedule menu once the process is closed", () => {
+    const html = renderToStaticMarkup(<ProcessFooter {...props} closed />);
+    expect(scheduleTrigger(html)).toBeUndefined();
+    expect(buttonMarkup(html, "Salvar")).toBeUndefined();
   });
 });
 
@@ -239,7 +269,7 @@ it("shows a draft decision and justification for the pending version and one sav
 
 it("keeps the removed procedure out of the active list and shows health for the selected animal", () => {
   const html = renderToStaticMarkup(<ProceduresTab animals={animals} animalIndex={0} selectedType="chip" marked={new Set([procedureTargetKey(chipTarget)])}
-    scheduled={[chipTarget]} health={{ doencas: "Displasia", alergias: "Penicilina", microchip: "ABC012" }} readOnly={false} busy={false}
+    scheduled={[chipTarget]} health={{ conditions: "Displasia", allergies: "Penicilina", microchip: "ABC012" }} readOnly={false} busy={false}
     onAnimal={noop} onHealth={noop} onMark={noop} onRemove={noop} onPrescriptions={noop} />);
   expect(html).toContain("2 animais");
   expect(html).toContain("3/3 realizados");
@@ -251,15 +281,16 @@ it("keeps the removed procedure out of the active list and shows health for the 
   expect(html).toMatch(/Doenças preexistentes[\s\S]*Displasia[\s\S]*Alergias conhecidas[\s\S]*Penicilina/);
 });
 
-it("keeps the group checkboxes clear when a procedure was missed", () => {
+it("keeps the marked scheduled procedures clearable from either group after an absence", () => {
   const withAbsence = [{ ...animals[0], procedures: [{ ...castration, status: ProcedureStatus.NO_SHOW }, microchip] }];
   const html = renderToStaticMarkup(<ProceduresTab animals={withAbsence} animalIndex={0} selectedType="chip" marked={new Set([procedureTargetKey(chipTarget)])}
-    scheduled={[chipTarget]} health={{ doencas: "", alergias: "", microchip: "" }} readOnly={false} busy={false}
+    scheduled={[chipTarget]} health={{ conditions: "", allergies: "", microchip: "" }} readOnly={false} busy={false}
     onAnimal={noop} onHealth={noop} onMark={noop} onRemove={noop} onPrescriptions={noop} />);
   const checkboxes = html.match(/<input type="checkbox"[^>]*>/g) || [];
   expect(checkboxes).toHaveLength(4);
-  expect(checkboxes[0]).not.toContain('checked=""');
-  expect(checkboxes[1]).not.toContain('checked=""');
+  expect(checkboxes[0]).toContain('checked=""');
+  expect(checkboxes[1]).toContain('checked=""');
+  expect(checkboxes[2]).not.toContain('checked=""');
   expect(checkboxes[3]).toContain('checked=""');
   expect(html).toContain("1 não realizado");
 });

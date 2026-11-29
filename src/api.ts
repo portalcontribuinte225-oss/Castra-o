@@ -171,7 +171,8 @@ export const api = {
   },
 
   getRequests: () => request("GET", "/requests"),
-  getRequest: (id: string) => request("GET", `/requests/${encodeURIComponent(id)}`),
+  getRequestSummaries: () => request("GET", "/requests?view=summary"),
+  getRequest: (id: string, signal?: AbortSignal) => request("GET", `/requests/${encodeURIComponent(id)}`, undefined, "json", { signal }),
   getRequestHistory(id: string, signal: AbortSignal): Promise<{ events: ProcessHistoryEvent[] }> {
     return request("GET", `/requests/${encodeURIComponent(id)}/history`, undefined, "json", { signal });
   },

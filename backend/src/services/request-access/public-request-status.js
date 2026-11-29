@@ -1,7 +1,7 @@
 import { isPubliclyTrackableRequest, normalizeRequestProtocol, PublicRequestEvent } from "../../../../shared/request-access-contract.js";
 import { RequestStatus, requestStatusOf } from "../../../../shared/request-contract.js";
 import { RequestDocumentStage } from "../../../../shared/document-reuse-contract.js";
-import { RequestDocumentHistoryTitle, RequestHistoryCategory, RequestScheduleHistoryTitle } from "../../../../shared/request-history-contract.js";
+import { RequestDocumentHistoryTitle, RequestHistoryCategory, RequestHistoryEvent, RequestScheduleHistoryTitle } from "../../../../shared/request-history-contract.js";
 import { CLOSED_WITHOUT_ATTENDANCE, POSITIVE_CLOSURE } from "../../../../shared/request-procedure-contract.js";
 import { scheduleLocalDate } from "../../../../shared/schedule-contract.js";
 import { consumeAuthLimit } from "../../repositories/auth-limits.js";
@@ -19,6 +19,9 @@ const lookupWindowSeconds = 60;
 
 function eventType(entry) {
   if (!entry || entry.notification) return undefined;
+  if (entry.event === RequestHistoryEvent.SCHEDULE_CHANGED) return PublicRequestEvent.DATE_CHANGED;
+  if (entry.event === RequestHistoryEvent.SCHEDULE_CONFIRMED) return PublicRequestEvent.SCHEDULE_CONFIRMED;
+  if (entry.event === RequestHistoryEvent.ATTENDANCE_CLOSED) return statusEvents.get(entry.status);
   if (entry.category === RequestHistoryCategory.SCHEDULE) {
     if (entry.title === RequestScheduleHistoryTitle.CHANGED) return PublicRequestEvent.DATE_CHANGED;
     if (entry.title === RequestScheduleHistoryTitle.CONFIRMED) return PublicRequestEvent.SCHEDULE_CONFIRMED;

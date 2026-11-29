@@ -11,6 +11,7 @@ interface ProcessFooterProps {
   closed: boolean;
   responsible: string;
   dirty: boolean;
+  clinicalSaveBlocked?: boolean;
   confirmed: boolean;
   hasOpenProcedures: boolean;
   canClose: boolean;
@@ -31,9 +32,9 @@ function supportsMouseHover(event: ReactPointerEvent<HTMLElement>) {
   return event.pointerType === "mouse" && window.matchMedia("(hover: hover)").matches;
 }
 
-function ScheduleMenu({ closed, busy, confirmed, canClose, canReschedule, canMarkAbsent, awaitingConfirmation, scheduleBlocked, reservationUnavailable,
+function ScheduleMenu({ busy, confirmed, canClose, canReschedule, canMarkAbsent, awaitingConfirmation, scheduleBlocked, reservationUnavailable, clinicalSaveBlocked,
   noteId, onConfirmSchedule, onReschedule, onAbsent, onFinish }:
-  Pick<ProcessFooterProps, "closed" | "busy" | "confirmed" | "canClose" | "canMarkAbsent" | "scheduleBlocked" | "reservationUnavailable"
+  Pick<ProcessFooterProps, "busy" | "confirmed" | "canClose" | "canMarkAbsent" | "scheduleBlocked" | "reservationUnavailable" | "clinicalSaveBlocked"
     | "onConfirmSchedule" | "onReschedule" | "onAbsent" | "onFinish">
   & { canReschedule: boolean; awaitingConfirmation: boolean; noteId?: string }) {
   const id = useId();
@@ -47,7 +48,8 @@ function ScheduleMenu({ closed, busy, confirmed, canClose, canReschedule, canMar
   const items = [
     { label: "Confirmar Agenda", icon: Check, disabled: !awaitingConfirmation || Boolean(confirmationBlocked), run: onConfirmSchedule, title: confirmationBlocked, tone: "positive" },
     { label: "Reagendar", icon: CalendarDays, disabled: !canReschedule, run: onReschedule, title: scheduleBlocked, tone: "neutral" },
-    { label: "Atendimento Encerrado", icon: Check, disabled: !canClose, run: onFinish, title: "Classifique todos os procedimentos antes de concluir", tone: "positive" },
+    { label: "Atendimento Encerrado", icon: Check, disabled: !canClose, run: onFinish,
+      title: clinicalSaveBlocked ? scheduleBlocked : "Classifique todos os procedimentos antes de concluir", tone: "positive" },
     { label: "Não compareceu", icon: UserX, disabled: !canMarkAbsent, run: onAbsent, title: "", tone: "negative" },
   ];
 
@@ -111,7 +113,7 @@ function ScheduleMenu({ closed, busy, confirmed, canClose, canReschedule, canMar
         buttons[(index + (event.key === "ArrowDown" ? 1 : -1) + buttons.length) % buttons.length]?.focus();
       }}>
       {items.map(({ label: itemLabel, icon: Icon, disabled, run, title, tone }) => (
-        <button type="button" role="menuitem" key={itemLabel} title={disabled ? title : undefined} disabled={disabled || busy || closed} data-tone={tone}
+         <button type="button" role="menuitem" key={itemLabel} title={disabled ? title : undefined} disabled={disabled || busy} data-tone={tone}
           onClick={() => { setPosition(null); trigger.current?.focus(); run(); }}><Icon size={16} aria-hidden="true" /> {itemLabel}</button>
       ))}
     </div>
@@ -119,12 +121,12 @@ function ScheduleMenu({ closed, busy, confirmed, canClose, canReschedule, canMar
 }
 
 export function ProcessFooter(props: ProcessFooterProps) {
-  const { tab, readOnly, closed, busy, responsible, onAssign, onSave, dirty, actionsSlot, specialActions,
+  const { tab, readOnly, closed, busy, responsible, onAssign, onSave, dirty, clinicalSaveBlocked, actionsSlot, specialActions,
     confirmed, canClose, hasOpenProcedures, scheduleBlocked, reservationUnavailable } = props;
   const noteId = useId();
   const proceduresTab = tab === ProcessTab.PROCEDURES;
   const awaitingConfirmation = !confirmed && !canClose && !closed && hasOpenProcedures;
-  const showSchedule = !readOnly && specialActions === undefined && (proceduresTab || tab === ProcessTab.ATTACHMENTS);
+  const showSchedule = !readOnly && !closed && specialActions === undefined && (proceduresTab || tab === ProcessTab.ATTACHMENTS);
   const canReschedule = hasOpenProcedures && !scheduleBlocked && (confirmed || Boolean(reservationUnavailable));
   const scheduleNote = showSchedule && !closed && hasOpenProcedures
     ? [scheduleBlocked, awaitingConfirmation ? reservationUnavailable : ""].filter(Boolean).join(" ") : "";
@@ -136,8 +138,8 @@ export function ProcessFooter(props: ProcessFooterProps) {
       {tab === ProcessTab.TUTOR && <div className="prm-footer-end" ref={actionsSlot} />}
       {(proceduresTab || showSchedule) && (
         <div className="prm-footer-end">
-          {proceduresTab && (specialActions ?? (!readOnly &&
-            <Button variant="outline" disabled={busy || closed || !dirty} onClick={onSave}><Save size={15} aria-hidden="true" /> Salvar</Button>))}
+          {proceduresTab && (specialActions ?? (!readOnly && !closed &&
+            <Button variant="outline" disabled={busy || clinicalSaveBlocked || !dirty} onClick={onSave}><Save size={15} aria-hidden="true" /> Salvar</Button>))}
           {showSchedule && <ScheduleMenu {...props} canReschedule={canReschedule} awaitingConfirmation={awaitingConfirmation} noteId={scheduleNote ? noteId : undefined} />}
         </div>
       )}

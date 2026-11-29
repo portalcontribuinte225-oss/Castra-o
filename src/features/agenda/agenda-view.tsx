@@ -10,14 +10,13 @@ import { Card } from "../../components/card";
 import { CloseButton } from "../../components/close-button";
 import { useModalFocus } from "../../components/modal-focus";
 import {
-  normalizeRequest,
   normalizeScheduleDateText,
   requestHasTag,
   requestResultLabel,
   requestTypeLabel,
   requestTypeLabels,
 } from "../../domain";
-import { ProcessModal } from "../process-modal/process-modal";
+import { ProcessPreviewModal } from "../process-modal/process-modal";
 import { canEditRequests, useRequestActions } from "../request-actions/request-actions";
 import { ActiveFiltersBar } from "../request-filters/active-filters-bar";
 import { RequestFiltersToolbar } from "../request-filters/request-filters-toolbar";
@@ -139,7 +138,6 @@ export function AgendaView({
   scheduleDays = [],
   requestTypes = [],
   documentTypes = [],
-  setSelectedId,
   patchRequest,
   runProcedureAction,
   showToast,
@@ -161,8 +159,9 @@ export function AgendaView({
 
 
   const {
-    previewRequest,
+    preview,
     openRequest,
+    retryPreview,
     closePreview,
     updatePreviewTutor,
     activeSectors,
@@ -172,7 +171,7 @@ export function AgendaView({
     assignFromPreview,
     rejectRequestFromProcess,
     confirmSpecialRequest,
-  } = useRequestActions({ patchRequest, runProcedureAction, currentUser, teams, showToast, setSelectedId });
+  } = useRequestActions({ patchRequest, runProcedureAction, currentUser, teams, showToast });
 
   function openDay(date: string, trigger: HTMLButtonElement) {
     dayPanelReturnFocus.current = trigger;
@@ -190,9 +189,7 @@ export function AgendaView({
     closePreview();
   }
 
-  const normalized = useMemo(() => requests.map(normalizeRequest), [requests]);
-
-  const filtered = useMemo(() => filterAgendaRequests(normalized, filters), [normalized, filters]);
+  const filtered = useMemo(() => filterAgendaRequests(requests, filters), [requests, filters]);
 
   const scheduleDaysByDate = useMemo(() => {
     const map: Record<string, AnyRecord[]> = {};
@@ -264,9 +261,9 @@ export function AgendaView({
 
   const typeOptions = useMemo(() => {
     const types = new Set<string>();
-    for (const r of normalized) requestTypeLabels(r).forEach((label) => types.add(label));
+    for (const r of requests) requestTypeLabels(r).forEach((label) => types.add(label));
     return Array.from(types, (type) => ({ value: type, label: type }));
-  }, [normalized]);
+  }, [requests]);
   const filterPills = buildAgendaFilterPills(filters, typeOptions);
 
   const viewTabs: { id: ViewMode; label: string }[] = [
@@ -397,7 +394,7 @@ export function AgendaView({
 
       {filtersDraft && (
         <AgendaFiltersDrawer
-          requests={normalized}
+          requests={requests}
           filters={filtersDraft}
           typeOptions={typeOptions}
           onToggle={(dimension, value) => setFiltersDraft((current) => current && toggleAgendaFilter(current, dimension, value))}
@@ -410,13 +407,14 @@ export function AgendaView({
         />
       )}
 
-      {previewRequest && (
-        <ProcessModal
-          key={previewRequest.id}
-          request={previewRequest}
+      {preview && (
+        <ProcessPreviewModal
+          key={preview.id}
+          preview={preview}
+          onRetry={retryPreview}
           readOnly={!canEditRequests(currentUser?.role)}
           neighborhoods={neighborhoods}
-          onTutorSaved={(tutor) => updatePreviewTutor(tutor, refreshRequests)}
+          onTutorSaved={(request) => updatePreviewTutor(request, refreshRequests)}
           requestTypes={requestTypes}
           documentTypes={documentTypes}
           sectors={activeSectors}

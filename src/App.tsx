@@ -33,7 +33,7 @@ import { formatDateTime, formatPhone, isGlobalRole, isMasterRole, maskCpf, norma
 import { AccessRequestsView } from "./features/access-requests/access-requests-view";
 import { AgendaView } from "./features/agenda/agenda-view";
 import { canEditRequests, useRequestActions } from "./features/request-actions/request-actions";
-import { ProcessModal } from "./features/process-modal/process-modal";
+import { ProcessPreviewModal } from "./features/process-modal/process-modal";
 import { ReportsView } from "./features/reports/reports-view";
 import { ActiveFiltersBar } from "./features/request-filters/active-filters-bar";
 import { StaffNotificationBell } from "./features/staff-notifications/staff-notification-bell";
@@ -297,7 +297,6 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
     }));
   }, []);
   const [accessRequests, setAccessRequests] = useState([]);
-  const [selectedId, setSelectedId] = useState(null);
   const [notificationRequest, setNotificationRequest] = useState<AnyRecord | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const usesMobileMenu = useMediaQuery(mobileWorkspaceQuery);
@@ -464,16 +463,13 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
 
   // The tutor data saved in an attendance also changes the requests in progress, so the list is read again.
   const refreshRequests = useCallback(() => {
-    return api.getRequests().then((list) => {
-      const normalized = list.map(normalizeRequest);
-      setRequests(normalized);
-      return normalized;
-    }).catch(() => undefined);
-  }, []);
+    const loadRequests = canEditRequests(currentUser?.role) ? api.getRequestSummaries : api.getRequests;
+    return loadRequests().then((list) => setRequests(list.map(normalizeRequest)));
+  }, [currentUser?.role]);
 
   useEffect(() => {
     if (!currentUser) return;
-    api.getRequests().then((list) => setRequests(list.map(normalizeRequest))).catch(console.error);
+    void refreshRequests().catch(console.error);
     api.getAccessRequests().then((list) => setAccessRequests(list.map(normalizeAccessRequest))).catch(console.error);
     api.getAdoptions().then((list) => setAdoptionAnimals(list.map(normalizeAdoptionAnimal))).catch(console.error);
     const municipalityId = isGlobalRole(currentUser.role) ? "" : currentUser.municipalityId || "";
@@ -484,23 +480,16 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
     if (!isGlobalRole(currentUser.role)) {
       api.getMunicipalities().then((list) => setMunicipalities(Array.isArray(list) ? list : [])).catch(() => {});
     }
-  }, [currentUser]);
+  }, [currentUser, refreshRequests]);
 
   async function patchRequest(requestId, patch, historyNote = "") {
-    try {
-      const updated = await api.patchRequest(requestId, historyNote ? { ...patch, history_note: historyNote } : patch);
-      setRequests((current) => current.map((r) => (r.id === updated.id ? normalizeRequest(updated) : r)));
-      return updated;
-    } catch (err) {
-      console.error("Erro ao atualizar solicitação:", err);
-      throw err;
-    }
+    const updated = await api.patchRequest(requestId, historyNote ? { ...patch, history_note: historyNote } : patch);
+    return recordWorkspaceRequest(updated);
   }
 
   async function runProcedureAction(requestId, action) {
     const updated = await api.runProcedureAction(requestId, action);
-    setRequests((current) => current.map((r) => (r.id === updated.id ? normalizeRequest(updated) : r)));
-    return updated;
+    return recordWorkspaceRequest(updated);
   }
 
   async function createRequest(payload) {
@@ -553,14 +542,19 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
       notificationDispatchFailed: updated.notificationDispatchFailed, notificationHistoryFailed: updated.notificationHistoryFailed };
   }
 
-  function registerCreatedRequest(newRequest, options: AnyRecord = {}) {
-    const normalized = normalizeRequest(newRequest);
+  function recordWorkspaceRequest(request: AnyRecord) {
+    const normalized = normalizeRequest(request);
+    const row = canEditRequests(currentUser?.role) ? { ...normalized, documents: undefined } : normalized;
     setRequests((current) => (
-      current.some((request) => request.id === normalized.id)
-        ? current.map((request) => (request.id === normalized.id ? normalized : request))
-        : [normalized, ...current]
+      current.some((request) => request.id === row.id)
+        ? current.map((request) => (request.id === row.id ? row : request))
+        : [row, ...current]
     ));
-    if (normalized.id) setSelectedId(normalized.id);
+    return normalized;
+  }
+
+  function registerCreatedRequest(newRequest, options: AnyRecord = {}) {
+    const normalized = recordWorkspaceRequest(newRequest);
     if (options.openAdmin && canManagePublicAnimalFlows(currentUser?.role)) setActive("admin");
     return normalized;
   }
@@ -591,7 +585,6 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
     } else {
       localStorage.removeItem(GLOBAL_MUNICIPALITY_FILTER_KEY);
     }
-    setSelectedId(null);
   }
 
   if (!currentUser) {
@@ -650,7 +643,6 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
   const scopedMunicipalities = scopedMunicipalityId
     ? municipalities.filter((municipality) => municipality.id === scopedMunicipalityId)
     : municipalities;
-  const scopedSelected = scopedRequests.find((request) => request.id === selectedId) || scopedRequests[0] || null;
 
   const ActiveView = {
     admin: AdminDashboard,
@@ -894,7 +886,7 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
                 key={activeMunicipalityId}
                 municipalityId={activeMunicipalityId}
                 onOpenRequest={(request) => {
-                  setNotificationRequest(registerCreatedRequest(request));
+                  setNotificationRequest(recordWorkspaceRequest(request));
                   navigateWorkspace(REQUESTS_MENU_ITEM);
                 }}
               />
@@ -905,9 +897,6 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
         <Suspense fallback={<p className="dash-empty">Carregando o painel...</p>}>
           <ActiveView
             requests={scopedRequests}
-            selected={scopedSelected}
-            selectedId={selectedId}
-            setSelectedId={setSelectedId}
             notificationRequest={notificationRequest}
             setNotificationRequest={setNotificationRequest}
             patchRequest={patchRequest}
@@ -1197,7 +1186,6 @@ function TutorDashboard({ requests, currentUser, replaceDocument }: AnyRecord) {
 
 function AdminDashboard({
   requests,
-  setSelectedId,
   notificationRequest,
   setNotificationRequest,
   currentUser,
@@ -1235,8 +1223,10 @@ function AdminDashboard({
 
 
   const {
-    previewRequest,
+    preview,
     openRequest: openRequestPreview,
+    openLoadedRequest,
+    retryPreview,
     closePreview: closeRequestPreview,
     updatePreviewTutor,
     activeSectors,
@@ -1246,21 +1236,16 @@ function AdminDashboard({
     assignFromPreview,
     rejectRequestFromProcess,
     confirmSpecialRequest,
-  } = useRequestActions({ patchRequest, runProcedureAction, currentUser, teams, showToast, setSelectedId });
+  } = useRequestActions({ patchRequest, runProcedureAction, currentUser, teams, showToast });
 
   useEffect(() => {
     if (!notificationRequest) return;
-    openRequestPreview(notificationRequest);
+    openLoadedRequest(notificationRequest);
     setNotificationRequest(null);
-  }, [notificationRequest, openRequestPreview, setNotificationRequest]);
-
-  const normalizedRequests = useMemo(
-    () => (Array.isArray(requests) ? requests : []).map(normalizeRequest),
-    [requests],
-  );
+  }, [notificationRequest, openLoadedRequest, setNotificationRequest]);
   const visibleRequests = useMemo(
-    () => normalizedRequests.filter((request) => matchesRequestSearch(request, globalSearch)),
-    [normalizedRequests, globalSearch],
+    () => requests.filter((request) => matchesRequestSearch(request, globalSearch)),
+    [requests, globalSearch],
   );
   const visibleAccessRequests = useMemo(
     () => (Array.isArray(accessRequests) ? accessRequests : [])
@@ -1292,14 +1277,14 @@ function AdminDashboard({
     pills: filterPills,
   } = useRequestFilterResults({
     filters: requestFilters,
-    normalizedRequests,
+    normalizedRequests: requests,
     listItems,
     users: teams.users,
     today,
   });
   const filtersPreview = useMemo(
-    () => filtersDraft && buildRequestFilterResults({ filters: filtersDraft, normalizedRequests, listItems, users: teams.users, today }),
-    [filtersDraft, normalizedRequests, listItems, teams.users, today],
+    () => filtersDraft && buildRequestFilterResults({ filters: filtersDraft, normalizedRequests: requests, listItems, users: teams.users, today }),
+    [filtersDraft, requests, listItems, teams.users, today],
   );
   function editFiltersDraft(action: RequestFiltersAction) {
     setFiltersDraft((current) => current && requestFiltersReducer(current, action));
@@ -1351,7 +1336,7 @@ function AdminDashboard({
           const fields = [
             { label: "Protocolo", value: protocol },
             { label: "Tutor", value: displayText(request.tutor) },
-            { label: "Animal", value: request.animals.map((animal) => displayText(animal.name)).join(", ") || "-" },
+            { label: "Animal", value: request.animals.map((animal) => displayText(animal.name)).join(", ") || "Animal não informado" },
             { label: "Tipo", value: isAccessRequest ? "Credenciamento" : requestTypeLabel(request) },
             { label: "Responsável", value: displayText(request.responsible) || "-" },
             { label: "Agenda", value: request.preferredSchedule || request.appointment || "-" },
@@ -1378,7 +1363,7 @@ function AdminDashboard({
               <span className="tw:flex tw:min-w-0 tw:flex-col tw:items-start tw:gap-1.5 tw:min-[1101px]:items-end">
                 {([RequestStatus.COMPLETED, RequestStatus.CANCELLED, RequestStatus.REJECTED].includes(request.status)) ? (
                   <span className={`tc-result-badge tc-result-badge--${request.status === RequestStatus.COMPLETED ? "success" : "canceled"}`}>
-                    {request.status === RequestStatus.CANCELLED ? "Cancelada" : requestResultLabel(request)}
+                    {requestResultLabel(request)}
                   </span>
                 ) : (
                   <StatusBadge status={request.status} label={requestResultLabel(request)} className={`triage-status-badge ${triageStatusTone(request)}`} />
@@ -1412,13 +1397,14 @@ function AdminDashboard({
         />
       )}
 
-      {previewRequest && (
-        <ProcessModal
-          key={previewRequest.id}
-          request={previewRequest}
+      {preview && (
+        <ProcessPreviewModal
+          key={preview.id}
+          preview={preview}
+          onRetry={retryPreview}
           readOnly={!canEditRequests(currentUser?.role)}
           neighborhoods={neighborhoods}
-          onTutorSaved={(tutor) => updatePreviewTutor(tutor, refreshRequests)}
+          onTutorSaved={(request) => updatePreviewTutor(request, refreshRequests)}
           requestTypes={requestTypes}
           documentTypes={documentTypes}
           sectors={activeSectors}

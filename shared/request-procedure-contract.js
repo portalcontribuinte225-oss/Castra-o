@@ -1,4 +1,4 @@
-import { RequestStatus, isProcedureRequest, requestStatusOf } from "./request-contract.js";
+import { RequestOrigin, RequestStatus, isProcedureRequest, requestStatusOf } from "./request-contract.js";
 import { NO_SHOW_CANCEL_REASON } from "./notification-contract.js";
 import { MAX_REQUEST_ANIMALS, MAX_REQUEST_TYPES_PER_ANIMAL, animalRequestTypeIds } from "./request-types-contract.js";
 
@@ -42,6 +42,13 @@ export function isOpenProcedure(procedure) {
   return OPEN.includes(procedure?.status);
 }
 
+export function isAwaitingProcedureClosure(request) {
+  return isProcedureRequest(request?.request_type ?? request?.type) && !isClosedRequest(request)
+    && Array.isArray(request?.animals) && request.animals.length > 0
+    && request.animals.every((animal) => Array.isArray(animal?.procedures) && animal.procedures.length > 0
+      && animal.procedures.every((procedure) => STATUSES.includes(procedure?.status) && !isOpenProcedure(procedure)));
+}
+
 // Only open procedures hold a place.
 export function holdsSchedulePlace(procedure) {
   return isOpenProcedure(procedure) && Boolean(procedure?.schedule?.date);
@@ -55,6 +62,11 @@ export function isMicrochipProcedure(name) {
 function workflowOf(request) {
   const workflow = request?.workflow_data || request?.workflowData;
   return workflow && typeof workflow === "object" && !Array.isArray(workflow) ? workflow : {};
+}
+
+export function needsProcedureAssignment(request) {
+  const { assignedSectorId, assignedUserId } = workflowOf(request);
+  return request?.origin !== RequestOrigin.INTERNAL && !(assignedSectorId && assignedUserId);
 }
 
 function statusFromRequest(request) {
@@ -113,16 +125,39 @@ export function hasStoredProcedures(request) {
   return (Array.isArray(request?.animals) ? request.animals : []).some((animal) => Array.isArray(animal?.procedures));
 }
 
-function requestAnimals(request) {
+export function requestAnimals(request) {
   if (Array.isArray(request?.animals) && request.animals.length) return request.animals;
   const id = request?.animal_id || request?.animalId || "";
   const name = request?.animal_name || request?.animalName || request?.animal || "";
   const species = request?.species || "";
   const size = request?.size || "";
-  const microchip = request?.animal_microchip || request?.animalMicrochip || "";
+  const microchip = request?.animal_microchip || request?.animalMicrochip || request?.microchip || request?.microchip_number || request?.microchipNumber || "";
   return id || (typeof name === "string" && name) || species || size || microchip
     ? [{ id, name: typeof name === "string" ? name : "", species, size, microchip }]
     : [];
+}
+
+function typeIdForReference(reference, types) {
+  const key = String(reference || "").trim();
+  if (!key) return "";
+  if (types.some((type) => type.id === key)) return key;
+  const normalize = (name) => String(name || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
+  const name = normalize(key);
+  const matches = new Set(types.filter((type) => normalize(type.name) === name).map((type) => type.id));
+  return matches.size === 1 ? [...matches][0] : "";
+}
+
+function legacyProcedureIds(animal, stored, request, types) {
+  const storedIds = [...new Set(stored.map((item) => item?.requestTypeId).filter((id) => typeof id === "string" && id.trim()))];
+  if (storedIds.length) return storedIds;
+  const animalType = typeIdForReference(animal?.requestTypeId || animal?.procedure, types);
+  if (animalType) return [animalType];
+  const workflow = workflowOf(request);
+  const workflowIds = animalRequestTypeIds(workflow);
+  if (workflowIds.length > 1) return [];
+  const references = [workflowIds[0], workflow.requestTypeId, request?.request_type ?? request?.type];
+  const id = references.map((reference) => typeIdForReference(reference, types)).find(Boolean);
+  return id ? [id] : [];
 }
 
 // The procedures each animal asked for, with their state: the stored one, or the one read from the request for what was never stored.
@@ -131,10 +166,11 @@ export function resolveRequestProcedures(request, requestTypes = []) {
   const animals = requestAnimals(request);
   const kind = request?.request_type ?? request?.type;
   if (!isProcedureRequest(kind)) return animals.map((animal) => ({ ...animal, procedures: [] }));
-  const types = Array.isArray(requestTypes) ? requestTypes : [];
+  const types = Array.isArray(requestTypes) ? requestTypes.filter((type) => typeof type?.id === "string" && type.id) : [];
   return animals.map((animal) => {
     const stored = Array.isArray(animal?.procedures) ? animal.procedures : [];
-    const procedures = animalRequestTypeIds(animal).map((requestTypeId, index) => {
+    const ids = animalRequestTypeIds(animal);
+    const procedures = (ids.length ? ids : legacyProcedureIds(animal, stored, request, types)).map((requestTypeId, index) => {
       const name = types.find((type) => type?.id === requestTypeId)?.name || animal?.requestTypeNames?.[index] || requestTypeId;
       const saved = stored.find((item) => item?.requestTypeId === requestTypeId);
       if (saved && STATUSES.includes(saved.status)) return { ...saved, name };

@@ -1,4 +1,6 @@
 import { isClosedRequest } from "../shared/request-procedure-contract.js";
+import { requestStatusOf } from "../shared/request-contract.js";
+import { findRequestClosure } from "../shared/request-history-contract.js";
 import type { AnyRecord } from "./types";
 import { requestTypeLabel, storedRequestTypeNames } from "./domain";
 
@@ -39,8 +41,8 @@ export function getRequestTypeNames(request: AnyRecord = {}, requestTypes: AnyRe
 
 export function getRequestClosingActor(request: AnyRecord): string {
   const rawHistory = Array.isArray(request.rawHistory) ? request.rawHistory : [];
-  const closingEntry = [...rawHistory].reverse().find((item) => {
-    if (!item || typeof item === "string") return false;
+  const closingEntry = findRequestClosure(rawHistory, requestStatusOf(request)) || [...rawHistory].reverse().find((item) => {
+    if (!item || typeof item === "string" || item.notification) return false;
     const status = String(item.status || "");
     const notes = String(item.notes || "");
     return isClosedRequest({ status }) || /comparec|cancel|indefer/i.test(notes);
@@ -48,7 +50,8 @@ export function getRequestClosingActor(request: AnyRecord): string {
   const byFromEntry = String(closingEntry?.by || "").trim();
   if (byFromEntry) return byFromEntry;
 
-  const historyText = Array.isArray(request.history) ? [...request.history].reverse().join(" | ") : "";
+  const legacy = rawHistory.length ? rawHistory.filter((item) => typeof item === "string") : request.history;
+  const historyText = Array.isArray(legacy) ? [...legacy].reverse().join(" | ") : "";
   const byMatch = historyText.match(/\bpor\s+([^-|]+)/i);
   return byMatch?.[1].trim() || "";
 }

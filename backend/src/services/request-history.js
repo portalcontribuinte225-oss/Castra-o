@@ -2,7 +2,7 @@ import { RequestOrigin, RequestStatus, requestStatusOf } from "../../../shared/r
 import { NO_SHOW_CANCEL_REASON } from "../../../shared/notification-contract.js";
 import { CLOSED_WITHOUT_ATTENDANCE, isClosedRequest } from "../../../shared/request-procedure-contract.js";
 import { DocumentReviewStatus } from "../../../shared/document-reuse-contract.js";
-import { RequestDocumentHistoryTitle, RequestHistoryCategory } from "../../../shared/request-history-contract.js";
+import { RequestDocumentHistoryTitle, RequestHistoryCategory, findRequestClosure } from "../../../shared/request-history-contract.js";
 import { pool } from "../db/index.js";
 import { findRequestHistory, findRequestHistoryActors } from "../repositories/request-history.js";
 import { isUuid } from "../repositories/request-tracking.js";
@@ -16,15 +16,6 @@ function eventDate(value) {
   if (!value || (typeof value !== "string" && !(value instanceof Date))) return null;
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
-}
-
-function closingEvent(history, currentStatus) {
-  const legacyClosure = currentStatus === RequestStatus.COMPLETED
-    ? /^(confirmado por\b)|:\s*atendimento realizado\b/i
-    : /^(indeferida por\b)|:\s*(indeferido|não compareceu)\b/i;
-  const lastDifferentStatus = history.findLastIndex((entry) => entry.at && entry.status && entry.status !== currentStatus && !entry.notification);
-  return history.slice(lastDifferentStatus + 1).find((entry) => entry.status === currentStatus && entry.at && !entry.notification
-    && (entry.previousStatus ? entry.previousStatus !== currentStatus : legacyClosure.test(entry.notes)));
 }
 
 function outcomeLabel(request) {
@@ -64,11 +55,11 @@ export function buildRequestHistory(request, actors) {
   const history = list(request.history).map((entry) => ({
     at: eventDate(entry?.at), by: text(entry?.by), status: text(entry?.status), previousStatus: text(entry?.previousStatus),
     notification: Boolean(entry?.notification), notes: text(typeof entry === "string" ? entry : entry?.notes),
-    title: text(entry?.title),
+    title: text(entry?.title), event: text(entry?.event),
     category: Object.values(RequestHistoryCategory).includes(entry?.category) ? entry.category : undefined,
   })).sort(chronology);
   const closed = isClosedRequest(request);
-  const closure = closed ? closingEvent(history, request.status) : undefined;
+  const closure = closed ? findRequestClosure(history, requestStatusOf(request)) : undefined;
   const events = history.flatMap((entry) => {
     if (entry === closure) return [{ kind: "end", at: entry.at, label: entry.title || outcomeLabel(request), actor: actor(entry.by), detail: entry.notes }];
     return entry.title || entry.notes ? [{ kind: "event", at: entry.at, label: entry.title || entry.notes, actor: actor(entry.by),

@@ -4,6 +4,7 @@ import { pool } from "../db/index.js";
 import { auth, optionalAuth, requireInternalUser } from "../middleware/auth.js";
 import { isGlobalUser, isInternalUser, requireMunicipality } from "../tenant.js";
 import { loadRequestSettings, loadDocumentReviewSettings } from "../repositories/request-settings.js";
+import { listRequestRows } from "../repositories/request-list.js";
 import { prepareRequestSubmission } from "../services/request-submission.js";
 import { parseRequestWorkflow } from "../services/request-input.js";
 import { updateRequest } from "../services/request-update.js";
@@ -13,7 +14,7 @@ import { validateRequestAnimalLink } from "../services/request-animal-link.js";
 import { prepareRegisteredRequest, registerRequestAnimals } from "../services/registered-animals/registered-request.js";
 import { prepareRequestDocuments, assertMaterializedRequestSize } from "../services/documents/request-documents.js";
 import { replaceRequestDocument } from "../services/documents/replace-request-document.js";
-import { withDocumentReviewState } from "../services/documents/document-review-state.js";
+import { needsDocumentReviewSettings, withDocumentReviewState } from "../services/documents/document-review-state.js";
 import { visibleRequest } from "../services/request-visibility.js";
 import { lockMunicipalSchedule } from "../services/schedule/schedule-lock.js";
 import { lockRequestForUpdate } from "../services/locked-request.js";
@@ -36,18 +37,20 @@ function pick(...values) {
 }
 
 router.get("/", auth, async (req, res) => {
+  const summary = req.query.view === "summary";
+  if (summary && !isInternalUser(req.user)) return res.status(403).json({ error: "Consulta restrita à equipe de atendimento." });
   try {
-    const query = req.user.role === "tutor"
-      ? { text: "SELECT * FROM requests WHERE tutor_id = $1 AND municipality_id = $2 ORDER BY created_at DESC", values: [req.user.id, req.user.municipalityId] }
-      : isGlobalUser(req.user)
-      ? { text: "SELECT * FROM requests ORDER BY created_at DESC", values: [] }
-      : { text: "SELECT * FROM requests WHERE municipality_id = $1 ORDER BY created_at DESC", values: [req.user.municipalityId] };
-    const { rows } = await pool.query(query.text, query.values);
+    const rows = await listRequestRows(pool, req.user, { summary });
     const visible = rows.filter((row) => !isRetiredRequest(row)).map((row) => visibleRequest(row, req.user));
-    const catalogs = await loadDocumentReviewSettings(visible.filter((row) => row.documents?.length).map((row) => row.municipality_id));
-    res.json(visible.map((request) => request.documents?.length ? withDocumentReviewState(request, catalogs.get(request.municipality_id)) : request));
-  } catch (err) {
-    res.status(500).json({ error: err.message });
+    const catalogs = await loadDocumentReviewSettings(visible.filter(needsDocumentReviewSettings).map((row) => row.municipality_id));
+    res.set("Cache-Control", "no-store").json(visible.map((request) => {
+      const result = withDocumentReviewState(request, catalogs.get(request.municipality_id), { verifyContent: !summary });
+      if (!summary) return result;
+      const { documents: _documents, ...summaryRow } = result;
+      return summaryRow;
+    }));
+  } catch {
+    res.status(500).json({ error: "Não foi possível carregar as solicitações." });
   }
 });
 
@@ -63,7 +66,7 @@ router.get("/:id", auth, requireInternalUser, async (req, res) => {
     );
     if (!rows[0] || isRetiredRequest(rows[0])) return res.status(404).json({ error: "Processo não encontrado." });
     const request = visibleRequest(rows[0], req.user);
-    const catalogs = await loadDocumentReviewSettings(request.documents?.length ? [request.municipality_id] : []);
+    const catalogs = await loadDocumentReviewSettings(needsDocumentReviewSettings(request) ? [request.municipality_id] : []);
     res.set("Cache-Control", "no-store").json(withDocumentReviewState(request, catalogs.get(request.municipality_id)));
   } catch {
     res.status(500).json({ error: "Não foi possível carregar o processo." });

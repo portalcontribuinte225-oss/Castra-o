@@ -6,7 +6,7 @@ import requestsRouter from "../src/routes/requests.js";
 import { pool } from "../src/db/index.js";
 import { COMPLAINT_PHOTO_IDS } from "../../shared/complaint-photo-contract.js";
 import { DocumentSequence, documentNumberYear } from "../../shared/document-number-contract.js";
-import { DocumentReviewStatus } from "../../shared/document-reuse-contract.js";
+import { DocumentReviewStatus, RequestDocumentStage } from "../../shared/document-reuse-contract.js";
 import { NotificationEvent } from "../../shared/notification-contract.js";
 import { LEGACY_REJECTION_CANCEL_REASON, REQUEST_CONTACT_CPF_KEY, RequestKind, RequestOrigin, RequestStatus } from "../../shared/request-contract.js";
 import { ProcedureAction } from "../../shared/request-procedure-contract.js";
@@ -144,6 +144,14 @@ async function fixture(t, { existing, failHistory = false, failChannelLookup = f
             workflow_data: JSON.parse(values[31]), origin: values[34], is_confidential: values[35], status: "NOVA", history: [],
           };
           return { rows: [clone(requestRow)] };
+        }
+        if (sql.startsWith("SELECT id, municipality_id, protocol, request_type") && sql.includes("jsonb_array_elements")) {
+          assert.match(sql, /item - ARRAY\['dataUrl', 'data_url', 'content'\]/);
+          assert.match(sql, /FROM requests WHERE municipality_id = \$1 ORDER BY/);
+          if (requestRow?.municipality_id !== values[0]) return { rows: [] };
+          const selected = clone(requestRow);
+          selected.documents = selected.documents.map(({ dataUrl, data_url, content, ...metadata }) => metadata);
+          return { rows: [selected] };
         }
         if (sql.startsWith("SELECT * FROM requests")) {
           if (sql.includes("WHERE tutor_id = $1")) {
@@ -428,6 +436,24 @@ test("the tutor and accredited partners receive request documents without intern
   const detail = await request({ method: "GET", path: `/requests/${REQUEST_ID}`, user: ADMIN });
   assert.equal(detail.status, 200);
   assert.deepEqual(detail.body.documents.map((document) => document.documentId), ids);
+});
+
+test("municipal request summaries omit files and still show a missing obligatory document", async (t) => {
+  const existing = { ...pendingRequest(), origin: RequestOrigin.PUBLIC, request_type: "Castração",
+    animals: [{ name: "Bidu", requestTypeIds: ["castration"] }] };
+  const { request } = await fixture(t, { existing, requiredDocument: true });
+  const path = "/requests?view=summary";
+  const summary = await request({ method: "GET", path, user: ADMIN });
+  assert.equal(summary.status, 200);
+  assert.equal(summary.cacheControl, "no-store");
+  assert.equal(summary.body[0].id, REQUEST_ID);
+  assert.equal(summary.body[0].documentStage, RequestDocumentStage.PENDING);
+  assert.equal(Object.hasOwn(summary.body[0], "documents"), false);
+  const detail = await request({ method: "GET", path: `/requests/${REQUEST_ID}`, user: ADMIN });
+  assert.equal(detail.body.documentStage, summary.body[0].documentStage);
+  assert.deepEqual(detail.body.documents, []);
+  assert.deepEqual((await request({ method: "GET", path, user: { ...ADMIN, municipalityId: OTHER_MUNICIPALITY_ID } })).body, []);
+  assert.equal((await request({ method: "GET", path, user: { ...ADMIN, role: "tutor" } })).status, 403);
 });
 
 test("a legacy photo identifier cannot be uploaded to an ordinary request", async (t) => {

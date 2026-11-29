@@ -1,5 +1,5 @@
 import { isComplaintPhotoId } from "../../../shared/complaint-photo-contract.js";
-import { DocumentReviewStatus } from "../../../shared/document-reuse-contract.js";
+import { DocumentReviewStatus, isComplementaryDocument } from "../../../shared/document-reuse-contract.js";
 import type { AnyRecord } from "../../types";
 
 // Where a row of the documents list stands in the review.
@@ -36,12 +36,6 @@ const PHOTO_DOCUMENT_NAME = "Foto de registro animal";
 
 function isAnimalPhoto(document: AnyRecord) {
   return document.documentId === PHOTO_DOCUMENT_ID || document.documentName === PHOTO_DOCUMENT_NAME;
-}
-
-export function isComplementaryDocument(document?: AnyRecord): boolean {
-  return Boolean(document?.internalEvidence)
-    || (typeof document?.documentId === "string" && document.documentId.startsWith("evidencia-"))
-    || document?.documentName === "Evidência da apuração";
 }
 
 function stateOf(document: AnyRecord): AttachmentState {

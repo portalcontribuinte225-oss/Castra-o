@@ -5,13 +5,18 @@ import { procedureTargetKey } from "./process-types";
 import type { HealthDraft, HealthEdit, ProcedureTarget, ProcessAnimal } from "./process-types";
 
 type HealthDrafts = Record<number, Partial<HealthDraft>>;
+const storedHealthFields = { conditions: "doencas", allergies: "alergias", microchip: "microchip" } as const;
 
 export function editableMicrochip(animal?: ProcessAnimal) {
   return animal?.procedures.find((item) => isOpenProcedure(item) && isMicrochipProcedure(item.name));
 }
 
 function healthOf(animal?: ProcessAnimal): HealthDraft {
-  return { doencas: animal?.doencas || "", alergias: animal?.alergias || "", microchip: editableMicrochip(animal)?.microchip ?? animal?.confirmedMicrochip ?? animal?.microchip ?? "" };
+  return {
+    conditions: animal?.conditions ?? animal?.doencas ?? "",
+    allergies: animal?.allergies ?? animal?.alergias ?? "",
+    microchip: editableMicrochip(animal)?.microchip ?? animal?.confirmedMicrochip ?? animal?.microchip ?? "",
+  };
 }
 
 export function getHealthEdits(animals: ProcessAnimal[], health: HealthDrafts): HealthEdit[] {
@@ -21,10 +26,10 @@ export function getHealthEdits(animals: ProcessAnimal[], health: HealthDrafts): 
     if (!draft) return [];
     const stored = healthOf(animal);
     const edits: HealthEdit = { animalIndex };
-    for (const key of ["doencas", "alergias", "microchip"] as const) {
+    for (const key of ["conditions", "allergies", "microchip"] as const) {
       const value = draft[key]?.trim();
       if (value === undefined || value === stored[key] || (key === "microchip" && !editableMicrochip(animal))) continue;
-      edits[key] = value;
+      edits[storedHealthFields[key]] = value;
     }
     return Object.keys(edits).length > 1 ? [edits] : [];
   });
@@ -35,8 +40,8 @@ export function useProcessProcedures(request: AnyRecord, requestTypes: AnyRecord
     const workflow = request.workflow_data || request.workflowData || {};
     return resolveRequestProcedures(request, requestTypes).map((animal, index) => ({
       ...animal,
-      doencas: animal.doencas ?? (index === 0 ? workflow.doencas : "") ?? "",
-      alergias: animal.alergias ?? (index === 0 ? workflow.alergias : "") ?? "",
+      conditions: animal.doencas ?? (index === 0 ? workflow.doencas : "") ?? "",
+      allergies: animal.alergias ?? (index === 0 ? workflow.alergias : "") ?? "",
     }));
   }, [request, requestTypes]);
   const [animalIndex, setAnimalIndex] = useState(0);
@@ -82,7 +87,7 @@ export function useProcessProcedures(request: AnyRecord, requestTypes: AnyRecord
 
   return {
     animals, animalIndex: currentIndex, selectedProcedure, selectAnimal, health: { ...healthOf(animal), ...health[currentIndex] },
-    changeHealth, marked, toggleResults, scheduled, clearDrafts, batch: { health: healthEdits, results },
+    changeHealth, marked: new Set(results.map(procedureTargetKey)), toggleResults, scheduled, clearDrafts, batch: { health: healthEdits, results },
     dirty: Boolean(results.length || healthEdits.length),
   };
 }

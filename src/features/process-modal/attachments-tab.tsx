@@ -1,6 +1,6 @@
 import { useId, useRef, useState } from "react";
 import { Download, Eye, FileText, Paperclip } from "lucide-react";
-import { DocumentReviewStatus, MAX_DOCUMENT_REVIEW_NOTE } from "../../../shared/document-reuse-contract.js";
+import { COMPLEMENTARY_DOCUMENT_NAME, DocumentReviewStatus, MAX_DOCUMENT_REVIEW_NOTE, isComplementaryDocument } from "../../../shared/document-reuse-contract.js";
 import { AiAnalysisDetails } from "../document-analysis/ai-analysis-details";
 import { Button } from "../../components/button";
 import { Card } from "../../components/card";
@@ -8,7 +8,7 @@ import type { AttachmentReviewDraft, ReviewStatus } from "../registered-animals/
 import type { AttachmentRow } from "./attachment-rows";
 import {
   attachmentDescription, attachmentStateClasses, attachmentStateLabels, canReviewAttachment, isBlockingAttachment,
-  isComplementaryDocument, AttachmentKind, AttachmentState,
+  AttachmentKind, AttachmentState,
 } from "./attachment-rows";
 
 const STYLED_ROW_STATES = new Set([AttachmentState.APPROVED, AttachmentState.REJECTED, AttachmentState.MISSING]);
@@ -64,7 +64,7 @@ export function AttachmentsTab({ rows, reviewRequired, canReview, hasAssignedUse
               <strong>{isComplementary ? row.fileName : row.title}</strong>
               {!isComplementary && <span className={`attachment-status attachment-status--${stateClass}`}>{attachmentStateLabels[state]}</span>}
             </div>
-            <p className="attachment-ai-message">{isComplementary ? "Documento complementar" : attachmentDescription(row)}</p>
+            <p className="attachment-ai-message">{isComplementary ? COMPLEMENTARY_DOCUMENT_NAME : attachmentDescription(row)}</p>
             {!!row.document?.provider && !row.document.error && (
               <div className="attachment-ai-details">
                 <AiAnalysisDetails criteriaResults={row.document.criteriaResults} />

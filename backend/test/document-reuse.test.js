@@ -1,7 +1,7 @@
 import test, { before, after } from "node:test";
 import assert from "node:assert/strict";
 import { COMPLAINT_PHOTO_IDS } from "../../shared/complaint-photo-contract.js";
-import { DocumentReuseScope, MAX_REQUEST_JSON_BYTES, MAX_DOCUMENT_REUSE_VALIDITY_DAYS,
+import { COMPLEMENTARY_DOCUMENT_NAME, DocumentReuseScope, MAX_REQUEST_JSON_BYTES, MAX_DOCUMENT_REUSE_VALIDITY_DAYS,
   normalizeDocumentReusePolicy, validateDocumentReusePolicy } from "../../shared/document-reuse-contract.js";
 import { RequestKind } from "../../shared/request-contract.js";
 import { NotificationEvent } from "../../shared/notification-contract.js";
@@ -227,6 +227,25 @@ test("manual decisions bind actor, bytes and current criteria; body status alone
   assert.equal(replacement[0].status, "attached");
   assert.equal(replacement[0].review, undefined);
   assert.throws(() => applyRequestDocumentChanges({ previous, patch: { documentReviews: [] }, user: TUTOR, municipalityId: MUNICIPALITY }), { status: 403 });
+});
+
+test("an approved file stays approved in its request when the policy changes and a supplement is added", () => {
+  const document = received();
+  const previous = { ...row(document), documents: [document], workflow_data: { assignedUserId: STAFF.id } };
+  const base = { user: STAFF, municipalityId: MUNICIPALITY, now: NOW };
+  const { documents: approved } = applyRequestDocumentChanges({ ...base, previous, settings: settingsFor(),
+    patch: { documentReviews: [{ attachmentId: document.attachmentId, decision: "approved" }] } });
+  const saved = { ...previous, documents: approved };
+  const settings = settingsFor([definition({ accept: ["image/png"], analysisRules: { requiredText: "updated" } })]);
+  assert.equal(decorateRequestDocuments(saved, settings).documents[0].status, "approved");
+  const { dataUrl, ...metadata } = approved[0];
+  assert.equal(decorateRequestDocuments({ ...saved, documents: [metadata] }, settings, { verifyContent: false }).documents[0].status, "approved");
+  const result = applyRequestDocumentChanges({ ...base, previous: saved, settings,
+    patch: { documentEvidence: [{ documentId: "evidencia-supplement", fileName: "supplement.pdf", dataUrl }] } });
+  assert.deepEqual(result.documents[0].review, approved[0].review);
+  assert.equal(result.documents[0].status, "approved");
+  assert.equal(result.documents[1].documentName, COMPLEMENTARY_DOCUMENT_NAME);
+  assert.equal(result.documents[1].internalEvidence, true);
 });
 
 test("reviewing an attachment without a valid receipt keeps its id and signs it without inventing a receipt date", () => {

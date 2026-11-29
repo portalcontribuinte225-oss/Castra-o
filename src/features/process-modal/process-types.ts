@@ -1,6 +1,17 @@
 import { ProcedureAction } from "../../../shared/request-procedure-contract.js";
 import type { AnyRecord } from "../../types";
 
+export enum ProcessPreviewStatus {
+  LOADING = "loading",
+  ERROR = "error",
+  READY = "ready",
+}
+
+export type ProcessPreview = { id: string; protocol: string } & (
+  | { status: ProcessPreviewStatus.LOADING | ProcessPreviewStatus.ERROR }
+  | { status: ProcessPreviewStatus.READY; request: AnyRecord }
+);
+
 export interface AppointmentSlot {
   date: string;
   occurrenceKey?: string;
@@ -14,12 +25,13 @@ export interface ProcedureTarget {
 }
 
 export interface HealthDraft {
-  doencas: string;
-  alergias: string;
+  conditions: string;
+  allergies: string;
   microchip: string;
 }
 
-export type HealthEdit = Partial<HealthDraft> & { animalIndex: number };
+// The procedure endpoint is the boundary to the saved health record.
+export type HealthEdit = { animalIndex: number; doencas?: string; alergias?: string; microchip?: string };
 export interface ClinicalBatch {
   health: HealthEdit[];
   results: ProcedureTarget[];

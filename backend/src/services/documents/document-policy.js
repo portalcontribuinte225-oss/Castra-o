@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import { isComplaintPhotoId } from "../../../../shared/complaint-photo-contract.js";
-import { DocumentReuseScope, normalizeDocumentReusePolicy } from "../../../../shared/document-reuse-contract.js";
+import { DocumentReuseScope, isComplementaryDocument, normalizeDocumentReusePolicy } from "../../../../shared/document-reuse-contract.js";
+import { isProcedureRequest } from "../../../../shared/request-contract.js";
+import { resolveRequestProcedures } from "../../../../shared/request-procedure-contract.js";
 import { resolveRequestTypes } from "../../../../shared/request-types-contract.js";
 import { isInternalUser } from "../../tenant.js";
 
@@ -17,7 +19,10 @@ export function resolveDocumentRequestTypes(settings, input) {
     const type = types.find((item) => item.id === input || item.name === input);
     return type ? [type] : [];
   }
-  return resolveRequestTypes({ animals: input?.animals, workflow: input?.workflow_data ?? input?.workflowData }, types);
+  const animals = isProcedureRequest(input?.request_type ?? input?.type)
+    ? resolveRequestProcedures(input, types).map(({ procedures }) => ({ requestTypeIds: procedures.map(({ requestTypeId }) => requestTypeId) }))
+    : input?.animals;
+  return resolveRequestTypes({ animals, workflow: input?.workflow_data ?? input?.workflowData }, types);
 }
 
 // The documents of a request are the sum of the documents of all its procedures, each once; one is required if any procedure requires it.
@@ -48,8 +53,8 @@ export function documentCriteriaFingerprint(definition) {
 }
 
 export function isExcludedDocument(document) {
-  return !document || typeof document !== "object" || Array.isArray(document) || Boolean(document.internalEvidence)
-    || /^(evidencia-|requerimento-)/i.test(document.documentId || "") || document.documentName === "Evidência da apuração"
+  return !document || typeof document !== "object" || Array.isArray(document) || isComplementaryDocument(document)
+    || /^requerimento-/i.test(document.documentId || "")
     || document.documentName === "Requerimento municipal";
 }
 

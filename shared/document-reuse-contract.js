@@ -10,6 +10,14 @@ export const MAX_DOCUMENT_REVIEW_NOTE = 500;
 export const DocumentReuseState = Object.freeze({ REUSABLE: "reusable", PENDING: "pending", EXPIRED: "expired", UNAVAILABLE: "unavailable" });
 export const MAX_REQUEST_JSON_BYTES = 16 * 1024 * 1024;
 export const MAX_REQUEST_DOCUMENTS = 20;
+export const COMPLEMENTARY_DOCUMENT_NAME = "Documento complementar";
+
+export function isComplementaryDocument(document) {
+  return Boolean(document?.internalEvidence)
+    || /^evidencia-/i.test(document?.documentId || "")
+    || document?.documentName === "Evidência da apuração";
+}
+
 // A century is representable for all supported contemporary receipt dates.
 export const MAX_DOCUMENT_REUSE_VALIDITY_DAYS = 36525;
 

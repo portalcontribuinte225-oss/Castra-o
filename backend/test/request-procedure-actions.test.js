@@ -8,6 +8,7 @@ import { DocumentSequence, documentNumberYear } from "../../shared/document-numb
 import { allocateScheduleAvailability, buildScheduleOccurrences, requestScheduleBookings } from "../../shared/schedule-contract.js";
 import { NO_SHOW_CANCEL_REASON } from "../../shared/notification-contract.js";
 import { REQUEST_CONTACT_CPF_KEY, RequestOrigin, RequestStatus } from "../../shared/request-contract.js";
+import { RequestHistoryEvent } from "../../shared/request-history-contract.js";
 import { DocumentReviewStatus, RequestDocumentStage } from "../../shared/document-reuse-contract.js";
 import { COMPLAINT_PHOTO_IDS } from "../../shared/complaint-photo-contract.js";
 import { decorateRequestDocuments } from "../src/services/documents/document-reviews.js";
@@ -125,7 +126,10 @@ test("a request is read as the procedures of its animals, with its own status an
   const noShow = resolveRequestProcedures(twoAnimalRequest({ status: "CANCELADA", workflow_data: { cancelReason: NO_SHOW_CANCEL_REASON } }), REQUEST_TYPES);
   assert.equal(noShow[0].procedures[0].status, ProcedureStatus.NO_SHOW);
   const single = resolveRequestProcedures({ status: "NOVA", request_type: "Castração", animals: [{ name: "Rex" }], workflow_data: { requestTypeId: "castration" } }, REQUEST_TYPES);
-  assert.deepEqual(single[0].procedures, [], "a single type of the request is no procedure of the animal");
+  assert.deepEqual(single[0].procedures.map(({ requestTypeId }) => requestTypeId), ["castration"]);
+  const ambiguous = resolveRequestProcedures({ status: "NOVA", request_type: "Castracao", animals: [{ name: "Rex" }] },
+    [...REQUEST_TYPES, { id: "other-castration", name: "Castração" }]);
+  assert.deepEqual(ambiguous[0].procedures, []);
   assert.deepEqual(resolveRequestProcedures({ request_type: "Castração", animals: [] }, REQUEST_TYPES), []);
   assert.deepEqual(resolveRequestProcedures({ request_type: "ANIMAL_OBITO", animals: [{ name: "Rex" }] })[0].procedures, []);
 });
@@ -210,6 +214,15 @@ test("finishing can save the marked procedures in the same operation", async (t)
   assert.equal((await call({ ...close, data: { results: [target(0, "castration")] } })).status, 200);
   assert.equal(row().status, "REALIZADA");
   assert.equal(row().history.at(-1).title, "Conclusão positiva");
+  assert.equal(row().history.at(-1).event, RequestHistoryEvent.ATTENDANCE_CLOSED);
+});
+
+test("a scheduled legacy request with an identifiable procedure can record its result and close", async (t) => {
+  const existing = twoAnimalRequest({ status: RequestStatus.SCHEDULED, request_type: "Castracao", animals: [{ name: "Bidu" }] });
+  const { call, row } = await fixture(t, existing);
+  assert.equal((await call({ ...close, data: { results: [target(0, "castration")] } })).status, 200);
+  assert.equal(row().status, RequestStatus.COMPLETED);
+  assert.equal(row().animals[0].procedures[0].status, ProcedureStatus.DONE);
 });
 
 test("absence and removal conserve the booking until the animal has no open procedure", async (t) => {

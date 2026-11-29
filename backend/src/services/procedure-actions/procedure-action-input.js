@@ -44,8 +44,8 @@ function health(value) {
   if (microchip && !/^[A-Za-z0-9]+$/.test(microchip)) invalid("O microchip aceita só letras e números.");
   return {
     animalIndex: animalIndex(value.animalIndex),
-    doencas: text(value.doencas, MAX_HEALTH_TEXT, "Doenças preexistentes"),
-    alergias: text(value.alergias, MAX_HEALTH_TEXT, "Alergias conhecidas"),
+    conditions: text(value.doencas, MAX_HEALTH_TEXT, "Doenças preexistentes"),
+    allergies: text(value.alergias, MAX_HEALTH_TEXT, "Alergias conhecidas"),
     microchip: microchip?.toUpperCase(),
   };
 }

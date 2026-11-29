@@ -1,11 +1,12 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { RequestKind, RequestStatus, RequestTag } from "../../../shared/request-contract.js";
 import { api, ApiError } from "../../api";
 import type { AnyRecord } from "../../types";
 import { mergeTags, normalizeRequest } from "../../domain";
 import { buildActionNotice } from "../notifications/notification-results";
 import { normalizeText } from "../../utils";
-import type { ProcessActionResult, ProcedureOperation } from "../process-modal/process-types";
+import { ProcessPreviewStatus } from "../process-modal/process-types";
+import type { ProcessActionResult, ProcedureOperation, ProcessPreview } from "../process-modal/process-types";
 import type { ToastNotice } from "../../components/toast-container";
 
 export function canEditRequests(role = ""): boolean {
@@ -31,45 +32,63 @@ export function useRequestActions({
   currentUser,
   teams = { sectors: [], users: [] },
   showToast,
-  setSelectedId,
 }: {
   patchRequest?: (id: string, patch: AnyRecord, note?: string) => Promise<AnyRecord>;
   runProcedureAction?: (id: string, action: AnyRecord) => Promise<AnyRecord>;
   currentUser: AnyRecord;
   teams?: AnyRecord;
   showToast?: (notice: ToastNotice) => void;
-  setSelectedId?: (id: string) => void;
 }) {
-  const [previewRequest, setPreviewRequest] = useState<AnyRecord | null>(null);
-  const previewRevision = useRef(0);
+  const [preview, setPreview] = useState<ProcessPreview | null>(null);
+  const detailRead = useRef<AbortController | null>(null);
+  const mayReadDetail = canEditRequests(currentUser?.role);
+  useEffect(() => () => detailRead.current?.abort(), []);
 
   const activeUsers = teams.users?.filter((user: AnyRecord) => user.active !== false) || [];
   const activeSectors = teams.sectors?.filter((sector: AnyRecord) => sector.active !== false) || [];
 
+  const openLoadedRequest = useCallback((request: AnyRecord) => {
+    detailRead.current?.abort();
+    setPreview({ id: request.id, protocol: request.protocol, status: ProcessPreviewStatus.READY, request });
+  }, []);
+
+  const loadPreview = useCallback(({ id, protocol }: { id: string; protocol: string }) => {
+    detailRead.current?.abort();
+    const controller = new AbortController();
+    detailRead.current = controller;
+    setPreview({ id, protocol, status: ProcessPreviewStatus.LOADING });
+    api.getRequest(id, controller.signal).then((updated) => {
+      if (controller.signal.aborted) return;
+      if (updated?.id !== id) throw new Error("Unexpected process detail.");
+      setPreview({ id, protocol: updated.protocol || protocol, status: ProcessPreviewStatus.READY, request: normalizeRequest(updated) });
+    }).catch(() => {
+      if (!controller.signal.aborted) setPreview({ id, protocol, status: ProcessPreviewStatus.ERROR });
+    });
+  }, []);
+
   const openRequest = useCallback((request: AnyRecord) => {
-    const revision = ++previewRevision.current;
-    setSelectedId?.(request.id);
-    setPreviewRequest(request);
-    if (!canEditRequests(currentUser?.role)) return;
-    void api.getRequest(request.id).then((updated) => {
-      if (previewRevision.current === revision && updated?.id === request.id) {
-        setPreviewRequest((current) => current === request ? normalizeRequest(updated) : current);
-      }
-    }).catch(() => {});
-  }, [currentUser?.role, setSelectedId]);
+    if (mayReadDetail) loadPreview({ id: request.id, protocol: request.protocol });
+    else openLoadedRequest(request);
+  }, [mayReadDetail, loadPreview, openLoadedRequest]);
 
   function closePreview() {
-    previewRevision.current += 1;
-    setPreviewRequest(null);
+    detailRead.current?.abort();
+    setPreview(null);
   }
 
-  // An accepted request keeps its original details. Unsigned requests can show the saved data while the list refreshes.
-  async function updatePreviewTutor(tutor: AnyRecord, refresh?: () => Promise<AnyRecord[] | undefined>) {
-    const id = previewRequest?.id;
-    setPreviewRequest((current) => current && !current.signedAt && !current.signed_at ? normalizeRequest({ ...current, tutor: tutor.name, tutor_name: tutor.name, email: tutor.email, tutor_email: tutor.email,
-      phone: tutor.phone, address: tutor.address, neighborhood: tutor.neighborhood, city: tutor.city, state: tutor.state, cep: tutor.cep }) : current);
-    const refreshed = (await refresh?.())?.find((item) => item.id === id);
-    if (refreshed) setPreviewRequest((current) => current?.id === id ? refreshed : current);
+  function replacePreview(request: AnyRecord, updated: AnyRecord) {
+    setPreview((current) => current?.status === ProcessPreviewStatus.READY && current.request === request
+      ? { ...current, request: updated }
+      : current);
+  }
+
+  async function updatePreviewTutor(request: AnyRecord, refresh?: () => Promise<unknown>) {
+    const [detail] = await Promise.allSettled([api.getRequest(request.id), refresh?.()]);
+    if (detail.status === "fulfilled" && detail.value?.id === request.id) {
+      replacePreview(request, normalizeRequest(detail.value));
+    } else {
+      showToast?.({ title: "Dados do tutor salvos", detail: "Reabra o processo para carregar os dados atualizados.", tone: "warning" });
+    }
   }
 
   async function applyProcedureAction(request: AnyRecord, action: ProcedureOperation, title: string, detail?: string): Promise<ProcessActionResult> {
@@ -77,8 +96,7 @@ export function useRequestActions({
     try {
       const updated = await runProcedureAction?.(request.id, { ...action, expectedUpdatedAt: request.updated_at || request.updatedAt || "" });
       if (!updated) return actionFailure(fallback);
-      const normalized = normalizeRequest(updated);
-      setPreviewRequest((current) => current?.id === request.id ? normalized : current);
+      replacePreview(request, updated);
       showToast?.(buildActionNotice(title, updated, detail));
       return { ok: true };
     } catch (failure) {
@@ -91,7 +109,7 @@ export function useRequestActions({
     try {
       const updated = await patchRequest?.(request.id, patch, note);
       if (!updated) return actionFailure(fallback);
-      setPreviewRequest((current) => current?.id === request.id ? normalizeRequest(updated) : current);
+      replacePreview(request, updated);
       if (patch.documentReviews?.length) showToast?.(buildActionNotice("Análise de documentos salva", updated));
       return { ok: true };
     } catch (failure) { return actionFailure(fallback, failure); }
@@ -113,7 +131,7 @@ export function useRequestActions({
       const assumed = Boolean(user && user.id === currentUser?.id);
       const updated = await patchRequest?.(request.id, patch, assumed ? `Atendimento assumido · ${label}` : `Atendimento atribuído · ${label}`);
       if (!updated) return actionFailure(fallback);
-      setPreviewRequest((current) => current?.id === request.id ? normalizeRequest(updated) : current);
+      replacePreview(request, updated);
       const title = assumed ? "Processo assumido" : user ? "Responsável definido" : "Processo enviado à fila do setor";
       showToast?.(buildActionNotice(title, updated));
       return { ok: true };
@@ -131,7 +149,7 @@ export function useRequestActions({
     try {
       const updated = await patchRequest?.(request.id, patch, `Indeferida por ${currentUser.name}${note ? `. Observação: ${note}` : ""}`);
       if (!updated) return actionFailure(fallback);
-      setPreviewRequest((current) => current?.id === request.id ? normalizeRequest(updated) : current);
+      replacePreview(request, updated);
       showToast?.(buildActionNotice("Solicitação indeferida", updated));
       return { ok: true };
     } catch (failure) { return actionFailure(fallback, failure); }
@@ -142,7 +160,7 @@ export function useRequestActions({
     try {
       const updated = await patchRequest?.(request.id, { status: RequestStatus.COMPLETED }, `Confirmado por ${currentUser.name}`);
       if (!updated) return actionFailure(fallback);
-      setPreviewRequest((current) => current?.id === request.id ? normalizeRequest(updated) : current);
+      replacePreview(request, updated);
       const title = specialConfirmTitles[request.request_type || request.type] || "Processo confirmado";
       showToast?.(buildActionNotice(title, updated));
       return { ok: true };
@@ -150,8 +168,10 @@ export function useRequestActions({
   }
 
   return {
-    previewRequest,
+    preview,
     openRequest,
+    openLoadedRequest,
+    retryPreview: () => { if (preview) loadPreview(preview); },
     closePreview,
     updatePreviewTutor,
     activeSectors,

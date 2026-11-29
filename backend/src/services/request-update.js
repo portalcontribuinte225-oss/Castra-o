@@ -142,11 +142,12 @@ export async function updateRequest(requestId, patch, user) {
   }
 
   const { request, settings, reviewedDocuments } = saved;
+  let response = request;
   try {
-    const response = withDocumentReviewState(request, settings);
+    response = withDocumentReviewState(request, settings);
     const feedback = await notifyRequestChanges(previous, response, { appendHistory: appendRequestHistory, reviewedDocuments });
     return { ...visibleRequest(response, user), ...feedback };
   } catch {
-    return { ...visibleRequest(request, user), notificationResults: [], notificationDispatchFailed: true };
+    return { ...visibleRequest(response, user), notificationResults: [], notificationDispatchFailed: true };
   }
 }

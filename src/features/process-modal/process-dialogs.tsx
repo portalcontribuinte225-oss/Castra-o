@@ -100,7 +100,9 @@ export function NoteDialog({ title, description, label, placeholder, confirmLabe
   );
 }
 
-export function UnsavedChangesDialog({ busy, onDiscard, onClose, onSave }: { busy: boolean; onDiscard: () => void; onClose: () => void; onSave: () => void }) {
+export function UnsavedChangesDialog({ busy, sections, onDiscard, onClose, onSave }: {
+  busy: boolean; sections: string[]; onDiscard: () => void; onClose: () => void; onSave?: () => void;
+}) {
   return (
     <ProcessDialog
       title="Alterações não salvas"
@@ -109,10 +111,10 @@ export function UnsavedChangesDialog({ busy, onDiscard, onClose, onSave }: { bus
       actions={<>
         <Button variant="outline" disabled={busy} onClick={onDiscard}>Descartar</Button>
         <Button variant="outline" disabled={busy} onClick={onClose}>Continuar editando</Button>
-        <Button disabled={busy} onClick={onSave}>{busy ? "Salvando..." : "Salvar e fechar"}</Button>
+        {onSave && <Button disabled={busy} onClick={onSave}>{busy ? "Salvando..." : "Salvar e fechar"}</Button>}
       </>}
     >
-      <p className="prm-muted-note">Há alterações nos dados de saúde ou de microchip.</p>
+      <p className="prm-muted-note">Há alterações pendentes em {sections.join(" e ")}.</p>
     </ProcessDialog>
   );
 }

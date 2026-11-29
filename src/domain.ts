@@ -2,7 +2,8 @@ import type { AnyRecord } from "./types";
 import { maskCpf, maskName } from "./utils";
 import { normalizeDocumentReusePolicy, RequestDocumentStageLabel } from "../shared/document-reuse-contract.js";
 import { RequestKind, RequestOrigin, RequestStatus, RequestTag, requestStatusOf } from "../shared/request-contract.js";
-import { isClosedRequest } from "../shared/request-procedure-contract.js";
+import { ProcedureStatus, isAwaitingProcedureClosure, requestAnimals } from "../shared/request-procedure-contract.js";
+import { isScheduleChangeEntry } from "../shared/request-history-contract.js";
 import { animalRequestTypeIds } from "../shared/request-types-contract.js";
 import { AccessRequesterDetails } from "../shared/access-request-contract.js";
 
@@ -285,6 +286,7 @@ export function requestHasTag(request: AnyRecord, tag: string) {
 
 export function requestResultLabel(request: AnyRecord = {}) {
   const status = requestStatusOf(request);
+  if (isAwaitingProcedureClosure(request)) return "Aguardando encerramento";
   if (status === RequestStatus.NEW && Object.prototype.hasOwnProperty.call(RequestDocumentStageLabel, request.documentStage)) {
     return RequestDocumentStageLabel[request.documentStage as keyof typeof RequestDocumentStageLabel];
   }
@@ -296,7 +298,6 @@ export function requestResultLabel(request: AnyRecord = {}) {
 export function triageStatusTone(request: AnyRecord = {}) {
   if (request.status === RequestStatus.NEW) return requestHasTag(request, RequestTag.ASSIGNED) ? "triage-status--analysis" : "triage-status--inbox";
   if (request.status === RequestStatus.SCHEDULED) return "triage-status--surgery";
-  if (isClosedRequest(request)) return "triage-status--archived";
   return "";
 }
 
@@ -364,18 +365,16 @@ export function normalizeRequest(request: AnyRecord = {}): AnyRecord {
   const tags = [...new Set((Array.isArray(request.tags) ? request.tags : []).filter(Boolean))];
   const animals = Array.isArray(request.animals) && request.animals.length
     ? request.animals
-    : [
-        {
-          name: request.animal_name || request.animalName || "Animal não informado",
-          species: request.species || "Não informado",
-          size: request.size || "Não informado",
-          sex: request.sex || "Não informado",
-          age: request.birthDate || request.birth_date || request.age || "",
-          birthDate: request.birthDate || request.birth_date || "",
-          procedure: request.procedure || request.request_type || request.type || "",
-          microchip: request.microchip || request.animal_microchip || request.animalMicrochip || request.microchip_number || request.microchipNumber || "",
-        },
-      ];
+    : requestAnimals(request).map((animal) => ({
+      ...animal,
+      name: animal.name || "Animal não informado",
+      species: animal.species || "Não informado",
+      size: animal.size || "Não informado",
+      sex: request.sex || "Não informado",
+      age: request.birthDate || request.birth_date || request.age || "",
+      birthDate: request.birthDate || request.birth_date || "",
+      procedure: request.procedure || request.request_type || request.type || "",
+    }));
 
   const rawHistory = Array.isArray(request.rawHistory) ? request.rawHistory : Array.isArray(request.history) ? request.history : [];
   const history = rawHistory.flatMap((item) => {
@@ -383,9 +382,7 @@ export function normalizeRequest(request: AnyRecord = {}): AnyRecord {
     if (!item || typeof item !== "object") return [];
     return [[item.status, item.title, item.notes, item.by ? `por ${item.by}` : "", item.at].filter(Boolean).join(" - ")];
   });
-  const rescheduleCount = rawHistory.filter(
-    (item) => typeof item === "object" && item !== null && !item.notification && /reagendad/i.test(`${item.title || ""} ${item.notes || ""}`),
-  ).length || (tags.includes(RequestTag.RESCHEDULED) ? 1 : 0);
+  const rescheduleCount = rawHistory.filter(isScheduleChangeEntry).length || (tags.includes(RequestTag.RESCHEDULED) ? 1 : 0);
 
   return {
     ...request,
@@ -466,6 +463,10 @@ export function isSameScheduleDate(dateText = "", targetDate = "") {
 }
 
 export function isRequestOnScheduleDate(request: AnyRecord = {}, targetDate = "") {
+  const animals = Array.isArray(request.animals) ? request.animals : [];
+  const procedureMatches = animals.some((animal) => Array.isArray(animal?.procedures) && animal.procedures.some((procedure) =>
+    procedure?.status !== ProcedureStatus.REMOVED && isSameScheduleDate(procedure?.schedule?.date, targetDate)));
+  if (procedureMatches) return true;
   return [
     request.preferredSchedule,
     request.appointment,

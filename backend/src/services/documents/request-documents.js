@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { DocumentReviewStatus, MAX_REQUEST_DOCUMENTS } from "../../../../shared/document-reuse-contract.js";
+import { COMPLEMENTARY_DOCUMENT_NAME, DocumentReviewStatus, MAX_REQUEST_DOCUMENTS } from "../../../../shared/document-reuse-contract.js";
 import { isProcedureRequest } from "../../../../shared/request-contract.js";
 import { isInternalUser } from "../../tenant.js";
 import { readDocumentSource } from "../../repositories/document-sources.js";
@@ -61,7 +61,7 @@ export async function prepareRequestDocuments(client, { body, user, tutorId, mun
     if (!upload || typeof upload !== "object" || seen.has(upload.documentId)) throw documentError("Anexo duplicado ou inválido.");
     let definition = definitions.find((item) => item.id === upload.documentId);
     const internalEvidence = !definition && internal && /^evidencia-/.test(upload.documentId || "");
-    if (internalEvidence) definition = canonicalDocumentDefinition({ id: upload.documentId, name: "Evidência da apuração" });
+    if (internalEvidence) definition = canonicalDocumentDefinition({ id: upload.documentId, name: COMPLEMENTARY_DOCUMENT_NAME });
     if (!definition) throw documentError("Tipo de documento não permitido para este pedido.");
     documents.push(createReceivedDocument(upload, definition, { requestId, ownerUserId: tutorId, municipalityId, animalIds, now, internalEvidence }));
     seen.add(definition.id);

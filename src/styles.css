@@ -1990,30 +1990,6 @@ main {
 }
 
 
-.status-badge.triage-status-badge.triage-status--archived {
-  background: #475569;
-  color: #ffffff;
-}
-
-
-.status-badge.triage-status-badge.agendada {
-  background: #6b7280;
-  color: #ffffff;
-}
-
-
-.status-badge.triage-status-badge.realizada {
-  background: #16a34a;
-  color: #ffffff;
-}
-
-
-.status-badge.triage-status-badge.cancelada {
-  background: #dc2626;
-  color: #ffffff;
-}
-
-
 .workflow-modal {
   position: relative;
   width: min(760px, calc(100vw - 24px));

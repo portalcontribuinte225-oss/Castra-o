@@ -12,13 +12,14 @@ interface ProcessDialogProps {
   onClose: () => void;
   busy: boolean;
   className?: string;
+  returnFocus?: HTMLElement | null;
 }
 
-export function ProcessDialog({ title, children, actions, onClose, busy, className = "" }: ProcessDialogProps) {
+export function ProcessDialog({ title, children, actions, onClose, busy, className = "", returnFocus }: ProcessDialogProps) {
   const overlay = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const error = useContext(ProcessDialogErrorContext);
-  useModalFocus(overlay);
+  useModalFocus(overlay, true, returnFocus);
   return (
     <div className="prm-dialog-overlay" ref={overlay} data-managed-dialog="" onClick={(event) => {
       if (!busy && event.target === event.currentTarget) onClose();

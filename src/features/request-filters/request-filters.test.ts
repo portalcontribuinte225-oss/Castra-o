@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { normalizeRequest, requestResultLabel } from "../../domain";
+import { RequestHistoryCategory, RequestHistoryEvent, RequestScheduleHistoryTitle } from "../../../shared/request-history-contract.js";
+import { ProcedureStatus } from "../../../shared/request-procedure-contract.js";
 import type { AnyRecord } from "../../types";
 import {
   ACCESS_REQUEST_SOURCE,
@@ -18,6 +21,19 @@ import type { RequestListFilters } from "./request-filters";
 import { RequestStage, getRequestStage, requestStageOrder } from "./request-stage";
 
 const TODAY = "12/11/2026";
+
+it("counts actual reschedule movements and ignores notes from document analysis", () => {
+  const note = { category: RequestHistoryCategory.DOCUMENTS, notes: "O horário não foi reagendado." };
+  const movement = { category: RequestHistoryCategory.SCHEDULE, event: RequestHistoryEvent.SCHEDULE_CHANGED };
+  const historical = { category: RequestHistoryCategory.SCHEDULE, title: RequestScheduleHistoryTitle.CHANGED };
+  expect(normalizeRequest({ history: [note] }).rescheduleCount).toBe(0);
+  expect(normalizeRequest({ history: [note, movement, historical, { ...movement, notification: true }] }).rescheduleCount).toBe(2);
+});
+
+it("describes a process with all outcomes saved and closure still pending", () => {
+  const pending = normalizeRequest({ status: "AGENDADA", animals: [{ procedures: [{ status: ProcedureStatus.DONE }] }] });
+  expect(requestResultLabel(pending)).toBe("Aguardando encerramento");
+});
 
 function request(overrides: AnyRecord = {}): AnyRecord {
   return {
@@ -133,6 +149,13 @@ describe("filterRequestItems", () => {
     expect(run({ todayOnly: true })).toEqual(["scheduled", "done"]);
     expect(run({ todayOnly: true, stages: [RequestStage.DONE] })).toEqual(["done"]);
     expect(run({ todayOnly: true, stages: [RequestStage.INBOX] })).toEqual([]);
+  });
+
+  it("includes an animal's second appointment today and ignores a removed procedure", () => {
+    const visit = (date: string, status: string = ProcedureStatus.SCHEDULED) => ({ schedule: { date }, status });
+    const twoDates = request({ id: "two-dates", schedule_date: "11/11/2026", animals: [{ procedures: [visit("11/11/2026"), visit(TODAY)] }] });
+    const removedToday = request({ id: "removed", schedule_date: "11/11/2026", animals: [{ procedures: [visit(TODAY, ProcedureStatus.REMOVED)] }] });
+    expect(filterRequestItems([twoDates, removedToday], filters({ todayOnly: true }), context)).toEqual([twoDates]);
   });
 
   it("only includes access requests when the inbox stage is explicitly selected", () => {

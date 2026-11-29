@@ -1,8 +1,9 @@
 import {
-  ProcedureAction, ProcedureActionErrorCode, ProcedureStatus, animalPrescriptionRecords, distinctProcedureSchedules, isMicrochipProcedure, isOpenProcedure,
+  CLOSED_WITHOUT_ATTENDANCE, POSITIVE_CLOSURE, ProcedureAction, ProcedureActionErrorCode, ProcedureStatus, animalPrescriptionRecords, distinctProcedureSchedules,
+  isMicrochipProcedure, isOpenProcedure, needsProcedureAssignment,
 } from "../../../../shared/request-procedure-contract.js";
-import { RequestHistoryCategory, RequestScheduleHistoryTitle } from "../../../../shared/request-history-contract.js";
-import { RequestOrigin, RequestStatus } from "../../../../shared/request-contract.js";
+import { RequestHistoryCategory, RequestHistoryEvent, RequestScheduleHistoryTitle } from "../../../../shared/request-history-contract.js";
+import { RequestStatus } from "../../../../shared/request-contract.js";
 import { procedureGroupScheduleSelection, scheduleDate } from "../../../../shared/schedule-contract.js";
 import { DocumentSequence } from "../../../../shared/document-number-contract.js";
 import { nextDocumentNumber } from "../../repositories/document-numbers.js";
@@ -25,8 +26,7 @@ function findTarget(animals, { animalIndex, requestTypeId }) {
 }
 
 function requireAssignment(request) {
-  const { assignedSectorId, assignedUserId } = request.workflow_data || {};
-  if (request.origin !== RequestOrigin.INTERNAL && !(assignedSectorId && assignedUserId)) {
+  if (needsProcedureAssignment(request)) {
     fail("Atribua um setor e um usuário ao processo antes de continuar.");
   }
 }
@@ -55,17 +55,18 @@ async function applySchedule(client, { request, animals, input, settings, now, s
   const detail = [reschedule && previous.length ? `Anterior: ${previous.map(scheduleText).join(" / ")}` : "",
     `Horário: ${scheduleText(schedule)}`, input.schedule?.reason ? `Motivo: ${input.schedule.reason}` : "",
     staysPending ? "Aguardando confirmação" : ""].filter(Boolean).join(" · ");
-  addEvent(reschedule ? RequestScheduleHistoryTitle.CHANGED : RequestScheduleHistoryTitle.CONFIRMED, detail, RequestHistoryCategory.SCHEDULE);
+  addEvent(reschedule ? RequestScheduleHistoryTitle.CHANGED : RequestScheduleHistoryTitle.CONFIRMED, detail, RequestHistoryCategory.SCHEDULE,
+    reschedule ? RequestHistoryEvent.SCHEDULE_CHANGED : RequestHistoryEvent.SCHEDULE_CONFIRMED);
   return { previousSchedule: previous[0] };
 }
 
 function applyHealth(animals, edits, stamp, addEvent) {
-  for (const { animalIndex, doencas, alergias, microchip } of edits) {
+  for (const { animalIndex, conditions, allergies, microchip } of edits) {
     const animal = animals[animalIndex];
     if (!animal) fail("Animal não encontrado neste processo.", 404);
     if (!animal.procedures.some(isOpenProcedure)) fail("Os procedimentos deste animal já foram encerrados.");
     let changed = false;
-    for (const [key, value] of Object.entries({ doencas, alergias })) {
+    for (const [key, value] of Object.entries({ doencas: conditions, alergias: allergies })) {
       if (value === undefined || value === (animal[key] || "")) continue;
       animal[key] = value;
       changed = true;
@@ -133,8 +134,12 @@ async function applyPrescriptions(client, { request, animals, input, stamp, addE
 export async function applyProcedureAction(client, { request, animals, input, settings, user, now = new Date() }) {
   const stamp = { updatedAt: now.toISOString(), updatedBy: user.id };
   const events = [];
-  const addEvent = (title, notes, category) => events.push({ title, notes, category, by: user.id, at: now });
+  const addEvent = (title, notes, category, event) => events.push({ title, notes, category, ...(event ? { event } : {}), by: user.id, at: now });
   const context = { request, animals, input, settings, now, stamp, addEvent };
+  if ([ProcedureAction.CONFIRM_SCHEDULE, ProcedureAction.RESCHEDULE, ProcedureAction.CLOSE].includes(input.action)
+    && (!animals.length || animals.some(({ procedures }) => !procedures.length))) {
+    fail("Confira os procedimentos dos animais no cadastro deste processo.");
+  }
   let outcomes = [];
   let previousSchedule;
   switch (input.action) {
@@ -160,8 +165,8 @@ export async function applyProcedureAction(client, { request, animals, input, se
       }
       const done = procedures.filter(({ status }) => status === ProcedureStatus.DONE).length;
       const removed = procedures.filter(({ status }) => status === ProcedureStatus.REMOVED).length;
-      addEvent("Atendimento encerrado", `${done} realizado(s) · ${procedures.length - done - removed} não realizado(s) · ${removed} removido(s)`,
-        RequestHistoryCategory.PROCESS);
+      addEvent(done ? POSITIVE_CLOSURE : CLOSED_WITHOUT_ATTENDANCE, `${done} realizado(s) · ${procedures.length - done - removed} não realizado(s) · ${removed} removido(s)`,
+        RequestHistoryCategory.PROCESS, RequestHistoryEvent.ATTENDANCE_CLOSED);
       break;
     }
   }

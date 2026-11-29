@@ -12,11 +12,11 @@ const animals = [
 describe("getHealthEdits", () => {
   it("ignores values restored to their saved state", () => {
     expect(getHealthEdits(animals, {})).toEqual([]);
-    expect(getHealthEdits(animals, { 0: { doencas: "Displasia" }, 1: { microchip: "ABC123" } })).toEqual([]);
+    expect(getHealthEdits(animals, { 0: { conditions: "Displasia" }, 1: { microchip: "ABC123" } })).toEqual([]);
   });
 
   it("saves each animal's data once in the batch", () => {
-    expect(getHealthEdits(animals, { 0: { doencas: "", alergias: " Dipirona ", microchip: "CBA321" }, 1: { alergias: "Cefalexina" } })).toEqual([
+    expect(getHealthEdits(animals, { 0: { conditions: "", allergies: " Dipirona ", microchip: "CBA321" }, 1: { allergies: "Cefalexina" } })).toEqual([
       { animalIndex: 0, doencas: "", alergias: "Dipirona", microchip: "CBA321" },
       { animalIndex: 1, alergias: "Cefalexina" },
     ]);
@@ -24,8 +24,8 @@ describe("getHealthEdits", () => {
 
   it("blocks editing the microchip after the microchip procedure has closed", () => {
     const closedChip = { ...microchip, status: ProcedureStatus.DONE };
-    expect(getHealthEdits([{ ...animals[0], procedures: [closedChip, castration] }], { 0: { alergias: "Dipirona", microchip: "CBA321" } }))
+    expect(getHealthEdits([{ ...animals[0], procedures: [closedChip, castration] }], { 0: { allergies: "Dipirona", microchip: "CBA321" } }))
       .toEqual([{ animalIndex: 0, alergias: "Dipirona" }]);
-    expect(getHealthEdits([{ ...animals[0], procedures: [closedChip] }], { 0: { alergias: "Dipirona" } })).toEqual([]);
+    expect(getHealthEdits([{ ...animals[0], procedures: [closedChip] }], { 0: { allergies: "Dipirona" } })).toEqual([]);
   });
 });

@@ -5,7 +5,7 @@ import { countUnreadStaffNotifications, listStaffNotifications, markStaffNotific
 import { isGlobalUser, isInternalUser, pickMunicipalityId } from "../tenant.js";
 import { authError } from "./auth/auth-security.js";
 import { readMunicipalityPermissions, requestsMenuAllowed } from "./config-permission.js";
-import { decorateRequestDocuments } from "./documents/document-reviews.js";
+import { needsDocumentReviewSettings, withDocumentReviewState } from "./documents/document-review-state.js";
 import { visibleRequest } from "./request-visibility.js";
 
 const PAGE_SIZE = 20;
@@ -51,9 +51,9 @@ export async function openNotification(req, res) {
     const row = await markStaffNotificationRead(client, { ...scope, id });
     if (!row) throw notificationUnavailable();
     let request = visibleRequest(row, req.user);
-    if (request.documents?.length) {
+    if (needsDocumentReviewSettings(request)) {
       const catalogs = await loadDocumentReviewSettings([request.municipality_id], client);
-      request = decorateRequestDocuments(request, catalogs.get(request.municipality_id));
+      request = withDocumentReviewState(request, catalogs.get(request.municipality_id));
     }
     const unreadCount = await countUnreadStaffNotifications(scope, client);
     return { request, unreadCount };

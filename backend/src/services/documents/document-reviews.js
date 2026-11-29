@@ -1,5 +1,5 @@
 import { isComplaintPhotoId } from "../../../../shared/complaint-photo-contract.js";
-import { DocumentReviewStatus, MAX_DOCUMENT_REVIEW_NOTE, MAX_REQUEST_DOCUMENTS } from "../../../../shared/document-reuse-contract.js";
+import { COMPLEMENTARY_DOCUMENT_NAME, DocumentReviewStatus, MAX_DOCUMENT_REVIEW_NOTE, MAX_REQUEST_DOCUMENTS } from "../../../../shared/document-reuse-contract.js";
 import { isClosedRequest } from "../../../../shared/request-procedure-contract.js";
 import { isInternalUser } from "../../tenant.js";
 import { assertMaterializedRequestSize, decodeDocumentContent, documentError } from "./document-content.js";
@@ -15,7 +15,7 @@ export function reviewDocumentDefinition(document, definitions) {
 
 function normalizeExisting(previous, document, definition) {
   const source = { ...previous, document };
-  const description = describeStoredDocument(source, definition, { allowUnclaimedOrigin: true });
+  const description = describeStoredDocument(source, definition, { allowUnclaimedOrigin: true, preserveReview: true });
   const normalized = { attachmentId: description.attachmentId, requestId: previous.id,
     ownerUserId: previous.tutor_id || null, municipalityId: previous.municipality_id, documentId: document.documentId,
     documentName: document.documentName || definition.name || "Documento", reuseScope: definition.reuseScope,
@@ -27,18 +27,16 @@ function normalizeExisting(previous, document, definition) {
 }
 
 // What the screens get of each attachment: the id, hash and receipt date the server describes, and the review only under a valid receipt.
-export function decorateRequestDocuments(request, settings = {}) {
+export function decorateRequestDocuments(request, settings = {}, { verifyContent = true } = {}) {
   const definitions = definitionsForRequest(settings, request);
   return { ...request, documents: (Array.isArray(request.documents) ? request.documents : []).map((document) => {
     if (!isReviewableRequestDocument(document)) return document;
     try {
       const definition = reviewDocumentDefinition(document, definitions);
       const source = { ...request, document };
-      const description = describeStoredDocument(source, definition, { allowUnclaimedOrigin: true });
-      const trustedReview = description.proofValid && document.review?.hash === description.hash;
+      const description = describeStoredDocument(source, definition, { allowUnclaimedOrigin: true, preserveReview: true, verifyContent });
       return { ...document, attachmentId: description.attachmentId, hash: description.hash, receivedAt: description.receivedAt,
-        status: trustedReview ? document.status : DocumentReviewStatus.ATTACHED,
-        review: trustedReview ? document.review : undefined };
+        status: description.status, review: description.status === DocumentReviewStatus.ATTACHED ? undefined : document.review };
     } catch { return { ...document, status: DocumentReviewStatus.ATTACHED, receipt: undefined, review: undefined }; }
   }) };
 }
@@ -76,9 +74,9 @@ export function applyRequestDocumentChanges({ previous, patch, user, municipalit
     if (isComplaintPhotoId(upload.documentId) || isComplaintPhotoId(existing?.documentId)) {
       throw documentError("Este anexo pertence a um registro histórico.");
     }
-    const evidence = /^evidencia-/.test(upload.documentId || "");
+    const evidence = /^evidencia-/i.test(upload.documentId || "");
     const definition = definitions.find((item) => item.id === upload.documentId)
-      || (evidence ? canonicalDocumentDefinition({ id: upload.documentId, name: "Evidência da apuração", required: false }) : null);
+      || (evidence ? canonicalDocumentDefinition({ id: upload.documentId, name: COMPLEMENTARY_DOCUMENT_NAME, required: false }) : null);
     if (!definition) throw documentError("Tipo de anexo não permitido.");
     return createReceivedDocument(upload, definition, { requestId: previous.id, ownerUserId: previous.tutor_id,
       municipalityId, animalIds, now, internalEvidence: evidence });
