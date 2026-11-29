@@ -3,3 +3,5 @@ dist/
 .env
 .env.*
 *.log
+*.pem
+flow/keys/

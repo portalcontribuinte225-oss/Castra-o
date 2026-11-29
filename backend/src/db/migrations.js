@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { pool as migrationPool } from "./index.js";
 import bcrypt from "bcryptjs";
 
@@ -367,6 +368,7 @@ const SCHEMA = `
 
 export async function runMigrations(pool = migrationPool) {
   await pool.query(SCHEMA);
+  await pool.query(await readFile(new URL("./sql/2026-11-29-whatsapp-webhook.sql", import.meta.url), "utf8"));
   // The platform master comes from the server environment; it is created once and never changed by the boot.
   const adminEmail = (process.env.ADMIN_EMAIL || process.env.VITE_ADMIN_EMAIL || "").trim().toLowerCase();
   const adminPassword = process.env.ADMIN_PASSWORD || process.env.VITE_ADMIN_PASSWORD;

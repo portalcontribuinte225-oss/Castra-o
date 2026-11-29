@@ -4,6 +4,8 @@ import cors from "cors";
 import path from "path";
 import { fileURLToPath } from "url";
 import { runMigrations } from "./db/migrations.js";
+import { createWhatsappWebhookRouter } from "./routes/whatsapp-webhook.js";
+import { startWhatsappWebhookWorker } from "./services/whatsapp-webhook/worker.js";
 import authRoutes from "./routes/auth.js";
 import requestRoutes from "./routes/requests.js";
 import notificationRoutes from "./routes/notifications.js";
@@ -28,6 +30,9 @@ import { startProcedureReminders } from "./services/notifications/procedure-remi
 const app = express();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const distPath = path.resolve(__dirname, "../../dist");
+
+// The webhook verifies the signature against the raw bytes before any JSON parser runs.
+app.use("/api/whatsapp/webhook", createWhatsappWebhookRouter());
 
 app.use(cors());
 app.use(express.json({ limit: "16mb" }));
@@ -75,5 +80,6 @@ runMigrations()
   .then(() => app.listen(PORT, () => {
     console.log(`App rodando em http://localhost:${PORT}`);
     startProcedureReminders();
+    startWhatsappWebhookWorker();
   }))
   .catch((err) => { console.error("Erro ao iniciar:", err); process.exit(1); });
