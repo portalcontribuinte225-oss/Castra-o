@@ -2,7 +2,6 @@ import { RequestType, normalizeRequest, normalizeRequestType } from "../../domai
 import type { AnyRecord } from "../../types";
 import { uint8ArrayToDataUrl } from "../../utils";
 import { createRequestRequirementPdf } from "../request-document/request-requirement-pdf";
-import { createComplaintPdf } from "./complaint-pdf";
 import { createDeathRegistrationPdf } from "./death-registration-pdf";
 import { documentFileName } from "./municipal-pdf";
 import { createTutorTransferPdf } from "./tutor-transfer-pdf";
@@ -13,7 +12,6 @@ type RequestDocumentBuilder = (request: AnyRecord, municipality: AnyRecord | nul
 const DOCUMENTS: Record<string, { name: string; create: RequestDocumentBuilder }> = {
   [RequestType.TUTOR_TRANSFER]: { name: "Troca de tutor", create: createTutorTransferPdf },
   [RequestType.ANIMAL_DEATH]: { name: "Registro de óbito", create: createDeathRegistrationPdf },
-  [RequestType.COMPLAINT]: { name: "Denúncia", create: createComplaintPdf },
 };
 const REQUIREMENT = { name: "Requerimento", create: createRequestRequirementPdf };
 

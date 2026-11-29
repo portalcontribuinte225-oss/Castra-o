@@ -16,7 +16,6 @@ describe("the documents the municipality issues for each request", () => {
   it.each([
     [RequestKind.TRANSFER, "Troca de tutor", "TROCA DE TUTOR", { target_tutor_name: "Novo Tutor", target_tutor_cpf: "98765432100" }, ["NOVO TUTOR", "NOME COMPLETO\nNovo Tutor", "CPF\n987.654.321-00"]],
     [RequestKind.DEATH, "Registro de óbito", "REGISTRO DE ÓBITO", { death_date: "2026-11-18", death_cause: "Causa de teste" }, ["DATA DO ÓBITO\n18/11/2026", "CAUSA MORTIS\nCausa de teste"]],
-    [RequestKind.COMPLAINT, "Denúncia", "DENÚNCIA", { notes: "Relato de teste" }, ["DADOS DO DENUNCIANTE", "DESCRIÇÃO\nRelato de teste"]],
   ])("issues %s in the municipal model", async (kind, name, title, extra, lines) => {
     const document = await createRequestDocumentPdf({ ...base, request_type: kind, ...extra }, municipality);
     expect(document.name).toBe(name);

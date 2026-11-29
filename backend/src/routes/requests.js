@@ -16,6 +16,7 @@ import { replaceRequestDocument } from "../services/documents/replace-request-do
 import { withDocumentReviewState } from "../services/documents/document-review-state.js";
 import { visibleRequest } from "../services/request-visibility.js";
 import { lockMunicipalSchedule } from "../services/schedule/schedule-lock.js";
+import { lockRequestForUpdate } from "../services/locked-request.js";
 import { appendRequestHistory } from "../repositories/request-history.js";
 import { isUuid } from "../repositories/request-tracking.js";
 import { getRequestHistory } from "../services/request-history.js";
@@ -26,7 +27,7 @@ import { stripSuppliedProcedures } from "../services/procedure-actions/procedure
 import { reserveRequestSchedule } from "../services/schedule/schedule-booking.js";
 import { nextDocumentNumber } from "../repositories/document-numbers.js";
 import { DocumentSequence } from "../../../shared/document-number-contract.js";
-import { isProcedureRequest, RequestOrigin, RequestStatus } from "../../../shared/request-contract.js";
+import { isProcedureRequest, isRetiredRequest, RequestOrigin, RequestStatus } from "../../../shared/request-contract.js";
 
 const router = Router();
 
@@ -42,7 +43,7 @@ router.get("/", auth, async (req, res) => {
       ? { text: "SELECT * FROM requests ORDER BY created_at DESC", values: [] }
       : { text: "SELECT * FROM requests WHERE municipality_id = $1 ORDER BY created_at DESC", values: [req.user.municipalityId] };
     const { rows } = await pool.query(query.text, query.values);
-    const visible = rows.map((row) => visibleRequest(row, req.user));
+    const visible = rows.filter((row) => !isRetiredRequest(row)).map((row) => visibleRequest(row, req.user));
     const catalogs = await loadDocumentReviewSettings(visible.filter((row) => row.documents?.length).map((row) => row.municipality_id));
     res.json(visible.map((request) => request.documents?.length ? withDocumentReviewState(request, catalogs.get(request.municipality_id)) : request));
   } catch (err) {
@@ -60,7 +61,7 @@ router.get("/:id", auth, requireInternalUser, async (req, res) => {
     const { rows } = await pool.query(
       `SELECT * FROM requests WHERE id = $1${scope.length ? " AND municipality_id = $2" : ""}`, [id, ...scope],
     );
-    if (!rows[0]) return res.status(404).json({ error: "Processo não encontrado." });
+    if (!rows[0] || isRetiredRequest(rows[0])) return res.status(404).json({ error: "Processo não encontrado." });
     const request = visibleRequest(rows[0], req.user);
     const catalogs = await loadDocumentReviewSettings(request.documents?.length ? [request.municipality_id] : []);
     res.set("Cache-Control", "no-store").json(withDocumentReviewState(request, catalogs.get(request.municipality_id)));
@@ -96,7 +97,7 @@ router.post("/", optionalAuth, async (req, res) => {
       workflow: parseRequestWorkflow(body.workflow_data || body.workflowData), settings,
     });
     // The request type is derived from the procedures of the animals.
-    body = { ...body, request_type: requestType, ...(procedureAnimals ? { animals: procedureAnimals } : {}) };
+    body = { ...body, request_type: requestType, animals: procedureAnimals };
     await validateRequestAnimalLink(client, { body, user: req.user, municipalityId });
     body = await reserveRequestSchedule(client, { body: { ...body, status: RequestStatus.NEW, workflow_data: submittedWorkflow }, municipalityId, user: req.user });
     const workflow = body.workflow_data;
@@ -246,9 +247,8 @@ router.delete("/:id", auth, async (req, res) => {
     await client.query("BEGIN");
     const scope = isGlobalUser(req.user) ? "" : " AND municipality_id = $2";
     const values = isGlobalUser(req.user) ? [req.params.id] : [req.params.id, req.user.municipalityId];
-    const { rows } = await client.query(`SELECT municipality_id FROM requests WHERE id = $1${scope}`, values);
-    if (rows[0]) {
-      await lockMunicipalSchedule(client, rows[0].municipality_id);
+    const request = await lockRequestForUpdate(client, { id: req.params.id, user: req.user });
+    if (request) {
       await client.query(`DELETE FROM requests WHERE id = $1${scope}`, values);
     }
     await client.query("COMMIT");

@@ -104,17 +104,17 @@ test("authenticated animal owner and history are scoped by persisted municipalit
   assert.ok(historyQueries.every(({ values }) => values.includes(MUNICIPALITY) && values.includes(OWNER_ID)));
 });
 
-test("animal history hides complaint photos from the owner and retains them for the authorized staff", async (t) => {
+test("animal history omits retired records for both the owner and staff", async (t) => {
   const photo = { documentId: COMPLAINT_PHOTO_IDS[0], dataUrl: "case-photo" };
   const otherDocument = { documentId: "identity" };
   const { request } = await fixture(t, { requestHistory: [{ request_type: RequestKind.COMPLAINT, documents: [photo, otherDocument] }] });
   const consult = (user) => request("/consult", { animalId: ANIMAL_ID }, user);
   const tutor = await consult(TUTOR);
   assert.equal(tutor.status, 200);
-  assert.deepEqual(tutor.body.history[0].data.registration.documents, [otherDocument]);
+  assert.deepEqual(tutor.body.history, []);
   const staff = await consult(STAFF);
   assert.equal(staff.status, 200);
-  assert.deepEqual(staff.body.history[0].data.registration.documents, [photo, otherDocument]);
+  assert.deepEqual(staff.body.history, []);
 });
 
 test("animal history presents a stored legacy rejection as rejected in the entry and registration", async (t) => {

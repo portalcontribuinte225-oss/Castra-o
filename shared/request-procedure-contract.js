@@ -126,7 +126,7 @@ function requestAnimals(request) {
 }
 
 // The procedures each animal asked for, with their state: the stored one, or the one read from the request for what was never stored.
-// `requestTypes` (the municipality's) only give the names. Requests that are not procedures (death, transfer, complaint) have none.
+// The municipality's request types provide names for procedures.
 export function resolveRequestProcedures(request, requestTypes = []) {
   const animals = requestAnimals(request);
   const kind = request?.request_type ?? request?.type;

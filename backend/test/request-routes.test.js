@@ -124,6 +124,9 @@ async function fixture(t, { existing, failHistory = false, failChannelLookup = f
         }] };
         if (sql.includes("INSERT INTO animal_tutors") || sql.includes("INSERT INTO animal_records")) return { rows: [] };
         if (sql.startsWith("SELECT municipality_id FROM requests")) return { rows: requestRow?.id === values[0] ? [{ municipality_id: requestRow.municipality_id }] : [] };
+        if (sql.startsWith("SELECT r.municipality_id, r.created_at")) {
+          return { rows: requestRow?.id === values[0] && requestRow.municipality_id === values[1] ? [clone(requestRow)] : [] };
+        }
         if (sql.includes("SELECT * FROM schedule_days")) return { rows: [{ id: SCHEDULE_DAY_ID, date: FUTURE_DATE, active: true, slots: [{time:"08:00",vacancies:10}] }] };
         if (sql.includes("SELECT id, status, schedule_date, animals, workflow_data FROM requests")) return { rows: requestRow ? [clone(requestRow)] : [] };
         if (sql.includes("INSERT INTO document_counters")) {
@@ -342,54 +345,37 @@ test("a tutor's new request and its accepted details use the current municipal p
   assert.deepEqual(row().workflow_data.followUp, { enabled: true, email: "tutor@example.test", phone: "" });
 });
 
-test("a public confidential complaint saves photos and shares reporter identity and photos only with authorized staff", async (t) => {
+test("new requests cannot use the retired kind, even if the old form still submits it", async (t) => {
   const { request, row, stats } = await fixture(t);
-  const reporter = { tutor_name: "Pessoa Teste", tutor_email: "pessoa@example.test", cpf: VALID_CPF, phone: "(48) 3333-4444" };
-  const location = "Rua da ocorrência";
-  const response = await request({ body: { municipalityId: MUNICIPALITY_ID, request_type: RequestKind.COMPLAINT,
-    ...reporter, address: location,
-    notes: "Relato de teste", is_confidential: true, documents: [{ documentId: COMPLAINT_PHOTO_IDS[0], dataUrl: PNG }] } });
-  assert.equal(response.status, 201);
-  assert.equal(response.cacheControl, "no-store");
-  assert.ok(response.body.request.protocol);
-  assert.equal(row().is_confidential, true);
-  assert.equal(row().tutor_name, "Pessoa Teste");
-  assert.equal(row().tutor_email, "pessoa@example.test");
-  const [photo] = row().documents;
-  assert.equal(photo.dataUrl, PNG);
-  assert.equal(photo.requestId, row().id);
-  assert.equal(photo.municipalityId, MUNICIPALITY_ID);
-  const write = stats.calls.findIndex(({ sql }) => sql.startsWith("UPDATE requests SET documents"));
-  assert.ok(write > stats.calls.findIndex(({ sql }) => sql.includes("INSERT INTO requests")));
-  assert.equal(stats.calls[write].source, "client");
-  assert.deepEqual(stats.calls[write].values.slice(1), [row().id, MUNICIPALITY_ID]);
-  assert.ok(stats.calls.findIndex(({ sql }) => sql === "COMMIT") > write);
-
-  const staff = await request({ method: "GET", user: ADMIN });
-  assert.equal(staff.status, 200);
-  assert.deepEqual(staff.body[0].documents, [photo]);
-  for (const [field, value] of Object.entries(reporter)) assert.equal(staff.body[0][field], value);
-  const foreign = await request({ method: "GET", user: { ...ADMIN, municipalityId: OTHER_MUNICIPALITY_ID } });
-  assert.equal(foreign.status, 200);
-  assert.deepEqual(foreign.body, []);
-  const partner = await request({ method: "GET", user: { ...ADMIN, role: "ong" } });
-  assert.equal(partner.status, 200);
-  assert.deepEqual(partner.body[0].documents, []);
-  for (const field of ["tutor_id", ...Object.keys(reporter)]) assert.equal(partner.body[0][field], null);
-  assert.equal(partner.body[0].address, location);
-  assert.equal((await request({ method: "GET" })).status, 401);
+  const body = { ...procedureBody(), request_type: RequestKind.COMPLAINT,
+    documents: [{ documentId: COMPLAINT_PHOTO_IDS[0], dataUrl: PNG }] };
+  for (const user of [undefined, ADMIN]) {
+    const response = await request({ body, user });
+    assert.equal(response.status, 400);
+    assert.equal(response.body.error, "Tipo de solicitação indisponível.");
+  }
+  assert.equal(row(), null);
+  assert.deepEqual(stats.counters, []);
+  assert.deepEqual(stats.staffNotifications, []);
+  assert.equal(stats.calls.some(({ sql }) => sql.includes("INSERT INTO requests") || sql === "COMMIT"), false);
 });
 
-test("the request list retains the reporter's identity for the authenticated complaint owner", async (t) => {
-  const reporter = { tutor_id: ADMIN.id, tutor_name: "Pessoa Teste", tutor_email: "pessoa@example.test", cpf: VALID_CPF, phone: "(48) 3333-4444" };
-  const existing = { ...pendingRequest(), ...reporter, request_type: RequestKind.COMPLAINT, is_confidential: true };
-  const { request } = await fixture(t, { existing });
-  const owner = await request({ method: "GET", user: { ...ADMIN, role: "tutor" } });
-  assert.equal(owner.status, 200);
-  for (const [field, value] of Object.entries(reporter)) assert.equal(owner.body[0][field], value);
-  const partner = await request({ method: "GET", user: { ...ADMIN, id: "55555555-5555-4555-8555-555555555555", role: "ong" } });
-  assert.equal(partner.status, 200);
-  for (const field of Object.keys(reporter)) assert.equal(partner.body[0][field], null);
+test("retired requests leave active lists and cannot be opened, changed or deleted", async (t) => {
+  const existing = { ...pendingRequest(), tutor_id: ADMIN.id, request_type: RequestKind.COMPLAINT, is_confidential: true,
+    documents: [{ documentId: COMPLAINT_PHOTO_IDS[0], dataUrl: PNG }] };
+  const { request, row, stats } = await fixture(t, { existing });
+  const path = `/requests/${REQUEST_ID}`;
+  for (const role of ["admin_municipal", "tutor", "ong"]) {
+    const listed = await request({ method: "GET", user: { ...ADMIN, role } });
+    assert.equal(listed.status, 200);
+    assert.deepEqual(listed.body, []);
+  }
+  assert.equal((await request({ method: "GET", path, user: ADMIN })).status, 404);
+  assert.equal((await request({ method: "GET", path: `${path}/history`, user: ADMIN })).status, 404);
+  assert.equal((await request({ method: "PATCH", path, user: ADMIN, body: { status: RequestStatus.COMPLETED } })).status, 404);
+  assert.equal((await request({ method: "DELETE", path, user: ADMIN })).status, 204);
+  assert.equal(stats.calls.some(({ sql }) => /^(UPDATE|DELETE FROM) requests/.test(sql)), false);
+  assert.deepEqual(row(), existing);
 });
 
 test("the request API returns the effective status of legacy rejections and ordinary cancellations", async (t) => {
@@ -444,12 +430,11 @@ test("the tutor and accredited partners receive request documents without intern
   assert.deepEqual(detail.body.documents.map((document) => document.documentId), ids);
 });
 
-test("invalid complaint photo content rolls back the request before storing its documents", async (t) => {
+test("a legacy photo identifier cannot be uploaded to an ordinary request", async (t) => {
   const { request, stats } = await fixture(t);
-  const response = await request({ body: { municipalityId: MUNICIPALITY_ID, request_type: RequestKind.COMPLAINT,
-    tutor_name: "Pessoa Teste", cpf: VALID_CPF, phone: "(48) 3333-4444",
-    notes: "Relato de teste", documents: [{ documentId: COMPLAINT_PHOTO_IDS[0], dataUrl: "data:image/png;base64,YQ==" }] } });
+  const response = await request({ body: procedureBody({ documents: [{ documentId: COMPLAINT_PHOTO_IDS[0], dataUrl: PNG }] }) });
   assert.equal(response.status, 400);
+  assert.equal(response.body.error, "Tipo de documento não permitido para este pedido.");
   assert.equal(stats.calls.some(({ sql }) => sql.startsWith("UPDATE requests SET documents") || sql === "COMMIT"), false);
   assert.equal(stats.calls.at(-1).sql, "ROLLBACK");
 });

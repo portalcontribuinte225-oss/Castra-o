@@ -6,7 +6,7 @@ import { usePublicMunicipalityOptions } from "./use-public-municipality-options"
 import { PUBLIC_PHONE_QUERY, REQUEST_ACCESS_SERVICE, publicHomeServices, PublicMenuButton, PublicServiceButtons, PublicServicesMenu } from "./public-services-menu";
 import { useBackLayer } from "../public-navigation/use-back-layer";
 import type { AnyRecord } from "../../types";
-import { getNextUpcomingMutirao, initialAiSettings, normalizeRequest, RequestType } from "../../domain";
+import { getNextUpcomingMutirao, initialAiSettings, normalizeRequest } from "../../domain";
 import { Button } from "../../components/button";
 import { useMediaQuery } from "../../components/use-media-query";
 import { createRequestDocumentDataUrl } from "../municipal-documents/request-document-pdf";
@@ -29,8 +29,6 @@ const PublicAccessRequestForm = lazy(() => import("../access-request/public-acce
   .then(({ PublicAccessRequestForm }) => ({ default: PublicAccessRequestForm })));
 const PublicRequestTracking = lazy(() => import("../request-access/public-request-tracking")
   .then(({ PublicRequestTracking }) => ({ default: PublicRequestTracking })));
-const PublicReportPanel = lazy(() => import("../complaint/public-report-panel")
-  .then(({ PublicReportPanel }) => ({ default: PublicReportPanel })));
 
 export function PublicHome({
   RequestForm, onLogin, accessLink = null, onProcedureIntent, onAccessRequest,
@@ -216,7 +214,7 @@ export function PublicHome({
                   onTrack={isPubliclyTrackableRequest(publicServiceDone) && normalizeRequestProtocol(publicServiceDone.protocol)
                     ? () => trackCreatedRequest(publicServiceDone.protocol) : undefined}
                 />
-              ) : (procedureService || activePublicService === "report") && !selectedMunicipalityId ? (
+              ) : procedureService && !selectedMunicipalityId ? (
                 <p role="status">Selecione o município na página para continuar.</p>
               ) : procedureService && !neighborhoodCatalog.ready ? (
                 neighborhoodCatalog.failed ? (
@@ -260,21 +258,6 @@ export function PublicHome({
                   municipalityName={activeMunicipality?.name}
                   initialProtocol={initialProtocol}
                   onLogin={() => openAuthEntry(AuthEntryOrigin.REQUEST_ACCESS)}
-                />
-              ) : activePublicService === "report" ? (
-                <PublicReportPanel
-                  key={selectedMunicipalityId}
-                  municipalityName={activeMunicipality?.name || "Sistema municipal"}
-                  onSubmit={async (payload) => {
-                    const created = await createRequest({
-                      ...payload,
-                      request_type: RequestType.COMPLAINT,
-                      municipality_id: selectedMunicipalityId,
-                    });
-                    if (selectedMunicipalityId !== publicMunicipalityRef.current) return;
-                    setPublicServiceDone(normalizeRequest(created));
-                    scrollPublicPageToTop();
-                  }}
                 />
               ) : null}
             </Suspense>

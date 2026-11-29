@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import express from "express";
 import router from "../src/routes/notifications.js";
 import { pool } from "../src/db/index.js";
-import { REQUEST_CONTACT_CPF_KEY } from "../../shared/request-contract.js";
+import { REQUEST_CONTACT_CPF_KEY, RequestKind } from "../../shared/request-contract.js";
 import { StaffNotificationType } from "../../shared/staff-notifications-contract.js";
 import { registerTestSession, resolveTestSession } from "./fixtures/session-user.js";
 
@@ -44,9 +44,11 @@ async function fixture(t, events = [event(1, LOCAL), event(2, REMOTE), event(3, 
     assert.match(sql, /JOIN municipalities m ON m\.id = e\.municipality_id AND m\.active = TRUE/);
     assert.match(sql, /e\.municipality_id = \$2/);
     assert.match(sql, /e\.recipient_user_id = \$1/);
-    const [userId, municipality, idOrCursor, limit] = parameters;
+    assert.match(sql, /r\.request_type IS DISTINCT FROM \$3/);
+    const [userId, municipality, retiredType, idOrCursor, limit] = parameters;
+    assert.equal(retiredType, RequestKind.COMPLAINT);
     const visible = events.filter((entry) => !entry.unavailable && (!municipality || entry.municipality_id === municipality)
-      && (!entry.recipient_user_id || entry.recipient_user_id === userId));
+      && (!entry.recipient_user_id || entry.recipient_user_id === userId) && entry.request_type !== retiredType);
     const readKey = (entry) => `${entry.id}:${userId}`;
     if (sql.includes("INSERT INTO staff_notification_reads")) {
       assert.match(sql, /FOR KEY SHARE OF e, r/);
@@ -92,13 +94,16 @@ test("notifications require an authenticated internal user with the Requests men
 });
 
 test("feed, opening and individual read receipts respect the municipal and recipient scopes", async (t) => {
-  const { call, reads, calls } = await fixture(t);
+  const { call, reads, calls } = await fixture(t, [
+    event(1, LOCAL), event(2, REMOTE), event(3, LOCAL, STAFF.id), event(4, LOCAL, COLLEAGUE.id),
+    event(5, LOCAL, null, { request_type: RequestKind.COMPLAINT }),
+  ]);
   const list = await call(`?municipalityId=${REMOTE}`, { user: STAFF });
   assert.equal(list.cache, "no-store");
   assert.deepEqual(list.body.items.map(({ id, read }) => [id, read]), [["3", false], ["1", false]]);
   assert.equal(list.body.unreadCount, 2);
   assert.deepEqual(Object.keys(list.body.items[0]).sort(), ["createdAt", "id", "municipalityId", "protocol", "read", "requestId", "type"]);
-  for (const id of ["2", "4", "999", "9223372036854775808"]) {
+  for (const id of ["2", "4", "5", "999", "9223372036854775808"]) {
     assert.equal((await call(`/${id}/read`, { user: STAFF, method: "POST" })).status, 404);
   }
   assert.equal(reads.size, 0);

@@ -45,7 +45,7 @@ export function isComplementaryDocument(document?: AnyRecord): boolean {
 }
 
 function stateOf(document: AnyRecord): AttachmentState {
-  if (isComplaintPhotoId(document.documentId) || isComplementaryDocument(document)) return AttachmentState.INFO;
+  if (isComplementaryDocument(document)) return AttachmentState.INFO;
   if (document.status === DocumentReviewStatus.APPROVED) return AttachmentState.APPROVED;
   if (document.status === DocumentReviewStatus.REJECTED) return AttachmentState.REJECTED;
   return AttachmentState.PENDING;
@@ -57,11 +57,12 @@ function fileRow(document: AnyRecord, id: string, title: string, required: boole
 
 // The documents of a request in the order the staff reviews them: the request document, the animal photo, the documents its procedures
 // ask for (sent or not) and anything else attached.
-export function buildAttachmentRows({ uploads, documentTypes, requestDocument }: {
+export function buildAttachmentRows({ uploads: documents, documentTypes, requestDocument }: {
   uploads: AnyRecord[];
   documentTypes: AnyRecord[];
   requestDocument: { label: string; protocol: string; fileName: string };
 }): AttachmentRow[] {
+  const uploads = documents.filter((document) => !isComplaintPhotoId(document.documentId));
   const system: AttachmentRow = { id: `requerimento-${requestDocument.protocol || "processo"}`, kind: AttachmentKind.REQUEST_DOCUMENT, title: requestDocument.label,
     fileName: requestDocument.fileName, state: AttachmentState.SYSTEM, required: false, available: true };
   const photos: AttachmentRow[] = uploads.filter(isAnimalPhoto).map((photo, index) => ({
@@ -117,7 +118,6 @@ export const attachmentStateClasses: Record<AttachmentState, string> = {
 export function attachmentDescription(row: AttachmentRow): string {
   if (row.state === AttachmentState.SYSTEM) return "Gerado automaticamente pelo sistema";
   if (row.state === AttachmentState.INFO) {
-    if (isComplaintPhotoId(row.document?.documentId)) return "Foto enviada com a denúncia";
     return row.kind === AttachmentKind.PHOTO ? "Foto de identificação do animal" : "Evidência anexada pela equipe";
   }
   if (row.state === AttachmentState.MISSING) return row.required ? "Documento obrigatório não enviado" : "Documento não enviado";

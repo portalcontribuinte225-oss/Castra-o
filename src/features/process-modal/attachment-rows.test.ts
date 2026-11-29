@@ -65,7 +65,7 @@ describe("buildAttachmentRows", () => {
     expect(rows.some(isBlockingAttachment)).toBe(false);
   });
 
-  it("displays complaint photos without a review or a pending requirement", () => {
+  it("omits retired attachments from the active process", () => {
     const photo = {
       documentId: COMPLAINT_PHOTO_IDS[0],
       attachmentId: "photo-upload",
@@ -73,15 +73,12 @@ describe("buildAttachmentRows", () => {
       fileName: "ocorrencia.jpg",
       status: DocumentReviewStatus.ATTACHED,
     };
-    const [, row] = buildAttachmentRows({
-      requestDocument: { ...requestDocument, label: "Denúncia", fileName: "Denúncia 123-2026.pdf" },
+    const rows = buildAttachmentRows({
+      requestDocument,
       documentTypes: [],
       uploads: [photo],
     });
 
-    expect(row).toMatchObject({ document: photo, available: true, state: AttachmentState.INFO, title: photo.documentName });
-    expect(attachmentDescription(row)).toBe("Foto enviada com a denúncia");
-    expect(canReviewAttachment(row)).toBe(false);
-    expect(canReviewAttachment(row)).toBe(false);
+    expect(rows.map(({ kind }) => kind)).toEqual([AttachmentKind.REQUEST_DOCUMENT]);
   });
 });

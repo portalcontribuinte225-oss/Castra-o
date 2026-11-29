@@ -10,7 +10,7 @@ import { Button } from "../../components/button";
 import { DocumentPreviewModal } from "../../components/document-preview-modal";
 import { useModalFocus } from "../../components/modal-focus";
 import { StatusBadge } from "../../components/ui";
-import { RequestType, displayText, getItemMunicipalityId, normalizeRequest, normalizeRequestType, requestResultLabel, requestTypeDomainLabels, requestTypeLabel } from "../../domain";
+import { displayText, getItemMunicipalityId, normalizeRequest, normalizeRequestType, requestResultLabel, requestTypeDomainLabels, requestTypeLabel } from "../../domain";
 import type { AnyRecord } from "../../types";
 import { getUserUploadedProcessDocuments } from "../../utils";
 import { resolveRequestDocument } from "../municipal-documents/request-document-pdf";
@@ -38,7 +38,7 @@ import { getSpecialRequestSection, specialRequestConfirmLabel } from "./special-
 import { useAttachmentActions } from "./use-attachment-actions";
 import { useProcessProcedures } from "./use-process-procedures";
 
-enum DialogKind { ASSIGN, RESCHEDULE, ABSENCE, REMOVE, FINISH, PRESCRIPTION, SPECIAL_REJECT, COMPLAINT, UNSAVED }
+enum DialogKind { ASSIGN, RESCHEDULE, ABSENCE, REMOVE, FINISH, PRESCRIPTION, SPECIAL_REJECT, UNSAVED }
 type Dialog = { kind: DialogKind.REMOVE; target: ProcedureTarget } | { kind: Exclude<DialogKind, DialogKind.REMOVE> };
 type Assignment = { sectorId: string; userId: string };
 
@@ -58,7 +58,7 @@ interface ProcessModalProps {
   onTutorSaved?: (tutor: TutorData) => void | Promise<void>;
   onAssign?: (request: AnyRecord, assignment: Assignment) => Promise<ProcessActionResult>;
   onRejectProcess?: (request: AnyRecord, data: { category: string; note: string }) => Promise<ProcessActionResult>;
-  onConfirmSpecial?: (request: AnyRecord, data?: { note: string }) => Promise<ProcessActionResult>;
+  onConfirmSpecial?: (request: AnyRecord) => Promise<ProcessActionResult>;
   onProcedureAction?: (request: AnyRecord, operation: ProcedureOperation, title: string, detail?: string) => Promise<ProcessActionResult>;
   onUpdateDocuments?: (request: AnyRecord, patch: AnyRecord, note: string) => Promise<ProcessActionResult>;
 }
@@ -276,8 +276,7 @@ export function ProcessModal({ request, readOnly = true, neighborhoods = [], req
             onAbsent={() => setDialog({ kind: DialogKind.ABSENCE })} onFinish={() => setDialog({ kind: DialogKind.FINISH })}
             specialActions={SpecialSection ? (editable ? <>
               <Button variant="danger" disabled={pending || assignmentRequired} onClick={() => setDialog({ kind: DialogKind.SPECIAL_REJECT })}>Indeferir</Button>
-              <Button disabled={pending || assignmentRequired} onClick={() => kind === RequestType.COMPLAINT ? setDialog({ kind: DialogKind.COMPLAINT })
-                : void perform(() => onConfirmSpecial?.(request))}>{specialRequestConfirmLabel(normalized)}</Button>
+              <Button disabled={pending || assignmentRequired} onClick={() => void perform(() => onConfirmSpecial?.(request))}>{specialRequestConfirmLabel(normalized)}</Button>
             </> : false) : undefined} />
         </div>
       </div>
@@ -302,8 +301,6 @@ export function ProcessModal({ request, readOnly = true, neighborhoods = [], req
         onSave={(prescriptions) => act({ action: ProcedureAction.PRESCRIPTION, data: { prescriptions } }, "Receitas atualizadas")} />}
       {dialog?.kind === DialogKind.SPECIAL_REJECT && <RejectDialog title="Indeferir solicitação" subject="" busy={pending} onClose={closeDialog}
         onConfirm={({ reason, note }) => perform(() => onRejectProcess?.(request, { category: reason, note }))} />}
-      {dialog?.kind === DialogKind.COMPLAINT && <NoteDialog title="Deferir denúncia" label="Conclusão da apuração" placeholder="Descreva o que foi apurado..."
-        confirmLabel="Confirmar deferimento" busy={pending} maxLength={2000} onClose={closeDialog} onConfirm={(note) => perform(() => onConfirmSpecial?.(request, { note }))} />}
       {dialog?.kind === DialogKind.UNSAVED && <UnsavedChangesDialog busy={pending} onClose={closeDialog} onDiscard={onClose}
         onSave={async () => { if (await save()) onClose(); }} />}
     </ProcessDialogErrorContext.Provider>

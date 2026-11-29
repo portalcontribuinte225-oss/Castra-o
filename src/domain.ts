@@ -26,14 +26,12 @@ export const RequestType = {
   PROCEDURE: RequestKind.PROCEDURE,
   ANIMAL_DEATH: RequestKind.DEATH,
   TUTOR_TRANSFER: RequestKind.TRANSFER,
-  COMPLAINT: RequestKind.COMPLAINT,
 } as const;
 
 export const requestTypeDomainLabels: AnyRecord = {
   [RequestType.PROCEDURE]: "Procedimento",
   [RequestType.ANIMAL_DEATH]: "Óbito do animal",
   [RequestType.TUTOR_TRANSFER]: "Troca de tutor",
-  [RequestType.COMPLAINT]: "Denúncia",
 };
 
 const REQUEST_TYPE_VALUES: string[] = Object.values(RequestType);
@@ -451,7 +449,6 @@ export function normalizeRequest(request: AnyRecord = {}): AnyRecord {
     targetTutorCep: request.targetTutorCep || request.target_tutor_cep || "",
     deathDate: request.deathDate || request.death_date || "",
     deathCause: request.deathCause || request.death_cause || "",
-    complaintDescription: request.complaintDescription || request.notes || "",
   };
 }
 

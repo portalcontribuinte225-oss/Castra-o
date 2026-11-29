@@ -6,6 +6,7 @@ import scheduleRouter from "../src/routes/schedule.js";
 import { pool } from "../src/db/index.js";
 import { registerTestSession, resolveTestSession } from "./fixtures/session-user.js";
 import { AdoptionStatus } from "../../shared/adoption-contract.js";
+import { RequestKind } from "../../shared/request-contract.js";
 
 const MUNICIPALITY = "11111111-1111-4111-8111-111111111111";
 const OTHER_MUNICIPALITY = "22222222-2222-4222-8222-222222222222";
@@ -214,5 +215,7 @@ test("availability HTTP returns aggregates and clamps tutor municipality without
   assert.equal(JSON.stringify(response.body).includes("municipality_id"),false);
   const reads = calls.filter(({sql})=>sql.includes("SELECT id, status, schedule_date, animals, workflow_data FROM requests"));
   assert.equal(reads.length,1); assert.equal(reads[0].values[0],MUNICIPALITY);
+  assert.match(reads[0].sql, /request_type IS DISTINCT FROM \$4/);
+  assert.equal(reads[0].values[3], RequestKind.COMPLAINT);
   assert.equal((await request(`/schedule/availability?municipalityId=${MUNICIPALITY}&from=invalid`)).status,400);
 });

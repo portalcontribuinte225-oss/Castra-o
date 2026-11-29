@@ -23,7 +23,6 @@ function actionFailure(fallback: string, failure?: unknown): ProcessActionResult
 const specialConfirmTitles = {
   [RequestKind.DEATH]: "Óbito confirmado",
   [RequestKind.TRANSFER]: "Troca de tutor concluída",
-  [RequestKind.COMPLAINT]: "Denúncia deferida",
 };
 
 export function useRequestActions({
@@ -138,13 +137,10 @@ export function useRequestActions({
     } catch (failure) { return actionFailure(fallback, failure); }
   }
 
-  async function confirmSpecialRequest(request: AnyRecord, data: AnyRecord = {}): Promise<ProcessActionResult> {
+  async function confirmSpecialRequest(request: AnyRecord): Promise<ProcessActionResult> {
     const fallback = "Não foi possível confirmar o processo.";
-    const note = String(data.note || "").trim();
-    const patch: AnyRecord = { status: RequestStatus.COMPLETED };
-    if (note) patch.workflow_data = { complaintResolutionNote: note };
     try {
-      const updated = await patchRequest?.(request.id, patch, `Confirmado por ${currentUser.name}${note ? `. Conclusão: ${note}` : ""}`);
+      const updated = await patchRequest?.(request.id, { status: RequestStatus.COMPLETED }, `Confirmado por ${currentUser.name}`);
       if (!updated) return actionFailure(fallback);
       setPreviewRequest((current) => current?.id === request.id ? normalizeRequest(updated) : current);
       const title = specialConfirmTitles[request.request_type || request.type] || "Processo confirmado";

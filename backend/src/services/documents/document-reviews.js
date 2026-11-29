@@ -74,7 +74,7 @@ export function applyRequestDocumentChanges({ previous, patch, user, municipalit
       || (patch.documents === undefined ? normalizedOld[index] : normalizedOld.find((item) => item.documentId === upload.documentId && item.dataUrl === upload.dataUrl));
     if (existing && existing.dataUrl === upload.dataUrl && existing.documentId === upload.documentId) return existing;
     if (isComplaintPhotoId(upload.documentId) || isComplaintPhotoId(existing?.documentId)) {
-      throw documentError("As fotos da ocorrência são enviadas no registro da denúncia.");
+      throw documentError("Este anexo pertence a um registro histórico.");
     }
     const evidence = /^evidencia-/.test(upload.documentId || "");
     const definition = definitions.find((item) => item.id === upload.documentId)

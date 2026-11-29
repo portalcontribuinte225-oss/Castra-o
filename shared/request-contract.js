@@ -24,8 +24,16 @@ export function withoutRequestContactCpf(workflow) {
 }
 
 export const RequestKind = Object.freeze({
-  PROCEDURE: "PROCEDIMENTO", DEATH: "ANIMAL_OBITO", TRANSFER: "TROCA_TUTOR", COMPLAINT: "DENUNCIA",
+  PROCEDURE: "PROCEDIMENTO", DEATH: "ANIMAL_OBITO", TRANSFER: "TROCA_TUTOR",
+  // Reserved for recognizing retired records already stored in the database.
+  COMPLAINT: "DENUNCIA",
 });
+export const NON_PROCEDURE_REQUEST_KINDS = Object.freeze([RequestKind.DEATH, RequestKind.TRANSFER, RequestKind.COMPLAINT]);
+
+export function isRetiredRequest(request) {
+  return request?.request_type === RequestKind.COMPLAINT;
+}
+
 export function isProcedureRequest(kind) {
-  return ![RequestKind.DEATH, RequestKind.TRANSFER, RequestKind.COMPLAINT].includes(kind);
+  return !NON_PROCEDURE_REQUEST_KINDS.includes(kind);
 }

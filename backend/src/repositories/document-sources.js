@@ -1,3 +1,4 @@
+import { isRetiredRequest, RequestKind } from "../../../shared/request-contract.js";
 import { documentError } from "../services/documents/document-content.js";
 
 export async function listDocumentSources(client, { userId, municipalityId, documentIds }) {
@@ -7,7 +8,8 @@ export async function listDocumentSources(client, { userId, municipalityId, docu
      FROM requests r CROSS JOIN LATERAL jsonb_array_elements(COALESCE(r.documents, '[]'::jsonb))
        WITH ORDINALITY AS d(document, ordinality)
      WHERE r.tutor_id = $1 AND r.municipality_id = $2 AND d.document->>'documentId' = ANY($3::text[])
-     ORDER BY r.created_at DESC, r.id, d.ordinality LIMIT 80`, [userId, municipalityId, documentIds],
+       AND r.request_type IS DISTINCT FROM $4
+     ORDER BY r.created_at DESC, r.id, d.ordinality LIMIT 80`, [userId, municipalityId, documentIds, RequestKind.COMPLAINT],
   );
   return rows;
 }
@@ -20,6 +22,6 @@ export async function readDocumentSource(client, { userId, municipalityId, sourc
      WHERE r.id::text = $1 AND r.tutor_id = $2 AND r.municipality_id = $3 AND (d.document->>'attachmentId') = $4
      ${lock ? "FOR SHARE OF r" : ""}`, [sourceRequestId, userId, municipalityId, attachmentId],
   );
-  if (rows.length !== 1) throw documentError("Documento indisponível para este acesso.", 404);
+  if (rows.length !== 1 || isRetiredRequest(rows[0])) throw documentError("Documento indisponível para este acesso.", 404);
   return rows[0];
 }

@@ -1,4 +1,5 @@
 import { MAX_REQUEST_TYPES_PER_ANIMAL, animalRequestTypeIds, deriveRequestTypeFields } from "../../../shared/request-types-contract.js";
+import { RequestKind } from "../../../shared/request-contract.js";
 
 function invalid(message) {
   throw Object.assign(new Error(message), { status: 400 });
@@ -11,7 +12,7 @@ export function activeInMunicipality(item, municipalityId) {
 }
 
 // Checks the procedures sent for each animal against the active request types of the municipality and derives what is stored.
-// Answers `null` when no animal carries procedures, which only a complaint may do; otherwise `{ animals, types, fields }`: the
+// Answers `null` when no animal carries procedures; otherwise `{ animals, types, fields }`: the
 // animals with their procedures normalized, the request types in the order they were chosen and the derived fields.
 export function prepareRequestProcedures({ animals, municipalityId, settings }) {
   const list = Array.isArray(animals) ? animals : [];
@@ -28,6 +29,7 @@ export function prepareRequestProcedures({ animals, municipalityId, settings }) 
     for (const id of ids) {
       const type = candidates.find((item) => item.id === id);
       if (!type) invalid("Tipo de solicitação inválido para o município.");
+      if (String(type.name || "").trim() === RequestKind.COMPLAINT) invalid("Tipo de solicitação indisponível.");
       if (!chosen.includes(type)) chosen.push(type);
     }
     return { ...animal, requestTypeIds: ids };

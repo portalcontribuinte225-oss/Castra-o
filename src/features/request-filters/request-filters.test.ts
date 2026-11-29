@@ -246,10 +246,10 @@ describe("filter options", () => {
   });
 
   it("keeps selected types even when no request has them", () => {
-    expect(buildTypeOptions(requests, ["Denúncia"]).map((option) => option.label)).toEqual([
+    expect(buildTypeOptions(requests, ["Medicação"]).map((option) => option.label)).toEqual([
       "Animal de rua",
       "Castração",
-      "Denúncia",
+      "Medicação",
       "Ninhada",
     ]);
   });

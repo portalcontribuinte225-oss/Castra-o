@@ -56,7 +56,3 @@ test("the submission carries the normalized neighborhood of each animal and refu
   assert.equal(ok.animals[0].neighborhood, "Centro");
   assert.throws(() => submit({ request_type: "Castração", animals: [{ name: "Rex", requestTypeIds: ["castration"] }] }), { status: 400, message: /bairro/ });
 });
-
-test("a complaint has no animal neighborhood to ask", () => {
-  assert.doesNotThrow(() => submit({ request_type: "DENUNCIA", phone: "48999990000", animals: [{ name: "Rex" }] }));
-});

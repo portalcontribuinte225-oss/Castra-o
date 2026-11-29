@@ -5,7 +5,7 @@ const ACCESS_COLUMNS = `r.id, r.municipality_id, r.tutor_id, r.request_type, r.t
   r.cpf, r.phone, r.tutor_email, r.cep, r.address, r.neighborhood, r.city, r.state`;
 const REQUEST_BATCH_SIZE = 20;
 
-// Only a request for a procedure has a tutor whose account can be born from it: a complaint, a death or a transfer never opens here.
+// Only a procedure request can be used to open a tutor account.
 const accessible = (row) => (row && isProcedureRequest(row.request_type) ? row : null);
 
 export async function findPublicRequestStatus(municipalityId, protocol, database = pool) {

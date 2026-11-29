@@ -8801,27 +8801,6 @@ form textarea:where(:not([data-ui-input])):focus,
   }
 }
 
-.complaint-photo-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 110px), 144px));
-  gap: 10px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.complaint-photo-item {
-  position: relative;
-}
-
-.complaint-photo-item img {
-  display: block;
-  width: 100%;
-  aspect-ratio: 1;
-  border: 1px solid var(--ui-border);
-  border-radius: var(--ui-radius-md);
-  object-fit: cover;
-}
 .nr-shell .documents-step-card {
   gap: 14px;
   padding: clamp(16px, 1.6vw, 22px);
@@ -8990,7 +8969,6 @@ form textarea:where(:not([data-ui-input])):focus,
   }
 
   .public-service-panel .svc-grid-2,
-  .public-report-inline :is(.two-column-fields, .address-lookup-grid, .address-city-grid),
   .nr-shell .documents-step-grid {
     grid-template-columns: 1fr;
   }

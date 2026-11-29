@@ -7,7 +7,6 @@ import { WhatsappTemplateField } from "../../../../shared/whatsapp-templates-con
 const requestTypeNames = new Map([
   [RequestKind.DEATH, "comunicação de óbito"],
   [RequestKind.TRANSFER, "troca de tutor"],
-  [RequestKind.COMPLAINT, "denúncia"],
 ]);
 const rejectionGuidance = "Se tiver dúvidas, fale com a equipe do município.";
 const whatsappFieldDefaults = Object.freeze({

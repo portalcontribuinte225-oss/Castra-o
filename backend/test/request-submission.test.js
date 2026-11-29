@@ -4,7 +4,7 @@ import { prepareRequestSubmission, mergeProtectedWorkflow } from "../src/service
 import { loadRequestSettings } from "../src/repositories/request-settings.js";
 import { canReachByPhone } from "../src/services/follow-up-phone.js";
 import { AnimalTutorship } from "../../shared/request-tutorship-contract.js";
-import { REQUEST_CONTACT_CPF_KEY } from "../../shared/request-contract.js";
+import { REQUEST_CONTACT_CPF_KEY, RequestKind } from "../../shared/request-contract.js";
 
 const cpf = "52998224725";
 const phone = "(48) 99999-1234";
@@ -139,11 +139,9 @@ test("internal submissions preserve their contract and cannot omit CPF", () => {
   assert.throws(() => prepare({ user, body: { animals: surgery() }, workflow: {} }), /CPF/);
 });
 
-test("complaints preserve name, CPF and phone requirements without new step", () => {
-  const body = { request_type: "DENUNCIA", cpf, tutor_name: "Cidadão", phone: "48999991234" };
-  assert.equal(prepare({ body, workflow: {} }).requestType, "DENUNCIA");
-  for (const missing of [{ cpf: "" }, { tutor_name: "" }, { phone: "" }]) {
-    assert.throws(() => prepare({ body: { ...body, ...missing }, workflow: {} }));
+test("retired request type aliases are rejected before validating the procedure fields", () => {
+  for (const key of ["request_type", "requestType", "requestTypeId", "type"]) {
+    assert.throws(() => prepare({ body: { [key]: RequestKind.COMPLAINT } }), { status: 400, message: "Tipo de solicitação indisponível." });
   }
 });
 
@@ -272,12 +270,9 @@ test("staff also get the derived type, and still need a CPF unless they say that
   assert.deepEqual([stray.cpf, stray.tutorRequired, stray.requestType], [null, false, "Microchipagem, Castração"]);
 });
 
-test("a complaint ignores procedures: it is not a procedure and has its own requirements", () => {
-  const body = { request_type: "DENUNCIA", cpf, tutor_name: "Cidadão", phone: "48999991234", animals: [{ requestTypeIds: ["unknown"] }] };
-  const result = prepare({ body, settings: procedureSettings(), workflow: {} });
-  assert.equal(result.requestType, "DENUNCIA");
-  assert.equal(result.animals, undefined);
-  assert.equal(Object.hasOwn(result.workflow, "requestTypeIds"), false);
+test("a configured procedure cannot derive a request with the retired kind", () => {
+  const settings = { ...defaults.settings, requestTypes: [{ id: "surgery", name: RequestKind.COMPLAINT }] };
+  assert.throws(() => prepare({ settings }), { status: 400, message: "Tipo de solicitação indisponível." });
 });
 
 test("PATCH cannot overwrite the derived procedures, which only the server recomputes", () => {
@@ -296,15 +291,12 @@ test("the tutor's mobile is required wherever the tutor is, whoever fills the fo
   }
 });
 
-test("the mobile is not asked of a logged tutor (the profile has it), a tutorless flow or a complaint, which keeps its own phone rule", () => {
+test("a signed-in tutor or a tutorless request can submit without a mobile number", () => {
   const { phone: _omitted, ...withoutPhone } = defaults.body;
   assert.equal(prepare({ user: { role: "tutor", profileComplete: true }, body: withoutPhone }).cpf, cpf);
   for (const user of [undefined, { role: "analista" }]) {
     assert.equal(prepare({ user, body: { animals: surgery() }, workflow: { tutorship: AnimalTutorship.WITHOUT_TUTOR, followUp: { enabled: false } } }).cpf, null);
   }
-  const complaint = { request_type: "DENUNCIA", cpf, tutor_name: "Cidadão" };
-  assert.throws(() => prepare({ body: complaint, workflow: {} }), /telefone/);
-  assert.equal(prepare({ body: { ...complaint, phone: "(48) 3333-4444" }, workflow: {} }).requestType, "DENUNCIA", "the complaint still accepts any valid phone");
 });
 
 test("the follow-up needs at least one contact, and an internal request carries its follow-up through", () => {

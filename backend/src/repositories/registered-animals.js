@@ -1,6 +1,7 @@
 import { authError } from "../services/auth/auth-security.js";
 import { normalizeAnimalData, animalFingerprint, validUuid } from "../services/registered-animals/animal-data.js";
 import { AnimalTutorship } from "../../../shared/request-tutorship-contract.js";
+import { isRetiredRequest, NON_PROCEDURE_REQUEST_KINDS } from "../../../shared/request-contract.js";
 import { getTutorProfile, tutorProfileAddress } from "./tutor-profiles.js";
 
 // The registered animals with their tutors and records. Every identity lookup keeps the municipality in its predicates.
@@ -42,7 +43,7 @@ export async function sourceRequest(client, { requestId, userId, municipalityId,
   if (!validUuid(requestId)) throw authError(400, "Referência de solicitação inválida.");
   const { rows } = await client.query(`SELECT * FROM requests WHERE id=$1 AND tutor_id=$2 AND municipality_id=$3 ${lock ? "FOR UPDATE" : ""}`,
     [requestId, userId, municipalityId]);
-  if (!rows[0]) throw authError(404, "Origem indisponível para esta conta.");
+  if (!rows[0] || isRetiredRequest(rows[0])) throw authError(404, "Origem indisponível para esta conta.");
   return rows[0];
 }
 
@@ -89,9 +90,9 @@ export async function listSourceCandidates(client, { userId, municipalityId, que
   const { rows } = await client.query(`SELECT r.id,r.animals,elem.item,elem.ordinality-1 AS animal_index
     FROM requests r CROSS JOIN LATERAL jsonb_array_elements(COALESCE(r.animals,'[]'::jsonb)) WITH ORDINALITY elem(item,ordinality)
     WHERE r.tutor_id=$1 AND r.municipality_id=$2 AND COALESCE(elem.item->>'id','')=''
-      AND COALESCE(r.request_type,'PROCEDIMENTO') NOT IN ('DENUNCIA','ANIMAL_OBITO','TROCA_TUTOR')
+      AND COALESCE(r.request_type,'') <> ALL($5::text[])
       AND ($3='' OR strpos(lower(COALESCE(elem.item->>'name','')),lower($3))>0 OR strpos(lower(COALESCE(elem.item->>'microchip','')),lower($3))>0)
-    ORDER BY r.created_at DESC,r.id,elem.ordinality LIMIT $4`, [userId, municipalityId, query, limit]);
+    ORDER BY r.created_at DESC,r.id,elem.ordinality LIMIT $4`, [userId, municipalityId, query, limit, NON_PROCEDURE_REQUEST_KINDS]);
   return rows.map((row) => ({ sourceRequestId: row.id, animalIndex: Number(row.animal_index), fingerprint: animalFingerprint(row.item),
     name: row.item.name || "", species: row.item.species || "", declaredMicrochip: row.item.microchip || "" }));
 }

@@ -75,7 +75,7 @@ export function RejectDialog({ title, subject, busy, onConfirm, onClose }: { tit
   );
 }
 
-// A short text the action needs: what has to be corrected in a document, or what the investigation of a complaint concluded.
+// A short note required by the current action.
 export function NoteDialog({ title, description, label, placeholder, confirmLabel, busy, maxLength, onConfirm, onClose, showCancel = true }: {
   title: string; description?: string; label: string; placeholder: string; confirmLabel: string; busy: boolean;
   maxLength: number; onConfirm: (note: string) => void; onClose: () => void; showCancel?: boolean;
