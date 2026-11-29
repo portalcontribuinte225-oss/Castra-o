@@ -5,7 +5,7 @@ import whatsappTemplateRoutes from "../src/routes/whatsapp-templates.js";
 import { pool } from "../src/db/index.js";
 import { AuthPurpose } from "../../shared/auth-contract.js";
 import { DeliveryCode } from "../../shared/notification-contract.js";
-import { WHATSAPP_CATALOG_CONFIG_KEY, recognizeWhatsappTemplate } from "../../shared/whatsapp-templates-contract.js";
+import { WHATSAPP_CATALOG_CONFIG_KEY, WHATSAPP_TEST_TEMPLATE, recognizeWhatsappTemplate } from "../../shared/whatsapp-templates-contract.js";
 import { describeGraphTemplate, fetchGraphTemplates } from "../src/services/whatsapp-graph-templates.js";
 import { markCatalogTemplateStatus, normalizeWhatsappCatalog, syncWhatsappCatalog } from "../src/services/whatsapp-catalog.js";
 import { registerTestSession, resolveTestSession } from "./fixtures/session-user.js";
@@ -243,4 +243,11 @@ test("the sync endpoint answers with a safe message when the provider rejects th
   assert.equal(result.body.code, DeliveryCode.INVALID_CREDENTIALS);
   assert.equal(JSON.stringify(result.body).includes("private-test-token"), false);
   assert.equal(database.store.has(`${WHATSAPP_CATALOG_CONFIG_KEY}:${municipalityId}`), false);
+});
+
+test("the Meta's test template is never kept in the catalog: neither listed nor linkable, also when already stored", () => {
+  const catalog = normalizeWhatsappCatalog({ syncedAt: "2026-11-29T10:00:00.000Z", templates: [
+    facts({ name: WHATSAPP_TEST_TEMPLATE.name, language: WHATSAPP_TEST_TEMPLATE.language }), facts({ name: "castracao_agendamento_confirmado" }),
+  ] });
+  assert.deepEqual(catalog.templates.map(({ name }) => name), ["castracao_agendamento_confirmado"]);
 });

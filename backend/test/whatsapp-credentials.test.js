@@ -5,7 +5,7 @@ import configRoutes from "../src/routes/config.js";
 import whatsappRoutes from "../src/routes/whatsapp.js";
 import { pool } from "../src/db/index.js";
 import { CredentialIssue } from "../../shared/server-credential-contract.js";
-import { WHATSAPP_ACTIVE_TEMPLATES_CONFIG_KEY, WHATSAPP_CATALOG_CONFIG_KEY } from "../../shared/whatsapp-templates-contract.js";
+import { WHATSAPP_TEST_TEMPLATE } from "../../shared/whatsapp-templates-contract.js";
 import { getRuntimeConfig } from "../src/services/whatsapp.js";
 import { isWhatsappReady, listWhatsappTokenVariables, prepareWhatsappCredentials, publicWhatsappConfig, readWhatsappToken, usesWhatsapp } from "../src/services/whatsapp-credentials.js";
 import { registerTestSession, resolveTestSession } from "./fixtures/session-user.js";
@@ -25,12 +25,6 @@ const ENV = { WHATSAPP_TOKEN_TEST: TOKEN, WHATSAPP_TOKEN_OTHER: "EAAOTHER0TOKEN"
 const VARIABLES = ["WHATSAPP_TOKEN_OTHER", "WHATSAPP_TOKEN_TEST"];
 const clientFetch = globalThis.fetch;
 const leaks = (value) => [TOKEN, TOKEN.slice(0, 8)].some((part) => JSON.stringify(value).includes(part));
-
-const confirmation = (overrides = {}) => ({
-  name: "castracao_agendamento_confirmado", language: "pt_BR", status: "APPROVED", category: "UTILITY", parameterFormat: "POSITIONAL", hasBody: true,
-  bodyVariables: 5, bodySequential: true, header: "TEXT", buttons: [], extraComponents: false, ...overrides,
-});
-const activeConfirmation = { active: { schedule_confirmed: { name: "castracao_agendamento_confirmado", language: "pt_BR" } } };
 
 async function fixture(t) {
   const previous = { query: pool.query, connect: pool.connect, secret: process.env.JWT_SECRET };
@@ -191,28 +185,16 @@ test("the municipal manager, the operators and the support cannot write the What
   assert.equal((await request(WHATSAPP_PATH, { user: null, method: "PUT", body: { tokenVariable: "WHATSAPP_TOKEN_TEST" } })).status, 401);
 });
 
-test("the connection test sends the active confirmation template with the chosen key's token, refuses unusable ones and never exposes provider data", async (t) => {
+test("the connection test sends the Meta's test template with the chosen key's token, without parameters nor an active template, and never exposes provider data", async (t) => {
   const { request, store } = await fixture(t);
   store.set(`whatsapp:${MUNICIPALITY_ID}`, { phoneNumberId: "123456", tokenVariable: "WHATSAPP_TOKEN_TEST" });
   const phone = { phone: "48999991234", municipalityId: MUNICIPALITY_ID };
   const sent = [];
   globalThis.fetch = async (url, options) => { sent.push({ url, body: JSON.parse(options.body), authorization: options.headers.Authorization }); return { ok: true }; };
-  const none = await request("/whatsapp/test", { user: MASTER, method: "POST", body: phone });
-  assert.equal(none.body.status, "skipped");
-  assert.match(none.body.reason, /Ative o template/);
-  assert.equal(sent.length, 0);
-  store.set(`${WHATSAPP_ACTIVE_TEMPLATES_CONFIG_KEY}:${MUNICIPALITY_ID}`, activeConfirmation);
-  store.set(`${WHATSAPP_CATALOG_CONFIG_KEY}:${MUNICIPALITY_ID}`, { syncedAt: "2026-11-15T10:00:00.000Z", templates: [confirmation()] });
   const ok = await request("/whatsapp/test", { user: MASTER, method: "POST", body: phone });
   assert.equal(ok.body.status, "sent");
   assert.equal(sent[0].authorization, `Bearer ${TOKEN}`);
-  assert.equal(sent[0].body.template.name, "castracao_agendamento_confirmado");
-  assert.deepEqual(sent[0].body.template.components[0].parameters.map(({ text }) => text), ["Teste", "20/11/2026", "09:00", "Unidade Veterinária Municipal", "123/2026"]);
-  store.set(`${WHATSAPP_CATALOG_CONFIG_KEY}:${MUNICIPALITY_ID}`, { syncedAt: "2026-11-15T10:00:00.000Z", templates: [confirmation({ status: "PAUSED" })] });
-  const blocked = await request("/whatsapp/test", { user: MASTER, method: "POST", body: phone });
-  assert.equal(blocked.body.status, "skipped");
-  assert.equal(sent.length, 1);
-  store.set(`${WHATSAPP_CATALOG_CONFIG_KEY}:${MUNICIPALITY_ID}`, { syncedAt: "2026-11-15T10:00:00.000Z", templates: [confirmation()] });
+  assert.deepEqual(sent[0].body.template, { name: WHATSAPP_TEST_TEMPLATE.name, language: { code: WHATSAPP_TEST_TEMPLATE.language }, components: [] });
   store.set(`whatsapp:${MUNICIPALITY_ID}`, { phoneNumberId: "123456", tokenVariable: "WHATSAPP_TOKEN_GONE" });
   const noToken = await request("/whatsapp/test", { user: MASTER, method: "POST", body: phone });
   assert.deepEqual([noToken.body.status, noToken.body.reason], ["skipped", "Escolha a key do token e informe o ID do número antes de testar."]);
@@ -220,7 +202,9 @@ test("the connection test sends the active confirmation template with the chosen
   store.set(`whatsapp:${MUNICIPALITY_ID}`, { phoneNumberId: "123456", tokenVariable: "WHATSAPP_TOKEN_TEST" });
   globalThis.fetch = async () => ({ ok: false, status: 400, json: async () => ({ error: { code: 132015, message: "private-provider-details" } }) });
   const paused = await request("/whatsapp/test", { user: MASTER, method: "POST", body: phone });
-  assert.equal(paused.body.status, "failed");
-  assert.equal(JSON.stringify(paused.body).includes("private-provider-details"), false);
-  assert.equal(store.get(`${WHATSAPP_CATALOG_CONFIG_KEY}:${MUNICIPALITY_ID}`).templates[0].status, "PAUSED");
+  assert.deepEqual([paused.body.status, paused.body.reason], ["failed", "O template de teste da Meta não está disponível nesta conta."]);
+  globalThis.fetch = async () => ({ ok: false, status: 400, json: async () => ({ error: { code: 100, message: "private-provider-details" } }) });
+  const refused = await request("/whatsapp/test", { user: MASTER, method: "POST", body: phone });
+  assert.deepEqual([refused.body.status, refused.body.reason], ["failed", "O provedor recusou o envio de teste."]);
+  for (const answer of [paused.body, refused.body]) assert.equal(JSON.stringify(answer).includes("private-provider-details"), false);
 });

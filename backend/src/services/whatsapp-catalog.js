@@ -1,4 +1,4 @@
-import { WHATSAPP_CATALOG_CONFIG_KEY, WHATSAPP_MAX_BODY_LENGTH } from "../../../shared/whatsapp-templates-contract.js";
+import { WHATSAPP_CATALOG_CONFIG_KEY, WHATSAPP_MAX_BODY_LENGTH, isWhatsappTestTemplate } from "../../../shared/whatsapp-templates-contract.js";
 import { readWhatsappConfigValue, updateWhatsappConfigValue } from "../repositories/whatsapp-templates.js";
 import { AUDIT_ACTIONS } from "./audit.js";
 import { describeGraphTemplate, fetchGraphTemplates } from "./whatsapp-graph-templates.js";
@@ -13,6 +13,8 @@ function normalizeEntry(entry) {
   if (!entry || typeof entry !== "object") return null;
   const { name, language, status, category, parameterFormat, hasBody, bodyVariables, bodySequential, header, buttons, extraComponents } = entry;
   if ([name, language, status, category].some((value) => typeof value !== "string") || !name || !language) return null;
+  // The Meta's test template is only for the connection test: it is neither listed nor linked to a notice.
+  if (isWhatsappTestTemplate(name)) return null;
   if (!PARAMETER_FORMATS.includes(parameterFormat) || !HEADER_KINDS.includes(header)) return null;
   if ([hasBody, bodySequential, extraComponents].some((value) => typeof value !== "boolean")) return null;
   if (!Number.isInteger(bodyVariables) || bodyVariables < 0) return null;

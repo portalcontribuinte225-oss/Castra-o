@@ -276,9 +276,6 @@ test("WhatsApp test requires valid phone and does not expose provider error data
   const { request, store } = await fixture(t);
   assert.equal((await request("/whatsapp/test", { method: "POST", user: MASTER, body: { phone: "123", municipalityId: MUNICIPALITY_ID } })).status, 400);
   store.set(`whatsapp:${MUNICIPALITY_ID}`, { tokenVariable: "WHATSAPP_TOKEN_TEST", phoneNumberId: "12345" });
-  store.set(`whatsapp_active_templates:${MUNICIPALITY_ID}`, { active: { schedule_confirmed: { name: "castracao_agendamento_confirmado", language: "pt_BR" } } });
-  store.set(`whatsapp_catalog:${MUNICIPALITY_ID}`, { syncedAt: "2026-11-15T10:00:00.000Z", templates: [{ name: "castracao_agendamento_confirmado", language: "pt_BR", status: "APPROVED", category: "UTILITY",
-    parameterFormat: "POSITIONAL", hasBody: true, bodyVariables: 5, bodySequential: true, header: "TEXT", buttons: [], extraComponents: false }] });
   globalThis.fetch = async () => ({ ok: false, status: 400, statusText: "refused", json: async () => ({ error: { message: "private-provider-details", code: 400 } }) });
   const response = await request("/whatsapp/test", { method: "POST", user: MASTER, body: { phone: "48999991234", municipalityId: MUNICIPALITY_ID } });
   assert.equal(response.status, 200);
@@ -286,6 +283,19 @@ test("WhatsApp test requires valid phone and does not expose provider error data
   assert.equal(response.body.providerResponse, undefined);
   assert.equal(JSON.stringify(response.body).includes("private-provider-details"), false);
   assert.equal(JSON.stringify(response.body).includes("private-token"), false);
+});
+
+test("WhatsApp test returns a generic error when the municipality configuration cannot be read", async (t) => {
+  const { request } = await fixture(t);
+  const query = pool.query;
+  pool.query = async (sql, values) => {
+    if (sql.includes("SELECT value FROM config")) throw new Error("private database details");
+    return query(sql, values);
+  };
+  const response = await request("/whatsapp/test", { method: "POST", user: MASTER,
+    body: { phone: "48999991234", municipalityId: MUNICIPALITY_ID } });
+  assert.equal(response.status, 500);
+  assert.deepEqual(response.body, { error: "Não foi possível enviar o teste de WhatsApp." });
 });
 
 test("the identification types are not a configuration any more: nobody reads or writes them", async (t) => {
