@@ -10,7 +10,8 @@ import { accessRequesterTypes } from "../../domain";
 import type { AnyRecord } from "../../types";
 import { formatCep, formatCpf, formatPhone, isValidCpf, isValidPhone } from "../../utils";
 import { AddressFields } from "../address/address-fields";
-import { lookupCep } from "../animal-services/cep-lookup";
+import type { AddressValues } from "../address/address-fields";
+import { useCepLookup } from "../address/use-cep-lookup";
 import { neighborhoodNames } from "../neighborhoods/neighborhoods";
 import { RequestTextField } from "../request-steps/request-text-field";
 
@@ -81,6 +82,7 @@ export function PublicAccessRequestForm({ municipalityId, neighborhoods, onSubmi
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [sent, setSent] = useState(false);
+  const { cancelLookup, searchCep } = useCepLookup(!saving && !sent, municipalityId);
   const submitting = useRef(false);
   const isOng = form.requesterType === AccessRequesterType.ONG;
   const issues = accessRequestIssues(form);
@@ -90,17 +92,22 @@ export function PublicAccessRequestForm({ municipalityId, neighborhoods, onSubmi
     setForm((current) => ({ ...current, [field]: value }));
   }
 
-  async function changeCep(value: string) {
+  function changeAddressField(field: keyof AddressValues, value: string) {
+    if (field !== "number") cancelLookup();
+    patch(field, value);
+  }
+
+  function changeCep(value: string) {
     const cep = formatCep(value);
     patch("cep", cep);
-    const location = await lookupCep(cep);
-    if (!location) return;
-    setForm((current) => current.cep !== cep ? current : {
-      ...current,
-      address: location.address || current.address,
-      neighborhood: location.neighborhood || current.neighborhood,
-      city: location.city || current.city,
-      state: location.state || current.state,
+    void searchCep(cep, (location) => {
+      setForm((current) => ({
+        ...current,
+        address: location.address || current.address,
+        neighborhood: location.neighborhood || current.neighborhood,
+        city: location.city || current.city,
+        state: location.state || current.state,
+      }));
     });
   }
 
@@ -109,6 +116,7 @@ export function PublicAccessRequestForm({ municipalityId, neighborhoods, onSubmi
     if (submitting.current) return;
     setShowErrors(true);
     if (Object.values(issues).some(Boolean)) return;
+    cancelLookup();
     submitting.current = true;
     setSaving(true);
     setError("");
@@ -189,9 +197,9 @@ export function PublicAccessRequestForm({ municipalityId, neighborhoods, onSubmi
               values={form}
               neighborhoodNames={neighborhoodNames(neighborhoods, municipalityId)}
               issues={showErrors ? issues : {}}
-              onField={patch}
-              onCepChange={(value) => void changeCep(value)}
-              onStateChange={(value) => patch("state", value.replace(/[^a-z]/gi, "").slice(0, 2).toUpperCase())}
+              onField={changeAddressField}
+              onCepChange={changeCep}
+              onStateChange={(value) => changeAddressField("state", value.replace(/[^a-z]/gi, "").slice(0, 2).toUpperCase())}
             />
           </Card>
 

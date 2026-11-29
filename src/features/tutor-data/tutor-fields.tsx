@@ -1,9 +1,10 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef } from "react";
 import type { ComponentProps } from "react";
 import { ConfigField, configFieldStyle } from "../../components/ui";
 import { fieldControlStyle } from "../../components/input";
-import { formatCep, formatCpf, formatPhone, onlyDigits } from "../../utils";
-import { lookupCep } from "../animal-services/cep-lookup";
+import { formatCep, formatCpf, formatPhone } from "../../utils";
+import type { CepAddress } from "../address/cep-lookup";
+import { CepLookupStatus, useCepLookup } from "../address/use-cep-lookup";
 import { findNeighborhoodName, neighborhoodChoices } from "../neighborhoods/neighborhoods";
 import type { TutorField, TutorFieldsValues } from "./tutor-data";
 
@@ -28,40 +29,33 @@ const masks: Partial<Record<TutorField, (value: string) => string>> = {
   state: (value) => value.replace(/[^a-zA-Z]/g, "").slice(0, 2).toUpperCase(),
 };
 
+const cepMessages: Partial<Record<CepLookupStatus, string>> = {
+  [CepLookupStatus.LOADING]: "Buscando endereço...",
+  [CepLookupStatus.NOT_FOUND]: "Preencha o endereço manualmente.",
+  [CepLookupStatus.FOUND]: "Confira o endereço e complete com o número.",
+};
+
 export function TutorFields({ values, onChange, title = "Dados do tutor", nameMaxLength = 160, disabled = false, readOnlyFields = [],
   requiredFields = [], neighborhoodNames = [], issues = {} }: TutorFieldsProps) {
   const fieldId = useId();
-  const generation = useRef(0);
   const filledStreet = useRef("");
-  const [cepStatus, setCepStatus] = useState("");
   const editable = Boolean(onChange) && !disabled;
+  const { status, cancelLookup, searchCep } = useCepLookup(editable);
+  const cepMessage = cepMessages[status];
   const selectedNeighborhood = findNeighborhoodName(neighborhoodNames, values.neighborhood) || values.neighborhood;
-  // Ignore an address lookup after the form was locked, replaced, or closed.
   useEffect(() => {
     filledStreet.current = "";
-    setCepStatus("");
-    return () => { generation.current += 1; };
   }, [editable]);
 
   function change(key: TutorField, text: string) {
     if (!editable || readOnlyFields.includes(key)) return;
     const value = masks[key]?.(text) ?? text;
     onChange?.({ [key]: value });
-    if (key === "cep") void findAddress(value);
-    else if (["address", "neighborhood", "city", "state"].includes(key)) {
-      generation.current += 1;
-      setCepStatus("");
-    }
+    if (key === "cep") void searchCep(value, applyCepAddress);
+    else if (["address", "neighborhood", "city", "state"].includes(key)) cancelLookup();
   }
 
-  async function findAddress(cep: string) {
-    const attempt = ++generation.current;
-    setCepStatus("");
-    if (onlyDigits(cep).length !== 8) return;
-    setCepStatus("Buscando endereço...");
-    const found = await lookupCep(cep);
-    if (attempt !== generation.current) return;
-    if (!found) { setCepStatus("Preencha o endereço manualmente."); return; }
+  function applyCepAddress(found: CepAddress) {
     const neighborhood = neighborhoodNames.length ? findNeighborhoodName(neighborhoodNames, found.neighborhood) : found.neighborhood;
     const fillStreet = found.address && (!values.address || values.address === filledStreet.current);
     if (fillStreet) filledStreet.current = found.address;
@@ -72,7 +66,6 @@ export function TutorFields({ values, onChange, title = "Dados do tutor", nameMa
       city: found.city || values.city,
       state: found.state || values.state,
     });
-    setCepStatus("Confira o endereço e complete com o número.");
   }
 
   function hint(key: TutorField) {
@@ -106,7 +99,7 @@ export function TutorFields({ values, onChange, title = "Dados do tutor", nameMa
         {field("cep", { label: "CEP", inputMode: "numeric", autoComplete: "postal-code", maxLength: 9, placeholder: "00000-000" })}
         {field("state", { label: "UF", autoComplete: "address-level1", maxLength: 2 })}
       </div>
-      {editable && cepStatus && <p className="cep-status" role="status">{cepStatus}</p>}
+      {editable && cepMessage && <p className="cep-status" role="status">{cepMessage}</p>}
       {field("address", { label: "Endereço completo", autoComplete: "street-address", maxLength: 200, placeholder: "Rua, número e complemento" })}
       <div className="two-column-fields">
         {neighborhoodNames.length > 0 && onChange && !readOnlyFields.includes("neighborhood") ? <div className="tw:min-w-0">

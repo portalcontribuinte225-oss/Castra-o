@@ -1,6 +1,6 @@
 import { formatCep, formatPhone, isValidPhone, onlyDigits } from "../../utils";
 import type { AnyRecord } from "../../types";
-import type { CepAddress } from "../animal-services/cep-lookup";
+import type { CepAddress } from "../address/cep-lookup";
 
 // The municipality form: the contact and the address are separate fields; the street is the `address` column.
 export interface MunicipalityForm {
