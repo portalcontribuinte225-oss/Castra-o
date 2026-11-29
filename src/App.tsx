@@ -14,9 +14,6 @@ import {
   normalizeDocumentType, normalizeRequest, normalizeScheduleDateText, normalizeScheduleDay, normalizeScheduleSlots,
   parseScheduleDate, requestResultLabel, requestTypeLabel, sumScheduleSlotsVacancies, textToCriteriaList, triageStatusTone,
 } from "./domain";
-import {
-  buildMetrics,
-} from "./analytics";
 import { ConfigActiveToggle, ConfigField, ConfigRow, ConfigSectionHeader, ConfigStatusFilter, configTextareaStyle, EmptyState, InfoTile, ModalHeader, PanelHeader, StatusBadge } from "./components/ui";
 import { Button } from "./components/button";
 import { Card } from "./components/card";
@@ -642,7 +639,9 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
   const scopedBreeds = filterByMunicipalityScope(breeds, scopedMunicipalityId);
   const scopedNeighborhoods = filterByMunicipalityScope(neighborhoods, scopedMunicipalityId);
   const scopedScheduleRules = filterByMunicipalityScope(scheduleRules, scopedMunicipalityId);
-  const effectiveScopedScheduleDays = mergeScheduleDaysWithRules(scopedScheduleDays, scopedScheduleRules);
+  const viewScheduleDays = active === "dashboard" || active === "relatorios"
+    ? scopedScheduleDays
+    : mergeScheduleDaysWithRules(scopedScheduleDays, scopedScheduleRules);
   const scopedPermissionGroups = filterByMunicipalityScope(permissionGroups, scopedMunicipalityId);
   const scopedTeams = {
     sectors: filterByMunicipalityScope(teams.sectors || [], scopedMunicipalityId),
@@ -652,7 +651,6 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
     ? municipalities.filter((municipality) => municipality.id === scopedMunicipalityId)
     : municipalities;
   const scopedSelected = scopedRequests.find((request) => request.id === selectedId) || scopedRequests[0] || null;
-  const scopedMetrics = buildMetrics(scopedRequests);
 
   const ActiveView = {
     admin: AdminDashboard,
@@ -912,7 +910,6 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
             setSelectedId={setSelectedId}
             notificationRequest={notificationRequest}
             setNotificationRequest={setNotificationRequest}
-            metrics={scopedMetrics}
             patchRequest={patchRequest}
             runProcedureAction={runProcedureAction}
             showToast={showToast}
@@ -920,7 +917,7 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
             adoptionAnimals={scopedAdoptionAnimals}
             setAdoptionAnimals={setAdoptionAnimals}
             currentUser={currentUser}
-            scheduleDays={active === "relatorios" ? scopedScheduleDays : effectiveScopedScheduleDays}
+            scheduleDays={viewScheduleDays}
             requestTypes={scopedRequestTypes}
             documentTypes={scopedDocumentTypes}
             setRequestTypes={setRequestTypes}

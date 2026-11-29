@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { RequestKind, RequestStatus } from "../../../shared/request-contract.js";
+import { ProcedureStatus } from "../../../shared/request-procedure-contract.js";
 import { ADOPTION_STATUS_ADOPTED, ADOPTION_STATUS_AVAILABLE } from "../adoption/adoption-status";
 import { adoptionSummary, adoptionsInRange, animalCounts, animalProfile, countLabels, requestOrigins } from "./animal-metrics";
 import { DashboardPeriod, periodRange } from "./dashboard-period";
@@ -44,6 +46,22 @@ describe("dashboard team", () => {
     ];
     expect(teamSummary(requests, range, people, null)).toEqual({ activeUsers: 2, activeSectors: 1, peopleWithQueue: 2, queuePerPerson: 1.5, closedPerPerson: 1 });
   });
+
+  it("keeps homonyms separate for assignment, history and queue concentration", () => {
+    const people = { users: [{ id: "u1", name: "Pessoa A" }, { id: "u2", name: "Pessoa A" }], sectors: [] };
+    const requests = [
+      testRequest({ assignedUserId: "u1" }),
+      testRequest({ assignedUserId: "u2" }),
+      testRequest({ assignedUserId: "u1", status: RequestStatus.COMPLETED, preferredSchedule: "12/11/2026",
+        rawHistory: [{ status: RequestStatus.COMPLETED, by: "u2" }] }),
+    ];
+    expect(teamSummary(requests, range, people, null)).toMatchObject({ peopleWithQueue: 2, queuePerPerson: 1 });
+    expect(loadConcentration(requests, people, null)).toEqual({ name: "Pessoa A", count: 1, total: 2, share: 50 });
+    expect(personLoads(requests, range, people, null)).toEqual([
+      { label: "Pessoa A", assigned: 2, closed: 0 },
+      { label: "Pessoa A", assigned: 1, closed: 1 },
+    ]);
+  });
 });
 
 describe("dashboard animals and adoption", () => {
@@ -53,6 +71,16 @@ describe("dashboard animals and adoption", () => {
       testRequest({ status: "REALIZADA", preferredSchedule: "12/11/2026", animals: [{ name: "C" }] }),
     ];
     expect(animalCounts(requests, range)).toEqual({ requested: 3, served: 1, microchipShare: 33 });
+  });
+
+  it("counts an animal with a completed procedure even while the request is open", () => {
+    const done = { status: ProcedureStatus.DONE, schedule: { date: "12/11/2026" } };
+    const items = [
+      testRequest({ type: RequestKind.DEATH, status: RequestStatus.COMPLETED }),
+      testRequest({ animals: [{ procedures: [done, done] }, { procedures: [{ status: ProcedureStatus.WAITING }] }] }),
+      testRequest({ animals: [{ procedures: [{ ...done, schedule: { date: "01/01/2026" } }] }] }),
+    ];
+    expect(animalCounts(items, range)).toMatchObject({ requested: 4, served: 1 });
   });
 
   it("counts labels written in different ways as one", () => {

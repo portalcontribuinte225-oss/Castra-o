@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { RequestKind, RequestStatus } from "../../../shared/request-contract.js";
+import { ProcedureStatus } from "../../../shared/request-procedure-contract.js";
 import { DashboardPeriod, periodRange } from "./dashboard-period";
 import { TEST_NOW, testRequest } from "./dashboard-test-requests";
 import { NeighborhoodColumn, neighborhoodReport, neighborhoodTypeMatrix, requestNeighborhoods, sortNeighborhoodRows } from "./neighborhood-metrics";
@@ -17,7 +19,7 @@ describe("dashboard neighborhoods", () => {
       neighborhood: "Centro",
       animals: [{ name: "A", neighborhood: "sao joao" }, { name: "B" }, { name: "C", neighborhood: "São  João" }],
     });
-    expect(requestNeighborhoods(request).map((place) => [place.name, place.animals])).toEqual([["sao joao", 2], ["Centro", 1]]);
+    expect(requestNeighborhoods(request).map((place) => place.name)).toEqual(["sao joao", "Centro"]);
   });
 
   it("lists every registered neighborhood, merges spellings and keeps the last visit from the whole history", () => {
@@ -48,6 +50,30 @@ describe("dashboard neighborhoods", () => {
     expect(ascending[0]).toBe("Centro");
     expect(descending[0]).toBe("Centro");
     expect(sortNeighborhoodRows(report.rows, NeighborhoodColumn.NAME, false).map((row) => row.name)).toEqual(["Centro", "São João", "Vila Nova"]);
+  });
+
+  it("keeps matching neighborhood names in different municipalities separate", () => {
+    const cities = [{ id: "one", name: "Vila Um" }, { id: "two", name: "Vila Dois" }];
+    const catalog = cities.map(({ id }) => ({ municipalityId: id, name: "Centro", active: true }));
+    const visit = testRequest({ status: RequestStatus.COMPLETED, municipality_id: "one", preferredSchedule: "12/11/2026" });
+    const report = neighborhoodReport([visit], catalog, [], range, cities);
+    expect(report).toMatchObject({ registeredCount: 2, servedCount: 1, neverServedCount: 1, coverage: 50 });
+    expect(report.rows).toMatchObject([
+      { name: "Centro · Vila Um", requested: 1, animalsServed: 1, registered: true },
+      { name: "Centro · Vila Dois", requested: 0, animalsServed: 0, registered: true },
+    ]);
+  });
+
+  it("counts actual animal visits for coverage and keeps other completed requests in the request totals", () => {
+    const death = testRequest({ type: RequestKind.DEATH, status: RequestStatus.COMPLETED, neighborhood: "São João" });
+    const request = testRequest({ animals: [
+      { neighborhood: "Centro", procedures: [{ status: ProcedureStatus.DONE, schedule: { date: "12/11/2026" } }] },
+      { neighborhood: "Vila Nova", procedures: [{ status: ProcedureStatus.WAITING }] },
+    ] });
+    const report = neighborhoodReport([death, request], registered, [], range);
+    expect(report.rows.find(({ name }) => name === "São João")).toMatchObject({ completed: 1, animalsServed: 0, lastServedAt: null });
+    expect(report.rows.find(({ name }) => name === "Centro")).toMatchObject({ open: 1, animalsServed: 1, lastServedAt: new Date(2026, 10, 12) });
+    expect(report.servedCount).toBe(1);
   });
 
   it("builds the neighborhood by request type matrix from the requests of the period", () => {

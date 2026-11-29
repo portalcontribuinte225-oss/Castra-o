@@ -9,8 +9,9 @@ import { ChartPanel } from "../charts/chart-panel";
 import { HeatMatrix } from "../charts/heat-matrix";
 
 export function NeighborhoodsTab({ data }: { data: DashboardData }) {
-  const { requests, neighborhoods, requestTypes, range } = data;
-  const report = useMemo(() => neighborhoodReport(requests, neighborhoods, requestTypes, range), [requests, neighborhoods, requestTypes, range]);
+  const { requests, neighborhoods, municipalities, requestTypes, range } = data;
+  const report = useMemo(() => neighborhoodReport(requests, neighborhoods, requestTypes, range, municipalities),
+    [requests, neighborhoods, requestTypes, range, municipalities]);
   const matrix = useMemo(() => neighborhoodTypeMatrix(report.rows), [report]);
   return (
     <>

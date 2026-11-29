@@ -18,8 +18,10 @@ function dashboardData(fields: Partial<DashboardData> = {}): DashboardData {
   return {
     requests: [],
     scheduleDays: [],
+    scheduleRules: [],
     adoptionAnimals: [],
     neighborhoods: [],
+    municipalities: [],
     requestTypes: [],
     teams: { users: [], sectors: [] },
     currentUser: null,
@@ -40,8 +42,8 @@ const filled = dashboardData({
     testRequest({ origin: "INTERNA", neighborhood: "Bairro Novo", createdAt: "2026-10-01T15:00:00" }),
   ],
   scheduleDays: [
-    { date: "12/11/2026", slots: [{ time: "08:00", vacancies: 2 }, { time: "10:00", vacancies: 2 }], locationName: "Clínica Teste" },
-    { date: "20/11/2026", slots: [{ time: "08:00", vacancies: 2 }], locationName: "Clínica Teste" },
+    { id: "test-day-1", date: "12/11/2026", slots: [{ time: "08:00", vacancies: 2 }, { time: "10:00", vacancies: 2 }], locationName: "Clínica Teste" },
+    { id: "test-day-2", date: "20/11/2026", slots: [{ time: "08:00", vacancies: 2 }], locationName: "Clínica Teste" },
   ],
   adoptionAnimals: [
     { status: ADOPTION_STATUS_ADOPTED, createdAt: "2026-11-01T10:00:00", adopted_at: "2026-11-11T10:00:00" },
@@ -82,6 +84,23 @@ describe("dashboard tabs", () => {
 
   it("shows six cards on every tab", () => {
     TABS.forEach(({ Tab }) => expect(renderToStaticMarkup(<Tab data={filled} />).match(/data-dashboard-metric=""/g)).toHaveLength(6));
+  });
+
+  it("combines the capacity of both locations in the calendar cell", () => {
+    const date = "12/11/2026";
+    const scheduleDays = [
+      { id: "first", date, locationName: "Unidade A", slots: [{ time: "08:00", vacancies: 4 }] },
+      { id: "second", date, locationName: "Unidade B", slots: [{ time: "09:00", vacancies: 7 }] },
+    ];
+    const html = renderToStaticMarkup(<ScheduleTab data={dashboardData({ scheduleDays })} />);
+    expect(html).toContain("0 de 11 vagas ocupadas");
+  });
+
+  it("renders same-day completion as zero days in the time chart", () => {
+    const requests = [testRequest({ status: "REALIZADA", createdAt: "2026-11-12T08:00:00", preferredSchedule: "12/11/2026" })];
+    const html = renderToStaticMarkup(<QueueTab data={dashboardData({ requests })} />);
+    expect(html).toContain("Média de dias até realizar, por período</caption>");
+    expect(html).toContain(">0 dias</td>");
   });
 
   it("marks the registered neighborhoods without any visit and points to where they are registered when there are none", () => {

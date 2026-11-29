@@ -1,5 +1,6 @@
 import type { AnyRecord } from "../../types";
-import { NO_RESPONSIBLE_LABEL, countBy, getRequestClosedByName, getTeamUserName, topItems } from "../../analytics";
+import { countBy, getRequestClosingActor, topItems } from "../../analytics";
+import { getItemMunicipalityId } from "../../domain";
 import type { ChartItem } from "./dashboard-data";
 import type { PeriodRange } from "./dashboard-period";
 import { percent } from "./metric-math";
@@ -27,18 +28,49 @@ export interface TeamSummary {
 }
 
 const NO_SECTOR_LABEL = "Sem setor";
+const NO_RESPONSIBLE_LABEL = "Sem responsável";
 const MAX_PEOPLE = 8;
 
-// The person a request is assigned to: the team user of the assignment, or the name written as responsible. A sector is
-// not a person, so a request assigned only to a sector has none.
-function personOf(request: AnyRecord, teams: AnyRecord, currentUser: AnyRecord | null): string {
-  return getTeamUserName(request.assignedUserId, teams, currentUser) || String(request.assignedUserName || request.responsible || "").trim();
+interface TeamPerson {
+  key: string;
+  name: string;
 }
 
-// Who closed a request, when that is a person: the author of the closing step, without the fallback to the sector.
-function closerOf(request: AnyRecord, teams: AnyRecord, currentUser: AnyRecord | null): string {
-  const name = getRequestClosedByName(request, teams, currentUser);
-  return name === NO_RESPONSIBLE_LABEL || name === request.assignedSectorName ? "" : name;
+function teamUsers(teams: AnyRecord, currentUser: AnyRecord | null): AnyRecord[] {
+  const users: AnyRecord[] = teams.users || [];
+  return currentUser && !users.some((user) => user.id === currentUser.id) ? [...users, currentUser] : users;
+}
+
+function resolvePerson(reference: string, request: AnyRecord, users: AnyRecord[], assignedId = false): TeamPerson | null {
+  if (!reference || (!assignedId && (reference === NO_RESPONSIBLE_LABEL || reference === request.assignedSectorName))) return null;
+  const municipalityId = getItemMunicipalityId(request);
+  let user = users.find((item) => String(item.id || "") === reference);
+  if (!user) {
+    const matches = users.filter((item) => {
+      const ownerId = getItemMunicipalityId(item);
+      const sameMunicipality = !municipalityId || !ownerId || ownerId === municipalityId;
+      return sameMunicipality && (item.email === reference || (!assignedId && item.name === reference));
+    });
+    if (matches.length === 1) user = matches[0];
+  }
+  const technicalId = /^[a-f0-9-]{6,}$/i.test(reference);
+  const id = user?.id || user?.email || (assignedId || technicalId ? reference : "");
+  const assignedName = assignedId ? request.assignedUserName || request.responsible : "";
+  return {
+    key: id ? `user:${id}` : `name:${municipalityId}:${reference}`,
+    name: user?.name || assignedName || (technicalId ? "Usuário não identificado" : reference),
+  };
+}
+
+function personOf(request: AnyRecord, users: AnyRecord[]): TeamPerson | null {
+  const id = String(request.assignedUserId || "").trim();
+  const name = String(request.assignedUserName || request.responsible || "").trim();
+  return resolvePerson(id || name, request, users, Boolean(id));
+}
+
+function closerOf(request: AnyRecord, users: AnyRecord[]): TeamPerson | null {
+  const actor = getRequestClosingActor(request);
+  return actor ? resolvePerson(actor, request, users) : personOf(request, users);
 }
 
 // The mean with one decimal, for small averages such as requests per person; null when there is no one to divide by.
@@ -49,28 +81,31 @@ function perPerson(total: number, people: number): number | null {
 // The team as registered (active users and sectors) and as it works: who holds today's queue, how much each holds and how
 // much each person who closed requests in the period closed.
 export function teamSummary(requests: AnyRecord[], range: PeriodRange, teams: AnyRecord, currentUser: AnyRecord | null): TeamSummary {
-  const assigned = requests.filter(isOpenRequest).map((request) => personOf(request, teams, currentUser)).filter(Boolean);
-  const closers = closedInRange(requests, range).map((request) => closerOf(request, teams, currentUser)).filter(Boolean);
-  const peopleWithQueue = new Set(assigned).size;
+  const users = teamUsers(teams, currentUser);
+  const assigned = requests.filter(isOpenRequest).map((request) => personOf(request, users)).filter(Boolean);
+  const closers = closedInRange(requests, range).map((request) => closerOf(request, users)).filter(Boolean);
+  const peopleWithQueue = new Set(assigned.map((person) => person.key)).size;
   return {
     activeUsers: (teams.users || []).filter((user: AnyRecord) => user.active !== false).length,
     activeSectors: (teams.sectors || []).filter((sector: AnyRecord) => sector.active !== false).length,
     peopleWithQueue,
     queuePerPerson: perPerson(assigned.length, peopleWithQueue),
-    closedPerPerson: perPerson(closers.length, new Set(closers).size),
+    closedPerPerson: perPerson(closers.length, new Set(closers.map((person) => person.key)).size),
   };
 }
 
 // What each person received (the requests that arrived in the period under their name) against what they closed in it.
 export function personLoads(requests: AnyRecord[], range: PeriodRange, teams: AnyRecord, currentUser: AnyRecord | null): PersonLoad[] {
   const loads = new Map<string, PersonLoad>();
-  const add = (name: string, field: "assigned" | "closed") => {
-    if (!name) return;
-    const load = loads.get(name) || { label: name, assigned: 0, closed: 0 };
-    loads.set(name, { ...load, [field]: load[field] + 1 });
+  const users = teamUsers(teams, currentUser);
+  const add = (person: TeamPerson | null, field: "assigned" | "closed") => {
+    if (!person) return;
+    const load = loads.get(person.key) || { label: person.name, assigned: 0, closed: 0 };
+    load[field] += 1;
+    loads.set(person.key, load);
   };
-  arrivedInRange(requests, range).forEach((request) => add(personOf(request, teams, currentUser), "assigned"));
-  closedInRange(requests, range).forEach((request) => add(closerOf(request, teams, currentUser), "closed"));
+  arrivedInRange(requests, range).forEach((request) => add(personOf(request, users), "assigned"));
+  closedInRange(requests, range).forEach((request) => add(closerOf(request, users), "closed"));
   return [...loads.values()]
     .sort((left, right) => right.assigned + right.closed - (left.assigned + left.closed) || left.label.localeCompare(right.label, "pt-BR"))
     .slice(0, MAX_PEOPLE);
@@ -88,8 +123,10 @@ export function queueBySector(requests: AnyRecord[], teams: AnyRecord): ChartIte
 
 // How much of today's queue assigned to people sits with the person who holds the most.
 export function loadConcentration(requests: AnyRecord[], teams: AnyRecord, currentUser: AnyRecord | null): LoadConcentration | null {
-  const people = requests.filter(isOpenRequest).map((request) => personOf(request, teams, currentUser)).filter(Boolean);
-  const [top] = countBy(people.map((name) => ({ name })), (item) => item.name);
+  const users = teamUsers(teams, currentUser);
+  const people = requests.filter(isOpenRequest).map((request) => personOf(request, users)).filter(Boolean);
+  const [top] = countBy(people, (person) => person.key);
   if (!top) return null;
-  return { name: top.label, count: top.value, total: people.length, share: percent(top.value, people.length) };
+  const person = people.find(({ key }) => key === top.label);
+  return { name: person.name, count: top.value, total: people.length, share: percent(top.value, people.length) };
 }

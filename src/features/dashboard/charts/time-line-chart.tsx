@@ -30,10 +30,7 @@ function hasValue(value: SeriesPoint[string]): value is number {
 
 // A line over time: 2px lines, a hairline grid, a crosshair tooltip that lists every series at the hovered point.
 export function TimeLineChart({ data, series, caption, format = formatNumber }: TimeLineChartProps) {
-  if (!data.some((point) => series.some((item) => {
-    const value = point[item.key];
-    return hasValue(value) && value > 0;
-  }))) return <ChartEmpty />;
+  if (!data.some((point) => series.some((item) => hasValue(point[item.key])))) return <ChartEmpty />;
   const marked = data.length <= MAX_MARKED_POINTS;
   return (
     <figure className="dash-chart">

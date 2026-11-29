@@ -24,8 +24,8 @@ import { HeatMatrix } from "../charts/heat-matrix";
 const SHARE_SERIES = [{ key: "value", label: "Ocupação" }];
 
 export function ScheduleTab({ data }: { data: DashboardData }) {
-  const { requests, scheduleDays, range, now } = data;
-  const usages = useMemo(() => dayUsages(scheduleDays, requests), [scheduleDays, requests]);
+  const { requests, scheduleDays, scheduleRules, range, now } = data;
+  const usages = useMemo(() => dayUsages(scheduleDays, requests, scheduleRules, now), [scheduleDays, requests, scheduleRules, now]);
   const calendar = useMemo(() => daysInRange(usages, range).map((day) => ({ ...day, ahead: day.date > now })), [usages, range, now]);
   const days = useMemo(() => pastDaysInRange(usages, range, now), [usages, range, now]);
   const summary = useMemo(() => scheduleSummary(usages, range, now), [usages, range, now]);

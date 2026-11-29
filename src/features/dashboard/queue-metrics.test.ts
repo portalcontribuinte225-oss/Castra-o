@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { NO_SHOW_CANCEL_REASON } from "../../../shared/notification-contract.js";
-import { LEGACY_REJECTION_CANCEL_REASON, RequestStatus } from "../../../shared/request-contract.js";
+import { LEGACY_REJECTION_CANCEL_REASON, RequestKind, RequestStatus } from "../../../shared/request-contract.js";
 import { DashboardPeriod, periodRange } from "./dashboard-period";
 import { TEST_NOW, testRequest } from "./dashboard-test-requests";
 import { periodTotals, queueAlerts, volumeParts } from "./overview-metrics";
@@ -30,6 +30,12 @@ describe("dashboard overview numbers", () => {
 
   it("has no attendance when nobody was due to come", () => {
     expect(periodTotals([testRequest()], range).attendanceRate).toBeNull();
+  });
+
+  it("keeps administrative closures in the request totals and excludes them from attendance and waiting time", () => {
+    const death = testRequest({ type: RequestKind.DEATH, status: RequestStatus.COMPLETED, updatedAt: "2026-11-12T10:00:00" });
+    expect(periodTotals([death], range)).toEqual({ entries: 1, completed: 1, attendanceRate: null, averageDaysToComplete: null });
+    expect(conversionFunnel([death], range)).toEqual([]);
   });
 
   it("splits the volume into today's queue and what ended in the period", () => {

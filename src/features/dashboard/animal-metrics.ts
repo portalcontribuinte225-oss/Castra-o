@@ -7,7 +7,7 @@ import { getAdoptionInterestCount } from "../adoption/adoption-interest-count";
 import { NOT_INFORMED_LABEL, type ChartItem } from "./dashboard-data";
 import { daysBetween, isInRange, type PeriodRange, type SeriesGrouping } from "./dashboard-period";
 import { average, percent, sum } from "./metric-math";
-import { arrivedInRange, closedInRange, isCompletedRequest } from "./request-outcome";
+import { arrivedInRange, servedAnimalsOf } from "./request-outcome";
 import { countSeries, type SeriesPoint } from "./time-series";
 
 export interface AnimalProfile {
@@ -63,9 +63,10 @@ function animalsOf(requests: AnyRecord[]): AnyRecord[] {
 // already carry a microchip.
 export function animalCounts(requests: AnyRecord[], range: PeriodRange): AnimalCounts {
   const requested = animalsOf(arrivedInRange(requests, range));
-  const served = animalsOf(closedInRange(requests, range).filter(isCompletedRequest));
+  const served = requests.reduce((total, request) => total
+    + servedAnimalsOf(request).filter(({ dates }) => dates.some((date) => isInRange(date, range))).length, 0);
   const chipped = requested.filter((animal) => String(animal?.microchip || animal?.microchipNumber || "").trim()).length;
-  return { requested: requested.length, served: served.length, microchipShare: percent(chipped, requested.length) };
+  return { requested: requested.length, served, microchipShare: percent(chipped, requested.length) };
 }
 
 // Where the requests of the period came from: the public form or the staff's own registration.

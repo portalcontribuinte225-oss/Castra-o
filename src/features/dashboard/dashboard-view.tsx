@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Button } from "../../components/button";
 import { Input } from "../../components/input";
 import type { AnyRecord } from "../../types";
-import { initialRequestTypes, initialTeams, normalizeRequest } from "../../domain";
+import { initialRequestTypes, initialTeams } from "../../domain";
 import type { DashboardData } from "./dashboard-data";
 import {
   DashboardPeriod,
@@ -38,24 +38,27 @@ export function DashboardView({
   requests = [],
   adoptionAnimals = [],
   scheduleDays = [],
+  scheduleRules = [],
   neighborhoods = [],
+  municipalities = [],
   requestTypes = initialRequestTypes,
   teams = initialTeams,
   currentUser = null,
 }: AnyRecord) {
   const [tab, setTab] = useState(DashboardTab.OVERVIEW);
   const [customRange, setCustomRange] = useState<TypedRange | null>(null);
-  const normalizedRequests = useMemo(() => requests.map(normalizeRequest), [requests]);
   const data = useMemo<DashboardData>(() => {
     const now = new Date();
     const range = customRange
       ? periodRange(DashboardPeriod.CUSTOM, customRange, now)
       : periodRange(DashboardPeriod.LAST_90_DAYS, { from: "", to: "" }, now);
     return {
-      requests: normalizedRequests,
+      requests,
       scheduleDays,
+      scheduleRules,
       adoptionAnimals,
       neighborhoods,
+      municipalities,
       requestTypes,
       teams,
       currentUser,
@@ -64,7 +67,7 @@ export function DashboardView({
       grouping: seriesGrouping(range, now),
       now,
     };
-  }, [normalizedRequests, scheduleDays, adoptionAnimals, neighborhoods, requestTypes, teams, currentUser, customRange]);
+  }, [requests, scheduleDays, scheduleRules, adoptionAnimals, neighborhoods, municipalities, requestTypes, teams, currentUser, customRange]);
   const shown = typedRangeOf(data.range, data.now);
   // An edited date starts a custom range and keeps the other date as shown.
   const typeDay = (field: keyof TypedRange, value: string) => {

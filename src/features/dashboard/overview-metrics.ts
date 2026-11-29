@@ -12,6 +12,7 @@ import {
   isCompletedRequest,
   isNoShowRequest,
   isOpenRequest,
+  isProcedureRequestRecord,
   isRejectedRequest,
   outcomeDateOf,
   waitingDaysOf,
@@ -38,11 +39,12 @@ const LATE_QUEUE_DAYS = 7;
 export function periodTotals(requests: AnyRecord[], range: PeriodRange): PeriodTotals {
   const closed = closedInRange(requests, range);
   const completed = closed.filter(isCompletedRequest);
+  const visits = completed.filter(isProcedureRequestRecord).length;
   const noShows = closed.filter(isNoShowRequest).length;
   return {
     entries: arrivedInRange(requests, range).length,
     completed: completed.length,
-    attendanceRate: percent(completed.length, completed.length + noShows),
+    attendanceRate: percent(visits, visits + noShows),
     averageDaysToComplete: average(completed.map(daysToCompleteOf).filter((days): days is number => days !== null)),
   };
 }

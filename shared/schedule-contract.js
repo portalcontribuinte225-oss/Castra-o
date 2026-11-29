@@ -1,5 +1,6 @@
 import { RequestStatus, requestStatusOf } from "./request-contract.js";
-import { hasStoredProcedures, holdsSchedulePlace } from "./request-procedure-contract.js";
+import { NO_SHOW_CANCEL_REASON } from "./notification-contract.js";
+import { ProcedureStatus, hasStoredProcedures, holdsSchedulePlace, scheduleFromRequest } from "./request-procedure-contract.js";
 
 const DAY_MS = 86400000;
 const localDateFormat = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" });
@@ -69,15 +70,16 @@ function occurrence(value, key, fallback = {}) {
     locationAddress: value.location_address || value.locationAddress || fallback.locationAddress || "", addressUrl: value.address_url || value.addressUrl || fallback.addressUrl || "",
   };
 }
-export function buildScheduleOccurrences(stored, rules, from, to) {
+export function buildScheduleOccurrences(stored, rules, from = "", to = "") {
   const days = new Map();
+  const inRange = (date) => date && (!from || date >= from) && (!to || date <= to);
   for (const rule of Array.isArray(rules) ? rules : []) {
     if (!rule?.id || rule.active === false || rule.unavailable) continue;
     const kind = String(rule.kind || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
     if (kind === "mutirao" && Array.isArray(rule.occurrences) && rule.occurrences.length) {
       rule.occurrences.forEach((item, index) => {
         const day = occurrence(item, `rule:${rule.id}:${item.id || index}:${scheduleDate(item.date || item.start)}`, rule);
-        if (day && day.active && scheduleDate(day.date) >= from && scheduleDate(day.date) <= to) days.set(day.occurrenceKey, day);
+        if (day && day.active && inRange(scheduleDate(day.date))) days.set(day.occurrenceKey, day);
       });
       continue;
     }
@@ -85,8 +87,8 @@ export function buildScheduleOccurrences(stored, rules, from, to) {
     if (!first || !last || !Array.isArray(rule.weekdays)) continue;
     const repeatEvery = Number(rule.repeatEvery ?? 1);
     if (!Number.isSafeInteger(repeatEvery) || repeatEvery < 1) continue;
-    const start = Math.max(Date.parse(`${first}T00:00:00Z`), Date.parse(`${from}T00:00:00Z`));
-    const end = Math.min(Date.parse(`${last}T00:00:00Z`), Date.parse(`${to}T00:00:00Z`));
+    const start = Date.parse(`${from && from > first ? from : first}T00:00:00Z`);
+    const end = Date.parse(`${to && to < last ? to : last}T00:00:00Z`);
     for (let instant = start; instant <= end; instant += DAY_MS) {
       const date = new Date(instant);
       if (!rule.weekdays.includes(date.getUTCDay())) continue;
@@ -99,7 +101,7 @@ export function buildScheduleOccurrences(stored, rules, from, to) {
   }
   for (const value of stored) {
     const iso = scheduleDate(value.date);
-    if (!iso || iso < from || iso > to) continue;
+    if (!inRange(iso)) continue;
     const ruleId = value.schedule_rule_id || value.scheduleRuleId;
     // Stored occurrences override their rule's generated date without collapsing other locations.
     if (ruleId) for (const [key, day] of days) if (key.startsWith("rule:") && day.scheduleRuleId === ruleId && scheduleDate(day.date) === iso) days.delete(key);
@@ -109,14 +111,21 @@ export function buildScheduleOccurrences(stored, rules, from, to) {
   return [...days.values()].sort((a, b) => scheduleDate(a.date).localeCompare(scheduleDate(b.date)) || a.occurrenceKey.localeCompare(b.occurrenceKey));
 }
 // The places a request holds in the agenda. With procedures stored, each date, location and time of a procedure that holds a place
-// counts each animal once; a request saved before that holds one place per animal on its own date, unless cancelled.
-export function requestScheduleBookings(request) {
-  if (requestStatusOf(request) === RequestStatus.REJECTED) return [];
+// counts each animal once. Reports can include completed visits and no-shows through a given date.
+export function requestScheduleBookings(request, historyThrough = "") {
+  const status = requestStatusOf(request);
+  if (status === RequestStatus.REJECTED) return [];
+  const isHistorical = (value) => {
+    const date = scheduleDate(value);
+    return Boolean(historyThrough && date && date <= historyThrough);
+  };
   if (hasStoredProcedures(request)) {
     const groups = new Map();
     (request.animals || []).forEach((animal, index) => {
       for (const procedure of Array.isArray(animal?.procedures) ? animal.procedures : []) {
-        if (!holdsSchedulePlace(procedure)) continue;
+        const pastVisit = (procedure?.status === ProcedureStatus.DONE || procedure?.status === ProcedureStatus.NO_SHOW)
+          && isHistorical(procedure.schedule?.date);
+        if (!holdsSchedulePlace(procedure) && !pastVisit) continue;
         const { date, occurrenceKey = "", slotTime = "" } = procedure.schedule;
         const key = JSON.stringify([scheduleDate(date), occurrenceKey, slotTime]);
         const group = groups.get(key) || { date, occurrenceKey, slotTime, animals: new Set() };
@@ -126,9 +135,11 @@ export function requestScheduleBookings(request) {
     });
     return [...groups.values()].map(({ animals, ...booking }) => ({ ...booking, count: animals.size, exactSlot: true }));
   }
-  if (request.status === RequestStatus.CANCELLED || !request.schedule_date) return [];
-  const workflow = request.workflow_data || {};
-  return [{ date: request.schedule_date, occurrenceKey: workflow.scheduleOccurrenceKey || "", slotTime: workflow.scheduleSlotTime || workflow.scheduleTime || "",
+  const schedule = scheduleFromRequest(request);
+  if (!schedule) return [];
+  const workflow = request.workflow_data || request.workflowData || {};
+  if (status === RequestStatus.CANCELLED && !(isHistorical(schedule.date) && String(workflow.cancelReason || "").trim() === NO_SHOW_CANCEL_REASON)) return [];
+  return [{ date: schedule.date, occurrenceKey: schedule.occurrenceKey, slotTime: schedule.slotTime || request.scheduleSlotTime || "",
     count: Math.max(Array.isArray(request.animals) ? request.animals.length : 0, 1) }];
 }
 export function allocateScheduleBookings(days, bookings) {
@@ -154,5 +165,5 @@ export function allocateScheduleBookings(days, bookings) {
   return output.map((day) => ({ ...day, remaining: day.slots.reduce((sum, slot) => sum + slot.remaining, 0) }));
 }
 export function allocateScheduleAvailability(days, requests) {
-  return allocateScheduleBookings(days, requests.flatMap(requestScheduleBookings));
+  return allocateScheduleBookings(days, requests.flatMap((request) => requestScheduleBookings(request)));
 }

@@ -1,6 +1,6 @@
 import { isClosedRequest } from "../shared/request-procedure-contract.js";
 import type { AnyRecord } from "./types";
-import { initialTeams, normalizeRequest, requestTypeLabel, storedRequestTypeNames } from "./domain";
+import { requestTypeLabel, storedRequestTypeNames } from "./domain";
 
 export function sumValues(items: AnyRecord[] = []) {
   return items.reduce((total, item) => total + Number(item.value || 0), 0);
@@ -37,23 +37,7 @@ export function getRequestTypeNames(request: AnyRecord = {}, requestTypes: AnyRe
   return names.length ? names : [getRequestTypeName(request, requestTypes)];
 }
 
-// What a request without anyone in charge shows as its responsible.
-export const NO_RESPONSIBLE_LABEL = "Sem responsável";
-
-export function getRequestUserName(request: AnyRecord = {}) {
-  return request.responsible || request.assignedUserName || request.assignedSectorName || NO_RESPONSIBLE_LABEL;
-}
-
-export function getTeamUserName(userId = "", teams: AnyRecord = initialTeams, currentUser: AnyRecord | null = null) {
-  const id = String(userId || "").trim();
-  if (!id) return "";
-  const teamUser = (teams.users || []).find((user) => String(user.id) === id || String(user.email) === id);
-  if (teamUser?.name) return teamUser.name;
-  if (currentUser && (String(currentUser.id) === id || String(currentUser.email) === id)) return currentUser.name || currentUser.email;
-  return looksLikeTechnicalId(id) ? "Usuário não identificado" : id;
-}
-
-export function getRequestClosedByName(request: AnyRecord = {}, teams: AnyRecord = initialTeams, currentUser: AnyRecord | null = null) {
+export function getRequestClosingActor(request: AnyRecord): string {
   const rawHistory = Array.isArray(request.rawHistory) ? request.rawHistory : [];
   const closingEntry = [...rawHistory].reverse().find((item) => {
     if (!item || typeof item === "string") return false;
@@ -61,13 +45,12 @@ export function getRequestClosedByName(request: AnyRecord = {}, teams: AnyRecord
     const notes = String(item.notes || "");
     return isClosedRequest({ status }) || /comparec|cancel|indefer/i.test(notes);
   });
-  const byFromEntry = getTeamUserName(closingEntry?.by, teams, currentUser);
+  const byFromEntry = String(closingEntry?.by || "").trim();
   if (byFromEntry) return byFromEntry;
 
   const historyText = Array.isArray(request.history) ? [...request.history].reverse().join(" | ") : "";
   const byMatch = historyText.match(/\bpor\s+([^-|]+)/i);
-  const byFromText = getTeamUserName(byMatch?.[1], teams, currentUser);
-  return byFromText || getRequestUserName(request);
+  return byMatch?.[1].trim() || "";
 }
 
 export function parseAnyDate(value: any) {
@@ -93,17 +76,4 @@ export function isInPeriod(date: Date | null, start: string, end: string) {
 
 export function topItems<T>(items: T[] = [], limit = 6) {
   return items.slice(0, limit);
-}
-
-export function buildMetrics(requests: AnyRecord[] = []) {
-  const normalizedRequests = requests.map(normalizeRequest);
-  return {
-    total: normalizedRequests.length,
-    pending: normalizedRequests.filter((request) => request.status === "NOVA" || request.status === "AGENDADA").length,
-    done: normalizedRequests.filter((request) => request.status === "REALIZADA").length,
-  };
-}
-
-function looksLikeTechnicalId(value = "") {
-  return /^[a-f0-9-]{6,}$/i.test(value);
 }

@@ -36,7 +36,7 @@ export function HeatMatrix({ data, caption, rowHeader, describe }: HeatMatrixPro
           </thead>
           <tbody>
             {data.rows.map((row) => (
-              <tr key={row.label}>
+              <tr key={row.id ?? row.label}>
                 <th scope="row">{row.label}</th>
                 {row.values.map((value, column) => (
                   <td key={data.columns[column]} className={`dash-heat-cell is-step-${heatStep(value, max)}`} title={describe(row.label, column, value)}>

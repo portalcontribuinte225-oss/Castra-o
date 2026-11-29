@@ -9,7 +9,7 @@ export function neighborhoodKey(name: unknown): string {
   return normalizeText(String(name ?? "")).replace(/\s+/g, " ");
 }
 
-function isUsable(item: AnyRecord): boolean {
+export function isUsableNeighborhood(item: AnyRecord): boolean {
   return Boolean(item) && item.active !== false && typeof item.name === "string" && item.name.trim() !== "";
 }
 
@@ -17,7 +17,7 @@ function isUsable(item: AnyRecord): boolean {
 export function neighborhoodNames(neighborhoods: AnyRecord[] | null | undefined, municipalityId = ""): string[] {
   if (!Array.isArray(neighborhoods)) return [];
   const names = neighborhoods.filter((item) => {
-    if (!isUsable(item)) return false;
+    if (!isUsableNeighborhood(item)) return false;
     const ownerId = getItemMunicipalityId(item);
     return !municipalityId || !ownerId || ownerId === municipalityId;
   }).map((item) => item.name.trim());

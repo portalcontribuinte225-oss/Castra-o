@@ -30,7 +30,7 @@ export function QueueTab({ data }: { data: DashboardData }) {
         <ChartPanel title="Idade da fila" subtitle="Há quanto tempo as solicitações em aberto hoje esperam.">
           <CategoryBarChart data={ages} series={[{ key: "value", label: "Solicitações" }]} caption="Solicitações em aberto por tempo de espera" />
         </ChartPanel>
-        <ChartPanel title="Até onde as solicitações chegam" subtitle="Das que entraram no período, quantas foram agendadas e quantas realizadas.">
+        <ChartPanel title="Até onde as solicitações chegam" subtitle="Dos pedidos de procedimento do período, quantos foram agendados e quantos realizados.">
           <CategoryBarChart
             data={funnel}
             series={[{ key: "value", label: "Das recebidas" }]}

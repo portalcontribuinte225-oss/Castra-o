@@ -13,8 +13,8 @@ export function ChartTable({ caption, columns, rows }: ChartTableProps) {
         <tr>{columns.map((column) => <th key={column} scope="col">{column}</th>)}</tr>
       </thead>
       <tbody>
-        {rows.map((row) => (
-          <tr key={row[0]}>
+        {rows.map((row, rowIndex) => (
+          <tr key={rowIndex}>
             {row.map((cell, index) => (index === 0 ? <th key={columns[index]} scope="row">{cell}</th> : <td key={columns[index]}>{cell}</td>))}
           </tr>
         ))}

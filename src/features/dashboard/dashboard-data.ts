@@ -14,15 +14,17 @@ export interface ChartItem {
 
 export interface MatrixData {
   columns: string[];
-  rows: { label: string; values: number[] }[];
+  rows: { id?: string; label: string; values: number[] }[];
 }
 
 // What every tab of the dashboard reads: the records of the municipality, already scoped by the app, and the period chosen.
 export interface DashboardData {
   requests: AnyRecord[];
   scheduleDays: AnyRecord[];
+  scheduleRules: AnyRecord[];
   adoptionAnimals: AnyRecord[];
   neighborhoods: AnyRecord[];
+  municipalities: AnyRecord[];
   requestTypes: AnyRecord[];
   teams: AnyRecord;
   currentUser: AnyRecord | null;

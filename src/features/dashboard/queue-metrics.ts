@@ -14,6 +14,7 @@ import {
   isCompletedRequest,
   isNoShowRequest,
   isOpenRequest,
+  isProcedureRequestRecord,
   isRejectedRequest,
   outcomeDateOf,
   waitingDaysOf,
@@ -64,7 +65,7 @@ export function queueAges(requests: AnyRecord[], now: Date): ChartItem[] {
 // How far the requests that arrived in the period got, as a share of all that arrived: booked (still booked, completed or
 // a no-show) and completed.
 export function conversionFunnel(requests: AnyRecord[], range: PeriodRange): ChartItem[] {
-  const arrived = arrivedInRange(requests, range);
+  const arrived = arrivedInRange(requests, range).filter(isProcedureRequestRecord);
   if (!arrived.length) return [];
   const booked = arrived.filter((request) => request.status === RequestStatus.SCHEDULED || isCompletedRequest(request) || isNoShowRequest(request)).length;
   const completed = arrived.filter(isCompletedRequest).length;

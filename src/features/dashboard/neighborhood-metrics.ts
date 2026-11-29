@@ -1,11 +1,12 @@
 import type { AnyRecord } from "../../types";
 import { getRequestTypeNames } from "../../analytics";
-import { findNeighborhoodName, neighborhoodKey, neighborhoodNames } from "../neighborhoods/neighborhoods";
+import { getItemMunicipalityId } from "../../domain";
+import { isUsableNeighborhood, neighborhoodKey } from "../neighborhoods/neighborhoods";
 import { tutorNeighborhoodOf } from "../neighborhoods/neighborhood-report";
 import { NOT_INFORMED_LABEL, type MatrixData } from "./dashboard-data";
 import { isInRange, type PeriodRange } from "./dashboard-period";
 import { percent } from "./metric-math";
-import { createdDateOf, isCancelledRequest, isCompletedRequest, isOpenRequest, outcomeDateOf } from "./request-outcome";
+import { createdDateOf, isCancelledRequest, isCompletedRequest, isOpenRequest, outcomeDateOf, servedAnimalsOf } from "./request-outcome";
 
 export enum NeighborhoodColumn {
   NAME = "name",
@@ -21,6 +22,7 @@ export enum NeighborhoodColumn {
 
 export interface NeighborhoodRow {
   key: string;
+  municipalityId: string;
   name: string;
   registered: boolean;
   requested: number;
@@ -45,22 +47,28 @@ export interface NeighborhoodReport {
   topQueue: NeighborhoodRow | null;
 }
 
-// The neighborhoods of a request, each with how many of its animals live there: an animal without a neighborhood of its
-// own counts in the tutor's, and a request without any in "Não informado".
-export function requestNeighborhoods(request: AnyRecord): { key: string; name: string; animals: number }[] {
-  const animals = Array.isArray(request.animals) && request.animals.length ? request.animals : [{}];
-  const places = new Map<string, { key: string; name: string; animals: number }>();
-  animals.forEach((animal: AnyRecord) => {
-    const name = String(animal?.neighborhood || "").trim() || tutorNeighborhoodOf(request);
-    const key = neighborhoodKey(name);
-    const place = places.get(key) || { key, name: name || NOT_INFORMED_LABEL, animals: 0 };
-    places.set(key, { ...place, animals: place.animals + 1 });
-  });
-  return [...places.values()];
+function animalNeighborhood(request: AnyRecord, animal: AnyRecord): string {
+  return String(animal?.neighborhood || "").trim() || tutorNeighborhoodOf(request);
 }
 
-function emptyRow(key: string, name: string, registered: boolean): NeighborhoodRow {
-  return { key, name, registered, requested: 0, animalsServed: 0, open: 0, completed: 0, cancelled: 0, completionRate: null, topType: "", lastServedAt: null, typeCounts: {} };
+// Each neighborhood counts a request once. Animals without a neighborhood use the tutor's.
+export function requestNeighborhoods(request: AnyRecord): { key: string; name: string }[] {
+  const animals = Array.isArray(request.animals) && request.animals.length ? request.animals : [{}];
+  const places = new Map<string, string>();
+  for (const animal of animals) {
+    const name = animalNeighborhood(request, animal);
+    const key = neighborhoodKey(name);
+    if (!places.has(key)) places.set(key, name || NOT_INFORMED_LABEL);
+  }
+  return [...places].map(([key, name]) => ({ key, name }));
+}
+
+function scopedNeighborhoodKey(municipalityId: string, key: string): string {
+  return key && municipalityId ? `${municipalityId}:${key}` : key;
+}
+
+function emptyRow(key: string, municipalityId: string, name: string, registered: boolean): NeighborhoodRow {
+  return { key, municipalityId, name, registered, requested: 0, animalsServed: 0, open: 0, completed: 0, cancelled: 0, completionRate: null, topType: "", lastServedAt: null, typeCounts: {} };
 }
 
 function topTypeOf(typeCounts: Record<string, number>): string {
@@ -69,31 +77,54 @@ function topTypeOf(typeCounts: Record<string, number>): string {
 
 // Where the work happened: every registered neighborhood (even with nothing yet) plus any other the requests name. The
 // counts follow the period; the queue is today's; the last visit looks at the whole history.
-export function neighborhoodReport(requests: AnyRecord[], registered: AnyRecord[], requestTypes: AnyRecord[], range: PeriodRange): NeighborhoodReport {
-  const names = neighborhoodNames(registered);
-  const rows = new Map<string, NeighborhoodRow>(names.map((name) => [neighborhoodKey(name), emptyRow(neighborhoodKey(name), name, true)]));
+export function neighborhoodReport(requests: AnyRecord[], registered: AnyRecord[], requestTypes: AnyRecord[], range: PeriodRange, municipalities: AnyRecord[] = []): NeighborhoodReport {
+  const rows = new Map<string, NeighborhoodRow>();
+  for (const neighborhood of registered.filter(isUsableNeighborhood)) {
+    const municipalityId = getItemMunicipalityId(neighborhood);
+    const name = neighborhood.name.trim();
+    const key = scopedNeighborhoodKey(municipalityId, neighborhoodKey(name));
+    if (!rows.has(key)) rows.set(key, emptyRow(key, municipalityId, name, true));
+  }
   requests.forEach((request) => {
+    const municipalityId = getItemMunicipalityId(request);
     const arrived = isInRange(createdDateOf(request), range);
-    const outcome = outcomeDateOf(request);
-    const closedInPeriod = !isOpenRequest(request) && isInRange(outcome, range);
+    const open = isOpenRequest(request);
+    const closedInPeriod = !open && isInRange(outcomeDateOf(request), range);
     const types = arrived ? getRequestTypeNames(request, requestTypes) : [];
     requestNeighborhoods(request).forEach((place) => {
-      const row = rows.get(place.key) || emptyRow(place.key, findNeighborhoodName(names, place.name) || place.name, false);
-      rows.set(place.key, row);
+      const key = scopedNeighborhoodKey(municipalityId, place.key);
+      const row = rows.get(key) || emptyRow(key, municipalityId, place.name, false);
+      rows.set(key, row);
       if (arrived) {
         row.requested += 1;
         types.forEach((type) => { row.typeCounts[type] = (row.typeCounts[type] || 0) + 1; });
       }
-      if (isOpenRequest(request)) row.open += 1;
-      if (closedInPeriod && isCompletedRequest(request)) {
-        row.completed += 1;
-        row.animalsServed += place.animals;
-      }
+      if (open) row.open += 1;
+      if (closedInPeriod && isCompletedRequest(request)) row.completed += 1;
       if (closedInPeriod && isCancelledRequest(request)) row.cancelled += 1;
-      if (isCompletedRequest(request) && outcome && (!row.lastServedAt || outcome > row.lastServedAt)) row.lastServedAt = outcome;
+    });
+    servedAnimalsOf(request).forEach(({ animal, dates }) => {
+      const key = scopedNeighborhoodKey(municipalityId, neighborhoodKey(animalNeighborhood(request, animal)));
+      const row = rows.get(key);
+      if (!row) return;
+      if (dates.some((date) => isInRange(date, range))) row.animalsServed += 1;
+      for (const date of dates) if (!row.lastServedAt || date > row.lastServedAt) row.lastServedAt = date;
     });
   });
-  const finished = [...rows.values()].map((row) => ({ ...row, completionRate: percent(row.completed, row.completed + row.open), topType: topTypeOf(row.typeCounts) }));
+  const nameCounts = new Map<string, number>();
+  for (const row of rows.values()) {
+    const name = neighborhoodKey(row.name);
+    nameCounts.set(name, (nameCounts.get(name) || 0) + 1);
+  }
+  const municipalityNames = new Map(municipalities.map(({ id, name }) => [id, name]));
+  const finished = [...rows.values()].map((row) => ({
+    ...row,
+    name: (nameCounts.get(neighborhoodKey(row.name)) || 0) > 1
+      ? `${row.name} · ${municipalityNames.get(row.municipalityId) || "Município não informado"}`
+      : row.name,
+    completionRate: percent(row.completed, row.completed + row.open),
+    topType: topTypeOf(row.typeCounts),
+  }));
   const registeredRows = finished.filter((row) => row.registered);
   const servedCount = registeredRows.filter((row) => row.lastServedAt).length;
   const named = finished.filter((row) => row.key);
@@ -144,5 +175,5 @@ export function neighborhoodTypeMatrix(rows: NeighborhoodRow[]): MatrixData {
   const totals = new Map<string, number>();
   asked.forEach((row) => Object.entries(row.typeCounts).forEach(([type, count]) => totals.set(type, (totals.get(type) || 0) + count)));
   const columns = [...totals].sort(([leftName, left], [rightName, right]) => right - left || leftName.localeCompare(rightName, "pt-BR")).map(([type]) => type);
-  return { columns, rows: asked.map((row) => ({ label: row.name, values: columns.map((type) => row.typeCounts[type] || 0) })) };
+  return { columns, rows: asked.map((row) => ({ id: row.key, label: row.name, values: columns.map((type) => row.typeCounts[type] || 0) })) };
 }

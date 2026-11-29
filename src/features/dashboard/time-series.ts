@@ -60,6 +60,7 @@ function aggregateSeries(
 ): SeriesPoint[] {
   const keys = Object.keys(series);
   const kept = keys.map((key) => series[key].filter((item) => isInRange(item.date, range) && (item.date as Date) <= now));
+  if (!kept.some((items) => items.length > 0)) return [];
   const buckets = timeBuckets(range, grouping, now);
   const positions = new Map(buckets.map((bucket, position) => [bucket.key, position]));
   const grouped = keys.map(() => buckets.map((): number[] => []));

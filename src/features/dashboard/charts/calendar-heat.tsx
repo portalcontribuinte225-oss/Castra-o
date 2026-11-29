@@ -46,7 +46,13 @@ export function CalendarHeat({ days }: { days: CalendarDay[] }) {
   const months = new Map<string, Map<number, CalendarDay>>();
   days.forEach((day) => {
     const key = `${day.date.getFullYear()}-${day.date.getMonth()}`;
-    months.set(key, (months.get(key) || new Map()).set(day.date.getDate(), day));
+    const month = months.get(key) || new Map<number, CalendarDay>();
+    const date = day.date.getDate();
+    const previous = month.get(date);
+    month.set(date, previous
+      ? { ...previous, vacancies: previous.vacancies + day.vacancies, used: previous.used + day.used }
+      : day);
+    months.set(key, month);
   });
   return (
     <figure className="dash-chart">

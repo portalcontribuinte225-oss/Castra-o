@@ -11084,8 +11084,6 @@ small,
   min-width: 0;
 }
 
-/* Every chip of a group takes the width of the widest, whatever its text. */
-
 .dash-kpis {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
@@ -11112,9 +11110,6 @@ small,
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
 }
-
-/* The panel header of the app opens with a divider line meant for a section that follows other content; here it is the
-   first thing of the panel, as on the settings screen. */
 
 .dash-chart {
   display: grid;

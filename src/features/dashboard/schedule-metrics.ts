@@ -1,11 +1,12 @@
 import type { AnyRecord } from "../../types";
 import { parseAnyDate } from "../../analytics";
-import { allocateScheduleAvailability } from "../../../shared/schedule-contract.js";
+import { getItemMunicipalityId } from "../../domain";
+import { allocateScheduleBookings, buildScheduleOccurrences, requestScheduleBookings, scheduleDate } from "../../../shared/schedule-contract.js";
 import type { ChartItem, MatrixData } from "./dashboard-data";
-import { isInRange, startOfDay, type PeriodRange } from "./dashboard-period";
+import { isInRange, startOfDay, toInputDate, type PeriodRange } from "./dashboard-period";
 import { WEEKDAY_NAMES, WEEKDAY_SHORT_NAMES, formatNumber, pluralize } from "./dashboard-format";
 import { percent, sum } from "./metric-math";
-import { arrivedInRange, closedInRange, isCancelledRequest, isCompletedRequest, isNoShowRequest, scheduleDayTextOf } from "./request-outcome";
+import { arrivedInRange, closedInRange, isCompletedRequest, isNoShowRequest, isProcedureRequestRecord } from "./request-outcome";
 
 export interface SlotUsage {
   time: string;
@@ -39,45 +40,38 @@ const HOUR_BAND = 2;
 
 function groupBy<T>(items: T[], keyOf: (item: T) => string): Map<string, T[]> {
   const groups = new Map<string, T[]>();
-  items.forEach((item) => groups.set(keyOf(item), [...(groups.get(keyOf(item)) || []), item]));
+  for (const item of items) {
+    const key = keyOf(item);
+    const group = groups.get(key);
+    if (group) group.push(item);
+    else groups.set(key, [item]);
+  }
   return groups;
 }
 
-// The requests that hold a place in the agenda: every booked request that was not cancelled, plus the no-shows, whose
-// place stayed empty.
-function bookingsOf(requests: AnyRecord[]): AnyRecord[] {
-  return requests
-    .filter((request) => scheduleDayTextOf(request) && (!isCancelledRequest(request) || isNoShowRequest(request)))
-    .map((request) => ({
-      schedule_date: scheduleDayTextOf(request),
-      animals: request.animals,
-      workflow_data: {
-        scheduleSlotTime: request.scheduleSlotTime,
-        scheduleOccurrenceKey: (request.workflow_data || request.workflowData || {}).scheduleOccurrenceKey,
-      },
+export function dayUsages(days: AnyRecord[], requests: AnyRecord[], rules: AnyRecord[] = [], now = new Date()): DayUsage[] {
+  const daysByMunicipality = groupBy(days, getItemMunicipalityId);
+  const rulesByMunicipality = groupBy(rules, getItemMunicipalityId);
+  const requestsByMunicipality = groupBy(requests, getItemMunicipalityId);
+  const municipalityIds = new Set([...daysByMunicipality.keys(), ...rulesByMunicipality.keys()]);
+  const historyThrough = toInputDate(now);
+  return [...municipalityIds].flatMap((id) => {
+    const occurrences = buildScheduleOccurrences(daysByMunicipality.get(id) || [], rulesByMunicipality.get(id) || []);
+    const bookings = (requestsByMunicipality.get(id) || [])
+      .filter(isProcedureRequestRecord)
+      .flatMap((request) => requestScheduleBookings(request, historyThrough));
+    const bookingsByDate = groupBy(bookings, (booking) => scheduleDate(booking.date));
+    const allocated = [...groupBy(occurrences, (day) => day.date)].flatMap(([date, sameDate]) =>
+      allocateScheduleBookings(sameDate, bookingsByDate.get(scheduleDate(date)) || []));
+    return allocated.map((day) => ({
+      date: parseAnyDate(day.date) as Date,
+      dateText: day.date,
+      location: String(day.locationName || "").trim(),
+      vacancies: day.vacancies,
+      used: day.vacancies - day.remaining,
+      slots: day.slots.map((slot) => ({ time: slot.time, vacancies: slot.vacancies, used: slot.vacancies - slot.remaining })),
     }));
-}
-
-// How full each active agenda day is, handing out the places with the rule the agenda itself uses; one date at a time,
-// so the cost grows with the records and not with their product.
-export function dayUsages(days: AnyRecord[], requests: AnyRecord[]): DayUsage[] {
-  const activeDays = days.filter((day) => day.active !== false && Array.isArray(day.slots) && parseAnyDate(day.date));
-  const bookingsByDate = groupBy(bookingsOf(requests), (booking) => booking.schedule_date);
-  const allocated: AnyRecord[] = [...groupBy(activeDays, (day) => day.date)]
-    .flatMap(([dateText, sameDate]) => allocateScheduleAvailability(sameDate, bookingsByDate.get(dateText) || []));
-  return allocated
-    .map((day) => {
-      const slots: SlotUsage[] = day.slots.map((slot: AnyRecord) => ({ time: slot.time, vacancies: slot.vacancies, used: slot.vacancies - slot.remaining }));
-      return {
-        date: parseAnyDate(day.date) as Date,
-        dateText: day.date,
-        location: String(day.locationName || "").trim(),
-        vacancies: sum(slots.map((slot) => slot.vacancies)),
-        used: sum(slots.map((slot) => slot.used)),
-        slots,
-      };
-    })
-    .sort((left, right) => left.date.getTime() - right.date.getTime());
+  }).sort((left, right) => left.date.getTime() - right.date.getTime());
 }
 
 export function daysInRange(usages: DayUsage[], range: PeriodRange): DayUsage[] {
@@ -99,12 +93,15 @@ export function scheduleSummary(usages: DayUsage[], range: PeriodRange, now: Dat
   const ahead = usages.filter((day) => day.date >= startOfDay(now));
   const next = ahead.find((day) => day.vacancies > day.used);
   return {
-    days: inRange.length,
+    days: new Set(inRange.map((day) => day.dateText)).size,
     vacancies,
     used,
     occupancy: percent(used, vacancies),
     freeAhead: sum(ahead.map((day) => day.vacancies - day.used)),
-    nextOpenDay: next ? { dateText: next.dateText, remaining: next.vacancies - next.used } : null,
+    nextOpenDay: next ? {
+      dateText: next.dateText,
+      remaining: sum(ahead.filter((day) => day.dateText === next.dateText).map((day) => day.vacancies - day.used)),
+    } : null,
   };
 }
 
@@ -155,7 +152,8 @@ export function occupancyByLocation(usages: DayUsage[]): ChartItem[] {
 // The share of the visits of the period whose tutor did not come, per agenda time.
 export function noShowsByTime(requests: AnyRecord[], range: PeriodRange): ChartItem[] {
   const totals = new Map<string, { visits: number; noShows: number }>();
-  closedInRange(requests, range).filter((request) => isCompletedRequest(request) || isNoShowRequest(request)).forEach((request) => {
+  closedInRange(requests, range)
+    .filter((request) => isProcedureRequestRecord(request) && (isCompletedRequest(request) || isNoShowRequest(request))).forEach((request) => {
     const time = String(request.scheduleSlotTime || "").trim() || NO_TIME_LABEL;
     const total = totals.get(time) || { visits: 0, noShows: 0 };
     totals.set(time, { visits: total.visits + 1, noShows: total.noShows + (isNoShowRequest(request) ? 1 : 0) });
