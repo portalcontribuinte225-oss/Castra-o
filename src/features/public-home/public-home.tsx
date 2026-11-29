@@ -21,7 +21,7 @@ import { mergeScheduleDaysWithRules } from "../schedule-picker/schedule-days";
 import { MunicipalitySelectorChip, MutiraoBanner } from "./public-home-controls";
 import { PublicAdoptions } from "./public-adoptions";
 import { PwaInstallPrompt } from "./pwa-install-prompt";
-import type { ComponentType } from "react";
+import { ProcedureRequestForm } from "../procedure-request/procedure-request-form-entry";
 
 const GUEST_USER = { role: "guest", name: "", email: "", cpf: "", phone: "" };
 
@@ -31,11 +31,11 @@ const PublicRequestTracking = lazy(() => import("../request-access/public-reques
   .then(({ PublicRequestTracking }) => ({ default: PublicRequestTracking })));
 
 export function PublicHome({
-  RequestForm, onLogin, accessLink = null, onProcedureIntent, onAccessRequest,
+  onLogin, accessLink = null, onProcedureIntent, onAccessRequest,
   adoptionAnimals = [], sharedAdoption = null, onInterestSent,
   municipalities = [], selectedMunicipalityId = "", onMunicipalitySelect,
   createRequest, aiSettings = initialAiSettings, onRequestCreated,
-}: AnyRecord & { RequestForm: ComponentType<AnyRecord> }) {
+}: AnyRecord) {
   const [authEntry, setAuthEntry] = useState<AuthEntryContext | null>(null);
   const [authEntryError, setAuthEntryError] = useState("");
   const [activePublicService, setActivePublicService] = useState<string | null>(accessLink ? REQUEST_ACCESS_SERVICE : null);
@@ -224,7 +224,7 @@ export function PublicHome({
                   </div>
                 ) : <p role="status">Carregando os bairros do município...</p>
               ) : procedureService ? (
-                <RequestForm
+                <ProcedureRequestForm
                   key={`public-procedure-${selectedMunicipalityId}`}
                   createRequest={createRequest}
                   currentUser={GUEST_USER}

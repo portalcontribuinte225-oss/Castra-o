@@ -1,22 +1,18 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api";
 import {
-  Activity, BarChart3, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Download, FileText,
-  HeartHandshake, KeyRound, LayoutDashboard, ListChecks, LogOut, MapPin, Menu, Plus, PlusCircle,
-  ClipboardList, RefreshCw, Search, Settings, ShieldCheck, X, Paperclip, Trash2, AlertCircle,
-  ImagePlus, BadgeCheck,
+  Activity, BarChart3, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Download, HeartHandshake,
+  KeyRound, LayoutDashboard, ListChecks, LogOut, MapPin, Menu, Plus, ClipboardList, Search, Settings, ShieldCheck, X,
 } from "lucide-react";
 import "./styles.css";
-import { useBackLayer } from "./features/public-navigation/use-back-layer";
 import type { AnyRecord } from "./types";
 import {
   CONFIG_KEYS, CONFIG_KEYS_LIST, GLOBAL_MUNICIPALITY_FILTER_KEY, accessRequesterTypes, aiProviderOptions,
   DEFAULT_DOCUMENT_MINIMUM_CONFIDENCE, filterByMunicipalityScope, displayText, formatScheduleDate, formatSizeRange,
   getItemMunicipalityId, initialAiSettings, initialBreeds, initialNeighborhoods, initialDocumentTypes,
-  initialMunicipalities, initialRequestTypes, initialSizes, initialSpecies, initialTeams, isPastScheduleDay,
-  normalizeDocumentType, normalizeRequest, normalizeScheduleDateText, normalizeScheduleDay,
-  normalizeScheduleSlots, parseScheduleDate, requestResultLabel, requestTypeLabel, sumScheduleSlotsVacancies,
-  textToCriteriaList, triageStatusTone,
+  initialMunicipalities, initialRequestTypes, initialSizes, initialSpecies, initialTeams,
+  normalizeDocumentType, normalizeRequest, normalizeScheduleDateText, normalizeScheduleDay, normalizeScheduleSlots,
+  parseScheduleDate, requestResultLabel, requestTypeLabel, sumScheduleSlotsVacancies, textToCriteriaList, triageStatusTone,
 } from "./domain";
 import {
   buildMetrics,
@@ -30,16 +26,13 @@ import { Input } from "./components/input";
 import { useModalFocus } from "./components/modal-focus";
 import { useMediaQuery } from "./components/use-media-query";
 import { WorkspaceMobileNavigation } from "./components/workspace-mobile-navigation";
-import { DocumentPreviewModal } from "./components/document-preview-modal";
 import { ToastContainer } from "./components/toast-container";
 import { useToastQueue } from "./features/notifications/use-toast-queue";
-import { PublicSchedulePicker } from "./features/schedule-picker/public-schedule-picker";
 import { getUserSectorIds, userBelongsToSector } from "./features/teams/user-sectors";
 import { createRequestDocumentDataUrl } from "./features/municipal-documents/request-document-pdf";
 import { downloadAnimalRecordPdf } from "./features/municipal-documents/animal-record-pdf";
 import { loadMunicipalityRecord } from "./features/municipal-documents/document-municipality";
-import { DeclarationDialog } from "./features/request-document/declaration-dialog";
-import { formatDateTime, formatPhone, getDataUrlMimeType, isGlobalRole, isMasterRole, isValidCpf, maskCpf, normalizeSearchKey, normalizeText, readFileAsDataUrl } from "./utils";
+import { formatDateTime, formatPhone, isGlobalRole, isMasterRole, maskCpf, normalizeSearchKey, normalizeText } from "./utils";
 import { AccessRequestsView } from "./features/access-requests/access-requests-view";
 import { AgendaView } from "./features/agenda/agenda-view";
 import { canEditRequests, useRequestActions } from "./features/request-actions/request-actions";
@@ -62,22 +55,7 @@ import {
 } from "./features/request-filters/use-request-filters";
 import type { RequestFiltersAction } from "./features/request-filters/use-request-filters";
 import { BreedChecklist } from "./features/breeds/breed-checklist";
-import { AnimalAccordionCard } from "./features/request-procedures/animal-accordion-card";
-import { AnimalFields } from "./features/request-procedures/animal-fields";
-import { RequestProcedureList } from "./features/request-procedures/request-procedure-list";
-import {
-  animalHeader,
-  applyProceduresToAll,
-  blankAnimal,
-  breedOptionsFor,
-  duplicateAnimal,
-  mergeProcedureDocuments,
-  needsProcedure,
-  procedureSignature,
-  withProceduresAt,
-} from "./features/request-procedures/request-procedures";
-import { animalRequestTypeIds, combineRequestFees, deriveRequestTypeFields, resolveRequestTypes } from "../shared/request-types-contract.js";
-import { isProcedureRequest, RequestOrigin, RequestStatus } from "../shared/request-contract.js";
+import { isProcedureRequest, RequestStatus } from "../shared/request-contract.js";
 import { AccessRequestStatus, AccessRequesterType } from "../shared/access-request-contract.js";
 import { readAccessLink } from "../shared/request-access-contract.js";
 import { BreedsConfig } from "./features/breeds/breeds-config";
@@ -86,18 +64,10 @@ import { MunicipalityAddressFields } from "./features/municipality-form/municipa
 import { MunicipalityImageField } from "./features/municipality-form/municipality-image-field";
 import { emptyMunicipalityForm, formFromMunicipality, municipalityContactIssue } from "./features/municipality-form/municipality-address";
 import type { MunicipalityForm } from "./features/municipality-form/municipality-address";
-import { neighborhoodNames } from "./features/neighborhoods/neighborhoods";
-import { RequestStep, requestSteps } from "./features/request-steps/request-steps";
-import { RequestFormLayout } from "./features/request-steps/request-form-layout";
-import { availableFollowUpContacts, buildFollowUpPayload, emptyFollowUp, getFollowUpIssues } from "./features/request-follow-up/follow-up";
-import type { FollowUpValue } from "./features/request-follow-up/follow-up";
-import { useFollowUpPolicy } from "./features/request-follow-up/use-follow-up-policy";
-import { RequesterStep } from "./features/request-requester/requester-step";
 import { RequestDoneCard } from "./features/request-requester/request-done-card";
 import { RequestRequirementDownload } from "./features/request-requester/request-requirement-download";
 import { MUNICIPALITY_OPTION } from "./features/registered-animals/use-request-options";
 import { WhatsappIntegrationTab } from "./features/whatsapp-integration/whatsapp-integration-tab";
-import { AnimalTutorship, tutorshipRequiresTutor } from "../shared/request-tutorship-contract.js";
 import { resolveRequestProcedures } from "../shared/request-procedure-contract.js";
 import { issuedPrescriptions } from "./features/process-report/process-report";
 import { useSession } from "./features/tutor-access/use-session";
@@ -105,30 +75,21 @@ import { SmsSettings } from "./features/sms/sms-settings";
 import { EmailIntegrationTab } from "./features/email/email-integration-tab";
 import { IntegrationConfigItem } from "../shared/config-permission-contract.js";
 import { canUseIntegration, integrationTabItems } from "./features/integrations/integration-access";
-import { registrationContactIssues } from "./features/tutor-data/tutor-data";
-import { tutorAddressOf } from "../shared/tutor-address.js";
 import { PasswordChangeForm } from "./features/tutor-access/password-change-form";
 import { TutorArea } from "./features/tutor-access/tutor-area";
 import { TutorRequestDocuments } from "./features/tutor-access/tutor-request-documents";
 
 import { stripEphemeralCredentials, stripMunicipalityBootstrap } from "./features/tutor-access/submission-envelope";
-import { validateTutorName } from "./features/tutor-access/tutor-identity";
 import { SessionBoundary } from "./features/tutor-access/session-boundary";
 import { useSharedAdoption } from "./features/adoption-share/use-shared-adoption";
 import { bindProcedureIntent } from "./features/registered-animals/procedure-intent";
 import type { ProcedureIntent } from "./features/registered-animals/procedure-intent";
-import type { ReusableDocumentCandidate } from "./features/registered-animals/registered-animal-types";
 import { buildRequestPayload } from "./features/registered-animals/request-payload";
-import { animalForRequest, pickReusableDocuments } from "./features/registered-animals/registered-request-data";
-import { RegisteredRequestSelection } from "./features/registered-animals/registered-request-selection";
-import { ReusableDocumentChoices } from "./features/registered-animals/reusable-document-choices";
-import { ReusableDocumentPreview } from "./features/registered-animals/reusable-document-preview";
-import { getAvailableScheduleSlot, selectScheduleOccurrence, useScheduleAvailability } from "./features/registered-animals/use-schedule-availability";
-import { DocumentReuseScope, DocumentReviewStatus, normalizeDocumentReusePolicy } from "../shared/document-reuse-contract.js";
+import { DocumentReuseScope, normalizeDocumentReusePolicy } from "../shared/document-reuse-contract.js";
 import { documentPolicyFromForm } from "./features/registered-animals/document-policy-form";
-import { buildDocumentSubmission, removeReusedDocument } from "./features/registered-animals/document-selection";
 import { normalizeAdoptionAnimal } from "./features/adoption/adoption-model";
 import { PublicHome } from "./features/public-home/public-home";
+import { ProcedureRequestForm } from "./features/procedure-request/procedure-request-form-entry";
 import { mergeScheduleDaysWithRules } from "./features/schedule-picker/schedule-days";
 import { canManagePublicAnimalFlows } from "./features/animal-services/animal-flow-permissions";
 
@@ -277,8 +238,37 @@ export default function App() {
   useEffect(() => { if (session.ready && !session.user) setProcedureIntent((current) => current?.ownerId ? null : current); }, [session.ready, session.user]);
   return <SessionBoundary session={{ ...session, accept, logout }}
     renderTutor={(user) => <TutorArea key={user.id} user={user} intent={procedureIntent} onIntentConsumed={() => setProcedureIntent(null)} onSession={accept} onLogout={logout} downloadRecordPdf={async (record) => downloadAnimalRecordPdf({ history: record, municipality: await loadMunicipalityRecord(user.municipalityId || "") })} createRequirement={createRequestDocumentDataUrl} renderRequests={(rows, replaceDocument) => <TutorDashboard requests={rows} currentUser={user} replaceDocument={replaceDocument} />}
-      renderForm={(input) => <NewRequest key={input.context?.animal.id || "new-animal"} createRequest={(payload) => api.createRequest(buildRequestPayload(payload, user))} currentUser={user} selectedMunicipalityId={user.municipalityId || ""} initialMunicipalityId={user.municipalityId || ""} municipality={input.options[MUNICIPALITY_OPTION]} initialSchedule={input.intent?.schedule || ""} initialType={input.context?.requestTypes.find((type) => type.id === input.requestTypeId)?.name || input.intent?.requestTypeId || ""} onBack={input.onBack} onDone={input.onDone}
-        requestTypes={input.context?.requestTypes || input.options[CONFIG_KEYS.requestTypes] || []} documentTypes={input.context?.documentTypes || input.options[CONFIG_KEYS.documentTypes] || []} speciesOptions={input.options[CONFIG_KEYS.species] || []} sizeOptions={input.options[CONFIG_KEYS.sizes] || []} breeds={input.options[CONFIG_KEYS.breeds] || []} neighborhoods={input.options[CONFIG_KEYS.neighborhoods] || []} aiSettings={input.options.ai || initialAiSettings} registeredContext={input.context} contextLoading={input.contextLoading} onRequestTypeChange={input.onRequestTypeChange} />}
+      renderForm={(input) => {
+        const options = (key: string) => {
+          const value = input.options[key];
+          return Array.isArray(value) ? value : [];
+        };
+        const municipalityId = user.municipalityId || "";
+        return (
+          <ProcedureRequestForm
+            key={input.context?.animal.id || "new-animal"}
+            createRequest={(payload) => api.createRequest(buildRequestPayload(payload, user))}
+            currentUser={user}
+            selectedMunicipalityId={municipalityId}
+            initialMunicipalityId={municipalityId}
+            municipality={input.options[MUNICIPALITY_OPTION]}
+            initialSchedule={input.intent?.schedule || ""}
+            initialType={input.context?.requestTypes.find((type) => type.id === input.requestTypeId)?.name || input.intent?.requestTypeId || ""}
+            onBack={input.onBack}
+            onDone={input.onDone}
+            requestTypes={input.context?.requestTypes || options(CONFIG_KEYS.requestTypes)}
+            documentTypes={input.context?.documentTypes || options(CONFIG_KEYS.documentTypes)}
+            speciesOptions={options(CONFIG_KEYS.species)}
+            sizeOptions={options(CONFIG_KEYS.sizes)}
+            breeds={options(CONFIG_KEYS.breeds)}
+            neighborhoods={options(CONFIG_KEYS.neighborhoods)}
+            aiSettings={input.options.ai || initialAiSettings}
+            registeredContext={input.context}
+            contextLoading={input.contextLoading}
+            onRequestTypeChange={input.onRequestTypeChange}
+          />
+        );
+      }}
     />}
     renderWorkspace={(user) => <ApplicationWorkspace key={user?.id || "public"} currentUser={user} setCurrentUser={accept} onProcedureIntent={setProcedureIntent} />} />;
 }
@@ -701,7 +691,6 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
   if (!currentUser) {
     return (
       <PublicHome
-        RequestForm={NewRequest}
         onLogin={(user) => { setAccessLink(null); setCurrentUser(user); }}
         accessLink={accessLink}
         onProcedureIntent={onProcedureIntent}
@@ -1163,15 +1152,6 @@ function canManageAiSettings(role = "") {
   return isGlobalRole(role) || normalizeText(role) === "admin_municipal";
 }
 
-function resolveConfiguredDocument(document: AnyRecord = {}, documentTypes: AnyRecord[] = []): AnyRecord {
-  const documentMunicipalityId = getItemMunicipalityId(document);
-  const configured = (Array.isArray(documentTypes) ? documentTypes : []).find((item) => (
-    item.id === document.id
-    && (!documentMunicipalityId || getItemMunicipalityId(item) === documentMunicipalityId)
-  ));
-  return configured ? { ...document, ...configured } : document;
-}
-
 function TutorDashboard({ requests, currentUser, replaceDocument }: AnyRecord) {
   const safeRequests = useMemo(() => (Array.isArray(requests) ? requests : []).map(normalizeRequest), [requests]);
   const [detailsId, setDetailsId] = useState<string | null>(null);
@@ -1307,802 +1287,6 @@ function TutorDashboard({ requests, currentUser, replaceDocument }: AnyRecord) {
           </div>
         );
       })()}
-    </>
-  );
-}
-
-function NewRequest({
-  createRequest,
-  // The public form only: "Animal já cadastrado" goes through the tutor's sign-in.
-  onRegisteredAnimal,
-  currentUser,
-  internalSimple = false,
-  selectedMunicipalityId = "",
-  onBack,
-  backLabel = "Voltar ao início",
-  onDone,
-  registeredContext,
-  contextLoading = false,
-  onRequestTypeChange,
-  requestTypes = initialRequestTypes,
-  aiSettings = initialAiSettings,
-  speciesOptions = initialSpecies,
-  sizeOptions = initialSizes,
-  documentTypes = initialDocumentTypes,
-  breeds = initialBreeds,
-  neighborhoods = initialNeighborhoods,
-  initialSchedule = "",
-  initialType = "",
-  initialMunicipalityId = "",
-  municipality = null,
-}: AnyRecord) {
-  const activeSpecies = Array.from(new Set<string>(
-    speciesOptions
-      .filter((item) => item.active !== false)
-      .map((item) => item.name)
-      .filter(Boolean),
-  ));
-  const activeSizes = sizeOptions.filter((item) => item.active !== false);
-  const sizeChoiceOptions = activeSizes.map((s) => {
-    const unit = s.weightUnit || "kg";
-    const start = parseFloat(s.weightStart ?? "");
-    const end = parseFloat(s.weightEnd ?? "");
-    let subtitle = "";
-    if (!isNaN(start) && !isNaN(end)) subtitle = `${s.weightStart}–${s.weightEnd} ${unit}`;
-    else if (!isNaN(start)) subtitle = `A partir de ${s.weightStart} ${unit}`;
-    else if (!isNaN(end)) subtitle = `Até ${s.weightEnd} ${unit}`;
-    return { value: s.name, label: s.name, subtitle };
-  });
-  const registered = Boolean(registeredContext);
-  // The tutor's data already exist: the account of a tutor with a complete profile, or the registered animal.
-  const tutorKnown = registered || (currentUser.role === "tutor" && currentUser.profileComplete && isValidCpf(currentUser.cpf || ""));
-  const [requestData, setRequestData] = useState({
-    tutor: registeredContext?.tutor.name || registeredContext?.tutor.tutor || (canManagePublicAnimalFlows(currentUser.role) ? "" : currentUser.name),
-    ...tutorAddressOf(registeredContext?.tutor || currentUser),
-    cpf: registeredContext?.tutor.cpf || currentUser.cpf || "",
-    email: currentUser.role === "tutor" ? registeredContext?.tutor.email ?? currentUser.email ?? "" : "",
-    isFarmer: Boolean(currentUser.isFarmer || currentUser.is_farmer),
-    latitude: "",
-    longitude: "",
-    tutorship: registeredContext?.animal.tutorship || "",
-    phone: currentUser.role === "tutor" ? registeredContext?.tutor.phone ?? currentUser.phone ?? "" : "",
-    notes: "",
-    schedule: initialSchedule,
-    municipalityId: initialMunicipalityId || currentUser.municipalityId || "",
-    scheduleOccurrenceKey: "",
-  });
-  const [animals, setAnimals] = useState<AnyRecord[]>([
-    registeredContext ? { ...animalForRequest(registeredContext.animal), requestTypeIds: [] } : blankAnimal(),
-  ]);
-  const [expandedAnimal, setExpandedAnimal] = useState(0);
-  const [accepted, setAccepted] = useState(false);
-  const [documentUploads, setDocumentUploads] = useState<AnyRecord>({});
-  const documentUploadGeneration = useRef(0);
-  const animalPhotoGeneration = useRef(0);
-  const animalPhotoInput = useRef<HTMLInputElement>(null);
-  const [animalPhotoLoading, setAnimalPhotoLoading] = useState(false);
-  useEffect(() => () => { documentUploadGeneration.current += 1; }, []);
-  const [reusedDocuments, setReusedDocuments] = useState<Record<string, ReusableDocumentCandidate>>({});
-  const [reusedPreview, setReusedPreview] = useState<ReusableDocumentCandidate | null>(null);
-  const [formStep, setFormStep] = useState<RequestStep>(RequestStep.TUTOR);
-  const [submitAttempted, setSubmitAttempted] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [previewDocument, setPreviewDocument] = useState<AnyRecord | null>(null);
-  const [declarationOpen, setDeclarationOpen] = useState(false);
-  const [submissionError, setSubmissionError] = useState("");
-  const [followUp, setFollowUp] = useState<FollowUpValue>(emptyFollowUp);
-  // The public form asks first how the person wants to request: the rest of the step opens for a first request.
-  const [firstRequest, setFirstRequest] = useState(false);
-  const followUpMunicipalityId = selectedMunicipalityId || requestData.municipalityId || currentUser.municipalityId || "";
-  const followUpPolicy = useFollowUpPolicy(followUpMunicipalityId);
-  // The notices go to the contacts typed in the first step (or the profile's), so nothing is typed twice.
-  const tutorContacts = { email: requestData.email, phone: requestData.phone };
-  const availability = useScheduleAvailability(followUpMunicipalityId, initialSchedule);
-  const scheduleDays = availability.days;
-  useEffect(() => {
-    if (!availability.ready || !requestData.schedule || requestData.scheduleOccurrenceKey) return;
-    const day = selectScheduleOccurrence(scheduleDays, requestData.schedule, "", Math.max(animals.length, 1));
-    if (day) setRequestData((current) => ({ ...current, scheduleOccurrenceKey: day.occurrenceKey }));
-  }, [availability.ready, scheduleDays, requestData.schedule, requestData.scheduleOccurrenceKey, animals.length]);
-
-  useEffect(() => {
-    if (!registeredContext) return;
-    // The procedure chosen for the animal outlives the refresh of its context that the choice itself triggers.
-    setAnimals((current) => [{ ...animalForRequest(registeredContext.animal), requestTypeIds: animalRequestTypeIds(current[0]) }]);
-    const tutor = registeredContext.tutor;
-    setRequestData((current) => ({ ...current, ...tutorAddressOf(tutor), tutor: tutor.name || tutor.tutor || "", cpf: tutor.cpf,
-      email: tutor.email ?? current.email, phone: tutor.phone ?? current.phone, tutorship: registeredContext.animal.tutorship || "" }));
-  }, [registeredContext]);
-
-  useEffect(() => {
-    setReusedDocuments(registeredContext && !contextLoading ? pickReusableDocuments(registeredContext.documents) : {});
-    setReusedPreview(null);
-  }, [registeredContext?.documents, contextLoading]);
-
-  useEffect(() => {
-    setFollowUp({ ...emptyFollowUp });
-  }, [followUpMunicipalityId]);
-
-  useEffect(() => {
-    if (initialSchedule) {
-      setRequestData((current) => ({ ...current, schedule: initialSchedule }));
-    }
-  }, [initialSchedule]);
-
-  useEffect(() => {
-    if (initialMunicipalityId) {
-      setRequestData((current) => ({ ...current, municipalityId: initialMunicipalityId }));
-    }
-  }, [initialMunicipalityId]);
-
-  const configuredRequestTypes = requestTypes
-    .filter((type) => type.name.trim() && type.active !== false)
-    .filter((type, index, items) => items.findIndex((item) => item.name === type.name) === index);
-  const hasConfiguredTypes = configuredRequestTypes.length > 0;
-  const breedContext = { requestTypes: configuredRequestTypes, breeds, speciesOptions };
-  const neighborhoodList = followUpMunicipalityId ? neighborhoodNames(neighborhoods, followUpMunicipalityId) : [];
-
-  // A procedure asked for from outside (the animal's own screen) starts as the procedure of the first animal.
-  useEffect(() => {
-    const type = initialType ? configuredRequestTypes.find((item) => item.name === initialType) : null;
-    if (type?.id) setAnimals((current) => (animalRequestTypeIds(current[0]).length ? current : withProceduresAt(current, 0, [type.id], breedContext)));
-  }, [initialType, hasConfiguredTypes]);
-
-  // The request types the animals ask for, together: they decide the steps, the tutor and the documents of the request.
-  const selectedRequestTypes = resolveRequestTypes({ animals }, configuredRequestTypes);
-  const procedureFields = deriveRequestTypeFields(selectedRequestTypes);
-  // Whoever is a tutor already (the account, or a registered animal) is not asked whether the animal has one: the answer is "with tutor".
-  const tutorshipFixed = registered || currentUser.role === "tutor";
-  const tutorship = registeredContext ? (registeredContext.animal.tutorship || AnimalTutorship.WITH_TUTOR)
-    : currentUser.role === "tutor" ? AnimalTutorship.WITH_TUTOR : requestData.tutorship;
-  const requiresTutorIdentity = currentUser.role === "tutor" || tutorshipRequiresTutor(tutorship);
-  const showsTutorFields = tutorship === AnimalTutorship.WITH_TUTOR && !tutorKnown;
-  const withoutTutor = tutorship === AnimalTutorship.WITHOUT_TUTOR && !tutorKnown;
-  const reachableContacts = availableFollowUpContacts(tutorContacts, followUpPolicy.phoneEnabled);
-  // A yes to the notices is sent only with a contact they can reach; without one the step says what is missing.
-  const noticesEnabled = followUp.enabled === true && Boolean(reachableContacts.email || reachableContacts.phone);
-  const noticesIssues = followUp.enabled ? getFollowUpIssues(followUp, tutorContacts, followUpPolicy.phoneEnabled) : [];
-  // Without a tutor nothing about one is sent, whatever was typed before the answer changed; the contacts go only for the notices.
-  const sent = requiresTutorIdentity ? requestData
-    : { ...requestData, tutor: "", cpf: "", cep: "", address: "", neighborhood: "", city: "", state: "", latitude: "", longitude: "", ...(noticesEnabled ? {} : { email: "", phone: "" }) };
-  const selectedTypeDocuments = mergeProcedureDocuments(selectedRequestTypes.map((type) => (type.documents || [])
-    .map((document) => resolveConfiguredDocument(document, documentTypes))
-    .map(normalizeDocumentType)
-    .filter((document) => document.active !== false)));
-  const acceptableUploadStatuses = [DocumentReviewStatus.APPROVED, DocumentReviewStatus.ATTACHED];
-  const requiredDocsApproved = selectedTypeDocuments
-    .filter((document) => document.required)
-    .every((document) => Boolean(reusedDocuments[document.id]?.eligible) || acceptableUploadStatuses.includes(documentUploads[document.id]?.status));
-  const hasUploadNeedingReplacement = Object.values(documentUploads)
-    .some((upload: AnyRecord) => upload?.status === "attached" && upload?.aiVerdict === "rejected");
-  // The staff's documents are optional, but one still being analysed or refused cannot be sent: it would be left out without a word.
-  const hasUnsendableDocument = selectedTypeDocuments.some((document) => documentUploads[document.id] && !acceptableUploadStatuses.includes(documentUploads[document.id].status));
-  // What goes with the request: the documents the types ask for that were accepted, and the animal's photo.
-  const uploadedDocumentsToSend = [
-    ...selectedTypeDocuments.map((document) => documentUploads[document.id]).filter((upload) => upload && acceptableUploadStatuses.includes(upload.status)),
-    ...(documentUploads.animal_photo ? [documentUploads.animal_photo] : []),
-  ];
-  const contactIssues = registrationContactIssues(requestData.email, requestData.phone, showsTutorFields || (withoutTutor && followUp.enabled === true), showsTutorFields);
-  const requiredIssues = getRequestValidationIssues();
-  const canSubmit = requiredIssues.length === 0;
-  const currentStepIndex = Math.max(requestSteps.findIndex((item) => item.step === formStep), 0);
-  // Outside the team, the phone's back goes to the previous step and closes the windows of the form.
-  const backOnPage = !internalSimple;
-  useBackLayer(backOnPage && currentStepIndex > 0, () => navigateToStep(requestSteps[currentStepIndex - 1].step));
-  useBackLayer(backOnPage && Boolean(previewDocument), () => setPreviewDocument(null));
-  useBackLayer(backOnPage && declarationOpen, () => setDeclarationOpen(false));
-  useBackLayer(backOnPage && Boolean(reusedPreview), () => setReusedPreview(null));
-  function selectedScheduleHasCapacity() {
-    if (!requestData.schedule) return false;
-    const selectedDay = selectScheduleOccurrence(scheduleDays, requestData.schedule, requestData.scheduleOccurrenceKey, Math.max(animals.length, 1));
-    if (!selectedDay || isPastScheduleDay(selectedDay.date)) return false;
-    return Boolean(getAvailableScheduleSlot(selectedDay, Math.max(animals.length, 1)));
-  }
-
-  // Every change to the animals that can change the procedures of the whole request goes through here: what was attached for the old
-  // requirements is dropped, as it was when the single request type changed.
-  function commitAnimals(next: AnyRecord[], expand?: number) {
-    if (procedureSignature(next) !== procedureSignature(animals)) {
-      documentUploadGeneration.current += 1;
-      setAnimalPhotoLoading(false);
-      setReusedDocuments({}); setDocumentUploads({}); setAccepted(false);
-    }
-    setAnimals(next);
-    if (expand !== undefined) setExpandedAnimal(expand);
-  }
-
-  function addAnimal() {
-    commitAnimals([...animals, blankAnimal()], animals.length);
-  }
-
-  function duplicatePreviousAnimal() {
-    commitAnimals(duplicateAnimal(animals, animals.length - 1), animals.length);
-  }
-
-  function applyFirstProceduresToAll() {
-    commitAnimals(applyProceduresToAll(animals, 0, breedContext));
-  }
-
-  function changeProcedures(index: number, ids: string[]) {
-    commitAnimals(withProceduresAt(animals, index, ids, breedContext));
-  }
-
-  function updateAnimal(index, field, value) {
-    setAnimals((current) =>
-      current.map((animal, animalIndex) => (animalIndex === index ? { ...animal, [field]: value } : animal)),
-    );
-  }
-
-  // Changing the species changes the breed options, so the chosen breed is cleared.
-  function selectSpecies(index, value) {
-    setAnimals((current) =>
-      current.map((animal, animalIndex) => (
-        animalIndex === index && animal.species !== value ? { ...animal, species: value, breedDescription: "" } : animal
-      )),
-    );
-  }
-
-  // The animal of an existing registration asks for one procedure: choosing it asks for the requirements of that procedure again.
-  function selectRegisteredProcedure(name) {
-    const type = configuredRequestTypes.find((item) => item.name === name);
-    if (!type?.id || animalRequestTypeIds(animals[0])[0] === type.id) return;
-    commitAnimals(withProceduresAt(animals, 0, [type.id], breedContext));
-    onRequestTypeChange?.(type.id);
-  }
-
-  function removeAnimal(indexToRemove) {
-    commitAnimals(animals.filter((_, index) => index !== indexToRemove));
-  }
-
-  function updateRequestField(field, value) {
-    setRequestData((current) => ({ ...current, [field]: value }));
-  }
-
-  function getRequestValidationIssues() {
-    const issues = [];
-    if (animalPhotoLoading) issues.push("Aguarde a leitura da foto do animal.");
-    if (onRegisteredAnimal && !firstRequest) issues.push("Informe como deseja solicitar.");
-    if (!tutorshipFixed && !tutorship) issues.push("Informe se o animal tem alguém que cuida dele.");
-    if (followUp.enabled === null) issues.push("Informe se quer receber avisos sobre a solicitação.");
-    const filledAnimals = animals.length > 0 ? animals : [{}];
-    if (registered && (contextLoading || registeredContext.eligibility?.canSubmit === false)) issues.push(registeredContext.eligibility?.reason || "Aguarde a validação do cadastro ou procure o atendimento.");
-
-    // The term and the required documents are the public form's only; everything else is asked of both forms.
-    if (!internalSimple && !accepted) issues.push("Leia e aceite a declaração para encerrar o cadastro.");
-    if (!requestData.schedule) issues.push("Escolha uma data disponível.");
-    else if (!selectedScheduleHasCapacity()) issues.push("Escolha uma data com vagas suficientes para todos os animais.");
-    filledAnimals.forEach((animal, index) => {
-      if (registered) {
-        if (needsProcedure(animal)) issues.push("Selecione o tipo de solicitação.");
-        if (!animal.species || !animal.sex || !animal.size || !animal.breedType) issues.push("O cadastro do animal está incompleto. Procure o atendimento para conferência.");
-        return;
-      }
-      const label = filledAnimals.length > 1 ? ` do animal ${index + 1}` : " do animal";
-      if (needsProcedure(animal)) issues.push(`Escolha ao menos um procedimento${label}.`);
-      if (!animal.species) issues.push(`Selecione a espécie${label}.`);
-      if (!animal.sex) issues.push(`Selecione o sexo${label}.`);
-      if (!animal.size) issues.push(`Selecione o porte${label}.`);
-      if (!animal.breedType) issues.push(`Informe se a raça é definida ou indefinida${label}.`);
-      if (!animal.neighborhood) issues.push(`Informe o bairro${label}.`);
-    });
-    if (!internalSimple && !requiredDocsApproved) issues.push("Anexe ou reaproveite os documentos obrigatórios. Arquivos pendentes serão conferidos pela equipe.");
-    if (hasUploadNeedingReplacement) issues.push("Um dos arquivos anexados não corresponde ao documento solicitado. Anexe o comprovante correto antes de continuar.");
-    if (hasUnsendableDocument) issues.push("Aguarde a análise ou remova o anexo recusado antes de continuar.");
-    if ((requiresTutorIdentity || requestData.cpf) && !isValidCpf(requestData.cpf)) issues.push("Informe um CPF válido.");
-    if (requiresTutorIdentity && validateTutorName(requestData.tutor)) issues.push(validateTutorName(requestData.tutor));
-    if (!registered && contactIssues.email) issues.push(contactIssues.email);
-    if (contactIssues.phone) issues.push(contactIssues.phone);
-    if (followUp.enabled) {
-      if (!followUpPolicy.ready) issues.push(followUpPolicy.error || "Aguarde o carregamento dos canais de acompanhamento.");
-      issues.push(...noticesIssues);
-    }
-
-    return issues;
-  }
-
-  function getStepIssues(step = formStep) {
-    if (step === RequestStep.TUTOR) {
-      return [
-        Boolean(onRegisteredAnimal) && !firstRequest,
-        !tutorship,
-        ...(showsTutorFields ? [!isValidCpf(requestData.cpf), validateTutorName(requestData.tutor)] : []),
-        contactIssues.email, contactIssues.phone,
-        followUp.enabled === null,
-        ...(followUp.enabled ? [!followUpPolicy.ready, ...noticesIssues] : []),
-      ].filter(Boolean);
-    }
-
-    if (step === RequestStep.ANIMAL) {
-      if (registered && (contextLoading || registeredContext.eligibility?.canSubmit === false)) return [true];
-      return animals
-        .flatMap((animal) => [
-          needsProcedure(animal),
-          !animal.species,
-          !animal.sex,
-          !animal.size,
-          !animal.breedType,
-          !animal.neighborhood,
-        ])
-        .filter(Boolean);
-    }
-
-    if (step === RequestStep.SCHEDULE) {
-      return [!requestData.schedule || !selectedScheduleHasCapacity()].filter(Boolean);
-    }
-
-    if (step === RequestStep.DOCUMENTS) {
-      return [!internalSimple && !requiredDocsApproved, !internalSimple && !accepted, hasUploadNeedingReplacement, hasUnsendableDocument].filter(Boolean);
-    }
-
-    return [];
-  }
-
-  function showInvalid(field) {
-    if (!submitAttempted) return false;
-    const firstAnimal: AnyRecord = animals[0] || {};
-    const checks = {
-      tutor: requiresTutorIdentity && Boolean(validateTutorName(requestData.tutor)),
-      cpf: (requiresTutorIdentity || Boolean(requestData.cpf)) && !isValidCpf(requestData.cpf),
-      species: !firstAnimal.species,
-      sex: !firstAnimal.sex,
-      size: !firstAnimal.size,
-      breedType: !firstAnimal.breedType,
-      documents: !requiredDocsApproved,
-      accepted: !accepted,
-    };
-    return Boolean(checks[field]);
-  }
-
-  function navigateToStep(targetStep) {
-    const targetIndex = requestSteps.findIndex((item) => item.step === targetStep);
-    if (targetIndex < 0 || targetIndex === currentStepIndex) return;
-
-    if (targetIndex < currentStepIndex) {
-      setSubmitAttempted(false);
-      setFormStep(targetStep);
-      return;
-    }
-
-    for (let index = currentStepIndex; index < targetIndex; index += 1) {
-      const step = requestSteps[index].step;
-      if (getStepIssues(step).length > 0) {
-        setSubmitAttempted(true);
-        setFormStep(step);
-        return;
-      }
-    }
-
-    setSubmitAttempted(false);
-    setFormStep(targetStep);
-  }
-  async function handleDocumentFile(document: AnyRecord, file?: File) {
-    if (!file) return;
-    const generation = documentUploadGeneration.current;
-    setReusedDocuments((current) => { const next = { ...current }; delete next[document.id]; return next; });
-
-    try {
-      const normalizedDocument = normalizeDocumentType(document);
-      const documentUsesAi = normalizedDocument.analysisRules?.useAi !== false;
-      const shouldAnalyzeWithAi = aiSettings.active && documentUsesAi;
-      const dataUrl = await readFileAsDataUrl(file);
-      if (generation !== documentUploadGeneration.current) return;
-      setDocumentUploads((current) => ({
-        ...current,
-        [normalizedDocument.id]: {
-          documentId: normalizedDocument.id,
-          documentName: normalizedDocument.name,
-          fileName: file.name,
-          fileType: file.type,
-          fileSize: file.size,
-          dataUrl,
-          status: "checking",
-          message: shouldAnalyzeWithAi ? "Analisando documento e critérios cadastrados..." : "Arquivo anexado...",
-        },
-      }));
-      const documentMunicipalityId = requestData.municipalityId || selectedMunicipalityId || initialMunicipalityId || currentUser?.municipalityId || "";
-      const result = await validateDocumentWithAI(normalizedDocument, file, aiSettings, dataUrl, documentMunicipalityId);
-      if (generation !== documentUploadGeneration.current) return;
-      setDocumentUploads((current) => ({
-        ...current,
-        [normalizedDocument.id]: {
-          documentId: normalizedDocument.id,
-          documentName: normalizedDocument.name,
-          fileName: file.name,
-          fileType: file.type,
-          fileSize: file.size,
-          dataUrl,
-          ...result,
-        },
-      }));
-    } catch (err) {
-      if (generation !== documentUploadGeneration.current) return;
-      setDocumentUploads((current) => ({
-        ...current,
-        [document.id]: {
-          documentId: document.id,
-          documentName: document.name,
-          fileName: file.name,
-          fileType: file.type,
-          fileSize: file.size,
-          status: "attached",
-          message: "Arquivo anexado.",
-          confidence: null,
-          error: true,
-        },
-      }));
-    }
-  }
-
-  async function handleAnimalPhotoFile(file?: File) {
-    if (!file) return;
-    const generation = documentUploadGeneration.current;
-    const photoGeneration = ++animalPhotoGeneration.current;
-    setReusedDocuments((current) => removeReusedDocument(current, "animal_photo"));
-    removeDocumentFile("animal_photo");
-    setAnimalPhotoLoading(true);
-    setSubmissionError("");
-    const isCurrentPhoto = () => generation === documentUploadGeneration.current && photoGeneration === animalPhotoGeneration.current;
-    try {
-      const dataUrl = await readFileAsDataUrl(file);
-      if (!isCurrentPhoto()) return;
-      setDocumentUploads((current) => ({
-        ...current,
-        animal_photo: {
-          documentId: "animal_photo",
-          documentName: "Foto de registro animal",
-          fileName: file.name || `foto-animal-${Date.now()}.jpg`,
-          fileType: file.type || getDataUrlMimeType(dataUrl) || "image/jpeg",
-          fileSize: file.size || 0,
-          status: "attached",
-          message: "Foto opcional anexada ao cadastro do animal.",
-          dataUrl,
-        },
-      }));
-    } catch {
-      if (isCurrentPhoto()) setSubmissionError("Não foi possível anexar a foto do animal. Selecione o arquivo novamente ou envie sem a foto opcional.");
-    } finally {
-      if (isCurrentPhoto()) setAnimalPhotoLoading(false);
-    }
-  }
-
-  function removeDocumentFile(documentId) {
-    setDocumentUploads((current) => {
-      const next = { ...current };
-      delete next[documentId];
-      return next;
-    });
-  }
-
-  async function submit() {
-    setSubmitAttempted(true);
-    setSubmissionError("");
-    if (submitting) return;
-    if (!canSubmit) {
-      const firstInvalidStep = requestSteps.find((item) => getStepIssues(item.step).length > 0);
-      const nextMessage = requiredIssues[0] || "Revise os dados obrigatórios antes de enviar.";
-      setSubmissionError(nextMessage);
-      if (firstInvalidStep && firstInvalidStep.step !== formStep) {
-        setFormStep(firstInvalidStep.step);
-      }
-      return;
-    }
-    setSubmitting(true);
-    try {
-      // The staff and the public send the same request; each adds only what is its own: the notes and the origin, or the term.
-      const own = internalSimple
-        ? { notes: sent.notes || "", tags: [], origin: RequestOrigin.INTERNAL }
-        : { declarationAccepted: accepted };
-      await sendRequest({ ...(await buildRequestSubmission()), ...own });
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
-  function selectedRequestSchedule() {
-    const count = Math.max(animals.length, 1);
-    const day = selectScheduleOccurrence(scheduleDays, sent.schedule, sent.scheduleOccurrenceKey, count);
-    const slot = getAvailableScheduleSlot(day, count);
-    const time = slot?.time || day?.startTime || "";
-    return { day, time };
-  }
-
-  // What the staff and the public send in common: the tutor, the animals, the date chosen, the notices and the documents.
-  async function buildRequestSubmission() {
-    const { day: selectedScheduleDay, time: selectedScheduleTime } = selectedRequestSchedule();
-    const mapsApiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || "";
-    const addressString = [sent.address, sent.neighborhood, sent.city, sent.state, sent.cep].filter(Boolean).join(", ");
-    const hasGpsCoords = sent.latitude && sent.longitude;
-    const { latitude, longitude } = hasGpsCoords
-      ? { latitude: sent.latitude, longitude: sent.longitude }
-      : (mapsApiKey && addressString ? await geocodeAddress(addressString, mapsApiKey) : { latitude: "", longitude: "" });
-    const tutorshipAnswer = tutorship ? { tutorship } : {};
-    return {
-      tutor: sent.tutor || (currentUser.role === "tutor" ? currentUser.name : ""),
-      neighborhood: sent.neighborhood || "Bairro não informado",
-      address: sent.address.trim() || "Endereço não informado",
-      type: procedureFields.requestType,
-      fee: combineRequestFees(selectedRequestTypes),
-      phone: sent.phone || "",
-      cpf: sent.cpf || "",
-      email: sent.email || "",
-      cep: sent.cep || "",
-      city: sent.city || "",
-      state: sent.state || "",
-      preferredSchedule: sent.schedule || "",
-      municipalityId: followUpMunicipalityId || selectedScheduleDay?.municipalityId || "",
-      scheduleTime: selectedScheduleTime,
-      scheduleSlotTime: selectedScheduleTime,
-      scheduleLocationName: selectedScheduleDay?.locationName || "",
-      scheduleAddress: selectedScheduleDay?.locationAddress || "",
-      scheduleAddressUrl: selectedScheduleDay?.addressUrl || "",
-      scheduleMunicipality: selectedScheduleDay?.municipality || sent.city || "",
-      responsibleUnit: selectedScheduleDay?.responsibleUnit || selectedScheduleDay?.unit || "",
-      veterinarian: selectedScheduleDay?.veterinarian || selectedScheduleDay?.responsible || "",
-      latitude,
-      longitude,
-      workflowData: {
-        isFarmer: sent.isFarmer,
-        scheduleTime: selectedScheduleTime,
-        scheduleSlotTime: selectedScheduleTime,
-        scheduleOccurrenceKey: selectedScheduleDay?.occurrenceKey || "",
-        ...tutorshipAnswer,
-        followUp: buildFollowUpPayload({ enabled: noticesEnabled }, tutorContacts, followUpPolicy.phoneEnabled),
-      },
-      animalId: registeredContext?.animal.id || "",
-      animals: registeredContext ? [{ id: registeredContext.animal.id, requestTypeIds: animalRequestTypeIds(animals[0]) }] : animals.map((animal) => ({
-        ...animal,
-        ...tutorshipAnswer,
-        name: animal.name || "",
-        age: animal.birthDate || animal.age || "",
-      })),
-      ...buildDocumentSubmission(uploadedDocumentsToSend, reusedDocuments),
-    };
-  }
-
-  async function sendRequest(payload) {
-    try {
-      const created = await createRequest(payload);
-      const protocol = String(created?.protocol || "").trim();
-      if (!protocol) {
-        setSubmissionError("Não foi possível obter o protocolo. Confira o envio antes de tentar novamente.");
-        return;
-      }
-      onDone?.(normalizeRequest({ ...payload, ...created,
-        tutor: created.tutor_name ?? created.tutor,
-        email: created.tutor_email ?? created.email,
-        workflowData: created.workflow_data || created.workflowData || payload.workflowData, protocol }));
-    } catch (err) {
-      if (err?.status === 409) availability.refresh();
-      setSubmissionError(err?.message || "Falha ao enviar solicitação. Tente novamente.");
-    }
-  }
-
-  const animalActionColor = internalSimple ? "tw:text-[color:var(--blue)]" : "tw:text-[color:var(--ui-action)]";
-  const animalActionStyle = `tw:min-w-0 tw:flex-1 tw:text-center ${animalActionColor}`;
-  const uploadedPhoto = documentUploads.animal_photo;
-
-  return (
-    <>
-      <RequestFormLayout
-        stepIndex={currentStepIndex}
-        stepInvalid={submitAttempted && getStepIssues(formStep).length > 0}
-        internal={internalSimple}
-        exit={onBack ? { label: backLabel, onClick: onBack } : undefined}
-        onNavigate={navigateToStep}
-        onSubmit={submit}
-        submitting={submitting}
-        submitDisabled={animalPhotoLoading || contextLoading || registeredContext?.eligibility?.canSubmit === false
-          || (followUp.enabled === true && (!followUpPolicy.ready || noticesIssues.length > 0))}
-        error={submissionError}
-        actions={formStep === RequestStep.ANIMAL && !registered && (
-          <>
-            <Button className={animalActionStyle} variant="outline" onClick={addAnimal}>
-              <PlusCircle size={18} aria-hidden="true" />
-              Adicionar outro animal
-            </Button>
-            <Button className={animalActionStyle} variant="outline" onClick={duplicatePreviousAnimal}>
-              <RefreshCw size={18} aria-hidden="true" />
-              Repetir os dados do anterior
-            </Button>
-          </>
-        )}
-      >
-          {formStep === RequestStep.TUTOR && <div className="form-section">
-            <RequesterStep
-              entry={onRegisteredAnimal ? { first: firstRequest, onFirst: () => setFirstRequest(true), onRegistered: onRegisteredAnimal } : undefined}
-              tutorship={tutorship}
-              tutorshipFixed={tutorshipFixed}
-              tutorKnown={tutorKnown}
-              showErrors={submitAttempted}
-              onTutorshipChange={(value) => {
-                // The acceptance of the notices belongs to the answer it was given under: a new answer starts it unchecked again.
-                if (value !== tutorship) setFollowUp({ ...emptyFollowUp });
-                updateRequestField("tutorship", value);
-              }}
-              tutorFields={{
-                data: requestData,
-                identityRequired: requiresTutorIdentity,
-                nameInvalid: showInvalid("tutor"),
-                nameIssue: validateTutorName(requestData.tutor),
-                cpfInvalid: showInvalid("cpf"),
-                neighborhoodNames: neighborhoodList,
-                showErrors: submitAttempted,
-                onChange: (patch) => setRequestData((current) => ({ ...current, ...patch })),
-              }}
-              contacts={tutorContacts}
-              followUp={followUp}
-              onFollowUpChange={setFollowUp}
-              policy={{ loading: followUpPolicy.loading, error: followUpPolicy.error, phoneEnabled: followUpPolicy.phoneEnabled, retry: followUpPolicy.retry }}
-            />
-          </div>}
-
-          {formStep === RequestStep.ANIMAL && <div className="form-section">
-            {registeredContext ? <><RegisteredRequestSelection context={registeredContext} selectedType={selectedRequestTypes[0]?.name || ""} onSelectType={selectRegisteredProcedure} />{contextLoading && <p role="status">Atualizando os requisitos do procedimento...</p>}</> : <>
-            {animals.map((animal, index) => {
-              const header = animalHeader(animal, index);
-              return (
-                <AnimalAccordionCard
-                  key={`animal-${index}`}
-                  index={index}
-                  title={header.title}
-                  detail={header.detail}
-                  open={animals.length === 1 || expandedAnimal === index}
-                  collapsible={animals.length > 1}
-                  onToggle={() => setExpandedAnimal(expandedAnimal === index ? -1 : index)}
-                >
-                  <AnimalFields
-                    procedures={(
-                      <RequestProcedureList
-                        types={configuredRequestTypes}
-                        selectedIds={animalRequestTypeIds(animal)}
-                        onChange={(ids) => changeProcedures(index, ids)}
-                        invalid={submitAttempted && needsProcedure(animal)}
-                      />
-                    )}
-                    animal={animal}
-                    speciesNames={activeSpecies}
-                    sizeChoices={sizeChoiceOptions}
-                    breedOptions={breedOptionsFor(animal, breedContext)}
-                    neighborhoodNames={neighborhoodList}
-                    submitAttempted={submitAttempted}
-                    internal={internalSimple}
-                    onChange={(field, value) => updateAnimal(index, field, value)}
-                    onSelectSpecies={(value) => selectSpecies(index, value)}
-                  />
-                  {animals.length > 1 && (
-                    <Button className="tw:self-start" variant="danger" onClick={() => { removeAnimal(index); setExpandedAnimal(Math.max(0, index - 1)); }}>
-                      Remover animal {index + 1}
-                    </Button>
-                  )}
-                </AnimalAccordionCard>
-              );
-            })}
-            {animals.length > 1 && hasConfiguredTypes && (
-              <div className="tw:flex tw:gap-2.5">
-                <Button variant="outline" onClick={applyFirstProceduresToAll} disabled={animalRequestTypeIds(animals[0]).length === 0}>
-                  Aplicar os procedimentos do Animal 1 a todos
-                </Button>
-              </div>
-            )}
-            </>}
-          </div>}
-
-          {formStep === RequestStep.SCHEDULE && <div className="form-section">
-            {availability.loading && <p role="status">Carregando vagas disponíveis...</p>}
-            {availability.error && <p className="form-error" role="alert">{availability.error} <Button variant="outline" onClick={availability.refresh}>Tentar novamente</Button></p>}
-            <PublicSchedulePicker
-              external
-              internal={internalSimple}
-              scheduleDays={scheduleDays}
-              selectedDate={requestData.schedule}
-              selectedOccurrenceKey={requestData.scheduleOccurrenceKey}
-              pendingReservation={{ date: requestData.schedule, count: animals.length }}
-              onSelect={(date, occurrenceKey) => setRequestData((current) => ({ ...current, schedule: date, scheduleOccurrenceKey: occurrenceKey }))}
-              title="Escolha o melhor dia para o atendimento"
-              hint="Os dias em destaque têm vagas. Toque em um para escolher."
-            />
-            {internalSimple && (
-              <label className="tw:grid tw:min-w-0 tw:gap-1.5 tw:text-sm tw:font-medium tw:text-ui-text">
-                <span>Observações internas</span>
-                <textarea
-                  data-ui-input=""
-                  className={`${configTextareaStyle} tw:min-h-24 tw:resize-y`}
-                  value={requestData.notes}
-                  onChange={(event) => updateRequestField("notes", event.target.value)}
-                  placeholder="Registre orientações, atendimento no balcão ou ponto de atenção para a equipe."
-                />
-              </label>
-            )}
-          </div>}
-
-          {formStep === RequestStep.DOCUMENTS && <div className="form-section">
-            <Card className="form-sub-card documents-step-card">
-              <div className="documents-step-header">
-                <span className="form-sub-card-title">{internalSimple ? "Documentos" : "Quase lá! Faltam só os documentos"}</span>
-                {internalSimple && <small>Anexe os comprovantes do tutor. Os pendentes ficam para conferência da equipe.</small>}
-              </div>
-
-              <div className="documents-step-grid">
-                <aside className="documents-photo-column">
-                  <Card className="tw:grid tw:overflow-hidden tw:text-center">
-                    {/* The whole card picks the photo: a click anywhere attaches it, or replaces the one already attached. */}
-                    <button
-                      type="button"
-                      className="tw:grid tw:w-full tw:justify-items-center tw:gap-3 tw:border-0 tw:bg-transparent tw:p-3 tw:text-inherit tw:enabled:hover:bg-card-page tw:focus-visible:outline-2 tw:focus-visible:-outline-offset-2 tw:focus-visible:outline-ui-accent"
-                      disabled={animalPhotoLoading}
-                      aria-label={`${uploadedPhoto ? "Substituir" : "Anexar"} foto do animal`}
-                      onClick={() => animalPhotoInput.current?.click()}
-                    >
-                      {uploadedPhoto?.dataUrl ? (
-                        <img className="tw:max-h-40 tw:w-full tw:rounded-[var(--ui-radius-md)] tw:object-contain" src={uploadedPhoto.dataUrl} alt="Foto do animal" />
-                      ) : <ImagePlus size={22} aria-hidden="true" className="tw:text-ui-accent" />}
-                      <span className="tw:text-sm tw:font-medium" role={animalPhotoLoading ? "status" : undefined}>
-                        {animalPhotoLoading ? "Carregando foto..." : reusedDocuments.animal_photo?.fileName || "Foto do animal"}
-                      </span>
-                      <small className="tw:text-ui-muted">{reusedDocuments.animal_photo ? "Foto reaproveitada" : "Opcional"}</small>
-                    </button>
-                    <input ref={animalPhotoInput} type="file" accept="image/*" hidden onClick={(event) => { event.currentTarget.value = ""; }} onChange={(event) => handleAnimalPhotoFile(event.target.files?.[0])} />
-                    {uploadedPhoto && (
-                      <div className="tw:flex tw:flex-wrap tw:justify-center tw:gap-2 tw:px-3 tw:pb-3">
-                        {uploadedPhoto.dataUrl && <Button variant="outline" onClick={() => setPreviewDocument(uploadedPhoto)}>Ver foto</Button>}
-                        <Button variant="danger" onClick={() => removeDocumentFile("animal_photo")}>Remover foto</Button>
-                      </div>
-                    )}
-                  </Card>
-                  {registeredContext && !contextLoading && <ReusableDocumentChoices candidates={registeredContext.documents.filter((candidate) => candidate.documentId === "animal_photo")} selected={reusedDocuments.animal_photo} onSelect={(candidate) => { animalPhotoGeneration.current += 1; setAnimalPhotoLoading(false); removeDocumentFile("animal_photo"); setReusedDocuments((current) => ({ ...current, animal_photo: candidate })); }} onPreview={setReusedPreview} onRemove={() => setReusedDocuments((current) => removeReusedDocument(current, "animal_photo"))} />}
-                </aside>
-
-                <div className="documents-main-column">
-                  <div className="documents-list-card">
-                    {selectedRequestTypes.length === 0 && (
-                      <div className="doc-empty-note">
-                        <BadgeCheck size={16} />
-                        <span>Nenhum documento obrigatório para este cadastro.</span>
-                      </div>
-                    )}
-                    {selectedTypeDocuments.map((document) => {
-                      const upload = documentUploads[document.id];
-                      const selectedReuse = reusedDocuments[document.id];
-                      return (
-                        <div key={document.id}>
-                        {registeredContext && !contextLoading && <ReusableDocumentChoices candidates={registeredContext.documents.filter((candidate) => candidate.documentId === document.id)} selected={selectedReuse} onSelect={(candidate) => { removeDocumentFile(document.id); setReusedDocuments((current) => ({ ...current, [document.id]: candidate })); }} onPreview={setReusedPreview} onRemove={() => setReusedDocuments((current) => { const next = { ...current }; delete next[document.id]; return next; })} />}
-                        {!selectedReuse && <DocumentScannerUpload
-                          document={document}
-                          upload={upload}
-                          aiActive={aiSettings.active && document.analysisRules?.useAi !== false}
-                          onUpload={(file) => handleDocumentFile(document, file)}
-                          onRemove={() => removeDocumentFile(document.id)}
-                          onPreview={internalSimple ? undefined : setPreviewDocument}
-                        />}
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  {!internalSimple && <div className="doc-declaration">
-                    <p>
-                      <span>Declaração de responsabilidade</span>{" · "}
-                      <button
-                        type="button"
-                        className="tw:rounded-sm tw:border-0 tw:bg-transparent tw:p-0 tw:text-[color:var(--blue)] tw:underline tw:underline-offset-2 tw:hover:no-underline tw:focus-visible:outline-2 tw:focus-visible:outline-offset-2 tw:focus-visible:outline-[color:var(--blue)]"
-                        onClick={() => setDeclarationOpen(true)}
-                      >
-                        Ler
-                      </button>
-                    </p>
-                    <label className={`tw:flex tw:min-h-10 tw:cursor-pointer tw:items-center tw:gap-2 tw:text-sm ${showInvalid("accepted") ? "tw:text-ui-danger" : "tw:text-ui-text"}`}>
-                      <input type="checkbox" className="tw:size-5 tw:shrink-0 tw:accent-ui-accent tw:focus-visible:outline-2 tw:focus-visible:outline-offset-2 tw:focus-visible:outline-ui-accent" aria-invalid={showInvalid("accepted") || undefined} checked={accepted} onChange={(e) => setAccepted(e.target.checked)} />
-                      <span>Li e concordo<span className="required-asterisk">*</span></span>
-                    </label>
-                  </div>}
-                </div>
-              </div>
-            </Card>
-          </div>}
-      </RequestFormLayout>
-      {previewDocument && <DocumentPreviewModal document={previewDocument} onClose={() => setPreviewDocument(null)} external={!internalSimple} />}
-      {declarationOpen && <DeclarationDialog municipalityName={municipality?.name || ""} tutorName={sent.tutor || (currentUser.role === "tutor" ? currentUser.name : "")} onClose={() => setDeclarationOpen(false)} />}
-      {reusedPreview && registeredContext && <ReusableDocumentPreview key={`${reusedPreview.attachmentId}:${reusedPreview.reuseRef.hash}`} animalId={registeredContext.animal.id} candidate={reusedPreview} onClose={() => setReusedPreview(null)} />}
     </>
   );
 }
@@ -2365,7 +1549,7 @@ function AdminDashboard({
                 />
               </div>
             ) : (
-              <NewRequest
+              <ProcedureRequestForm
                 key={`internal-procedure-${selectedMunicipalityId || currentUser.municipalityId || ""}`}
                 createRequest={createRequest}
                 currentUser={currentUser}
@@ -2387,18 +1571,6 @@ function AdminDashboard({
 
     </section>
   );
-}
-
-async function geocodeAddress(addressString, apiKey) {
-  try {
-    const url = `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(addressString)}&key=${encodeURIComponent(apiKey)}`;
-    const res = await fetch(url);
-    const data = await res.json();
-    const loc = data.results?.[0]?.geometry?.location;
-    return loc ? { latitude: String(loc.lat), longitude: String(loc.lng) } : { latitude: "", longitude: "" };
-  } catch {
-    return { latitude: "", longitude: "" };
-  }
 }
 
 function AgendaKindSelector({ value, onChange }: AnyRecord) {
@@ -4950,148 +4122,6 @@ function DocumentButtonPicker({ documents, selectedDocuments, onToggle }: AnyRec
       </div>
     </div>
   );
-}
-
-function DocumentScannerUpload({ document, upload, aiActive, onUpload, onRemove, onPreview }: AnyRecord) {
-  const fileInput = useRef<HTMLInputElement>(null);
-  const documentUsesAi = document.analysisRules?.useAi !== false;
-  const needsReplacement = upload?.status === "attached" && upload?.aiVerdict === "rejected";
-  const statusLabel = needsReplacement ? "Não confirmado" : ({
-    checking: aiActive ? "Em análise" : "Recebendo arquivo",
-    approved: aiActive ? "Aprovado pela análise" : "Aprovado",
-    attached: documentUsesAi ? "Conferência manual" : "Anexado",
-    rejected: aiActive ? "Recusado pela análise" : "Recusado",
-  }[upload?.status] || "Não anexado");
-  const publicMessage = needsReplacement
-    ? "Não parece ser este documento. Envie de novo."
-    : upload?.status === "attached"
-    ? documentUsesAi ? "Recebido. Nossa equipe vai conferir." : ""
-    : upload?.status === "approved"
-    ? "Documento confirmado."
-    : upload?.status === "rejected"
-    ? "Não atende ao que foi pedido. Envie de novo."
-    : upload?.message;
-
-  const statusIcon = needsReplacement ? <AlertCircle size={16} className="doc-status-icon is-err" /> : ({
-    approved: <BadgeCheck size={16} className="doc-status-icon is-ok" />,
-    rejected: <AlertCircle size={16} className="doc-status-icon is-err" />,
-    checking: <RefreshCw size={14} className="doc-status-icon is-spin" />,
-    attached: <Paperclip size={15} className="doc-status-icon is-att" />,
-  }[upload?.status] || <FileText size={15} className="doc-status-icon is-empty" />);
-
-  return (
-    <>
-      <Card as="article" className={`doc-row tw:flex-wrap ${upload?.status || "empty"}${needsReplacement ? " needs-replacement" : ""}`}>
-        <div className="doc-row-icon">{statusIcon}</div>
-        <div className="doc-row-info">
-          <strong>{document.name}{document.required && <span className="doc-required">*</span>}</strong>
-          {upload?.fileName
-            ? <small>{upload.fileName}</small>
-            : <small className="doc-row-hint">{statusLabel}</small>
-          }
-          {publicMessage && <small className="doc-row-msg">{publicMessage}</small>}
-        </div>
-        <div className="tw:ml-auto tw:flex tw:flex-wrap tw:justify-end tw:gap-2">
-          <input ref={fileInput} type="file" hidden accept={(document.accept || []).join(",")} onClick={(event) => { event.currentTarget.value = ""; }} onChange={(event) => onUpload(event.target.files?.[0])} />
-          <Button variant="outline" onClick={() => fileInput.current?.click()} aria-label={`${upload ? "Substituir" : "Anexar"} ${document.name}`}>
-            <Paperclip size={15} aria-hidden="true" />{upload ? "Substituir" : "Anexar"}
-          </Button>
-          {onPreview && upload?.dataUrl && <Button variant="outline" onClick={() => onPreview(upload)} aria-label={`Ver ${document.name}`}>Ver arquivo</Button>}
-          {upload && <Button variant="danger" onClick={onRemove} aria-label={`Remover ${document.name}`}><Trash2 size={14} aria-hidden="true" />Remover</Button>}
-        </div>
-      </Card>
-      {upload?.status === "checking" && upload?.dataUrl && (
-        <DocumentScanningPreview dataUrl={upload.dataUrl} fileType={upload.fileType} />
-      )}
-    </>
-  );
-}
-
-function DocumentScanningPreview({ dataUrl, fileType }: AnyRecord) {
-  const isImage = String(fileType || "").startsWith("image/");
-  return (
-    <div className="doc-scan-preview">
-      <div className="doc-scan-frame">
-        {isImage ? (
-          <img src={dataUrl} alt="Pré-visualização do documento em análise" />
-        ) : (
-          <div className="doc-scan-generic"><FileText size={26} /></div>
-        )}
-        <span className="doc-scan-line" />
-        <span className="doc-scan-marker doc-scan-marker--1" />
-        <span className="doc-scan-marker doc-scan-marker--2" />
-        <span className="doc-scan-marker doc-scan-marker--3" />
-      </div>
-      <p className="doc-scan-caption">Lendo documento e verificando critérios cadastrados…</p>
-    </div>
-  );
-}
-
-async function validateDocumentWithAI(document: AnyRecord, file: File, aiSettings: AnyRecord = initialAiSettings, dataUrl = "", municipalityId = ""): Promise<AnyRecord> {
-  const localResult = await validateDocumentLocally(document, file);
-  if (localResult.status === "rejected" || !aiSettings?.active || document.analysisRules?.useAi === false) return localResult;
-
-  try {
-    return await api.validateDocument({
-      document: {
-        id: document.id,
-        name: document.name,
-        analysisRules: document.analysisRules,
-      },
-      file: {
-        name: file.name,
-        type: file.type,
-        size: file.size,
-        dataUrl,
-      },
-      aiSettings: {
-        active: Boolean(aiSettings.active),
-        provider: aiSettings.provider,
-        model: aiSettings.model,
-      },
-      municipalityId,
-    });
-  } catch (err) {
-    console.error("Erro ao validar documento com IA externa:", err);
-    return {
-      status: "attached",
-      message: "Arquivo anexado para conferência manual.",
-      confidence: null,
-      provider: aiSettings.provider || "IA externa",
-      error: true,
-    };
-  }
-}
-
-function validateDocumentLocally(document: AnyRecord, file: File): Promise<AnyRecord> {
-  return new Promise((resolve) => {
-    const safeDocument = normalizeDocumentType(document);
-    const maxBytes = safeDocument.maxSizeMb * 1024 * 1024;
-
-    if (!safeDocument.accept.includes(file.type)) {
-      resolve({
-        status: "rejected",
-        message: "Recusado: tipo de arquivo diferente do solicitado.",
-        confidence: 0.28,
-      });
-      return;
-    }
-
-    if (file.size > maxBytes) {
-      resolve({
-        status: "rejected",
-        message: `Recusado: arquivo maior que ${safeDocument.maxSizeMb}MB.`,
-        confidence: 0.35,
-      });
-      return;
-    }
-
-    resolve({
-      status: "attached",
-      message: "Arquivo anexado para conferência manual conforme critérios configurados.",
-      confidence: 0,
-    });
-  });
 }
 
 
