@@ -3,13 +3,13 @@ import { pool } from "../db/index.js";
 import { auth } from "../middleware/auth.js";
 import { normalizeCpf, isValidCpf } from "../utils.js";
 import { isInternalUser, pickMunicipalityId } from "../tenant.js";
-import { documentsVisibleToUser } from "../services/documents/document-policy.js";
+import { visibleRequest } from "../services/request-visibility.js";
 import { mine, fromRequest, requestContext, documentContent, confirmMicrochip, animalEndpoint } from "../services/registered-animals/animal-handlers.js";
 import { lockMunicipalSchedule } from "../services/schedule/schedule-lock.js";
 import { insertRequestCreatedNotification } from "../repositories/staff-notifications.js";
 import { nextDocumentNumber } from "../repositories/document-numbers.js";
 import { DocumentSequence } from "../../../shared/document-number-contract.js";
-import { RequestTag, withoutRequestContactCpf } from "../../../shared/request-contract.js";
+import { RequestTag } from "../../../shared/request-contract.js";
 
 const router = Router();
 router.get("/mine", auth, animalEndpoint(mine));
@@ -161,63 +161,67 @@ async function buildAnimalHistory(client, animal, req) {
     occurred_at: record.occurred_at || record.created_at,
   }));
 
-  const requestEntries = requests.map((request) => ({
-    source: "requests",
-    type: request.request_type || "SOLICITACAO",
-    title: request.protocol ? `Solicitacao ${request.protocol}` : "Solicitacao",
-    status: request.status,
-    notes: request.notes,
-    request_id: request.id,
-    protocol: request.protocol,
-    data: {
-      registration: {
-        protocol: request.protocol,
-        request_type: request.request_type,
-        status: request.status,
-        tutor_name: request.tutor_name,
-        tutor_email: request.tutor_email,
-        cpf: request.cpf,
-        phone: request.phone,
-        address: request.address,
-        neighborhood: request.neighborhood,
-        city: request.city,
-        state: request.state,
-        cep: request.cep,
-        animal_name: request.animal_name,
-        animal_microchip: request.animal_microchip,
-        species: request.species,
-        size: request.size,
-        animals: request.animals || [],
-        municipality: request.municipality,
-        municipality_id: request.municipality_id,
+  const requestEntries = requests.map((storedRequest) => {
+    const request = visibleRequest(storedRequest, req.user);
+    const workflow = request.workflow_data || {};
+    return {
+      source: "requests",
+      type: request.request_type || "SOLICITACAO",
+      title: request.protocol ? `Solicitacao ${request.protocol}` : "Solicitacao",
+      status: request.status,
+      notes: request.notes,
+      request_id: request.id,
+      protocol: request.protocol,
+      data: {
+        registration: {
+          protocol: request.protocol,
+          request_type: request.request_type,
+          status: request.status,
+          tutor_name: request.tutor_name,
+          tutor_email: request.tutor_email,
+          cpf: request.cpf,
+          phone: request.phone,
+          address: request.address,
+          neighborhood: request.neighborhood,
+          city: request.city,
+          state: request.state,
+          cep: request.cep,
+          animal_name: request.animal_name,
+          animal_microchip: request.animal_microchip,
+          species: request.species,
+          size: request.size,
+          animals: request.animals || [],
+          municipality: request.municipality,
+          municipality_id: request.municipality_id,
+          schedule_date: request.schedule_date,
+          schedule_location_name: request.schedule_location_name,
+          schedule_address: request.schedule_address,
+          schedule_address_url: request.schedule_address_url,
+          schedule_municipality: request.schedule_municipality,
+          responsible_unit: request.responsible_unit,
+          veterinarian: request.veterinarian,
+          notes: request.notes,
+          documents: request.documents || [],
+          signed_at: request.signed_at,
+          created_at: request.created_at,
+          updated_at: request.updated_at,
+          workflow_data: workflow,
+        },
+        workflow_data: workflow,
+        history: request.history || [],
         schedule_date: request.schedule_date,
         schedule_location_name: request.schedule_location_name,
         schedule_address: request.schedule_address,
-        schedule_address_url: request.schedule_address_url,
-        schedule_municipality: request.schedule_municipality,
         responsible_unit: request.responsible_unit,
         veterinarian: request.veterinarian,
-        notes: request.notes,
-        documents: documentsVisibleToUser(request.documents || [], req.user),
-        signed_at: request.signed_at,
-        created_at: request.created_at,
-        updated_at: request.updated_at,
-        workflow_data: withoutRequestContactCpf(request.workflow_data) || {},
+        death_date: request.death_date,
+        death_cause: request.death_cause,
+        target_tutor_name: request.target_tutor_name,
+        target_tutor_cpf: request.target_tutor_cpf,
       },
-      workflow_data: withoutRequestContactCpf(request.workflow_data) || {},
-      history: request.history || [],
-      schedule_date: request.schedule_date,
-      schedule_location_name: request.schedule_location_name,
-      schedule_address: request.schedule_address,
-      responsible_unit: request.responsible_unit,
-      veterinarian: request.veterinarian,
-      death_date: request.death_date,
-      death_cause: request.death_cause,
-      target_tutor_name: request.target_tutor_name,
-      target_tutor_cpf: request.target_tutor_cpf,
-    },
-    occurred_at: request.created_at || request.updated_at,
-  }));
+      occurred_at: request.created_at || request.updated_at,
+    };
+  });
 
   return [...recordEntries, ...requestEntries].sort(
     (a, b) => new Date(b.occurred_at || 0).getTime() - new Date(a.occurred_at || 0).getTime(),

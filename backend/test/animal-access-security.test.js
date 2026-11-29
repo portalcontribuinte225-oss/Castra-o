@@ -5,7 +5,7 @@ import animalRoutes from "../src/routes/animals.js";
 import { pool } from "../src/db/index.js";
 import { COMPLAINT_PHOTO_IDS } from "../../shared/complaint-photo-contract.js";
 import { DocumentSequence } from "../../shared/document-number-contract.js";
-import { RequestKind } from "../../shared/request-contract.js";
+import { LEGACY_REJECTION_CANCEL_REASON, RequestKind, RequestStatus } from "../../shared/request-contract.js";
 import { StaffNotificationType } from "../../shared/staff-notifications-contract.js";
 import { registerTestSession, resolveTestSession } from "./fixtures/session-user.js";
 import { assertInsertShape } from "./fixtures/insert-shape.js";
@@ -115,6 +115,19 @@ test("animal history hides complaint photos from the owner and retains them for 
   const staff = await consult(STAFF);
   assert.equal(staff.status, 200);
   assert.deepEqual(staff.body.history[0].data.registration.documents, [photo, otherDocument]);
+});
+
+test("animal history presents a stored legacy rejection as rejected in the entry and registration", async (t) => {
+  const priorMovement = { status: RequestStatus.CANCELLED, notes: "Stored decision" };
+  const { request } = await fixture(t, { requestHistory: [{
+    status: RequestStatus.CANCELLED, workflow_data: { cancelReason: LEGACY_REJECTION_CANCEL_REASON }, history: [priorMovement],
+  }] });
+  const response = await request("/consult", { animalId: ANIMAL_ID }, TUTOR);
+  assert.equal(response.status, 200);
+  const [entry] = response.body.history;
+  assert.equal(entry.status, RequestStatus.REJECTED);
+  assert.equal(entry.data.registration.status, RequestStatus.REJECTED);
+  assert.deepEqual(entry.data.history, [priorMovement]);
 });
 
 test("the owner consults an animal by id, including an animal without microchip", async (t) => {

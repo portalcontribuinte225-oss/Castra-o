@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { AccessRequestStatus, AccessRequesterType, accessRequestStatusOf } from "../../../shared/access-request-contract.js";
+import { AccessRequestStatus, AccessRequesterType } from "../../../shared/access-request-contract.js";
 import { formatCnpj } from "../../../shared/cnpj-contract.js";
 import {
   CheckCircle2,
@@ -16,12 +16,14 @@ import { useModalFocus } from "../../components/modal-focus";
 import { configFieldStyle, configTextareaStyle } from "../../components/ui";
 import { buildActionNotice } from "../notifications/notification-results";
 
-export function accessStatusLabel(status = "") {
-  return (
-    { [AccessRequestStatus.PENDING]: "Pendente", [AccessRequestStatus.APPROVED]: "Aprovado", [AccessRequestStatus.REJECTED]: "Indeferido" }[accessRequestStatusOf(status)] ||
-    status ||
-    "Pendente"
-  );
+const statusLabels: Record<string, string> = {
+  [AccessRequestStatus.PENDING]: "Pendente",
+  [AccessRequestStatus.APPROVED]: "Aprovado",
+  [AccessRequestStatus.REJECTED]: "Indeferido",
+};
+
+function accessStatusLabel(status = "") {
+  return statusLabels[status] || status || statusLabels[AccessRequestStatus.PENDING];
 }
 
 // The address in one line: street and number, neighborhood, city / UF and CEP, leaving out what was not given.
@@ -33,7 +35,7 @@ function addressLine(item: AnyRecord) {
 
 function statusTone(status: string) {
   if (status === AccessRequestStatus.APPROVED) return "success";
-  if (accessRequestStatusOf(status) === AccessRequestStatus.REJECTED) return "canceled";
+  if (status === AccessRequestStatus.REJECTED) return "canceled";
   return "pending";
 }
 
@@ -85,13 +87,14 @@ export function AccessRequestsView({
     }
   }, [feedback, reviewing]);
 
-  const pendingCount = accessRequests.filter((item: AnyRecord) => item.status === AccessRequestStatus.PENDING).length;
-  const approvedCount = accessRequests.filter((item: AnyRecord) => item.status === AccessRequestStatus.APPROVED).length;
-  const rejectedCount = accessRequests.filter((item: AnyRecord) => accessRequestStatusOf(item.status) === AccessRequestStatus.REJECTED).length;
+  const statusCounts = new Map<string, number>();
+  for (const { status } of accessRequests) {
+    statusCounts.set(status, (statusCounts.get(status) ?? 0) + 1);
+  }
 
   const filtered = useMemo(() => {
     if (filter === "TODOS") return accessRequests as AnyRecord[];
-    return (accessRequests as AnyRecord[]).filter((item) => accessRequestStatusOf(item.status) === filter);
+    return (accessRequests as AnyRecord[]).filter((item) => item.status === filter);
   }, [accessRequests, filter]);
 
   async function decide(decision: string) {
@@ -138,11 +141,7 @@ export function AccessRequestsView({
 
         <div className="tw:flex tw:flex-wrap tw:gap-2" role="group" aria-label="Filtros de credenciamento">
             {FILTERS.map((item) => {
-              const count =
-                item.id === AccessRequestStatus.PENDING ? pendingCount :
-                item.id === AccessRequestStatus.APPROVED ? approvedCount :
-                item.id === AccessRequestStatus.REJECTED ? rejectedCount :
-                accessRequests.length;
+              const count = item.id === "TODOS" ? accessRequests.length : (statusCounts.get(item.id) ?? 0);
               return (
                 <Button
                   key={item.id}

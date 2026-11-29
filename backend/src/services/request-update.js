@@ -1,4 +1,4 @@
-import { isProcedureRequest, RequestOrigin, RequestStatus, requestStatusOf, withoutRequestContactCpf } from "../../../shared/request-contract.js";
+import { isProcedureRequest, RequestOrigin, RequestStatus, requestStatusOf } from "../../../shared/request-contract.js";
 import { isClosedRequest } from "../../../shared/request-procedure-contract.js";
 import { pool } from "../db/index.js";
 import { appendRequestHistory } from "../repositories/request-history.js";
@@ -18,6 +18,7 @@ import { buildRequestUpdateHistory } from "./request-history.js";
 import { mergeRequestTags, parseRequestUpdate, parseRequestWorkflow } from "./request-input.js";
 import { updateRequestProcedures } from "./request-procedures.js";
 import { mergeProtectedWorkflow } from "./request-submission.js";
+import { visibleRequest } from "./request-visibility.js";
 import { bookingChanged, REQUEST_SCHEDULE_COLUMNS, reserveRequestSchedule } from "./schedule/schedule-booking.js";
 import { recordRequestAssignmentNotification } from "./staff-notification-events.js";
 
@@ -144,8 +145,8 @@ export async function updateRequest(requestId, patch, user) {
   try {
     const response = withDocumentReviewState(request, settings);
     const feedback = await notifyRequestChanges(previous, response, { appendHistory: appendRequestHistory, reviewedDocuments });
-    return { ...response, ...feedback, workflow_data: withoutRequestContactCpf(response.workflow_data) };
+    return { ...visibleRequest(response, user), ...feedback };
   } catch {
-    return { ...request, workflow_data: withoutRequestContactCpf(request.workflow_data), notificationResults: [], notificationDispatchFailed: true };
+    return { ...visibleRequest(request, user), notificationResults: [], notificationDispatchFailed: true };
   }
 }

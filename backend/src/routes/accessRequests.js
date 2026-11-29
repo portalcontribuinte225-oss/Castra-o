@@ -8,7 +8,7 @@ import { logAudit, auditCtx, AUDIT_ACTIONS } from "../services/audit.js";
 import { isValidCpf, isValidPhone, normalizeCpf } from "../utils.js";
 import { isValidCnpj, normalizeCnpj } from "../../../shared/cnpj-contract.js";
 import { accessRequestAddressIssues, normalizeAccessRequestAddress } from "../../../shared/access-request-address-contract.js";
-import { AccessRequestStatus, AccessRequesterDetails, AccessRequesterType, accessRequestStatusOf } from "../../../shared/access-request-contract.js";
+import { AccessRequestStatus, AccessRequesterDetails, AccessRequesterType } from "../../../shared/access-request-contract.js";
 import { RequestStatus } from "../../../shared/request-contract.js";
 import { appendAccessRequestHistory } from "../repositories/request-history.js";
 import { notifyRequestChanges } from "../services/request-change-notifications.js";
@@ -29,6 +29,10 @@ function normalizeType(value = "") {
 
 function temporaryPassword() {
   return crypto.randomBytes(18).toString("base64url");
+}
+
+function accessRequestStatusOf(status) {
+  return status === "RECUSADO" ? AccessRequestStatus.REJECTED : status;
 }
 
 function publicAccessRequest(row = {}) {

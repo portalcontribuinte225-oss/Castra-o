@@ -3,12 +3,13 @@ import { isInternalUser } from "../../tenant.js";
 import {
   CLOSED_WITHOUT_ATTENDANCE, POSITIVE_CLOSURE, ProcedureAction, ProcedureActionErrorCode, REQUESTED_SCHEDULE_KEY, isClosedRequest, resolveRequestProcedures, scheduleFromRequest,
 } from "../../../../shared/request-procedure-contract.js";
-import { RequestStatus, RequestTag, isProcedureRequest, withoutRequestContactCpf } from "../../../../shared/request-contract.js";
+import { RequestStatus, RequestTag, isProcedureRequest } from "../../../../shared/request-contract.js";
 import { loadRequestSettings } from "../../repositories/request-settings.js";
 import { appendRequestHistory } from "../../repositories/request-history.js";
 import { isUuid } from "../../repositories/request-tracking.js";
 import { lockRequestForUpdate } from "../locked-request.js";
 import { notifyRequestChanges } from "../request-change-notifications.js";
+import { visibleRequest } from "../request-visibility.js";
 import { applyProcedureAttendance } from "../registered-animals/animal-transitions.js";
 import { assertMaterializedRequestSize } from "../documents/request-documents.js";
 import { decorateRequestDocuments } from "../documents/document-reviews.js";
@@ -87,9 +88,9 @@ export async function handleProcedureAction(req, res) {
     const notificationFeedback = await notifyRequestChanges(request, saved, {
       appendHistory: appendRequestHistory, procedureAction: input.action, outcomes: result.outcomes,
     });
-    res.json(decorateRequestDocuments({ ...saved, ...notificationFeedback, workflow_data: withoutRequestContactCpf(saved.workflow_data) }, settings));
+    res.json(decorateRequestDocuments({ ...visibleRequest(saved, req.user), ...notificationFeedback }, settings));
   } catch (err) {
-    if (committed) return res.json({ ...saved, workflow_data: withoutRequestContactCpf(saved.workflow_data),
+    if (committed) return res.json({ ...visibleRequest(saved, req.user),
       notificationResults: [], notificationDispatchFailed: true });
     if (client) await client.query("ROLLBACK").catch(() => {});
     const code = Object.values(ProcedureActionErrorCode).includes(err.code) ? err.code : undefined;

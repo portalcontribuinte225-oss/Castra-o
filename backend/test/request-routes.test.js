@@ -8,7 +8,7 @@ import { COMPLAINT_PHOTO_IDS } from "../../shared/complaint-photo-contract.js";
 import { DocumentSequence, documentNumberYear } from "../../shared/document-number-contract.js";
 import { DocumentReviewStatus } from "../../shared/document-reuse-contract.js";
 import { NotificationEvent } from "../../shared/notification-contract.js";
-import { REQUEST_CONTACT_CPF_KEY, RequestKind, RequestOrigin } from "../../shared/request-contract.js";
+import { LEGACY_REJECTION_CANCEL_REASON, REQUEST_CONTACT_CPF_KEY, RequestKind, RequestOrigin, RequestStatus } from "../../shared/request-contract.js";
 import { ProcedureAction } from "../../shared/request-procedure-contract.js";
 import { AnimalTutorship } from "../../shared/request-tutorship-contract.js";
 import { EMAIL_ACTIVE_USES_CONFIG_KEY } from "../../shared/email-contract.js";
@@ -390,6 +390,30 @@ test("the request list retains the reporter's identity for the authenticated com
   const partner = await request({ method: "GET", user: { ...ADMIN, id: "55555555-5555-4555-8555-555555555555", role: "ong" } });
   assert.equal(partner.status, 200);
   for (const field of Object.keys(reporter)) assert.equal(partner.body[0][field], null);
+});
+
+test("the request API returns the effective status of legacy rejections and ordinary cancellations", async (t) => {
+  const existing = { ...pendingRequest(), tutor_id: ADMIN.id, status: RequestStatus.CANCELLED };
+  existing.workflow_data.cancelReason = LEGACY_REJECTION_CANCEL_REASON;
+  const { request, row } = await fixture(t, { existing });
+  const path = `/requests/${REQUEST_ID}`;
+  const tutor = { ...ADMIN, role: "tutor" };
+
+  const listed = await request({ method: "GET", user: tutor });
+  assert.equal(listed.status, 200);
+  assert.equal(listed.body[0].status, RequestStatus.REJECTED);
+  const detail = await request({ method: "GET", path, user: ADMIN });
+  assert.equal(detail.status, 200);
+  assert.equal(detail.body.status, RequestStatus.REJECTED);
+  const edited = await request({ method: "PATCH", path, user: ADMIN, body: { notes: "Reviewed internally" } });
+  assert.equal(edited.status, 200);
+  assert.equal(edited.body.status, RequestStatus.REJECTED);
+  assert.equal(row().status, RequestStatus.CANCELLED);
+
+  row().workflow_data.cancelReason = "Desistência";
+  const cancelled = await request({ method: "GET", path, user: ADMIN });
+  assert.equal(cancelled.status, 200);
+  assert.equal(cancelled.body.status, RequestStatus.CANCELLED);
 });
 
 test("the tutor and accredited partners receive request documents without internal attachments", async (t) => {

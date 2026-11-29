@@ -172,7 +172,7 @@ import {
 } from "./features/request-procedures/request-procedures";
 import { animalRequestTypeIds, combineRequestFees, deriveRequestTypeFields, resolveRequestTypes } from "../shared/request-types-contract.js";
 import { isProcedureRequest, RequestOrigin, RequestStatus } from "../shared/request-contract.js";
-import { AccessRequestStatus, AccessRequesterType, accessRequestStatusOf } from "../shared/access-request-contract.js";
+import { AccessRequestStatus, AccessRequesterType } from "../shared/access-request-contract.js";
 import { isPubliclyTrackableRequest, normalizeRequestProtocol, readAccessLink } from "../shared/request-access-contract.js";
 import { BreedsConfig } from "./features/breeds/breeds-config";
 import { NeighborhoodsConfig } from "./features/neighborhoods/neighborhoods-config";
@@ -1247,7 +1247,7 @@ function normalizeAccessRequest(item: AnyRecord = {}): AnyRecord {
     reviewNote: item.reviewNote || item.review_note || "",
     createdAt: item.createdAt || item.created_at || "",
     reviewedAt: item.reviewedAt || item.reviewed_at || "",
-    status: accessRequestStatusOf(item.status) || AccessRequestStatus.PENDING,
+    status: item.status || AccessRequestStatus.PENDING,
   };
 }
 
@@ -3119,7 +3119,7 @@ function AdminDashboard({
         preferredSchedule: "",
         appointment: "",
         status: item.status === AccessRequestStatus.APPROVED ? RequestStatus.COMPLETED
-          : accessRequestStatusOf(item.status) === AccessRequestStatus.REJECTED ? RequestStatus.REJECTED : RequestStatus.NEW,
+          : item.status === AccessRequestStatus.REJECTED ? RequestStatus.REJECTED : RequestStatus.NEW,
         tags: [],
         rescheduleCount: 0,
       })),

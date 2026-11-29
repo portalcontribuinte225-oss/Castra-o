@@ -1,14 +1,17 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
+import { AccessRequestStatus } from "../../../shared/access-request-contract.js";
 import { AccessRequestsView, AccreditationFeedback, CrReviewModal } from "./access-requests-view";
 
 it("shows the active filter and a native button for each pending accreditation", () => {
   const html = renderToStaticMarkup(<AccessRequestsView accessRequests={[
-    { id: "pending", status: "PENDENTE", organizationName: "Instituto Um" },
-    { id: "approved", status: "APROVADO", organizationName: "Instituto Dois" },
+    { id: "pending", status: AccessRequestStatus.PENDING, organizationName: "Instituto Um" },
+    { id: "approved", status: AccessRequestStatus.APPROVED, organizationName: "Instituto Dois" },
+    { id: "rejected", status: AccessRequestStatus.REJECTED, organizationName: "Instituto Três" },
   ]} />);
 
   expect(html).toMatch(/<button[^>]*aria-pressed="true"[^>]*>Pendentes<span[^>]*>1<\/span>/);
+  expect(html).toMatch(/Indeferidos<span[^>]*>1<\/span>/);
   expect(html).toMatch(/<button[^>]*aria-label="Abrir credenciamento de Instituto Um"/);
   expect(html).not.toContain("Instituto Dois");
   expect(html).not.toContain('role="button"');

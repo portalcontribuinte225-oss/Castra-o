@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import express from "express";
 import accessRequestRoutes from "../src/routes/accessRequests.js";
 import { pool } from "../src/db/index.js";
+import { AccessRequestStatus } from "../../shared/access-request-contract.js";
 import { registerTestSession, resolveTestSession } from "./fixtures/session-user.js";
 
 const MUNICIPALITY = "11111111-1111-4111-8111-111111111111";
@@ -12,14 +13,15 @@ const USER_ID = "44444444-4444-4444-8444-444444444444";
 const ADMIN = { id: USER_ID, role: "admin_municipal", municipalityId: MUNICIPALITY };
 const clientFetch = globalThis.fetch;
 
-async function fixture(t, { collision = false, approved = false } = {}) {
+async function fixture(t, { collision = false, status = AccessRequestStatus.PENDING } = {}) {
   const previous = { query: pool.query, connect: pool.connect, secret: process.env.JWT_SECRET };
   process.env.JWT_SECRET = "access-request-tests-only";
   const calls = [];
   const users = new Map();
+  const approved = status === AccessRequestStatus.APPROVED;
   let row = { id: ID, requester_type: "ONG", responsible_name: "Association", email: "association@example.test",
     responsible_cpf: "52998224725", organization_cnpj: "12ABC34501DE35",
-    municipality_id: MUNICIPALITY, status: approved ? "APROVADO" : "PENDENTE", created_user_id: approved ? USER_ID : null,
+    municipality_id: MUNICIPALITY, status, created_user_id: approved ? USER_ID : null,
     temporary_password: approved ? "legacy-plaintext-never-return" : null, history: [] };
   const query = async (sql, values = []) => {
     const session = resolveTestSession(sql, values, users);
@@ -74,7 +76,7 @@ test("tutor, ONG and protector cannot list or approve credentials", async (t) =>
 });
 
 test("authorized lists never expose old temporary passwords", async (t) => {
-  const { request } = await fixture(t, { approved: true });
+  const { request } = await fixture(t, { status: AccessRequestStatus.APPROVED });
   const response = await request();
   assert.equal(response.status, 200);
   assert.equal(response.body[0].temporary_password, undefined);
@@ -82,6 +84,20 @@ test("authorized lists never expose old temporary passwords", async (t) => {
   assert.equal(response.body[0].responsible_cpf, "52998224725");
   assert.equal(response.body[0].organization_cnpj, "12ABC34501DE35");
   assert.doesNotMatch(JSON.stringify(response.body), /legacy-plaintext/);
+});
+
+test("a legacy accreditation is listed as rejected and another rejection does not resend a notice", async (t) => {
+  const { request, calls } = await fixture(t, { status: "RECUSADO" });
+  const listed = await request();
+  assert.equal(listed.status, 200);
+  assert.equal(listed.body[0].status, AccessRequestStatus.REJECTED);
+  assert.ok(calls.every(({ sql }) => !sql.includes("UPDATE access_requests")));
+
+  const reviewed = await request(`/access/${ID}/review`, { method: "PATCH", body: { status: " recusado " } });
+  assert.equal(reviewed.status, 200);
+  assert.equal(reviewed.body.status, AccessRequestStatus.REJECTED);
+  assert.equal(reviewed.body.notificationResults, undefined);
+  assert.equal(calls.find(({ sql }) => sql.includes("UPDATE access_requests")).values[0], AccessRequestStatus.REJECTED);
 });
 
 test("an internal user from another municipality cannot see or decide on the submission", async (t) => {
