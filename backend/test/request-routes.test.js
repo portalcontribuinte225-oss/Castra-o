@@ -6,6 +6,7 @@ import requestsRouter from "../src/routes/requests.js";
 import { pool } from "../src/db/index.js";
 import { COMPLAINT_PHOTO_IDS } from "../../shared/complaint-photo-contract.js";
 import { DocumentSequence, documentNumberYear } from "../../shared/document-number-contract.js";
+import { DocumentReviewStatus } from "../../shared/document-reuse-contract.js";
 import { NotificationEvent } from "../../shared/notification-contract.js";
 import { REQUEST_CONTACT_CPF_KEY, RequestKind, RequestOrigin } from "../../shared/request-contract.js";
 import { ProcedureAction } from "../../shared/request-procedure-contract.js";
@@ -394,7 +395,7 @@ test("the request list retains the reporter's identity for the authenticated com
 test("the tutor and accredited partners receive request documents without internal attachments", async (t) => {
   const documents = [
     { documentId: "identity", fileName: "identidade.pdf" },
-    { documentId: "flagged", internalEvidence: true },
+    { documentId: "flagged", attachmentId: "stored-evidence", status: DocumentReviewStatus.REJECTED, internalEvidence: true },
     { documentId: "EVIDENCIA-LEGACY" },
     { documentId: "older-evidence", documentName: "Evidência da apuração" },
     { documentId: "requerimento-municipal" },

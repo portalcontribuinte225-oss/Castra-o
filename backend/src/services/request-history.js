@@ -1,7 +1,8 @@
 import { RequestOrigin, RequestStatus, requestStatusOf } from "../../../shared/request-contract.js";
 import { NO_SHOW_CANCEL_REASON } from "../../../shared/notification-contract.js";
 import { CLOSED_WITHOUT_ATTENDANCE, isClosedRequest } from "../../../shared/request-procedure-contract.js";
-import { RequestHistoryCategory } from "../../../shared/request-history-contract.js";
+import { DocumentReviewStatus } from "../../../shared/document-reuse-contract.js";
+import { RequestDocumentHistoryTitle, RequestHistoryCategory } from "../../../shared/request-history-contract.js";
 import { pool } from "../db/index.js";
 import { findRequestHistory, findRequestHistoryActors } from "../repositories/request-history.js";
 import { isUuid } from "../repositories/request-tracking.js";
@@ -39,6 +40,23 @@ function chronology(a, b) {
   if (!a.at) return 1;
   if (!b.at) return -1;
   return a.at < b.at ? -1 : 1;
+}
+
+export function buildRequestUpdateHistory({ status, previousStatus, actorId, historyNote, changesDocuments, reviewedDocuments, documentStage }) {
+  const hasReviews = reviewedDocuments.length > 0;
+  const notes = hasReviews ? reviewedDocuments.map((document) => {
+    const approved = document.status === DocumentReviewStatus.APPROVED;
+    const label = `${document.documentName} · ${approved ? "Deferido" : "Indeferido"}`;
+    return approved ? label : `${label}. ${document.review.note}`;
+  }).join("\n") : historyNote;
+  const statusChanged = status !== previousStatus;
+  if (!notes && !(statusChanged && status === RequestStatus.REJECTED)) return [];
+  return [{
+    status, notes, by: actorId, at: new Date(),
+    ...(changesDocuments ? { category: RequestHistoryCategory.DOCUMENTS } : {}),
+    ...(hasReviews ? { title: RequestDocumentHistoryTitle.REVIEWED, documentStage } : {}),
+    ...(statusChanged ? { previousStatus } : {}),
+  }];
 }
 
 export function buildRequestHistory(request, actors) {

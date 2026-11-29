@@ -4,6 +4,10 @@ import { appointmentNumberOfAnimals, hasStoredProcedures } from "../../../../sha
 import { loadScheduleAvailability } from "../../repositories/schedule-availability.js";
 import { isInternalUser } from "../../tenant.js";
 
+export const REQUEST_SCHEDULE_COLUMNS = Object.freeze([
+  "schedule_date", "schedule_location_name", "schedule_address", "schedule_address_url", "schedule_municipality",
+]);
+
 const fail = (message, status = 409) => { throw Object.assign(new Error(message), { status }); };
 export function availabilityRange(input = {}, now = new Date()) {
   const from = input.from ? scheduleDate(input.from) : scheduleLocalDate(now);

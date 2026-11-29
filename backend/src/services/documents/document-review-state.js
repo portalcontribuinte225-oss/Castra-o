@@ -1,8 +1,9 @@
 import { DocumentReviewStatus, RequestDocumentStage } from "../../../../shared/document-reuse-contract.js";
 import { RequestOrigin, RequestStatus, isProcedureRequest } from "../../../../shared/request-contract.js";
 import { openProcedureSelections, resolveRequestProcedures } from "../../../../shared/request-procedure-contract.js";
-import { isExcludedDocument, requestDocumentDefinitions } from "../documents/document-policy.js";
-import { decorateRequestDocuments } from "../documents/document-reviews.js";
+import { documentError } from "./document-content.js";
+import { isReviewableRequestDocument, requestDocumentDefinitions } from "./document-policy.js";
+import { decorateRequestDocuments } from "./document-reviews.js";
 
 // A document type created after the request was made is not asked of it.
 function configuredBefore(definition, request) {
@@ -15,7 +16,7 @@ function requiredDocumentReviews(settings, request, animals, reviewedDocuments) 
   const definitions = requestDocumentDefinitions(settings, { animals: openProcedureSelections(animals) })
     .filter((definition) => definition.required && configuredBefore(definition, request));
   if (!definitions.length) return [];
-  const documents = (reviewedDocuments || decorateRequestDocuments(request, settings).documents).filter((item) => !isExcludedDocument(item));
+  const documents = (reviewedDocuments || decorateRequestDocuments(request, settings).documents).filter(isReviewableRequestDocument);
   return definitions.map((definition) => {
     const byId = documents.filter((item) => item.documentId === definition.id);
     const matches = byId.length ? byId : documents.filter((item) => item.documentName === definition.name);
@@ -24,8 +25,11 @@ function requiredDocumentReviews(settings, request, animals, reviewedDocuments) 
   });
 }
 
-export function pendingRequiredDocuments(settings, request, animals) {
-  return requiredDocumentReviews(settings, request, animals).filter(({ status }) => status !== DocumentReviewStatus.APPROVED).map(({ name }) => name);
+export function assertRequiredDocumentsApproved(settings, request, animals) {
+  if (request.origin === RequestOrigin.INTERNAL) return;
+  const pending = requiredDocumentReviews(settings, request, animals ?? resolveRequestProcedures(request))
+    .filter(({ status }) => status !== DocumentReviewStatus.APPROVED).map(({ name }) => name);
+  if (pending.length) throw documentError(`Resolva os documentos obrigatórios antes de confirmar a agenda: ${pending.join(", ")}.`, 409);
 }
 
 export function requestDocumentStage(settings, request, reviewedDocuments) {

@@ -1,13 +1,12 @@
-import { isComplaintPhotoId } from "../../../../shared/complaint-photo-contract.js";
 import { DocumentReviewStatus } from "../../../../shared/document-reuse-contract.js";
 import { RequestDocumentHistoryTitle, RequestHistoryCategory } from "../../../../shared/request-history-contract.js";
 import { isClosedRequest } from "../../../../shared/request-procedure-contract.js";
 import { pool } from "../../db/index.js";
 import { sourceRequest } from "../../repositories/registered-animals.js";
 import { loadRequestSettings } from "../../repositories/request-settings.js";
-import { requestDocumentStage } from "../procedure-actions/procedure-documents.js";
+import { requestDocumentStage } from "./document-review-state.js";
 import { assertMaterializedRequestSize, documentError } from "./document-content.js";
-import { isExcludedDocument } from "./document-policy.js";
+import { isReviewableRequestDocument } from "./document-policy.js";
 import { decorateRequestDocuments, reviewDocumentDefinition } from "./document-reviews.js";
 import { createReceivedDocument, definitionsForRequest } from "./request-documents.js";
 
@@ -20,8 +19,8 @@ export async function replaceRequestDocument(requestId, attachmentId, upload, us
     if (isClosedRequest(request)) throw documentError("Esta solicitação já foi encerrada.", 409);
     const settings = await loadRequestSettings(request.municipality_id, client);
     const reviewed = decorateRequestDocuments(request, settings).documents;
-    const index = reviewed.findIndex((document) => document?.attachmentId === attachmentId && document.status === DocumentReviewStatus.REJECTED
-      && !isExcludedDocument(document) && !isComplaintPhotoId(document.documentId));
+    const index = reviewed.findIndex((document) => isReviewableRequestDocument(document)
+      && document.attachmentId === attachmentId && document.status === DocumentReviewStatus.REJECTED);
     if (index === -1) throw documentError("O documento já foi atualizado ou não está disponível para correção.", 409);
 
     const previous = reviewed[index];

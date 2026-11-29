@@ -3,9 +3,9 @@ import { ProcedureStatus, deriveRequestStatus, hasStoredProcedures, holdsSchedul
 import { animalRequestTypeIds } from "../../../../shared/request-types-contract.js";
 import { RequestStatus } from "../../../../shared/request-contract.js";
 import { scheduleDate } from "../../../../shared/schedule-contract.js";
+import { REQUEST_SCHEDULE_COLUMNS } from "../schedule/schedule-booking.js";
 
 const SCHEDULE_WORKFLOW_KEYS = ["scheduleOccurrenceKey", "scheduleSlotTime", "scheduleTime"];
-const SCHEDULE_COLUMNS = ["schedule_date", "schedule_location_name", "schedule_address", "schedule_address_url", "schedule_municipality"];
 const PROCEDURE_WORKFLOW_KEYS = ["procedureScheduleDates", "performedProcedures", "cancelReason", "rejectionReason", "rejectionNote", "previousSchedule"];
 const PROCEDURE_ANIMAL_FIELDS = ["procedures", "prescriptions", "doencas", "alergias", "confirmedMicrochip", "microchip", "hasChip", "microchipStatus"];
 
@@ -101,6 +101,6 @@ export function assertProcedurePatchPreservesState(previous, next) {
   if (!hasStoredProcedures(previous)) return;
   const before = previous.workflow_data || {};
   const after = next.workflow_data || {};
-  if (["status", "request_type", "animal_id", "animal_microchip", ...SCHEDULE_COLUMNS].some((key) => previous[key] !== next[key])
+  if (["status", "request_type", "animal_id", "animal_microchip", ...REQUEST_SCHEDULE_COLUMNS].some((key) => previous[key] !== next[key])
     || [...SCHEDULE_WORKFLOW_KEYS, ...PROCEDURE_WORKFLOW_KEYS].some((key) => !isDeepStrictEqual(before[key], after[key]))) procedureConflict();
 }

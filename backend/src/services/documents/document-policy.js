@@ -53,11 +53,13 @@ export function isExcludedDocument(document) {
     || document.documentName === "Requerimento municipal";
 }
 
+export function isReviewableRequestDocument(document) {
+  return !isExcludedDocument(document) && !isComplaintPhotoId(document.documentId);
+}
+
 export function documentsVisibleToUser(documents, user) {
   if (isInternalUser(user)) return documents;
-  return (Array.isArray(documents) ? documents : []).filter(
-    (document) => !isExcludedDocument(document) && !isComplaintPhotoId(document.documentId),
-  );
+  return (Array.isArray(documents) ? documents : []).filter(isReviewableRequestDocument);
 }
 
 export const PHOTO_DEFINITION = Object.freeze({ id: "animal_photo", name: "Foto de registro animal", required: false,

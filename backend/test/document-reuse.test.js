@@ -10,7 +10,7 @@ import { canonicalDocumentDefinition, documentCriteriaFingerprint, PHOTO_DEFINIT
 import { hasValidDocumentReceipt, signDocumentReceipt } from "../src/services/documents/document-provenance.js";
 import { describeStoredDocument } from "../src/services/documents/stored-document.js";
 import { createReceivedDocument, prepareRequestDocuments } from "../src/services/documents/request-documents.js";
-import { applyDocumentReviews, decorateRequestDocuments } from "../src/services/documents/document-reviews.js";
+import { applyRequestDocumentChanges, decorateRequestDocuments } from "../src/services/documents/document-reviews.js";
 import { catalogReusableDocuments, readReusableDocument } from "../src/services/documents/document-catalog.js";
 import { selectNotificationEvents } from "../src/services/notifications/notification-events.js";
 
@@ -188,15 +188,16 @@ test("complaint photos are kept with the case through staff evidence updates and
   const previous = { ...source, documents: [photo] };
   const context = { previous, user: STAFF, municipalityId: MUNICIPALITY, settings, now: NOW };
   assert.deepEqual(decorateRequestDocuments(previous, settings).documents, [photo]);
-  const documents = await applyDocumentReviews(clientFor([]), {
+  const { documents, reviewedDocuments } = applyRequestDocumentChanges({
     ...context, patch: { documentEvidence: { documentId: "evidencia-staff", dataUrl: PDF } },
   });
   assert.deepEqual(documents[0], photo);
   assert.equal(documents[1].internalEvidence, true);
-  await assert.rejects(() => applyDocumentReviews(clientFor([]), {
+  assert.deepEqual(reviewedDocuments, []);
+  assert.throws(() => applyRequestDocumentChanges({
     ...context, patch: { documentReviews: [{ attachmentId: photo.attachmentId, decision: "approved" }] },
   }), { status: 409 });
-  await assert.rejects(() => applyDocumentReviews(clientFor([]), {
+  assert.throws(() => applyRequestDocumentChanges({
     ...context, patch: { documents: [photo, { documentId: secondId, dataUrl: PNG }] },
   }), { status: 400 });
   const ref = { sourceRequestId: source.id, attachmentId: photo.attachmentId, hash: photo.hash };
@@ -245,34 +246,36 @@ test("foreign owner/municipality, changed hashes, expired/rejected files and req
   await assert.rejects(() => prepareRequestDocuments(clientFor([source]), args({ user: STAFF })), { status: 403 });
 });
 
-test("manual decisions bind actor, bytes and current criteria; body status alone cannot approve", async () => {
+test("manual decisions bind actor, bytes and current criteria; body status alone cannot approve", () => {
   const document = received();
   const previous = { ...row(document), documents: [document], workflow_data: { assignedUserId: STAFF.id } };
-  const unchanged = await applyDocumentReviews(null, { previous, patch: { documents: [{ ...document, status: "approved", review: { reviewedBy: "fake" } }] },
+  const { documents: unchanged, reviewedDocuments: absentReviews } = applyRequestDocumentChanges({ previous, patch: { documents: [{ ...document, status: "approved", review: { reviewedBy: "fake" } }] },
     user: STAFF, municipalityId: MUNICIPALITY, settings: settingsFor(), now: NOW });
   assert.equal(unchanged[0].status, "attached");
-  const reviewed = await applyDocumentReviews(null, { previous, patch: { documentReviews: [{ attachmentId: document.attachmentId, decision: "approved" }] },
+  assert.deepEqual(absentReviews, []);
+  const { documents: reviewed, reviewedDocuments } = applyRequestDocumentChanges({ previous, patch: { documentReviews: [{ attachmentId: document.attachmentId, decision: "approved" }] },
     user: STAFF, municipalityId: MUNICIPALITY, settings: settingsFor(), now: NOW });
+  assert.deepEqual(reviewedDocuments, reviewed);
   assert.equal(reviewed[0].review.reviewedBy, STAFF.id);
   assert.equal(reviewed[0].review.hash, document.hash);
   assert.equal(reviewed[0].review.criteriaFingerprint, documentCriteriaFingerprint(definition()));
   assert.equal(describeStoredDocument(row(reviewed[0]), definition()).status, "approved");
   assert.equal(describeStoredDocument(row(reviewed[0]), definition({ analysisRules: { requiredText: "new" } })).status, "attached");
-  const replacement = await applyDocumentReviews(null, { previous: { ...previous, documents: reviewed },
+  const { documents: replacement } = applyRequestDocumentChanges({ previous: { ...previous, documents: reviewed },
     patch: { documents: [{ ...document, status: "approved", dataUrl: `data:application/pdf;base64,${Buffer.from("%PDF-1.4\nchanged").toString("base64")}` }] },
     user: STAFF, municipalityId: MUNICIPALITY, settings: settingsFor(), now: NOW });
   assert.notEqual(replacement[0].attachmentId, document.attachmentId);
   assert.equal(replacement[0].status, "attached");
   assert.equal(replacement[0].review, undefined);
-  await assert.rejects(() => applyDocumentReviews(null, { previous, patch: { documentReviews: [] }, user: TUTOR, municipalityId: MUNICIPALITY }), { status: 403 });
+  assert.throws(() => applyRequestDocumentChanges({ previous, patch: { documentReviews: [] }, user: TUTOR, municipalityId: MUNICIPALITY }), { status: 403 });
 });
 
-test("reviewing an attachment without a valid receipt keeps its id and signs it without inventing a receipt date", async () => {
+test("reviewing an attachment without a valid receipt keeps its id and signs it without inventing a receipt date", () => {
   const document = { attachmentId: "stored-id", documentId: "identity", dataUrl: PDF, fileName: "old.pdf", status: "approved", receivedAt: "2099-01-01" };
   const previous = { ...row(document), documents: [document], workflow_data: { assignedUserId: STAFF.id } };
   const beforeReview = decorateRequestDocuments(previous, settingsFor());
   assert.equal(beforeReview.documents[0].attachmentId, "stored-id");
-  const [reviewed] = await applyDocumentReviews(null, { previous, patch: { documentReviews: [{ attachmentId: "stored-id", decision: "approved" }] },
+  const { documents: [reviewed] } = applyRequestDocumentChanges({ previous, patch: { documentReviews: [{ attachmentId: "stored-id", decision: "approved" }] },
     user: STAFF, municipalityId: MUNICIPALITY, settings: settingsFor(), now: NOW });
   assert.equal(reviewed.status, "approved");
   assert.equal(reviewed.receivedAt, null);

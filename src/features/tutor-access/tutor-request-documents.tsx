@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { isComplaintPhotoId } from "../../../shared/complaint-photo-contract.js";
 import { DocumentReviewStatus } from "../../../shared/document-reuse-contract.js";
 import type { DocumentReplacementResult } from "../../api";
 import { Button } from "../../components/button";
@@ -42,14 +41,14 @@ export function TutorRequestDocuments({ requestId, documents, canReplace, onRepl
 }) {
   const [selected, setSelected] = useState<AnyRecord | null>(null);
   const [sent, setSent] = useState(false);
-  const visible = documents.filter((document) => document?.attachmentId && Object.prototype.hasOwnProperty.call(documentLabels, document.status)
-    && !document.internalEvidence && !/^(evidencia-|requerimento-)/.test(document.documentId || "") && !isComplaintPhotoId(document.documentId));
-  if (!visible.length) return null;
+  const reviewable = documents.filter((document) => document?.attachmentId
+    && Object.prototype.hasOwnProperty.call(documentLabels, document.status));
+  if (!reviewable.length) return null;
   return <div className="prontuario-section">
     <span className="prontuario-section-label">Documentos</span>
     {sent && <p className="form-success-msg" role="status">Documento enviado para análise.</p>}
     <ul className="tw:m-0 tw:grid tw:list-none tw:gap-2 tw:p-0">
-      {visible.map((document) => <li key={document.attachmentId} className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2">
+      {reviewable.map((document) => <li key={document.attachmentId} className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2">
         <span><strong>{document.documentName || "Documento"}</strong> · {documentLabels[document.status as keyof typeof documentLabels]}</span>
         {canReplace && document.status === DocumentReviewStatus.REJECTED && <Button variant="outline"
           aria-label={`Enviar documento corrigido · ${document.documentName || "Documento"}`}

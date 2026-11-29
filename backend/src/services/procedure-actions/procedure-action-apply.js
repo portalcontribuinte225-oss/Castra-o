@@ -7,7 +7,7 @@ import { procedureGroupScheduleSelection, scheduleDate } from "../../../../share
 import { DocumentSequence } from "../../../../shared/document-number-contract.js";
 import { nextDocumentNumber } from "../../repositories/document-numbers.js";
 import { checkProcedureSchedule } from "../schedule/schedule-booking.js";
-import { pendingRequiredDocuments } from "./procedure-documents.js";
+import { assertRequiredDocumentsApproved } from "../documents/document-review-state.js";
 
 function fail(message, status = 409, code) {
   throw Object.assign(new Error(message), { status, code });
@@ -38,10 +38,7 @@ async function applySchedule(client, { request, animals, input, settings, now, s
   const confirmed = request.status === RequestStatus.SCHEDULED || open.some(({ status }) => status === ProcedureStatus.SCHEDULED);
   if (confirmed && !reschedule) fail("A situação do agendamento mudou. Atualize o processo.");
   requireAssignment(request);
-  if (request.origin !== RequestOrigin.INTERNAL) {
-    const pending = pendingRequiredDocuments(settings, request, animals);
-    if (pending.length) fail(`Resolva os documentos obrigatórios antes de confirmar a agenda: ${pending.join(", ")}.`);
-  }
+  assertRequiredDocumentsApproved(settings, request, animals);
   const previous = distinctProcedureSchedules(animals);
   const booking = { request, animals, now };
   const reservation = confirmed ? null : await checkProcedureSchedule(client, { ...booking, selection: procedureGroupScheduleSelection(previous) });

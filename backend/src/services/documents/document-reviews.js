@@ -3,7 +3,7 @@ import { DocumentReviewStatus, MAX_DOCUMENT_REVIEW_NOTE, MAX_REQUEST_DOCUMENTS }
 import { isClosedRequest } from "../../../../shared/request-procedure-contract.js";
 import { isInternalUser } from "../../tenant.js";
 import { assertMaterializedRequestSize, decodeDocumentContent, documentError } from "./document-content.js";
-import { canonicalDocumentDefinition, documentCriteriaFingerprint, isExcludedDocument } from "./document-policy.js";
+import { canonicalDocumentDefinition, documentCriteriaFingerprint, isExcludedDocument, isReviewableRequestDocument } from "./document-policy.js";
 import { signDocumentReceipt } from "./document-provenance.js";
 import { describeStoredDocument } from "./stored-document.js";
 import { createReceivedDocument, definitionsForRequest } from "./request-documents.js";
@@ -30,7 +30,7 @@ function normalizeExisting(previous, document, definition) {
 export function decorateRequestDocuments(request, settings = {}) {
   const definitions = definitionsForRequest(settings, request);
   return { ...request, documents: (Array.isArray(request.documents) ? request.documents : []).map((document) => {
-    if (isExcludedDocument(document) || isComplaintPhotoId(document?.documentId)) return document;
+    if (!isReviewableRequestDocument(document)) return document;
     try {
       const definition = reviewDocumentDefinition(document, definitions);
       const source = { ...request, document };
@@ -43,9 +43,8 @@ export function decorateRequestDocuments(request, settings = {}) {
   }) };
 }
 
-export async function applyDocumentReviews(_client, { previous, patch, user, municipalityId, settings = {}, now = new Date(),
+export function applyRequestDocumentChanges({ previous, patch, user, municipalityId, settings = {}, now = new Date(),
   assignedUserId = previous.workflow_data?.assignedUserId }) {
-  if (patch.documents === undefined && patch.documentReviews === undefined && patch.documentEvidence === undefined) return undefined;
   if (!isInternalUser(user) || municipalityId !== previous.municipality_id) throw documentError("Revisão não autorizada.", 403);
   const oldDocuments = Array.isArray(previous.documents) ? previous.documents : [];
   const evidence = patch.documentEvidence === undefined ? [] : Array.isArray(patch.documentEvidence) ? patch.documentEvidence : [patch.documentEvidence];
@@ -93,7 +92,7 @@ export async function applyDocumentReviews(_client, { previous, patch, user, mun
     const note = review.decision === DocumentReviewStatus.REJECTED && typeof review.note === "string" ? review.note.trim() : "";
     if (review.decision === DocumentReviewStatus.REJECTED && (!note || note.length > MAX_DOCUMENT_REVIEW_NOTE)) throw documentError(`Informe o que precisa ser corrigido no documento (até ${MAX_DOCUMENT_REVIEW_NOTE} caracteres).`);
     const document = documents.find((item) => item.attachmentId === review.attachmentId);
-    if (!document || isExcludedDocument(document) || isComplaintPhotoId(document.documentId)) throw documentError("O arquivo a revisar não está mais disponível.", 409);
+    if (!isReviewableRequestDocument(document)) throw documentError("O arquivo a revisar não está mais disponível.", 409);
     if (document.status !== DocumentReviewStatus.ATTACHED) throw documentError("Esta versão do documento já foi analisada.", 409);
     if (review.decision === DocumentReviewStatus.APPROVED && !assignedUserId) {
       throw documentError("Atribua um usuário ao processo antes de deferir documentos.", 409);
@@ -106,5 +105,5 @@ export async function applyDocumentReviews(_client, { previous, patch, user, mun
     document.receipt = signDocumentReceipt(document);
   }
   assertMaterializedRequestSize({ ...previous, documents });
-  return documents;
+  return { documents, reviewedDocuments: documents.filter((document) => seenReviews.has(document.attachmentId)) };
 }
