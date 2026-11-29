@@ -1,8 +1,8 @@
 import { DeliveryCode } from "../../../shared/notification-contract.js";
 import {
   WHATSAPP_ACTIVE_TEMPLATES_CONFIG_KEY, WHATSAPP_APPROVED_STATUS, WHATSAPP_TEMPLATE_LINKS_CONFIG_KEY, activateTemplate, activeUseKeys,
-  cleanTemplateIdentity, deactivateTemplate, findTemplateLink, getWhatsappUse, isRetiredWhatsappTemplate, isWhatsappTemplateUsable, noticeStructureReason,
-  normalizeActiveTemplates, normalizeTemplateLinks, recognizeWhatsappTemplate, templateFields, templateLinkIssue, whatsappFieldLabels,
+  cleanTemplateIdentity, deactivateTemplate, findTemplateLink, getWhatsappUse, isRetiredWhatsappTemplate, isWhatsappTemplateUsable,
+  normalizeActiveTemplates, normalizeTemplateLinks, recognizeWhatsappTemplate, templateFields, templateLinkIssue, templateStructureReason, whatsappFieldLabels,
 } from "../../../shared/whatsapp-templates-contract.js";
 import { readWhatsappConfigValue, updateWhatsappConfigValue } from "../repositories/whatsapp-templates.js";
 import { AUDIT_ACTIONS } from "./audit.js";
@@ -41,7 +41,7 @@ export function buildTemplateRows(catalog, active, links = []) {
       category: entry.category,
       label: templateLabel(uses),
       uses,
-      variables: link ? fields.map((field) => whatsappFieldLabels[field]) : first ? [...first.variables] : [],
+      variables: link && entry.category !== "AUTHENTICATION" ? fields.map((field) => whatsappFieldLabels[field]) : first ? [...first.variables] : [],
       reason: uses.length ? "" : reason,
       active: activeUseKeys(active, entry.name, entry.language).length > 0,
       canActivate: uses.length > 0 && entry.status === WHATSAPP_APPROVED_STATUS,
@@ -50,9 +50,8 @@ export function buildTemplateRows(catalog, active, links = []) {
       fields: [...fields],
       bodyText: entry.bodyText,
       bodyVariables: entry.bodyVariables,
-      // Code templates keep the structure Meta gives them, so only the others can be linked to a notice.
-      configurable: entry.category !== "AUTHENTICATION",
-      structureReason: noticeStructureReason(entry),
+      configurable: true,
+      structureReason: templateStructureReason(entry),
     };
   });
   const known = new Set(catalog.templates.map((entry) => `${entry.name}|${entry.language}`));

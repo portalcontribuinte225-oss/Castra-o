@@ -26,12 +26,12 @@ function configured(extra = {}) {
   } });
 }
 
-test("there are eight active notice types and four access messages, with irrelevant uses left out", () => {
-  assert.equal(emailUses.length, 12);
+test("there are eight active notice types and five account messages", () => {
+  assert.equal(emailUses.length, 13);
   assert.equal(emailUses.filter(({ kind }) => kind === EmailUseKind.NOTICE).length, 8);
-  assert.equal(emailUses.filter(({ kind }) => kind === EmailUseKind.ACCESS).length, 4);
+  assert.equal(emailUses.filter(({ kind }) => kind === EmailUseKind.ACCESS).length, 5);
   assert.equal(getEmailUse("initial_password"), null);
-  assert.equal(new Set(emailUses.map(({ key }) => key)).size, 12);
+  assert.equal(new Set(emailUses.map(({ key }) => key)).size, emailUses.length);
   for (const event of Object.values(NotificationEvent)) assert.ok(getEmailUse(event), event);
   assert.equal(getEmailUse(AuthPurpose.VERIFY_PHONE), null);
   assert.deepEqual(emailUses.filter(({ defaultActive }) => defaultActive).map(({ key }) => key), [RESET]);
@@ -56,6 +56,7 @@ test("each EmailJS template lists only the recipient, municipal identity and dat
     [AuthPurpose.VERIFY_EMAIL]: code,
     [AuthPurpose.REQUEST_TRACKING]: code,
     [AuthPurpose.CONTACT_CHANGED]: ["changed_fields"],
+    [AuthPurpose.TUTOR_DATA_UPDATED]: [],
   };
   for (const use of emailUses) {
     assert.deepEqual(use.variables, [...common, ...fields[use.key]], use.key);

@@ -24,6 +24,7 @@ export function previewRequest() {
   return {
     tutor_name: "Maria Silva", protocol: "123/2026", schedule_date: "2026-11-20", schedule_time: "09:00",
     schedule_location_name: "Unidade Veterinária Municipal", schedule_address: "Rua das Flores, 100",
-    animal_name: "Rex", species: "Cão", city: "Município",
+    animal_name: "Rex", species: "Cão", city: "Município", changed_fields: "telefone",
+    document_notice: { document: "Comprovante de residência", documentStatus: "Precisa de correção" },
   };
 }

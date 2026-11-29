@@ -2,6 +2,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ContractState } from "../../../shared/message-quota-contract.js";
+import { AuthPurpose } from "../../../shared/auth-contract.js";
 import { NotificationEvent } from "../../../shared/notification-contract.js";
 import { WhatsappTemplateField } from "../../../shared/whatsapp-templates-contract.js";
 import { useMessageContract, type MessageContract } from "../message-contract/use-message-contract";
@@ -28,7 +29,8 @@ const row = (overrides: Partial<WhatsappTemplateRow> = {}): WhatsappTemplateRow 
   reason: "", active: false, canActivate: true, configured: false, linkedUse: "", fields: ["tutor_name", "schedule_date", "schedule_time", "schedule_location_name"],
   bodyText: "Olá {{1}}, seu atendimento é em {{2}} às {{3}}, no {{4}}.", bodyVariables: 4, configurable: true, structureReason: "", ...overrides,
 });
-const samples = { tutor_name: "Maria Silva", schedule_date: "20/11/2026", schedule_time: "09:00", schedule_location_name: "Unidade Veterinária Municipal", protocol: "123/2026" };
+const samples = { tutor_name: "Maria Silva", schedule_date: "20/11/2026", schedule_time: "09:00", schedule_location_name: "Unidade Veterinária Municipal",
+  protocol: "123/2026", document_status: "Precisa de correção", changed_fields: "telefone" };
 const listOf = (...templates: WhatsappTemplateRow[]): WhatsappTemplateList => ({ syncedAt: "2026-11-15T14:32:00.000Z", templates, fieldSamples: samples });
 const noop = vi.fn();
 const tableProps = { syncing: false, busy: false, readOnly: false, canSync: true, master: false, onSync: noop, onToggle: vi.fn(), onConfigure: vi.fn() };
@@ -174,6 +176,8 @@ describe("template configuration", () => {
     expect(html).toContain('<option value="schedule_confirmed" selected="">Agendamento confirmado</option>');
     expect(html.match(/aria-label="O que vai em \{\{\d\}\}"/g)).toHaveLength(4);
     expect(html).toContain('<option value="schedule_location_name" selected="">Local do atendimento</option>');
+    expect(html).toContain('<option value="schedule_address">Endereço do local</option>');
+    expect(html).not.toContain('value="schedule_address_url"');
     expect(html).toContain("Olá Maria Silva, seu atendimento é em 20/11/2026 às 09:00, no Unidade Veterinária Municipal.");
     expect(html).not.toContain("Escolha o que vai em");
     expect(html).not.toContain("Voltar ao padrão do nome");
@@ -196,15 +200,37 @@ describe("template configuration", () => {
     expect(modal({ bodyText: "" })).toContain("Sincronize os templates para ver o texto.");
   });
 
-  it("offers the notices by their titles, without document notices, and keeps a link and its field mapping editable", () => {
+  it("offers the matching notice titles and keeps only the fields useful to the selected notice", () => {
     const linked = modal({
       name: "castracao_aviso_concluido", configured: true, linkedUse: NotificationEvent.COMPLETED,
       bodyText: "Olá {{1}}, o atendimento do protocolo {{2}} foi concluído.", bodyVariables: 2, fields: ["tutor_name", "protocol"],
     });
     expect(linked).toContain('<option value="schedule_changed">Agendamento alterado</option>');
     expect(linked).toContain('<option value="completed" selected="">Atendimento concluído</option>');
+    expect(linked).toContain('<option value="contact_changed">Contato alterado</option>');
+    expect(linked).toContain('<option value="tutor_data_updated">Dados do tutor alterados</option>');
     expect(linked).toContain("Olá Maria Silva, o atendimento do protocolo 123/2026 foi concluído.");
-    expect(linked).not.toContain("Documentos");
+    expect(linked).not.toContain('value="document_name"');
+    expect(linked).not.toContain('value="notification_message"');
+  });
+
+  it("previews the document result and protocol in their configured positions", () => {
+    const html = modal({ linkedUse: NotificationEvent.DOCUMENTS_REVIEWED, fields: ["tutor_name", "document_status", "protocol"],
+      bodyText: "Olá {{1}}. Resultado: {{2}}. Protocolo: {{3}}.", bodyVariables: 3 });
+    expect(html).toContain("Olá Maria Silva. Resultado: Precisa de correção. Protocolo: 123/2026.");
+    expect(html).toContain('value="document_name"');
+    expect(html).not.toContain('value="schedule_date"');
+  });
+
+  it("lets the master choose the purpose of an authentication template and keeps the code automatic", () => {
+    const html = modal({ category: "AUTHENTICATION", bodyVariables: 1, bodyText: "", uses: [AuthPurpose.REQUEST_TRACKING], fields: [] });
+    expect(html).toContain("Qual código este template envia?");
+    expect(html).toContain('<option value="password_reset">Recuperação de senha</option>');
+    expect(html).toContain('<option value="verify_phone">Confirmação de contato</option>');
+    expect(html).toContain('<option value="request_tracking" selected="">Primeiro acesso</option>');
+    expect(html).not.toContain('value="verify_email"');
+    expect(html).not.toContain("O que vai em cada número");
+    expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*>Salvar<\/button>/);
   });
 });
 

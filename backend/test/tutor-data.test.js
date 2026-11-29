@@ -4,16 +4,19 @@ import bcrypt from "bcryptjs";
 import { authHttpFixture, authUser, AUTH_TEST_MUNICIPALITY as MUNICIPALITY, AUTH_TEST_OTHER_MUNICIPALITY as OTHER } from "./fixtures/auth-http.js";
 import { REQUEST_CONTACT_CPF_KEY, withoutRequestContactCpf } from "../../shared/request-contract.js";
 import { AnimalTutorship } from "../../shared/request-tutorship-contract.js";
+import { AuthPurpose } from "../../shared/auth-contract.js";
+import { EMAIL_ACTIVE_USES_CONFIG_KEY } from "../../shared/email-contract.js";
 
 const REQUEST = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const FINISHED = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const FOREIGN = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 
-async function fixtureWithTutor(t, failAudit = false) {
-  const tutor = authUser({ name: "Maria Silva", profile_phone: "48999990000", address: "Rua Velha, 10", neighborhood: "Centro", city: "Criciúma", state: "SC", cep: "88800000" });
+async function fixtureWithTutor(t, { tutorOverrides, ...options } = {}) {
+  const tutor = authUser({ name: "Maria Silva", profile_phone: "48999990000", address: "Rua Velha, 10", neighborhood: "Centro",
+    city: "Criciúma", state: "SC", cep: "88800000", ...tutorOverrides });
   const analyst = authUser({ role: "analista", email: "staff@example.test", cpf: null });
   const partner = authUser({ role: "ong", email: "partner@example.test", cpf: null });
-  const fixture = await authHttpFixture(t, [tutor, analyst, partner], { failAudit });
+  const fixture = await authHttpFixture(t, [tutor, analyst, partner], options);
   const snapshot = { tutor_name: "Maria Silva", tutor_email: "tutor@example.test", phone: "48999990000", address: "Rua Velha, 10", neighborhood: "Centro", city: "Criciúma", state: "SC", cep: "88800000" };
   fixture.requestRows.push(
     { id: REQUEST, municipality_id: MUNICIPALITY, tutor_id: tutor.id, cpf: tutor.cpf, status: "AGENDADA", ...snapshot, workflow_data: { followUp: { enabled: true, email: "tutor@example.test", phone: "48999990000" } } },
@@ -24,6 +27,12 @@ async function fixtureWithTutor(t, failAudit = false) {
 }
 
 const changes = { name: "Maria Souza", email: "Maria@Example.test", phone: "(48) 98888-7777", address: "Rua Nova, 20", neighborhood: "Pinheirinho", city: "Criciúma", state: "sc", cep: "88801-000" };
+
+const staffNoticeConfig = {
+  emailEnabled: true,
+  tutorOverrides: { email_verified_at: new Date(0) },
+  configs: { [`${EMAIL_ACTIVE_USES_CONFIG_KEY}:${MUNICIPALITY}`]: { active: { [AuthPurpose.TUTOR_DATA_UPDATED]: true } } },
+};
 
 test("the tutor data of a request is read by the staff of the municipality only", async (t) => {
   const { fixture, tutor, analyst, partner, path } = await fixtureWithTutor(t);
@@ -56,6 +65,37 @@ test("saving the tutor data and a typed password updates the account, the open r
   assert.equal(audit.values[2], "TUTOR_DATA_UPDATE"); assert.equal(logged.passwordChanged, true);
   assert.deepEqual(logged.fields, ["name", "email", "phone", "address", "neighborhood", "cep"]);
   assert.equal(JSON.stringify(logged).includes("senha digitada"), false);
+});
+
+test("a staff save sends one notice to the prior verified contact after commit", async (t) => {
+  const { fixture, tutor, analyst, path } = await fixtureWithTutor(t, staffNoticeConfig);
+  const token = fixture.token(analyst);
+  const save = (body) => fixture.request(path(), { method: "PUT", token, body });
+  const { body: current } = await fixture.request(path(), { token });
+  const unchanged = await save(current.tutor);
+  assert.equal(unchanged.status, 200);
+  assert.equal(fixture.messages.length, 0);
+
+  const beforeSave = fixture.calls.length;
+  const saved = await save({ ...changes, version: unchanged.body.tutor.version });
+  assert.equal(saved.status, 200);
+  assert.equal(saved.body.tutor.email, "maria@example.test");
+  assert.equal(fixture.messages.length, 1);
+  const [message] = fixture.messages;
+  assert.equal(message.template_id, `test-${AuthPurpose.TUTOR_DATA_UPDATED}`);
+  assert.equal(message.template_params.to_email, tutor.profile_email);
+  assert.equal(message.template_params.to_name, tutor.name);
+  assert.equal(message.template_params.department_name, "Test Department");
+  assert.equal(Object.hasOwn(message.template_params, "changed_fields"), false);
+  assert.equal(Object.hasOwn(message.template_params, "code"), false);
+
+  const saveCalls = fixture.calls.slice(beforeSave);
+  const committedAt = saveCalls.findIndex(({ sql }) => sql === "COMMIT");
+  const noticeReadAt = saveCalls.findIndex(({ values }) => values[0] === EMAIL_ACTIVE_USES_CONFIG_KEY);
+  assert.ok(committedAt >= 0 && noticeReadAt > committedAt, "the notice must be resolved after the update is committed");
+
+  assert.equal((await save({ ...changes, version: unchanged.body.tutor.version })).status, 409);
+  assert.equal(fixture.messages.length, 1);
 });
 
 test("the citizen edit appears in the linked process and makes any older staff draft stale", async (t) => {
@@ -169,9 +209,10 @@ test("invalid data is refused before anything is written", async (t) => {
 });
 
 test("the change is rolled back when the mandatory audit fails", async (t) => {
-  const { fixture, tutor, analyst, path } = await fixtureWithTutor(t, true);
+  const { fixture, tutor, analyst, path } = await fixtureWithTutor(t, { ...staffNoticeConfig, failAudit: true });
   const result = await fixture.request(path(), { method: "PUT", token: fixture.token(analyst), body: { ...changes, version: 0, password: "senha digitada pelo atendente" } });
   assert.equal(result.status, 500);
   assert.equal(fixture.users.get(tutor.id).password, tutor.password); assert.equal(fixture.users.get(tutor.id).session_version, 0);
   assert.equal(fixture.calls.some(({ sql }) => sql === "ROLLBACK"), true);
+  assert.equal(fixture.messages.length, 0);
 });

@@ -1,4 +1,4 @@
-import { NoticeField, NotificationEvent, NotificationLabel } from "./notification-contract.js";
+import { NoticeField, NotificationEvent, NotificationLabel, noticeDetailFields } from "./notification-contract.js";
 import { AuthPurpose } from "./auth-contract.js";
 
 export const WHATSAPP_ACTIVE_TEMPLATES_CONFIG_KEY = "whatsapp_active_templates";
@@ -31,6 +31,7 @@ export const WhatsappTemplateField = Object.freeze({
   REQUEST_IDENTIFICATION: "request_identification",
   REJECTION_REASON: NoticeField.REJECTION_REASON,
   GUIDANCE: "guidance",
+  CHANGED_FIELDS: "changed_fields",
 });
 
 export const whatsappFieldLabels = Object.freeze({
@@ -51,43 +52,56 @@ export const whatsappFieldLabels = Object.freeze({
   [WhatsappTemplateField.REQUEST_IDENTIFICATION]: "Identificação da solicitação",
   [WhatsappTemplateField.REJECTION_REASON]: "Motivo do indeferimento",
   [WhatsappTemplateField.GUIDANCE]: "Orientação",
+  [WhatsappTemplateField.CHANGED_FIELDS]: "Dados de contato alterados",
 });
 
 export const WhatsappUseKind = Object.freeze({ NOTICE: "notice", ACCESS: "access" });
-export const WhatsappAccessLayout = Object.freeze({ CODE: "code", CONTACT: "contact" });
+export const WhatsappAccessLayout = Object.freeze({ CODE: "code", UTILITY: "utility" });
 
 const field = WhatsappTemplateField;
 const scheduleFields = [field.TUTOR_NAME, field.SCHEDULE_DATE, field.SCHEDULE_TIME, field.SCHEDULE_LOCATION_NAME, field.PROTOCOL];
+const visitFields = [field.SCHEDULE_DATE, field.SCHEDULE_TIME, field.SCHEDULE_LOCATION_NAME];
 const codeVariables = ["Código de verificação"];
 const reminderTemplateName = "lembrete_agendamento_procedimento";
 
+// Named templates keep the position of each field in their approved body. Custom links use the data relevant to the selected notice.
 function notice(key, namePart, fields) {
   return Object.freeze({
     key, kind: WhatsappUseKind.NOTICE, label: NotificationLabel[key], namePart,
     fields: Object.freeze([...fields]), variables: Object.freeze(fields.map((item) => whatsappFieldLabels[item])),
+    availableFields: Object.freeze([field.TUTOR_NAME, field.PROTOCOL, ...noticeDetailFields[key]]),
   });
 }
 
-function access(key, namePart, layout, variables) {
-  return Object.freeze({ key, kind: WhatsappUseKind.ACCESS, label: NotificationLabel[key], namePart, layout, variables: Object.freeze([...variables]) });
+function code(key, namePart) {
+  return Object.freeze({ key, kind: WhatsappUseKind.ACCESS, label: NotificationLabel[key], namePart, layout: WhatsappAccessLayout.CODE,
+    variables: Object.freeze([...codeVariables]), fields: Object.freeze([]), availableFields: Object.freeze([]) });
 }
 
-// The titles and their order are the same in every channel. Notice keys are NotificationEvent values and access keys are
-// AuthPurpose values, so they never collide.
+function accountNotice(key, namePart, availableFields) {
+  return Object.freeze({
+    key, kind: WhatsappUseKind.ACCESS, label: NotificationLabel[key], namePart, layout: WhatsappAccessLayout.UTILITY,
+    fields: Object.freeze([field.TUTOR_NAME]), variables: Object.freeze([whatsappFieldLabels[field.TUTOR_NAME]]),
+    availableFields: Object.freeze(availableFields),
+  });
+}
+
+// Notice keys are NotificationEvent values and access keys are AuthPurpose values.
 export const whatsappUses = Object.freeze([
   notice(NotificationEvent.REQUEST_REGISTERED, "solicitacao_registrada", [field.PROTOCOL, field.NOTIFICATION_MESSAGE]),
   notice(NotificationEvent.DOCUMENTS_REVIEWED, "documentos_analisados", [field.TUTOR_NAME, field.PROTOCOL, field.DOCUMENT_NAME, field.DOCUMENT_STATUS]),
   notice(NotificationEvent.SCHEDULE_CONFIRMED, "agendamento_confirmado", scheduleFields),
   notice(NotificationEvent.SCHEDULE_REMINDER, reminderTemplateName,
-    [field.TUTOR_NAME, field.PROTOCOL, field.SCHEDULE_DATE, field.SCHEDULE_TIME, field.SCHEDULE_LOCATION_NAME]),
+    [field.TUTOR_NAME, field.PROTOCOL, ...visitFields]),
   notice(NotificationEvent.SCHEDULE_CHANGED, "agendamento_alterado", scheduleFields),
   notice(NotificationEvent.NO_SHOW, "nao_comparecimento", [field.TUTOR_NAME, field.SCHEDULE_DATE, field.SCHEDULE_TIME]),
   notice(NotificationEvent.COMPLETED, "atendimento_concluido", [field.PROTOCOL, field.NOTIFICATION_MESSAGE]),
   notice(NotificationEvent.REQUEST_REJECTED, "solicitacao_indeferida", [field.PROTOCOL, field.NOTIFICATION_MESSAGE]),
-  access(AuthPurpose.PASSWORD_RESET, "codigo_recuperacao_senha", WhatsappAccessLayout.CODE, codeVariables),
-  access(AuthPurpose.VERIFY_PHONE, "codigo_confirmacao_contato", WhatsappAccessLayout.CODE, codeVariables),
-  access(AuthPurpose.REQUEST_TRACKING, "codigo_acesso_solicitacao", WhatsappAccessLayout.CODE, codeVariables),
-  access(AuthPurpose.CONTACT_CHANGED, "contato_alterado", WhatsappAccessLayout.CONTACT, [whatsappFieldLabels[field.TUTOR_NAME]]),
+  code(AuthPurpose.PASSWORD_RESET, "codigo_recuperacao_senha"),
+  code(AuthPurpose.VERIFY_PHONE, "codigo_confirmacao_contato"),
+  code(AuthPurpose.REQUEST_TRACKING, "codigo_acesso_solicitacao"),
+  accountNotice(AuthPurpose.CONTACT_CHANGED, "contato_alterado", [field.TUTOR_NAME, field.CHANGED_FIELDS]),
+  accountNotice(AuthPurpose.TUTOR_DATA_UPDATED, "dados_tutor_alterados", [field.TUTOR_NAME]),
 ]);
 
 export function getWhatsappUse(key) {
@@ -112,7 +126,13 @@ function retiredTemplateReason(name) {
 }
 
 const NOTICE_BUTTONS = new Set(["QUICK_REPLY", "PHONE_NUMBER", "URL"]);
-const noticeButtonsReason = (entry) => (entry.buttons.every((button) => NOTICE_BUTTONS.has(button)) ? "" : "Botão com variável ou de código não é suportado.");
+
+function buttonsReason(entry) {
+  if (entry.category === "AUTHENTICATION") {
+    return entry.buttons.length === 1 && entry.buttons[0] === "OTP_COPY_CODE" ? "" : "O template de código precisa do botão de copiar código.";
+  }
+  return entry.buttons.every((button) => NOTICE_BUTTONS.has(button)) ? "" : "Botão com variável ou de código não é suportado.";
+}
 
 function structuralReason(entry) {
   const retired = retiredTemplateReason(entry.name);
@@ -125,36 +145,35 @@ function structuralReason(entry) {
   return "";
 }
 
-function useReason(entry, use) {
-  const expected = use.variables.length;
-  if (entry.bodyVariables !== expected) return `O corpo tem ${entry.bodyVariables} variável(is); o esperado é ${expected}.`;
-  if (use.layout === WhatsappAccessLayout.CODE) {
-    if (entry.category !== "AUTHENTICATION") return "Códigos de acesso precisam ser um template de autenticação.";
-    return entry.buttons.length === 1 && entry.buttons[0] === "OTP_COPY_CODE" ? "" : "O template de código precisa do botão de copiar código.";
-  }
-  if (use.key === AuthPurpose.CONTACT_CHANGED && entry.category !== "UTILITY") return "O aviso de contato alterado precisa ser um template de utilidade.";
-  return noticeButtonsReason(entry);
+function categoryReason(category, use) {
+  if (use.layout === WhatsappAccessLayout.UTILITY && category !== "UTILITY") return "Este aviso precisa de um template de utilidade.";
+  if (use.layout === WhatsappAccessLayout.CODE) return category === "AUTHENTICATION" ? "" : "Códigos de acesso precisam ser um template de autenticação.";
+  return category === "AUTHENTICATION" ? "Escolha uma finalidade de código para este template de autenticação." : "";
 }
 
-// Why a template cannot carry any notice, whatever its name or link: "" when its structure fits.
-export function noticeStructureReason(entry) {
-  const structural = structuralReason(entry);
-  if (structural) return structural;
-  return noticeButtonsReason(entry);
+export function whatsappUsesForCategory(category) {
+  return whatsappUses.filter((use) => !categoryReason(category, use));
+}
+
+export function templateStructureReason(entry, use) {
+  return structuralReason(entry) || (use ? categoryReason(entry.category, use) : "") || buttonsReason(entry);
+}
+
+function variableCountReason(entry, use, fields) {
+  const mapped = fields && use.layout !== WhatsappAccessLayout.CODE;
+  const expected = mapped ? fields.length : use.variables.length;
+  if (entry.bodyVariables === expected) return "";
+  const detail = mapped ? `a configuração tem ${expected}. Configure o template de novo.` : `o esperado é ${expected}.`;
+  return `O corpo tem ${entry.bodyVariables} variável(is); ${detail}`;
 }
 
 // Which uses a catalog entry can serve, judged by its structure and never by its status: the notice of its link when the templates
 // screen configured one, otherwise the notice its name indicates.
 export function recognizeWhatsappTemplate(entry, link = null) {
-  if (link) {
-    const reason = noticeStructureReason(entry)
-      || (link.fields.length === entry.bodyVariables ? "" : `O corpo tem ${entry.bodyVariables} variável(is); a configuração tem ${link.fields.length}. Configure o template de novo.`);
-    return reason ? { uses: [], reason } : { uses: [link.use], reason: "" };
-  }
   const part = parseWhatsappTemplateName(entry?.name);
-  const use = whatsappUses.find(({ namePart }) => namePart === part);
-  if (!use) return { uses: [], reason: retiredTemplateReason(entry?.name) || WHATSAPP_NOT_A_NOTICE_REASON };
-  const reason = structuralReason(entry) || useReason(entry, use);
+  const use = link ? getWhatsappUse(link.use) : whatsappUses.find(({ namePart }) => namePart === part);
+  if (!entry || !use) return { uses: [], reason: retiredTemplateReason(entry?.name) || WHATSAPP_NOT_A_NOTICE_REASON };
+  const reason = templateStructureReason(entry, use) || variableCountReason(entry, use, link?.fields);
   return reason ? { uses: [], reason } : { uses: [use.key], reason: "" };
 }
 
@@ -203,16 +222,22 @@ export function activeUseKeys(active, name, language) {
 }
 
 const knownFields = new Set(Object.values(WhatsappTemplateField));
-export const isWhatsappNoticeUse = (key) => getWhatsappUse(key)?.kind === WhatsappUseKind.NOTICE;
 
-// Stored value: { links: [{ name, language, use, fields }] }. Only links to a notice whose fields are all known survive, one per template.
+function validStoredFields(use, fields) {
+  if (!Array.isArray(fields) || fields.length > WHATSAPP_MAX_VARIABLES) return false;
+  // Keep existing notice positions readable until the municipality edits that link.
+  return use.kind === WhatsappUseKind.NOTICE ? fields.every((field) => knownFields.has(field))
+    : fields.every((field) => use.availableFields.includes(field));
+}
+
+// Stored value: { links: [{ name, language, use, fields }] }, one link per template.
 export function normalizeTemplateLinks(stored) {
   const source = Array.isArray(stored?.links) ? stored.links : [];
   const links = [];
   for (const item of source) {
     const identity = cleanTemplateIdentity(item?.name, item?.language);
-    if (!identity || !isWhatsappNoticeUse(item.use) || !Array.isArray(item.fields) || item.fields.length > WHATSAPP_MAX_VARIABLES) continue;
-    if (!item.fields.every((value) => knownFields.has(value))) continue;
+    const use = getWhatsappUse(item?.use);
+    if (!identity || !use || !validStoredFields(use, item.fields)) continue;
     if (isRetiredWhatsappTemplate(identity.name) || findTemplateLink(links, identity.name, identity.language)) continue;
     links.push({ ...identity, use: item.use, fields: [...item.fields] });
   }
@@ -231,9 +256,10 @@ export function templateFields(useKey, link = null) {
 
 // Why a link cannot be saved for a catalog entry ("" when it can).
 export function templateLinkIssue(entry, use, fields) {
-  if (!isWhatsappNoticeUse(use)) return "Escolha um aviso do sistema.";
-  if (!Array.isArray(fields) || fields.some((value) => !knownFields.has(value))) return "Escolha uma variável do sistema para cada número.";
-  const structural = noticeStructureReason(entry);
+  const selected = getWhatsappUse(use);
+  if (!selected) return "Escolha um aviso do sistema.";
+  const structural = templateStructureReason(entry, selected);
   if (structural) return structural;
-  return fields.length === entry.bodyVariables ? "" : `O template tem ${entry.bodyVariables} variável(is); escolha uma para cada número.`;
+  if (!Array.isArray(fields) || fields.some((value) => !selected.availableFields.includes(value))) return "Escolha uma variável do sistema para cada número.";
+  return variableCountReason(entry, selected, fields);
 }

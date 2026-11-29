@@ -8,7 +8,7 @@ import { DeliveryCode, NotificationEvent } from "../../shared/notification-contr
 import {
   WHATSAPP_ACTIVE_TEMPLATES_CONFIG_KEY, WHATSAPP_CATALOG_CONFIG_KEY, WHATSAPP_TEMPLATE_LINKS_CONFIG_KEY, WhatsappTemplateField, activateTemplate,
   deactivateTemplate, getWhatsappUse, isWhatsappTemplateUsable, normalizeActiveTemplates, normalizeTemplateLinks, parseWhatsappTemplateName,
-  recognizeWhatsappTemplate, templateFields, templateLinkIssue, whatsappUses,
+  recognizeWhatsappTemplate, templateFields, templateLinkIssue, whatsappUses, whatsappUsesForCategory,
 } from "../../shared/whatsapp-templates-contract.js";
 import { buildTemplateRows, resolveActiveTemplate, setWhatsappTemplateActive, setWhatsappTemplateLink } from "../src/services/whatsapp-active-templates.js";
 import { registerTestSession, resolveTestSession } from "./fixtures/session-user.js";
@@ -90,7 +90,7 @@ test("each agenda and completion notice is recognized with the number of variabl
 test("a template serves only the message its name names, with former names left out", () => {
   const former = ["castracao_confirmacao_agendamento", "castracao_reagendamento", "castracao_cancelamento", "castracao_indeferimento",
     "castracao_nao_compareceu", "castracao_confirmacao_cadastro", "castracao_documentos_deferidos", "castracao_documentos_indeferidos",
-    "castracao_documentos_conferidos", "castracao_dados_tutor_alterados"];
+    "castracao_documentos_conferidos"];
   for (const name of former) {
     for (const bodyVariables of [1, 2, 3, 5]) assert.deepEqual(recognizeWhatsappTemplate(entry(name, { bodyVariables })).uses, [], name);
     assert.match(recognizeWhatsappTemplate(entry(name)).reason, /nome não indica/, name);
@@ -141,6 +141,16 @@ test("contact-changed and registered-request templates are recognized by their o
   assert.match(recognizeWhatsappTemplate(entry("castracao_solicitacao_registrada", { bodyVariables: 1 })).reason, /esperado é 2/);
   assert.deepEqual(getWhatsappUse(NotificationEvent.REQUEST_REGISTERED).fields, ["protocol", "notification_message"]);
   assert.deepEqual(recognizeWhatsappTemplate(entry("castracao_senha_inicial", { bodyVariables: 2 })).uses, []);
+});
+
+test("the staff tutor edit template is recognized with the tutor name as its only variable", () => {
+  const template = entry("castracao_dados_tutor_alterados", { bodyVariables: 1, buttons: ["URL"] });
+  const purpose = AuthPurpose.TUTOR_DATA_UPDATED;
+  assert.deepEqual(recognizeWhatsappTemplate(template), { uses: [purpose], reason: "" });
+  assert.deepEqual(templateFields(purpose), [WhatsappTemplateField.TUTOR_NAME]);
+  assert.equal(templateLinkIssue(template, purpose, [WhatsappTemplateField.TUTOR_NAME]), "");
+  assert.match(templateLinkIssue(template, purpose, [WhatsappTemplateField.CHANGED_FIELDS]), /variável/i);
+  assert.match(recognizeWhatsappTemplate({ ...template, category: "MARKETING" }).reason, /utilidade/);
 });
 
 test("only approved templates that keep their structure are usable for a use", () => {
@@ -252,13 +262,14 @@ const LINKS_KEY = WHATSAPP_TEMPLATE_LINKS_CONFIG_KEY;
 const linkFields = [F.SCHEDULE_DATE, F.TUTOR_NAME, F.SCHEDULE_TIME];
 const noShowLink = { name: "castracao_nao_comparecimento", language: "pt_BR", use: NotificationEvent.NO_SHOW, fields: linkFields };
 
-test("a link names a notice and one known field per number; anything else is dropped when it is read", () => {
+test("a link names a use and its body fields; an authentication link keeps the automatic code", () => {
+  const codeLink = { name: "access", language: "pt_BR", use: AuthPurpose.PASSWORD_RESET, fields: [] };
   const invalid = [
     { ...noShowLink }, { ...noShowLink, name: "access", use: AuthPurpose.PASSWORD_RESET }, { ...noShowLink, name: "unknown", use: "unknown" },
     { ...noShowLink, name: "cpf", fields: ["cpf", F.TUTOR_NAME, F.SCHEDULE_TIME] }, { ...noShowLink, name: "text", fields: "tutor_name" },
     { use: NotificationEvent.NO_SHOW, fields: [] }, null,
   ];
-  assert.deepEqual(normalizeTemplateLinks({ links: [noShowLink, ...invalid] }), [noShowLink]);
+  assert.deepEqual(normalizeTemplateLinks({ links: [noShowLink, ...invalid, codeLink] }), [noShowLink, codeLink]);
   assert.deepEqual(normalizeTemplateLinks(null), []);
   assert.deepEqual(templateFields(NotificationEvent.NO_SHOW, noShowLink), linkFields);
   assert.deepEqual(templateFields(NotificationEvent.NO_SHOW), getWhatsappUse(NotificationEvent.NO_SHOW).fields);
@@ -279,7 +290,7 @@ test("a linked template sends the notice of its link whatever its name, while it
   const relinked = { ...noShowLink, use: NotificationEvent.REQUEST_REJECTED };
   assert.equal(isWhatsappTemplateUsable(noShowByOwnName(), NotificationEvent.NO_SHOW, relinked), false, "a link replaces what the name says");
   assert.equal(templateLinkIssue(noShowByOwnName(), NotificationEvent.NO_SHOW, linkFields), "");
-  assert.match(templateLinkIssue(noShowByOwnName(), AuthPurpose.PASSWORD_RESET, linkFields), /aviso/);
+  assert.match(templateLinkIssue(noShowByOwnName(), AuthPurpose.PASSWORD_RESET, linkFields), /autenticação/);
   assert.match(templateLinkIssue(noShowByOwnName(), NotificationEvent.NO_SHOW, ["cpf", F.TUTOR_NAME, F.SCHEDULE_TIME]), /variável do sistema/);
   assert.match(templateLinkIssue(noShowByOwnName(), NotificationEvent.NO_SHOW, linkFields.slice(0, 2)), /tem 3 variável/);
   assert.match(templateLinkIssue(noShowByOwnName({ parameterFormat: "NAMED" }), NotificationEvent.NO_SHOW, linkFields), /Variáveis com nome/);
@@ -297,7 +308,8 @@ test("the list shows a configured template with its notice, fields and text, and
   assert.deepEqual([configured.bodyText, configured.bodyVariables, configured.configurable, configured.structureReason], ["Olá {{1}}, sentimos sua falta em {{2}} às {{3}}.", 3, true, ""]);
   const byName = rows.castracao_agendamento_confirmado;
   assert.deepEqual([byName.configured, byName.linkedUse, byName.fields], [false, "", getWhatsappUse(NotificationEvent.SCHEDULE_CONFIRMED).fields]);
-  assert.equal(rows.castracao_codigo_recuperacao_senha.configurable, false);
+  assert.equal(rows.castracao_codigo_recuperacao_senha.configurable, true);
+  assert.equal(rows.castracao_codigo_recuperacao_senha.structureReason, "");
   const outdated = buildTemplateRows(catalogOf(noShowByOwnName({ bodyVariables: 4 })), {}, [noShowLink])[0];
   assert.deepEqual([outdated.label, outdated.linkedUse, outdated.fields, outdated.canActivate], ["", NotificationEvent.NO_SHOW, linkFields, false]);
   assert.match(outdated.reason, /Configure o template de novo/);
@@ -319,7 +331,7 @@ test("saving a link stores it per municipality, turns the template off only when
   await turnOn("castracao_nao_comparecimento");
   await save(NotificationEvent.NO_SHOW, [F.TUTOR_NAME, F.SCHEDULE_TIME, F.SCHEDULE_DATE]);
   assert.deepEqual(Object.keys(activeOf()), [NotificationEvent.NO_SHOW], "new fields keep it on");
-  await save(NotificationEvent.REQUEST_REJECTED, [F.PROTOCOL, F.NOTIFICATION_MESSAGE, F.TUTOR_NAME]);
+  await save(NotificationEvent.REQUEST_REJECTED, [F.PROTOCOL, F.REJECTION_REASON, F.TUTOR_NAME]);
   assert.deepEqual(activeOf(), {}, "a new notice turns it off");
   const back = await save("");
   assert.deepEqual(linksOf(), { links: [] });
@@ -388,6 +400,41 @@ test("each code template turns on and resolves only its own code", async () => {
   assert.deepEqual(current(), { [AuthPurpose.REQUEST_TRACKING]: access, [AuthPurpose.PASSWORD_RESET]: reset });
   await setActive(access, false);
   assert.deepEqual(current(), { [AuthPurpose.PASSWORD_RESET]: reset });
+});
+
+test("the picker offers every compatible purpose and an authentication link cannot override the code", async () => {
+  const authUses = [AuthPurpose.PASSWORD_RESET, AuthPurpose.VERIFY_PHONE, AuthPurpose.REQUEST_TRACKING];
+  assert.deepEqual(whatsappUsesForCategory("AUTHENTICATION").map(({ key }) => key), authUses);
+  assert.deepEqual(whatsappUsesForCategory("UTILITY").map(({ key }) => key),
+    [...Object.values(NotificationEvent), AuthPurpose.CONTACT_CHANGED, AuthPurpose.TUTOR_DATA_UPDATED]);
+  const entry = authentication({ name: "meu_codigo_de_acesso" });
+  const identity = { name: entry.name, language: entry.language };
+  const municipalityId = "municipality-a";
+  const database = fakeDatabase(withCatalog(municipalityId, [entry]));
+  const save = (use, fields) => setWhatsappTemplateLink({ ...identity, municipalityId, use, fields, database });
+  await assert.rejects(save(NotificationEvent.COMPLETED, []), { status: 400, message: /autenticação/ });
+  await assert.rejects(save(AuthPurpose.VERIFY_EMAIL, []), { status: 400, message: /Escolha um aviso/ });
+  await assert.rejects(save(AuthPurpose.REQUEST_TRACKING, [F.TUTOR_NAME]), { status: 400, message: /variável/ });
+  const saved = await save(AuthPurpose.REQUEST_TRACKING, []);
+  assert.deepEqual(saved.templates[0].variables, ["Código de verificação"]);
+  await setWhatsappTemplateActive({ ...identity, municipalityId, active: true, database });
+  assert.deepEqual(await resolveActiveTemplate(municipalityId, AuthPurpose.REQUEST_TRACKING, database), { ok: true, template: { ...identity, fields: [] } });
+});
+
+test("a static URL button needs no body field and old links retain their existing positions", async () => {
+  const use = NotificationEvent.SCHEDULE_CONFIRMED;
+  const entry = confirmation({ buttons: ["URL"], bodyVariables: 4 });
+  const identity = { name: entry.name, language: entry.language };
+  const legacy = { ...identity, use, fields: [F.TUTOR_NAME, F.SCHEDULE_ADDRESS_URL, F.SCHEDULE_DATE, F.SCHEDULE_TIME] };
+  const fields = [F.TUTOR_NAME, F.SCHEDULE_DATE, F.SCHEDULE_TIME, F.SCHEDULE_ADDRESS];
+  const municipalityId = "municipality-a";
+  const database = fakeDatabase({ ...withCatalog(municipalityId, [entry], { [use]: identity }), [`${LINKS_KEY}:${municipalityId}`]: { links: [legacy] } });
+  assert.equal(getWhatsappUse(use).availableFields.includes(F.SCHEDULE_ADDRESS_URL), false);
+  assert.deepEqual((await resolveActiveTemplate(municipalityId, use, database)).template.fields, legacy.fields);
+  const save = (fields) => setWhatsappTemplateLink({ ...identity, municipalityId, use, fields, database });
+  await assert.rejects(save(legacy.fields), { status: 400, message: /variável/ });
+  await save(fields);
+  assert.deepEqual((await resolveActiveTemplate(municipalityId, use, database)).template.fields, fields);
 });
 
 async function routeFixture(t, initial = {}) {

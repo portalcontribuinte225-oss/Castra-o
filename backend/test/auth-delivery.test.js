@@ -4,6 +4,7 @@ import { deliverAuthMessage } from "../src/services/auth/auth-message-delivery.j
 import { createEmailSender } from "../src/services/email.js";
 import { AuthPurpose } from "../../shared/auth-contract.js";
 import { DeliveryStatus, DeliveryCode, NotificationChannel } from "../../shared/notification-contract.js";
+import { WhatsappTemplateField, templateFields } from "../../shared/whatsapp-templates-contract.js";
 import { clearServerCredentials } from "./fixtures/server-credentials.js";
 
 clearServerCredentials();
@@ -18,7 +19,7 @@ function fixture() {
     channel: NotificationChannel.WHATSAPP, expiresAt: new Date(Date.now() + 600000) };
   const dependencies = {
     loadWhatsappConfig: async (id) => { calls.push(["whatsappConfig", id]); return { active: true, tokenVariable: "WHATSAPP_TOKEN_TEST", phoneNumberId: "number" }; },
-    resolveTemplate: async (id, purpose) => { calls.push(["template", id, purpose]); return { ok: true, template: { name: `whatsapp_${purpose}`, language: "pt_BR" } }; },
+    resolveTemplate: async (id, purpose) => { calls.push(["template", id, purpose]); return { ok: true, template: { name: `whatsapp_${purpose}`, language: "pt_BR", fields: templateFields(purpose) } }; },
     markTemplateStatus: async (...args) => { calls.push(["mark", ...args]); },
     consumeQuota: async (channel, id) => { calls.push(["quota", channel, id]); return { allowed: true }; },
     sendWhatsapp: async (...args) => { calls.push(["whatsapp", ...args]); return { status: DeliveryStatus.SENT }; },
@@ -168,6 +169,42 @@ test("a changed contact is told by the phone chain with e-mail as the reserve", 
   const email = reserve.calls.find(([type]) => type === "email")[1];
   assert.equal(email.use, AuthPurpose.CONTACT_CHANGED);
   assert.deepEqual(email.templateParams, { to_name: "Tutor", municipality_name: "Test Town", changed_fields: "telefone" });
+});
+
+test("the WhatsApp contact alert sends the configured fields in order", async () => {
+  const f = fixture();
+  f.dependencies.resolveTemplate = async () => ({ ok: true, template: { name: "contact", language: "pt_BR",
+    fields: [WhatsappTemplateField.CHANGED_FIELDS, WhatsappTemplateField.TUTOR_NAME] } });
+  const input = { ...f.input, purpose: AuthPurpose.CONTACT_CHANGED, code: undefined, channel: undefined, changedFields: ["telefone"] };
+  assert.deepEqual(await deliverAuthMessage(input, f.dependencies), [{ purpose: input.purpose, channel: NotificationChannel.WHATSAPP, status: DeliveryStatus.SENT }]);
+  assert.deepEqual(f.calls.find(([kind]) => kind === "whatsapp")[3], [
+    { type: "body", parameters: [{ type: "text", text: "telefone" }, { type: "text", text: "Tutor" }] },
+  ]);
+});
+
+test("the staff edit notice sends the tutor name through WhatsApp or falls back to the verified e-mail", async () => {
+  const purpose = AuthPurpose.TUTOR_DATA_UPDATED;
+  const whatsapp = fixture();
+  const input = { ...whatsapp.input, purpose, code: undefined, channel: undefined, expiresAt: undefined };
+  assert.deepEqual(await deliverAuthMessage(input, whatsapp.dependencies), [{ purpose, channel: NotificationChannel.WHATSAPP, status: DeliveryStatus.SENT }]);
+  assert.deepEqual(whatsapp.calls.find(([type]) => type === "whatsapp")[3], [
+    { type: "body", parameters: [{ type: "text", text: "Tutor" }] },
+  ]);
+  assert.equal(whatsapp.calls.some(([type]) => type === "email"), false);
+
+  const email = fixture();
+  email.dependencies.loadWhatsappConfig = async () => ({ active: false });
+  const sms = smsSent(email);
+  const results = await deliverAuthMessage(input, email.dependencies);
+  assert.deepEqual(results.map(({ channel }) => channel), [NotificationChannel.WHATSAPP, NotificationChannel.EMAIL]);
+  assert.deepEqual(sms, []);
+  const sent = email.calls.find(([type]) => type === "email")[1];
+  assert.equal(sent.use, purpose);
+  assert.deepEqual(sent.templateParams, { to_name: "Tutor", municipality_name: "Test Town" });
+
+  const unverified = fixture();
+  assert.deepEqual(await deliverAuthMessage({ ...input, phoneVerified: false, emailVerified: false }, unverified.dependencies), []);
+  assert.deepEqual(unverified.calls, []);
 });
 
 test("a municipal e-mail use that is switched off is skipped with the channel-disabled code and nothing is sent", async () => {

@@ -8,10 +8,12 @@ import { consumeAuthLimit } from "../../repositories/auth-limits.js";
 import { isValidCpf, normalizeCpf } from "../../utils.js";
 import { authError, requireNewPassword } from "./auth-security.js";
 import { normalizeAuthEmail, normalizeAuthPhone } from "./auth-contacts.js";
+import { deliverAuthMessage } from "./auth-message-delivery.js";
+import { AuthPurpose } from "../../../../shared/auth-contract.js";
 import { MOBILE_PHONE_MESSAGE, isMobilePhone } from "../../../../shared/phone-contract.js";
 import { REQUEST_CONTACT_CPF_KEY } from "../../../../shared/request-contract.js";
 import { tutorAddressOf } from "../../../../shared/tutor-address.js";
-import { readTutorDetails } from "./tutor-input.js";
+import { readTutorDetails, TUTOR_EDITABLE_FIELDS } from "./tutor-input.js";
 
 function staffMunicipality(req) {
   if (!isInternalUser(req.user)) throw authError(403, "Operação restrita à equipe de atendimento.");
@@ -97,16 +99,13 @@ async function propagate(client, { tutorId, cpf, requestId, input, municipalityI
     input.city || null, input.state || null, input.cep || null]);
 }
 
-const changedFields = (before, input) => Object.entries({ name: before.name || "", email: before.email || "", phone: before.phone || "", address: before.address || "",
-  neighborhood: before.neighborhood || "", city: before.city || "", state: before.state || "", cep: before.cep || "" })
-  .filter(([key, value]) => value !== input[key]).map(([key]) => key);
+const changedFields = (before, input) => TUTOR_EDITABLE_FIELDS.filter((field) => (before[field] || "") !== input[field]);
 
 async function saveAccount(client, { req, tutor, input, municipalityId }) {
   const account = await findAuthUser(tutor.id, client, true, municipalityId);
   if (!account || account.role !== "tutor" || account.municipality_id !== municipalityId) throw authError(404, "Tutor não encontrado neste município.");
   if (tutor.version !== req.body?.version) throw authError(409, "O cadastro do tutor foi atualizado. Recarregue os dados antes de salvar.");
-  const emailChanged = (tutor.email || "") !== input.email;
-  const phoneChanged = (tutor.phone || "") !== input.phone;
+  const fields = changedFields(tutor, input);
   await client.query("UPDATE users SET name = $2, updated_at = NOW() WHERE id = $1", [tutor.id, input.name]);
   // A contact typed by the staff is valid at once: the tutor does not confirm it, so it counts as verified when it changes.
   await client.query(`UPDATE tutor_profiles SET email = $3, phone = $4, address = $5, neighborhood = $6, city = $7, state = $8, cep = $9,
@@ -115,16 +114,22 @@ async function saveAccount(client, { req, tutor, input, municipalityId }) {
       version = version + 1, updated_at = NOW()
     WHERE user_id = $1 AND municipality_id = $2`,
   [tutor.id, municipalityId, input.email || null, input.phone || null, input.address, input.neighborhood,
-    input.city, input.state, input.cep, emailChanged && Boolean(input.email), phoneChanged && Boolean(input.phone)]);
+    input.city, input.state, input.cep, fields.includes("email") && Boolean(input.email), fields.includes("phone") && Boolean(input.phone)]);
   // The password the staff types is the one the tutor uses from now on: no temporary password, no forced change.
   if (input.password) await savePassword(client, tutor.id, await bcrypt.hash(input.password, 10), false);
   await propagate(client, { tutorId: tutor.id, cpf: tutor.cpf, requestId: req.params.requestId, input, municipalityId });
   await strictAuthAudit(client, { actorId: req.user.id, userId: tutor.id, municipalityId, action: AUDIT_ACTIONS.TUTOR_DATA_UPDATE,
-    changes: { requestId: req.params.requestId, fields: changedFields(tutor, input), passwordChanged: Boolean(input.password) } });
+    changes: { requestId: req.params.requestId, fields, passwordChanged: Boolean(input.password) } });
   const { rows } = await client.query(`SELECT u.id, u.name, p.cpf, p.email, p.phone, p.email_verified_at, p.phone_verified_at,
       p.address, p.neighborhood, p.city, p.state, p.cep, p.version
     FROM users u JOIN tutor_profiles p ON p.user_id = u.id AND p.municipality_id = u.municipality_id WHERE u.id = $1`, [tutor.id]);
-  return publicTutor(client, rows[0], municipalityId);
+  // Address the owner known before the edit, using the contacts verified before the edit.
+  const notice = fields.length || input.password ? {
+    purpose: AuthPurpose.TUTOR_DATA_UPDATED, municipalityId, user: { name: tutor.name },
+    email: tutor.email, emailVerified: Boolean(tutor.email_verified_at),
+    phone: tutor.phone, phoneVerified: Boolean(tutor.phone_verified_at),
+  } : null;
+  return { tutor: await publicTutor(client, rows[0], municipalityId), notice };
 }
 
 async function saveRequestData(client, { req, request, input, municipalityId }) {
@@ -169,11 +174,16 @@ export async function updateRequestTutor(req, res) {
     const { request, tutor } = await findRequestTutor(client, { requestId: req.params.requestId, municipalityId, lock: true });
     if (tutor && tutor.active === false) throw authError(404, "O acesso deste tutor está desativado.");
     if (!tutor && input.password) throw authError(400, "Este tutor ainda não tem acesso ao sistema: não há senha para definir.");
-    if (isRequestContactOnly(request)) return saveRequestContact(client, { req, request, input, municipalityId });
+    if (isRequestContactOnly(request)) return { tutor: await saveRequestContact(client, { req, request, input, municipalityId }) };
     if (!tutor && !request.cpf) throw authError(404, "Tutor não encontrado neste município.");
     if (!input.name) throw authError(400, "Informe o nome do tutor.");
     if (!input.phone) throw authError(400, MOBILE_PHONE_MESSAGE);
-    return tutor ? saveAccount(client, { req, tutor, input, municipalityId }) : saveRequestData(client, { req, request, input, municipalityId });
+    if (tutor) return saveAccount(client, { req, tutor, input, municipalityId });
+    return { tutor: await saveRequestData(client, { req, request, input, municipalityId }) };
   });
-  res.set("Cache-Control", "no-store").json({ tutor: result, passwordChanged: Boolean(input.password) });
+  if (result.notice) {
+    try { await deliverAuthMessage(result.notice); }
+    catch { /* The update is already committed. */ }
+  }
+  res.set("Cache-Control", "no-store").json({ tutor: result.tutor, passwordChanged: Boolean(input.password) });
 }

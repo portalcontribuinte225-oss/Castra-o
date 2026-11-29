@@ -27,6 +27,21 @@ export const NoticeField = Object.freeze({
   REJECTION_REASON: "rejection_reason",
 });
 
+const visitFields = Object.freeze([NoticeField.SCHEDULE_DATE, NoticeField.SCHEDULE_TIME, NoticeField.SCHEDULE_LOCATION_NAME]);
+const appointmentFields = Object.freeze([...visitFields, NoticeField.SCHEDULE_ADDRESS]);
+
+// Request details that can be mapped in both e-mail and WhatsApp templates.
+export const noticeDetailFields = Object.freeze({
+  [NotificationEvent.REQUEST_REGISTERED]: visitFields,
+  [NotificationEvent.DOCUMENTS_REVIEWED]: Object.freeze([NoticeField.DOCUMENT_NAME, NoticeField.DOCUMENT_STATUS]),
+  [NotificationEvent.SCHEDULE_CONFIRMED]: appointmentFields,
+  [NotificationEvent.SCHEDULE_REMINDER]: appointmentFields,
+  [NotificationEvent.SCHEDULE_CHANGED]: appointmentFields,
+  [NotificationEvent.NO_SHOW]: visitFields,
+  [NotificationEvent.COMPLETED]: Object.freeze([]),
+  [NotificationEvent.REQUEST_REJECTED]: Object.freeze([NoticeField.REQUEST_TYPE, NoticeField.REJECTION_REASON]),
+});
+
 export const NotificationLabel = Object.freeze({
   [NotificationEvent.REQUEST_REGISTERED]: "Solicitação registrada",
   [NotificationEvent.DOCUMENTS_REVIEWED]: "Análise de documentos",
@@ -41,6 +56,7 @@ export const NotificationLabel = Object.freeze({
   [AuthPurpose.VERIFY_PHONE]: "Confirmação de contato",
   [AuthPurpose.REQUEST_TRACKING]: "Primeiro acesso",
   [AuthPurpose.CONTACT_CHANGED]: "Contato alterado",
+  [AuthPurpose.TUTOR_DATA_UPDATED]: "Dados do tutor alterados",
 });
 
 // The reason the staff screen stores when the tutor did not come to a scheduled visit; it is what tells a no-show from any other cancellation.

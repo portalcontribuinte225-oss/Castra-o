@@ -1,6 +1,7 @@
 import { AuthCodeAction, AuthPurpose, AUTH_CHALLENGE_SECONDS, isAuthCode } from "../../../../shared/auth-contract.js";
 import { NotificationChannel, DeliveryStatus, DeliveryCode } from "../../../../shared/notification-contract.js";
 import { EmailVariable } from "../../../../shared/email-uses-contract.js";
+import { WhatsappTemplateField } from "../../../../shared/whatsapp-templates-contract.js";
 import { sendEmailTemplate } from "../email.js";
 import { loadEmailIdentityParams } from "../email-identity.js";
 import { resolveEmailTemplate } from "../email-templates.js";
@@ -11,6 +12,7 @@ import { markCatalogTemplateStatus } from "../whatsapp-catalog.js";
 import { sendResolvedTemplate } from "../whatsapp-template-sender.js";
 import { checkAndConsumeQuota } from "../message-quota.js";
 import { deliveryFailure, knownDeliveryCode } from "../notifications/delivery-result.js";
+import { buildBodyComponents } from "../notifications/whatsapp-template-parameters.js";
 import { isGlobalUser } from "../../tenant.js";
 import { sendSmsUse } from "../sms-integration-settings.js";
 
@@ -42,9 +44,12 @@ function changedFieldsText(input) {
   return Array.isArray(input.changedFields) ? input.changedFields.join(", ") : "";
 }
 
-function whatsappComponents(input) {
-  if (input.purpose === AuthPurpose.CONTACT_CHANGED) {
-    return [{ type: "body", parameters: [{ type: "text", text: input.user?.name || "Tutor" }] }];
+function whatsappComponents(input, fields) {
+  if (!Object.hasOwn(AuthCodeAction, input.purpose)) {
+    return buildBodyComponents(fields, {
+      [WhatsappTemplateField.TUTOR_NAME]: input.user?.name || "Tutor",
+      [WhatsappTemplateField.CHANGED_FIELDS]: changedFieldsText(input),
+    });
   }
   return [
     { type: "body", parameters: [{ type: "text", text: input.code }] },
@@ -64,7 +69,7 @@ async function tryWhatsapp(input, dependencies) {
   if (!(await dependencies.consumeQuota(channel, input.municipalityId)).allowed) return unavailable(input.purpose, channel, DeliveryCode.QUOTA_UNAVAILABLE);
   if (isCodeExpired(input)) return unavailable(input.purpose, channel, DeliveryCode.PREPARATION_FAILED);
   const sent = await sendResolvedTemplate(
-    { municipalityId: input.municipalityId, runtime, template: resolved.template, phone: input.phone, components: whatsappComponents(input) }, dependencies,
+    { municipalityId: input.municipalityId, runtime, template: resolved.template, phone: input.phone, components: whatsappComponents(input, resolved.template.fields) }, dependencies,
   );
   return safeResult(input.purpose, channel, sent);
 }
@@ -79,9 +84,12 @@ async function tryEmail(input, dependencies, { platform = false } = {}) {
   if (municipalityId && !(await dependencies.consumeQuota(NotificationChannel.EMAIL, municipalityId)).allowed) {
     return unavailable(input.purpose, NotificationChannel.EMAIL, DeliveryCode.QUOTA_UNAVAILABLE);
   }
-  const fields = input.purpose === AuthPurpose.CONTACT_CHANGED
-    ? { [EmailVariable.CHANGED_FIELDS]: changedFieldsText(input) }
-    : { [EmailVariable.CODE]: input.code, [EmailVariable.VALIDITY_MINUTES]: codeMinutes(input.expiresAt) };
+  const fields = {};
+  if (input.purpose === AuthPurpose.CONTACT_CHANGED) fields[EmailVariable.CHANGED_FIELDS] = changedFieldsText(input);
+  if (Object.hasOwn(AuthCodeAction, input.purpose)) {
+    fields[EmailVariable.CODE] = input.code;
+    fields[EmailVariable.VALIDITY_MINUTES] = codeMinutes(input.expiresAt);
+  }
   const sent = await dependencies.sendEmail({
     toEmail: input.email,
     use: input.purpose,
@@ -107,7 +115,7 @@ async function tryPhone(input, dependencies) {
   const results = [];
   try { results.push(await tryWhatsapp(input, dependencies)); }
   catch { results.push({ purpose: input.purpose, channel: NotificationChannel.WHATSAPP, ...deliveryFailure(DeliveryStatus.FAILED, DeliveryCode.PREPARATION_FAILED) }); }
-  if (results[0].status === DeliveryStatus.SENT) return results;
+  if (results[0].status === DeliveryStatus.SENT || input.purpose === AuthPurpose.TUTOR_DATA_UPDATED) return results;
   try {
     const sms = await trySms(input, dependencies);
     if (sms) results.push(sms);
