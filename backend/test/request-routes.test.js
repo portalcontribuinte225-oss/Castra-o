@@ -391,6 +391,34 @@ test("the request list retains the reporter's identity for the authenticated com
   for (const field of Object.keys(reporter)) assert.equal(partner.body[0][field], null);
 });
 
+test("the tutor and accredited partners receive request documents without internal attachments", async (t) => {
+  const documents = [
+    { documentId: "identity", fileName: "identidade.pdf" },
+    { documentId: "flagged", internalEvidence: true },
+    { documentId: "EVIDENCIA-LEGACY" },
+    { documentId: "older-evidence", documentName: "Evidência da apuração" },
+    { documentId: "requerimento-municipal" },
+    { documentId: "older-form", documentName: "Requerimento municipal" },
+    { documentId: COMPLAINT_PHOTO_IDS[0] },
+  ];
+  const existing = { ...pendingRequest(), tutor_id: ADMIN.id, documents };
+  const { request } = await fixture(t, { existing });
+
+  for (const role of ["tutor", "ong"]) {
+    const response = await request({ method: "GET", user: { ...ADMIN, role } });
+    assert.equal(response.status, 200);
+    assert.deepEqual(response.body[0].documents.map((document) => document.documentId), ["identity"]);
+  }
+
+  const ids = documents.map((document) => document.documentId);
+  const list = await request({ method: "GET", user: ADMIN });
+  assert.equal(list.status, 200);
+  assert.deepEqual(list.body[0].documents.map((document) => document.documentId), ids);
+  const detail = await request({ method: "GET", path: `/requests/${REQUEST_ID}`, user: ADMIN });
+  assert.equal(detail.status, 200);
+  assert.deepEqual(detail.body.documents.map((document) => document.documentId), ids);
+});
+
 test("invalid complaint photo content rolls back the request before storing its documents", async (t) => {
   const { request, stats } = await fixture(t);
   const response = await request({ body: { municipalityId: MUNICIPALITY_ID, request_type: RequestKind.COMPLAINT,

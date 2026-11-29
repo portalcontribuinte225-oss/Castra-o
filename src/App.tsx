@@ -3462,6 +3462,10 @@ function AdoptionView({
   const [adoptionViewMode, setAdoptionViewMode] = useState("grid");
   const [editingAnimalId, setEditingAnimalId] = useState(null);
   const [selectedAdoptionAnimal, setSelectedAdoptionAnimal] = useState<AnyRecord | null>(null);
+  const [isLoadingInterests, setIsLoadingInterests] = useState(false);
+  const [isRemovingInterest, setIsRemovingInterest] = useState(false);
+  const [interestsError, setInterestsError] = useState("");
+  const interestsRequest = useRef<{ animalId: string; controller: AbortController } | null>(null);
   const emptyAdoptionModalForm = {
     name: "", cpf: "", cep: "", address: "", neighborhood: "", city: "", state: "", email: "", phone: "",
     procedimentos: "", adopted_at: new Date().toISOString().slice(0, 10),
@@ -3486,6 +3490,7 @@ function AdoptionView({
   useModalFocus(drawerLayer, Boolean(selectedAdoptionAnimal), drawerTrigger.current);
   useModalFocus(editorLayer, canManageAdoptions && isFormOpen, editorTrigger.current);
   useModalFocus(confirmLayer, Boolean(adoptionConfirmModal), confirmTrigger.current);
+  useEffect(() => () => interestsRequest.current?.controller.abort(), []);
   const availableAnimals = adoptionAnimals.filter((animal) => !animal.status || animal.status === ADOPTION_STATUS_AVAILABLE);
   const inProgressAnimals = adoptionAnimals.filter((animal) => animal.status === ADOPTION_STATUS_IN_PROGRESS);
   const adoptedAnimals = adoptionAnimals.filter((animal) => animal.status === ADOPTION_STATUS_ADOPTED);
@@ -3547,12 +3552,34 @@ function AdoptionView({
     });
   }
 
-  function showAdoptionDrawer(animal: AnyRecord, trigger: HTMLButtonElement) {
+  async function showAdoptionDrawer(animal: AnyRecord, trigger: HTMLButtonElement) {
+    interestsRequest.current?.controller.abort();
     drawerTrigger.current = trigger;
-    setSelectedAdoptionAnimal(animal);
+    setSelectedAdoptionAnimal(canManageAdoptions ? { ...animal, interests: [] } : animal);
+    setInterestsError("");
+    setIsLoadingInterests(canManageAdoptions);
+    if (!canManageAdoptions) return;
+
+    const controller = new AbortController();
+    interestsRequest.current = { animalId: animal.id, controller };
+    try {
+      const interests = await api.getInterests(animal.id, controller.signal);
+      if (!controller.signal.aborted) {
+        setSelectedAdoptionAnimal((current) => current && current.id === animal.id ? { ...current, interests } : current);
+      }
+    } catch {
+      if (!controller.signal.aborted) setInterestsError("Não foi possível carregar os interessados.");
+    } finally {
+      if (!controller.signal.aborted) {
+        interestsRequest.current = null;
+        setIsLoadingInterests(false);
+      }
+    }
   }
 
   function closeAdoptionDrawer() {
+    interestsRequest.current?.controller.abort();
+    interestsRequest.current = null;
     restoreAvailableAdoptionFocus(drawerTrigger.current);
     setSelectedAdoptionAnimal(null);
   }
@@ -3703,7 +3730,7 @@ function AdoptionView({
       const updated = await api.updateAdoption(animal.id, patch);
       const normalized = normalizeAdoptionAnimal(updated);
       setAdoptionAnimals((current) => current.map((item) => item.id === animal.id ? { ...item, ...normalized } : item));
-      setSelectedAdoptionAnimal((current) => current && current.id === animal.id ? { ...current, ...normalized } : current);
+      setSelectedAdoptionAnimal((current) => current && current.id === animal.id ? { ...current, ...normalized, interests: current.interests } : current);
     } catch (err) {
       console.error("Erro ao atualizar status:", err);
     }
@@ -3719,24 +3746,25 @@ function AdoptionView({
     }
   }
 
-  async function openInterestsModal(animal: AnyRecord, trigger: HTMLButtonElement) {
+  async function removeInterest(animalId: string, interestId: string) {
+    if (isLoadingInterests || isRemovingInterest) return;
+    const trigger = drawerTrigger.current;
+    setIsRemovingInterest(true);
+    setInterestsError("");
     try {
-      const list = await api.getInterests(animal.id);
-      showAdoptionDrawer({ ...animal, interests: list }, trigger);
-    } catch (err) {
-      console.error("Erro ao carregar interessados:", err);
-      showAdoptionDrawer(animal, trigger);
-    }
-  }
-
-  async function removeInterest(animalId, index) {
-    try {
-      const updated = await api.removeInterest(animalId, index);
+      const updated = await api.removeInterest(animalId, interestId);
       const normalized = normalizeAdoptionAnimal(updated);
+      if (interestsRequest.current?.animalId === animalId) {
+        interestsRequest.current.controller.abort();
+        interestsRequest.current = null;
+        setIsLoadingInterests(false);
+      }
       setAdoptionAnimals((current) => current.map((a) => a.id === animalId ? normalized : a));
       setSelectedAdoptionAnimal((current) => current && current.id === animalId ? { ...current, ...normalized } : current);
-    } catch (err) {
-      console.error("Erro ao remover interesse:", err);
+    } catch {
+      if (drawerTrigger.current === trigger) setInterestsError("Não foi possível remover o interesse.");
+    } finally {
+      setIsRemovingInterest(false);
     }
   }
 
@@ -3783,7 +3811,7 @@ function AdoptionView({
       const updated = await api.updateAdoption(adoptionConfirmModal.id, patch);
       const normalized = normalizeAdoptionAnimal(updated);
       setAdoptionAnimals((current) => current.map((item) => item.id === adoptionConfirmModal.id ? { ...item, ...normalized } : item));
-      setSelectedAdoptionAnimal((current) => current && current.id === adoptionConfirmModal.id ? { ...current, ...normalized } : current);
+      setSelectedAdoptionAnimal((current) => current && current.id === adoptionConfirmModal.id ? { ...current, ...normalized, interests: current.interests } : current);
       restoreAvailableAdoptionFocus(confirmTrigger.current);
       setAdoptionConfirmModal(null);
     } catch (err) {
@@ -3861,7 +3889,7 @@ function AdoptionView({
                           <button
                             type="button"
                             className={`${adoptionPhotoControlStyle} tw:left-2 tw:hover:bg-slate-900/65`}
-                            onClick={(event) => openInterestsModal(animal, event.currentTarget)}
+                            onClick={(event) => showAdoptionDrawer(animal, event.currentTarget)}
                             title="Interessados"
                             aria-label={`Interessados em ${displayName}: ${interestCount}`}
                           >
@@ -3932,6 +3960,7 @@ function AdoptionView({
       {selectedAdoptionAnimal && (() => {
         const statusView = getAdoptionStatusView(selectedAdoptionAnimal);
         const interestList = getAdoptionInterestList(selectedAdoptionAnimal);
+        const interestCount = isLoadingInterests || (interestsError && !interestList.length) ? null : interestList.length;
         const daysInProgram = getAdoptionDaysInProgram(selectedAdoptionAnimal);
         const displayName = selectedAdoptionAnimal.name || selectedAdoptionAnimal.animal_name || "Animal";
         return (
@@ -3949,7 +3978,7 @@ function AdoptionView({
                 <h2>{displayName}</h2>
                 <p>{[selectedAdoptionAnimal.species, selectedAdoptionAnimal.sex, selectedAdoptionAnimal.age].filter(Boolean).join(" - ") || "Dados básicos não informados"}</p>
                 <div className="adoption-drawer-facts">
-                  <Card className="tw:min-w-0 tw:px-3 tw:py-2"><small>Interesses</small><strong>{interestList.length}</strong></Card>
+                  <Card className="tw:min-w-0 tw:px-3 tw:py-2"><small>Interesses</small><strong>{interestCount ?? "—"}</strong></Card>
                   <Card className="tw:min-w-0 tw:px-3 tw:py-2"><small>No programa</small><strong>{daysInProgram !== null ? `${daysInProgram} dias` : "--"}</strong></Card>
                   <Card className="tw:min-w-0 tw:px-3 tw:py-2"><small>Microchip</small><strong>{selectedAdoptionAnimal.animal_microchip || selectedAdoptionAnimal.microchip || "--"}</strong></Card>
                   <Card className="tw:min-w-0 tw:px-3 tw:py-2"><small>Status</small><strong>{statusView.label}</strong></Card>
@@ -3963,17 +3992,19 @@ function AdoptionView({
                 <div className="adoption-drawer-section">
                   <div className="adoption-drawer-section-header">
                     <h3>Interessados</h3>
-                    <span>{interestList.length}</span>
+                    {interestCount !== null && <span>{interestCount}</span>}
                   </div>
                   <div className="adoption-drawer-interests">
-                    {interestList.length === 0 && <p role="status">Nenhum interessado ainda.</p>}
-                    {interestList.map((item, index) => (
-                      <Card className="adoption-drawer-interest" key={`${item.name || "interest"}-${index}`}>
+                    {isLoadingInterests && <p role="status">Carregando interessados...</p>}
+                    {interestsError && <p className="form-error" role="alert">{interestsError}</p>}
+                    {interestCount === 0 && <p role="status">Nenhum interessado ainda.</p>}
+                    {interestList.map((item) => (
+                      <Card className="adoption-drawer-interest" key={item.id}>
                         <strong>{item.name || "Interessado"}</strong>
                         <span>{item.phone || "Telefone não informado"}</span>
                         {item.visit_date && <small>Visita: {formatAdoptionDate(item.visit_date)}</small>}
                         {canManageAdoptions && (
-                          <Button variant="danger" className="tw:mt-1 tw:justify-self-start" onClick={() => removeInterest(selectedAdoptionAnimal.id, index)}>
+                          <Button variant="danger" className="tw:mt-1 tw:justify-self-start" disabled={isLoadingInterests || isRemovingInterest} onClick={() => removeInterest(selectedAdoptionAnimal.id, item.id)}>
                             Remover
                           </Button>
                         )}

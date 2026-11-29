@@ -231,8 +231,8 @@ export const api = {
   updateAdoption: (id, body) => request("PATCH", `/adoptions/${id}`, body),
   deleteAdoption: (id) => request("DELETE", `/adoptions/${id}`),
   registerInterest: (id, body, municipalityId) => request("POST", `/adoptions/${id}/interest`, { ...body, municipalityId }),
-  getInterests: (id) => request("GET", `/adoptions/${id}/interests`),
-  removeInterest: (id, index) => request("DELETE", `/adoptions/${id}/interest/${index}`),
+  getInterests: (id: string, signal?: AbortSignal) => request("GET", `/adoptions/${id}/interests`, undefined, "json", { signal }),
+  removeInterest: (id: string, interestId: string) => request("DELETE", `/adoptions/${id}/interest/${interestId}`),
 
   getAccessRequests: () => request("GET", "/access-requests"),
   createAccessRequest: (body) => request("POST", "/access-requests", body),

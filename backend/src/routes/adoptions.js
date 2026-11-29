@@ -1,8 +1,11 @@
 import { Router } from "express";
 import { pool } from "../db/index.js";
 import { auth, optionalAuth, requireRole } from "../middleware/auth.js";
+import { findAdoption } from "../repositories/adoptions.js";
+import { isUuid } from "../repositories/request-tracking.js";
 import { normalizeCpf, isValidCpf, isValidPhone } from "../utils.js";
 import { isGlobalUser, pickMunicipalityId, requireMunicipality } from "../tenant.js";
+import { addAdoptionInterest, listAdoptionInterests, removeAdoptionInterest } from "../services/adoption-interests.js";
 import { ADOPTION_OPERATOR_ROLES, canManageAdoptions, publicAdoption } from "../services/adoption-public-view.js";
 import { MAX_ADOPTION_PHOTO_BYTES } from "../../../shared/adoption-contract.js";
 import { addressWithNumber } from "../../../shared/tutor-address.js";
@@ -196,89 +199,58 @@ router.post("/", auth, requireAdoptionOperator, async (req, res) => {
        RETURNING *`,
       [animal_name, species, sex, age, description, JSON.stringify(health || []), selectedPhoto, JSON.stringify(safePhotos), safeMainPhotoIndex, municipalityId, req.user.id],
     );
-    const { rows: enriched } = await pool.query(
-      `SELECT a.*, u.name AS created_by_name, u.role AS created_by_role
-       FROM adoptions a
-       LEFT JOIN users u ON u.id = a.created_by
-       WHERE a.id = $1`,
-      [rows[0].id],
-    );
-    res.status(201).json(enriched[0] || rows[0]);
+    const adoption = await findAdoption({ adoptionId: rows[0].id, municipalityId });
+    res.status(201).json(adoption ?? rows[0]);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
+function interestScope(req) {
+  const municipalityId = pickMunicipalityId(req);
+  return {
+    adoptionId: req.params.id,
+    municipalityId: req.user && !isGlobalUser(req.user) ? municipalityId : municipalityId ?? undefined,
+  };
+}
+
 router.post("/:id/interest", optionalAuth, async (req, res) => {
-  const { name, phone, visit_date, cpf, municipalityId } = req.body;
+  const { name, phone, visit_date, cpf } = req.body;
   if (!name || !phone) return res.status(400).json({ error: "Nome e telefone sao obrigatorios." });
   if (!isValidPhone(phone)) return res.status(400).json({ error: "Telefone invalido." });
   if (cpf && !isValidCpf(cpf)) return res.status(400).json({ error: "CPF invalido." });
 
   try {
-    const scope = municipalityId ? " AND municipality_id = $2" : "";
-    const values = municipalityId ? [req.params.id, municipalityId] : [req.params.id];
-    const { rows: current } = await pool.query(`SELECT interests, status FROM adoptions WHERE id=$1${scope}`, values);
-    if (!current[0]) return res.status(404).json({ error: "Animal nao encontrado." });
-
-    const interests = Array.isArray(current[0].interests) ? current[0].interests : [];
     const normalizedCpf = normalizeCpf(cpf);
-    const newInterest = { name, phone, visit_date: visit_date || null, ...(normalizedCpf ? { cpf: normalizedCpf } : {}), created_at: new Date().toISOString() };
-    const updatedInterests = [...interests, newInterest];
-    const newStatus = current[0].status === "adotado" ? "adotado" : "em_processo";
-
-    const { rows } = await pool.query(
-      "UPDATE adoptions SET interests=$1, status=$2 WHERE id=$3 RETURNING *",
-      [JSON.stringify(updatedInterests), newStatus, req.params.id],
-    );
-    const { rows: enriched } = await pool.query(
-      `SELECT a.*, u.name AS created_by_name, u.role AS created_by_role
-       FROM adoptions a
-       LEFT JOIN users u ON u.id = a.created_by
-       WHERE a.id = $1`,
-      [rows[0].id],
-    );
-    res.json(publicAdoption(enriched[0] || rows[0]));
-  } catch (err) {
-    res.status(500).json({ error: err.message });
+    const adoption = await addAdoptionInterest(interestScope(req), {
+      name, phone, visit_date: visit_date || null, ...(normalizedCpf ? { cpf: normalizedCpf } : {}),
+    });
+    if (!adoption) return res.status(404).json({ error: "Animal não encontrado." });
+    res.json(publicAdoption(adoption));
+  } catch {
+    res.status(500).json({ error: "Não foi possível registrar o interesse." });
   }
 });
 
 router.get("/:id/interests", auth, requireAdoptionOperator, async (req, res) => {
-  const scope = isGlobalUser(req.user) ? "" : " AND municipality_id = $2";
-  const values = isGlobalUser(req.user) ? [req.params.id] : [req.params.id, req.user.municipalityId];
-  const { rows } = await pool.query(`SELECT interests FROM adoptions WHERE id=$1${scope}`, values);
-  if (!rows[0]) return res.status(404).json({ error: "Animal nao encontrado." });
-  const interests = rows[0].interests;
-  res.json(Array.isArray(interests) ? interests : []);
+  try {
+    const interests = await listAdoptionInterests(interestScope(req));
+    if (!interests) return res.status(404).json({ error: "Animal não encontrado." });
+    res.set("Cache-Control", "no-store").json(interests);
+  } catch {
+    res.status(500).json({ error: "Não foi possível carregar os interessados." });
+  }
 });
 
-router.delete("/:id/interest/:index", auth, requireAdoptionOperator, async (req, res) => {
-  const idx = parseInt(req.params.index, 10);
+router.delete("/:id/interest/:interestId", auth, requireAdoptionOperator, async (req, res) => {
+  const { interestId } = req.params;
+  if (!isUuid(interestId)) return res.status(400).json({ error: "Identificador do interesse inválido." });
   try {
-    const scope = isGlobalUser(req.user) ? "" : " AND municipality_id = $2";
-    const values = isGlobalUser(req.user) ? [req.params.id] : [req.params.id, req.user.municipalityId];
-    const { rows: current } = await pool.query(`SELECT interests, status FROM adoptions WHERE id=$1${scope}`, values);
-    if (!current[0]) return res.status(404).json({ error: "Animal nao encontrado." });
-
-    const interests = Array.isArray(current[0].interests) ? current[0].interests : [];
-    const updated = interests.filter((_, i) => i !== idx);
-    const newStatus = updated.length === 0 && current[0].status === "em_processo" ? "disponivel" : current[0].status;
-
-    const { rows } = await pool.query(
-      `UPDATE adoptions SET interests=$1, status=$2 WHERE id=$3${isGlobalUser(req.user) ? "" : " AND municipality_id = $4"} RETURNING *`,
-      isGlobalUser(req.user) ? [JSON.stringify(updated), newStatus, req.params.id] : [JSON.stringify(updated), newStatus, req.params.id, req.user.municipalityId],
-    );
-    const { rows: enriched } = await pool.query(
-      `SELECT a.*, u.name AS created_by_name, u.role AS created_by_role
-       FROM adoptions a
-       LEFT JOIN users u ON u.id = a.created_by
-       WHERE a.id = $1`,
-      [rows[0].id],
-    );
-    res.json(enriched[0] || rows[0]);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
+    const adoption = await removeAdoptionInterest(interestScope(req), interestId);
+    if (!adoption) return res.status(404).json({ error: "Animal não encontrado." });
+    res.json(adoption);
+  } catch {
+    res.status(500).json({ error: "Não foi possível remover o interesse." });
   }
 });
 
@@ -341,15 +313,9 @@ router.patch("/:id", auth, requireAdoptionOperator, async (req, res) => {
       `UPDATE adoptions SET ${set} WHERE id=$${fields.length + 1}${scope} RETURNING *`,
       scopedVals,
     );
-    const { rows: enriched } = await client.query(
-      `SELECT a.*, u.name AS created_by_name, u.role AS created_by_role
-       FROM adoptions a
-       LEFT JOIN users u ON u.id = a.created_by
-       WHERE a.id = $1`,
-      [rows[0].id],
-    );
+    const adoption = await findAdoption({ adoptionId: rows[0].id, municipalityId: rows[0].municipality_id ?? undefined }, client);
     await client.query("COMMIT");
-    res.json(enriched[0] || rows[0]);
+    res.json(adoption ?? rows[0]);
   } catch (err) {
     await client.query("ROLLBACK").catch(() => {});
     res.status(err.status || 500).json({ error: err.message });

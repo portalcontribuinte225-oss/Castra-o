@@ -48,14 +48,16 @@ export function documentCriteriaFingerprint(definition) {
 }
 
 export function isExcludedDocument(document) {
-  return !document || typeof document !== "object" || document.internalEvidence === true
-    || /^(evidencia-|requerimento-)/.test(document.documentId || "") || document.documentName === "Evidência da apuração"
+  return !document || typeof document !== "object" || Array.isArray(document) || Boolean(document.internalEvidence)
+    || /^(evidencia-|requerimento-)/i.test(document.documentId || "") || document.documentName === "Evidência da apuração"
     || document.documentName === "Requerimento municipal";
 }
 
 export function documentsVisibleToUser(documents, user) {
-  if (isInternalUser(user) || !Array.isArray(documents)) return documents;
-  return documents.filter((document) => !isComplaintPhotoId(document?.documentId));
+  if (isInternalUser(user)) return documents;
+  return (Array.isArray(documents) ? documents : []).filter(
+    (document) => !isExcludedDocument(document) && !isComplaintPhotoId(document.documentId),
+  );
 }
 
 export const PHOTO_DEFINITION = Object.freeze({ id: "animal_photo", name: "Foto de registro animal", required: false,

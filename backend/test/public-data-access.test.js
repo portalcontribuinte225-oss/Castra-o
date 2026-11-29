@@ -5,6 +5,7 @@ import adoptionsRouter from "../src/routes/adoptions.js";
 import scheduleRouter from "../src/routes/schedule.js";
 import { pool } from "../src/db/index.js";
 import { registerTestSession, resolveTestSession } from "./fixtures/session-user.js";
+import { AdoptionStatus } from "../../shared/adoption-contract.js";
 
 const MUNICIPALITY = "11111111-1111-4111-8111-111111111111";
 const OTHER_MUNICIPALITY = "22222222-2222-4222-8222-222222222222";
@@ -24,16 +25,24 @@ async function fixture(t) {
     animal_microchip: "PRIVATE_LINKED_MICROCHIP", animal_id: "PRIVATE_RECORD_ID", created_by_name: "PRIVATE_CREATOR",
     future_sensitive_column: "PRIVATE_FUTURE_FIELD",
   };
+  const matchesAdoption = (values) => values[0] === ANIMAL_ID && (values.length === 1 || values[1] === MUNICIPALITY);
   const query = async (sql, values = []) => {
     const session = resolveTestSession(sql, values, users);
     if (session) return session;
     calls.push({ sql, values });
     if (sql === "BEGIN" || sql === "COMMIT" || sql === "ROLLBACK" || sql.includes("pg_advisory_xact_lock")) return { rows: [] };
-    if (sql.includes("SELECT interests, status FROM adoptions")) return { rows: [{ interests: adoption.interests, status: adoption.status }] };
-    if (sql.includes("SELECT interests FROM adoptions")) return { rows: [{ interests: adoption.interests }] };
-    if (sql.startsWith("UPDATE adoptions SET interests")) {
-      adoption.interests = JSON.parse(values[0]); adoption.status = values[1]; return { rows: [structuredClone(adoption)] };
+    if (sql.startsWith("SELECT interests, status FROM adoptions")) {
+      const rows = matchesAdoption(values) ? [{ interests: structuredClone(adoption.interests), status: adoption.status }] : [];
+      await new Promise((resolve) => setImmediate(resolve));
+      return { rows };
     }
+    if (sql.startsWith("UPDATE adoptions SET interests")) {
+      assert.ok(matchesAdoption(values.slice(2)));
+      adoption.interests = JSON.parse(values[0]);
+      adoption.status = values[1];
+      return { rows: [] };
+    }
+    if (sql.includes("WHERE a.id = $1")) return { rows: matchesAdoption(values) ? [structuredClone(adoption)] : [] };
     if (sql.includes("FROM adoptions")) return { rows: [structuredClone(adoption)] };
     if (sql.includes("INSERT INTO adoptions")) return { rows: [structuredClone(adoption)] };
     if (sql.startsWith("SELECT id FROM municipalities")) return { rows: [{id:values[0]}] };
@@ -44,7 +53,30 @@ async function fixture(t) {
     throw new Error(`Unexpected access test SQL: ${sql}`);
   };
   pool.query = query;
-  pool.connect = async () => ({ query, release() {} });
+  let adoptionLock = Promise.resolve();
+  pool.connect = async () => {
+    let unlock;
+    let inTransaction = false;
+    return {
+      async query(sql, values) {
+        if (sql === "BEGIN") inTransaction = true;
+        if (sql.startsWith("SELECT interests, status FROM adoptions") && sql.endsWith("FOR UPDATE")) {
+          assert.ok(inTransaction);
+          const previousLock = adoptionLock;
+          adoptionLock = new Promise((resolve) => { unlock = resolve; });
+          await previousLock;
+        }
+        if (sql.startsWith("UPDATE adoptions SET interests")) assert.ok(unlock);
+        if (sql === "COMMIT" || sql === "ROLLBACK") {
+          unlock?.();
+          unlock = undefined;
+          inTransaction = false;
+        }
+        return query(sql, values);
+      },
+      release() { assert.equal(inTransaction, false); },
+    };
+  };
   const app = express(); app.use(express.json()); app.use("/adoptions", adoptionsRouter); app.use("/schedule", scheduleRouter);
   const server = await new Promise((resolve) => { const listener = app.listen(0, "127.0.0.1", () => resolve(listener)); });
   t.after(async () => {
@@ -52,8 +84,8 @@ async function fixture(t) {
     pool.query = previous.query; pool.connect = previous.connect;
     if (previous.secret === undefined) delete process.env.JWT_SECRET; else process.env.JWT_SECRET = previous.secret;
   });
-  async function request(path, { method = "GET", role, body } = {}) {
-    const user = role ? { id: "44444444-4444-4444-8444-444444444444", role, municipalityId: MUNICIPALITY } : null;
+  async function request(path, { method = "GET", role, body, municipalityId = MUNICIPALITY } = {}) {
+    const user = role ? { id: "44444444-4444-4444-8444-444444444444", role, municipalityId } : null;
     const response = await clientFetch(`http://127.0.0.1:${server.address().port}${path}`, {
       method, headers: { "Content-Type": "application/json", ...(user ? { Authorization: `Bearer ${registerTestSession(users, user)}` } : {}) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -99,6 +131,52 @@ test("public interest registration returns no previous interests, adopter contac
     assert.equal(response.status, 200); assertPublicView(response.body, role === undefined ? 3 : role === "tutor" ? 4 : 5);
     assert.equal(JSON.stringify(response.body).includes("48999991234"), false);
   }
+});
+
+test("simultaneous registrations retain every private interest and preserve an adopted animal's status", async (t) => {
+  const { request, adoption } = await fixture(t);
+  const original = structuredClone(adoption.interests);
+  const path = `/adoptions/${ANIMAL_ID}/interest`;
+  const register = (name) => request(path, { method: "POST", body: { name, phone: "48999991234", municipalityId: MUNICIPALITY } });
+  const registrations = await Promise.all([register("First applicant"), register("Second applicant")]);
+  assert.deepEqual(registrations.map(({ status }) => status), [200, 200]);
+  assert.deepEqual(registrations.map(({ body }) => body.interestCount).sort(), [3, 4]);
+  assert.deepEqual(adoption.interests.slice(0, 2), original);
+  const added = adoption.interests.slice(2);
+  assert.deepEqual(added.map(({ name }) => name).sort(), ["First applicant", "Second applicant"]);
+  assert.equal(new Set(added.map(({ id }) => id)).size, 2);
+  assert.equal(adoption.status, AdoptionStatus.IN_PROGRESS);
+
+  adoption.status = AdoptionStatus.ADOPTED;
+  assert.equal((await register("Another applicant")).body.status, AdoptionStatus.ADOPTED);
+});
+
+test("old interests get distinct persistent IDs and removal by an already removed ID leaves other entries intact", async (t) => {
+  const { request, adoption } = await fixture(t);
+  adoption.interests[1] = { ...adoption.interests[0] };
+  adoption.status = AdoptionStatus.IN_PROGRESS;
+  const listPath = `/adoptions/${ANIMAL_ID}/interests`;
+  const list = (municipalityId) => request(listPath, { role: "analista", municipalityId });
+  const remove = (id, municipalityId) => request(`/adoptions/${ANIMAL_ID}/interest/${id}`, { method: "DELETE", role: "analista", municipalityId });
+
+  assert.equal((await list(OTHER_MUNICIPALITY)).status, 404);
+  const [first, second] = await Promise.all([list(), list()]);
+  assert.equal(first.status, 200);
+  assert.equal(second.status, 200);
+  const ids = first.body.map(({ id }) => id);
+  assert.equal(new Set(ids).size, 2);
+  assert.deepEqual(second.body.map(({ id }) => id), ids);
+  assert.equal((await remove(ids[0], OTHER_MUNICIPALITY)).status, 404);
+  assert.equal((await remove(0)).status, 400);
+  assert.deepEqual((await remove(ids[0])).body.interests.map(({ id }) => id), [ids[1]]);
+  const repeated = await remove(ids[0]);
+  assert.equal(repeated.status, 200);
+  assert.deepEqual(repeated.body.interests.map(({ id }) => id), [ids[1]]);
+  assert.equal(repeated.body.status, AdoptionStatus.IN_PROGRESS);
+
+  const last = await remove(ids[1]);
+  assert.deepEqual(last.body.interests, []);
+  assert.equal(last.body.status, AdoptionStatus.AVAILABLE);
 });
 
 test("legacy validation-key adoption consultation routes no longer exist", async (t) => {
