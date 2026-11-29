@@ -85,6 +85,12 @@ export async function handleFlowPayload(payload, deps) {
     return { data: { acknowledged: true } };
   }
   return runInFlowSession(token, async (session, client) => {
+    if (session.preview) {
+      console.info("[whatsapp-flow] Prévia do Flow Builder:", String(action), String(screen || "-"));
+      // The preview reopens with the same token: every opening starts over, and a finished one answers its test protocol.
+      if (action === FlowRequestAction.INIT) Object.assign(session, { progress: {}, screen: "" });
+      else if (session.progress.completed) return { response: renderDone(session.progress.previewProtocol) };
+    }
     if (session.requestId) return { response: renderDone(session.protocol) };
     let catalog;
     try {
@@ -99,5 +105,5 @@ export async function handleFlowPayload(payload, deps) {
     const { response, afterCommit } = result?.response ? result : { response: result };
     if (response.screen !== FlowScreen.DONE && response.screen !== FlowScreen.UNAVAILABLE) session.screen = response.screen;
     return { response, afterCommit };
-  }, { database: deps.database, now: deps.now() });
+  }, { database: deps.database, now: deps.now(), preview: deps.preview });
 }

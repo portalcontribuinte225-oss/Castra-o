@@ -1,12 +1,17 @@
 import { pool } from "../db/index.js";
 
-// The sessions of the WhatsApp Flow: one per Flow sent, found by the hash of its token. The token itself is never stored.
+// The sessions of the WhatsApp Flow: one per Flow sent, found by the hash of its token. The token itself is never stored. Two
+// requests that open the same session at once leave one row.
 export async function insertFlowSession(database = pool, { tokenHash, municipalityId, phone, createdBy, expiresAt }) {
   await database.query(
     `INSERT INTO whatsapp_flow_sessions (token_hash, municipality_id, phone, created_by, expires_at)
-     VALUES ($1, $2, $3, $4, $5)`,
+     VALUES ($1, $2, $3, $4, $5) ON CONFLICT (token_hash) DO NOTHING`,
     [tokenHash, municipalityId, phone, createdBy || null, expiresAt],
   );
+}
+
+export async function deleteFlowSession(client, tokenHash) {
+  await client.query("DELETE FROM whatsapp_flow_sessions WHERE token_hash = $1", [tokenHash]);
 }
 
 export async function deleteExpiredFlowSessions(database = pool, now = new Date()) {

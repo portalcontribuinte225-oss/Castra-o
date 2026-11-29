@@ -7,6 +7,7 @@ import { documentDefinitions, missingRequiredDocuments } from "./flow-progress.j
 import { buildFlowRequestBody } from "./flow-request-payload.js";
 import { bookingStillOpen, renderSchedule } from "./screen-schedule.js";
 import { tutorIssues } from "./screen-tutor.js";
+import { BUILDER_PREVIEW_PROTOCOL_PREFIX } from "./flow-builder-preview.js";
 
 const SUBMIT_BUTTON = "Enviar solicitação";
 const TEXT_BUTTON = "Concordo e enviar";
@@ -58,6 +59,7 @@ function missingStep({ catalog, progress }) {
 
 // Sends the request through the site's own registration, inside the session's transaction. The same session never registers twice.
 // Answers from the screen it was sent from: a pending item reloads it (never an earlier screen), a full agenda goes to REAGENDAR.
+// The Flow Builder's preview registers too, then undoes it: every rule ran, and no request, protocol number, place or notice is left.
 export async function submitRequest(ctx, origin) {
   const { client, catalog, progress, session, deps } = ctx;
   if (session.requestId) return { response: renderDone(session.protocol) };
@@ -72,6 +74,12 @@ export async function submitRequest(ctx, origin) {
   await client.query("SAVEPOINT flow_request");
   try {
     const request = await deps.createRequest(client, { body: buildFlowRequestBody(ctx), user: null, municipalityId: catalog.municipalityId, origin: RequestOrigin.WHATSAPP });
+    if (session.preview) {
+      await client.query("ROLLBACK TO SAVEPOINT flow_request");
+      const previewProtocol = `${BUILDER_PREVIEW_PROTOCOL_PREFIX}${request.protocol}`;
+      session.progress = { completed: true, previewProtocol };
+      return { response: renderDone(previewProtocol) };
+    }
     await client.query("RELEASE SAVEPOINT flow_request");
     session.requestId = request.id;
     session.protocol = request.protocol;

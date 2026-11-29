@@ -8,10 +8,12 @@ import { loadFlowCatalog } from "./flow-catalog.js";
 import { FlowDeadline, FlowHttpStatus } from "./flow-contract.js";
 import { decryptFlowRequest, encryptFlowResponse, readFlowCredentials, verifyFlowSignature } from "./flow-crypto.js";
 import { analyseFlowDocument } from "./flow-document-analysis.js";
+import { readBuilderPreview } from "./flow-builder-preview.js";
 import { handleFlowPayload } from "./flow-handler.js";
 
-export function defaultFlowDependencies() {
+export function defaultFlowDependencies(env = process.env) {
   return {
+    preview: readBuilderPreview(env),
     database: pool,
     now: () => new Date(),
     fetchImpl: globalThis.fetch,
@@ -28,7 +30,7 @@ export function defaultFlowDependencies() {
 // The data endpoint of the WhatsApp Flow (Data API 3.0): checks the Meta's signature on the raw body, opens the request, answers it and
 // closes the answer. Nothing about the person goes to the log.
 export function createFlowEndpoint(overrides = {}, env = process.env) {
-  const deps = { ...defaultFlowDependencies(), ...overrides };
+  const deps = { ...defaultFlowDependencies(env), ...overrides };
   return async (req, res) => {
     const credentials = readFlowCredentials(env);
     if (!credentials.appSecret || !credentials.privateKey) return res.status(500).end();

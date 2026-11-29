@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { handleFlowPayload } from "../src/services/whatsapp-flow/flow-handler.js";
 import { hashFlowToken } from "../src/services/whatsapp-flow/flow-session.js";
+import { BUILDER_PREVIEW_PHONE, readBuilderPreview } from "../src/services/whatsapp-flow/flow-builder-preview.js";
 import { CepLookupStatus } from "../src/services/cep-lookup.js";
 import { FlowAction, FlowHttpStatus, FlowScreen, NoticesAnswer } from "../src/services/whatsapp-flow/flow-contract.js";
 import { DocumentReviewStatus } from "../../shared/document-reuse-contract.js";
@@ -13,9 +14,12 @@ const TOKEN = "flow-token-for-tests";
 const NOW = new Date("2026-12-01T12:00:00Z");
 const DATE = "2026-12-10";
 
-function harness({ catalog = flowCatalog(), days = () => [agendaDay("10/12/2026", 5)], analysis = { status: DocumentReviewStatus.APPROVED, aiVerdict: "approved", message: "Documento confirmado.", confidence: 0.9 }, createFailure = null } = {}) {
-  const database = fakeSessionDatabase({ token_hash: hashFlowToken(TOKEN), municipality_id: MUNICIPALITY_ID, phone: SESSION_PHONE, progress: {},
-    screen: null, request_id: null, protocol: null, expires_at: new Date("2026-12-04T12:00:00Z") });
+const sessionRow = () => ({ token_hash: hashFlowToken(TOKEN), municipality_id: MUNICIPALITY_ID, phone: SESSION_PHONE, progress: {},
+  screen: null, request_id: null, protocol: null, expires_at: new Date("2026-12-04T12:00:00Z") });
+
+function harness({ catalog = flowCatalog(), days = () => [agendaDay("10/12/2026", 5)], analysis = { status: DocumentReviewStatus.APPROVED, aiVerdict: "approved", message: "Documento confirmado.", confidence: 0.9 }, createFailure = null,
+  token = TOKEN, row = sessionRow(), preview } = {}) {
+  const database = fakeSessionDatabase(row);
   const media = encryptFlowMedia(PNG);
   const calls = { created: [], notified: [], analysed: 0 };
   const deps = {
@@ -30,9 +34,10 @@ function harness({ catalog = flowCatalog(), days = () => [agendaDay("10/12/2026"
       return { id: "33333333-3333-4333-8333-333333333333", protocol: "000001/2026" };
     },
     notifyRegistered: (request) => calls.notified.push(request.protocol),
+    preview,
   };
   const send = async (action, screen, data = {}) => {
-    const response = await handleFlowPayload({ version: "3.0", action, screen, data, flow_token: TOKEN }, deps);
+    const response = await handleFlowPayload({ version: "3.0", action, screen, data, flow_token: token }, deps);
     assert.deepEqual(Object.keys(response.data).sort(), SCREEN_DATA_KEYS[response.screen], `dados da tela ${response.screen}`);
     // The Meta refuses a screen the routing model does not lead to from the one that asked (invalid-screen-transition).
     if (action === "data_exchange") {
@@ -320,4 +325,73 @@ test("the arrow back answers the screen before the one being left, also when the
   const backToDocument = await flow.send("BACK", "", {});
   assert.equal(backToDocument.screen, FlowScreen.DOCUMENT);
   assert.equal(backToDocument.data.doc_id, "residence");
+});
+
+const PREVIEW_TOKEN = "flows-builder-4df5c4a7";
+const DEMO_PREVIEW = { enabled: true, municipalityId: MUNICIPALITY_ID };
+
+async function previewUpToDeclaration(flow) {
+  await flow.send("INIT", "");
+  await flow.exchange(FlowScreen.START, FlowAction.START_CONTINUE, { tutorship: AnimalTutorship.WITH_TUTOR });
+  await flow.exchange(FlowScreen.TUTOR, FlowAction.TUTOR_CONTINUE, tutor({ phone: BUILDER_PREVIEW_PHONE }));
+  await flow.exchange(FlowScreen.NOTICES, FlowAction.NOTICES_CONTINUE, { notify: NoticesAnswer.YES });
+  await flow.exchange(FlowScreen.ANIMAL, FlowAction.ANIMAL_SAVE, animal({ requestTypeIds: ["vaccine"] }));
+  await flow.exchange(FlowScreen.ANIMAL, FlowAction.ANIMAL_LIST, { escolha: "continuar" });
+  await flow.exchange(FlowScreen.SCHEDULE, FlowAction.SCHEDULE_CONTINUE, { schedule: DATE });
+  return flow.exchange(FlowScreen.PHOTO, FlowAction.PHOTO_CONTINUE, {});
+}
+
+test("the preview of the Flow Builder is refused (427) unless it is switched on, and only its own token format enters it", async () => {
+  const off = harness({ token: PREVIEW_TOKEN, row: null });
+  await assert.rejects(off.send("INIT", ""), (error) => error.status === FlowHttpStatus.INVALID_TOKEN);
+  assert.equal(off.database.state.row, null);
+  const wrongFormat = harness({ token: "flows-builder-4df5-c4a7", row: null, preview: DEMO_PREVIEW });
+  await assert.rejects(wrongFormat.send("INIT", ""), (error) => error.status === FlowHttpStatus.INVALID_TOKEN);
+  const unknownMunicipality = harness({ token: PREVIEW_TOKEN, row: null, preview: { enabled: true, municipalityId: "22222222-2222-4222-8222-222222222222" } });
+  await assert.rejects(unknownMunicipality.send("INIT", ""), (error) => error.status === FlowHttpStatus.INVALID_TOKEN);
+  assert.deepEqual(readBuilderPreview({ WHATSAPP_FLOW_ALLOW_BUILDER_TOKEN: "true", WHATSAPP_FLOW_BUILDER_MUNICIPALITY_ID: MUNICIPALITY_ID }), DEMO_PREVIEW);
+  assert.equal(readBuilderPreview({ WHATSAPP_FLOW_ALLOW_BUILDER_TOKEN: "1", WHATSAPP_FLOW_BUILDER_MUNICIPALITY_ID: MUNICIPALITY_ID }).enabled, false);
+  assert.equal(readBuilderPreview({ WHATSAPP_FLOW_ALLOW_BUILDER_TOKEN: "true", WHATSAPP_FLOW_BUILDER_MUNICIPALITY_ID: "demo" }).enabled, false);
+});
+
+test("the preview runs the whole Flow in the demonstration municipality and undoes the registration: a test protocol, no request, no notice", async () => {
+  const flow = harness({ token: PREVIEW_TOKEN, row: null, preview: DEMO_PREVIEW });
+  const declaration = await previewUpToDeclaration(flow);
+  assert.equal(declaration.screen, FlowScreen.DECLARATION);
+  assert.equal(flow.database.state.row.phone, BUILDER_PREVIEW_PHONE);
+  assert.equal(flow.database.state.row.municipality_id, MUNICIPALITY_ID);
+  assert.equal(flow.database.state.row.token_hash, hashFlowToken(PREVIEW_TOKEN));
+
+  const done = await flow.exchange(FlowScreen.DECLARATION, FlowAction.SUBMIT, { declarationAccepted: true });
+  assert.deepEqual(done.data, { protocolo: "TESTE-000001/2026", protocolo_texto: "Protocolo oficial: TESTE-000001/2026" });
+  assert.equal(flow.calls.created.length, 1, "every rule of the registration ran");
+  assert.ok(flow.database.state.statements.includes("ROLLBACK"), "the registration was undone (ROLLBACK TO SAVEPOINT)");
+  assert.equal(flow.database.state.statements.includes("RELEASE"), false);
+  assert.deepEqual(flow.calls.notified, []);
+  assert.equal(flow.database.state.row.request_id, null);
+
+  const again = await flow.exchange(FlowScreen.DECLARATION, FlowAction.SUBMIT, { declarationAccepted: true });
+  assert.equal(again.data.protocolo, "TESTE-000001/2026");
+  assert.equal(flow.calls.created.length, 1);
+
+  const reopened = await flow.send("INIT", "");
+  assert.equal(reopened.screen, FlowScreen.START);
+  assert.equal(reopened.data.init_tutorship, "");
+  assert.deepEqual(flow.database.state.row.progress, {});
+});
+
+test("an expired preview session starts again, and an inactive demonstration municipality ends the preview with its contact", async () => {
+  const expired = { ...sessionRow(), token_hash: hashFlowToken(PREVIEW_TOKEN), progress: { tutorship: AnimalTutorship.WITH_TUTOR }, expires_at: new Date("2026-11-01T00:00:00Z") };
+  const flow = harness({ token: PREVIEW_TOKEN, row: expired, preview: DEMO_PREVIEW });
+  const start = await flow.send("INIT", "");
+  assert.equal(start.screen, FlowScreen.START);
+  assert.equal(flow.database.state.row.phone, BUILDER_PREVIEW_PHONE);
+  assert.ok(new Date(flow.database.state.row.expires_at) > NOW);
+
+  const failing = harness({ token: PREVIEW_TOKEN, row: null, preview: DEMO_PREVIEW });
+  const loadCatalogFailure = Object.assign(new Error("Município indisponível para esta operação."), { status: 400 });
+  const unavailable = await handleFlowPayload({ action: "INIT", screen: "", data: {}, flow_token: PREVIEW_TOKEN },
+    { database: failing.database, now: () => NOW, preview: DEMO_PREVIEW, loadCatalog: async () => { throw loadCatalogFailure; } });
+  assert.equal(unavailable.screen, FlowScreen.UNAVAILABLE);
+  assert.match(unavailable.data.contato_texto, /\(00\) 0000-0000/);
 });

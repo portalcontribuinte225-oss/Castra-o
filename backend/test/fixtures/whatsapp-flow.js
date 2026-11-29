@@ -49,8 +49,8 @@ export function fakeFetch(files) {
   return async (url) => (files.has(url) ? { ok: true, arrayBuffer: async () => files.get(url) } : { ok: false, status: 404 });
 }
 
-// The database of the Flow's sessions: one row, locked and saved as the endpoint does.
-export function fakeSessionDatabase(row) {
+// The database of the Flow's sessions: one row, locked, created and saved as the endpoint does. `municipalities` are the ids that exist.
+export function fakeSessionDatabase(row, { municipalities = [MUNICIPALITY_ID] } = {}) {
   const state = { row: row ? { ...row } : null, statements: [] };
   const client = {
     async query(sql, params = []) {
@@ -59,6 +59,20 @@ export function fakeSessionDatabase(row) {
       if (/^(BEGIN|COMMIT|ROLLBACK|SAVEPOINT|RELEASE)/.test(statement)) return { rows: [] };
       if (statement.includes("FOR UPDATE")) {
         return { rows: state.row && params[0] === state.row.token_hash ? [{ ...state.row, progress: structuredClone(state.row.progress) }] : [] };
+      }
+      if (statement.startsWith("INSERT INTO whatsapp_flow_sessions")) {
+        if (!state.row) {
+          state.row = { token_hash: params[0], municipality_id: params[1], phone: params[2], progress: {}, screen: null, request_id: null,
+            protocol: null, expires_at: params[4] };
+        }
+        return { rows: [] };
+      }
+      if (statement.startsWith("DELETE FROM whatsapp_flow_sessions WHERE token_hash")) {
+        if (state.row?.token_hash === params[0]) state.row = null;
+        return { rows: [] };
+      }
+      if (statement.includes("FROM municipalities WHERE id = $1")) {
+        return { rows: municipalities.includes(params[0]) ? [{ id: params[0], name: "Cidade Teste", contact: "(00) 0000-0000" }] : [] };
       }
       if (statement.startsWith("UPDATE whatsapp_flow_sessions")) {
         state.row = { ...state.row, progress: JSON.parse(params[2]), screen: params[3], request_id: params[4], protocol: params[5] };
