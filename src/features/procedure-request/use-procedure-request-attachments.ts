@@ -175,8 +175,8 @@ function resolveConfiguredDocument(document: AnyRecord = {}, documentTypes: AnyR
 }
 
 async function validateDocumentWithAI(document: AnyRecord, file: File, aiSettings: AnyRecord = initialAiSettings, dataUrl = "", municipalityId = ""): Promise<AnyRecord> {
-  const localResult = await validateDocumentLocally(document, file);
-  if (localResult.status === "rejected" || !aiSettings?.active || document.analysisRules?.useAi === false) return localResult;
+  const localResult = validateDocumentLocally(document, file);
+  if (localResult.status === DocumentReviewStatus.REJECTED || !aiSettings?.active || document.analysisRules?.useAi === false) return localResult;
 
   try {
     return await api.validateDocument({
@@ -210,33 +210,27 @@ async function validateDocumentWithAI(document: AnyRecord, file: File, aiSetting
   }
 }
 
-function validateDocumentLocally(document: AnyRecord, file: File): Promise<AnyRecord> {
-  return new Promise((resolve) => {
-    const safeDocument = normalizeDocumentType(document);
-    const maxBytes = safeDocument.maxSizeMb * 1024 * 1024;
+function validateDocumentLocally(document: AnyRecord, file: File) {
+  const maxBytes = document.maxSizeMb * 1024 * 1024;
+  if (!document.accept.includes(file.type)) {
+    return {
+      status: DocumentReviewStatus.REJECTED,
+      message: "Recusado: tipo de arquivo diferente do solicitado.",
+      confidence: 0.28,
+    };
+  }
 
-    if (!safeDocument.accept.includes(file.type)) {
-      resolve({
-        status: "rejected",
-        message: "Recusado: tipo de arquivo diferente do solicitado.",
-        confidence: 0.28,
-      });
-      return;
-    }
+  if (file.size > maxBytes) {
+    return {
+      status: DocumentReviewStatus.REJECTED,
+      message: `Recusado: arquivo maior que ${document.maxSizeMb}MB.`,
+      confidence: 0.35,
+    };
+  }
 
-    if (file.size > maxBytes) {
-      resolve({
-        status: "rejected",
-        message: `Recusado: arquivo maior que ${safeDocument.maxSizeMb}MB.`,
-        confidence: 0.35,
-      });
-      return;
-    }
-
-    resolve({
-      status: "attached",
-      message: "Arquivo anexado para conferência manual conforme critérios configurados.",
-      confidence: 0,
-    });
-  });
+  return {
+    status: DocumentReviewStatus.ATTACHED,
+    message: "Arquivo anexado para conferência manual conforme critérios configurados.",
+    confidence: 0,
+  };
 }

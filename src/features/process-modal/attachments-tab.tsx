@@ -67,8 +67,7 @@ export function AttachmentsTab({ rows, reviewRequired, canReview, hasAssignedUse
             <p className="attachment-ai-message">{isComplementary ? "Documento complementar" : attachmentDescription(row)}</p>
             {!!row.document?.provider && !row.document.error && (
               <div className="attachment-ai-details">
-                <AiAnalysisDetails show provider={row.document.provider} model={row.document.model} confidence={row.document.confidence}
-                  criteriaResults={row.document.criteriaResults} showMeta={false} criteriaClassName="doc-criteria-results attachment-ai-criteria" />
+                <AiAnalysisDetails criteriaResults={row.document.criteriaResults} />
               </div>
             )}
           </div>

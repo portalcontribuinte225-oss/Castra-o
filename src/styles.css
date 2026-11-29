@@ -1575,14 +1575,6 @@ button:disabled {
 }
 
 
-.calendar-day-offset {
-  border: none !important;
-  background: transparent !important;
-  box-shadow: none !important;
-  pointer-events: none;
-}
-
-
 .calendar-day-button span,
 .calendar-day-button small {
   color: var(--muted);
@@ -1650,20 +1642,6 @@ button:disabled {
   color: #94a3b8;
   background: #f8fafc;
   border-color: #e2e8f0;
-}
-
-
-.calendar-empty-month {
-  grid-column: 1 / -1;
-  min-height: 84px;
-  border: 1px dashed #9eb8b3;
-  border-radius: var(--radius);
-  background: #f8fafc;
-  color: var(--muted);
-  display: grid;
-  place-items: center;
-  text-align: center;
-  padding: 16px;
 }
 
 
@@ -2368,10 +2346,6 @@ main {
 .doc-row-hint { color: #94a3b8; }
 
 .doc-row-msg { color: #64748b; font-style: italic; }
-
-.doc-row-meta {
-  color: #475569;
-}
 
 .doc-criteria-results {
   display: flex;

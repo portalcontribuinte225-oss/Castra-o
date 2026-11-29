@@ -44,7 +44,6 @@ export function PublicSchedulePicker({
   animalCount = 1,
   title = "",
   hint = "",
-  external = false,
   internal = false,
 }) {
   const [viewedMonth, setViewedMonth] = useState("");
@@ -137,12 +136,9 @@ export function PublicSchedulePicker({
           {["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"].map((weekday) => <span key={weekday}>{weekday}</span>)}
         </div>
         <div className="calendar-availability">
-          {visibleScheduleDays.length === 0 && (
-            <div className="calendar-empty-month">Nenhuma data configurada para {formatMonthYear(activeScheduleMonth)}.</div>
-          )}
           {visibleScheduleDays.map((day, index) =>
             day.offset
-              ? <div key={`offset-${index}`} className="calendar-day-button calendar-day-offset" aria-hidden="true" />
+              ? <div key={`offset-${index}`} aria-hidden="true" />
               : (
                 <ScheduleDayButton
                   key={day.date}
@@ -177,9 +173,7 @@ export function PublicSchedulePicker({
             const label = `${day.locationName || "Local de atendimento"} · ${slotLabel}`;
             const disabled = !offeredSlot || day.isPast;
             const onClick = () => onSelect(day.date, day.occurrenceKey || "");
-            return external
-              ? <Button key={day.occurrenceKey || day.id} variant={selected ? "primary" : "outline"} aria-pressed={selected} className="tw:text-center" disabled={disabled} onClick={onClick}>{label}</Button>
-              : <button type="button" key={day.occurrenceKey || day.id} className={selected ? "primary-action" : "ghost-button"} disabled={disabled} onClick={onClick}>{label}</button>;
+            return <Button key={day.occurrenceKey || day.id} variant={selected ? "primary" : "outline"} aria-pressed={selected} className="tw:text-center" disabled={disabled} onClick={onClick}>{label}</Button>;
           })}
         </div>
       )}

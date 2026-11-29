@@ -174,7 +174,6 @@ export function ProcedureRequestForm(props: ProcedureRequestFormProps) {
             {availability.error && <p className="form-error" role="alert">{availability.error} <Button variant="outline" onClick={availability.refresh}>Tentar novamente</Button></p>}
             {availability.ready && (
               <PublicSchedulePicker
-                external
                 internal={internalSimple}
                 scheduleDays={scheduleDays}
                 rangeStart={availability.from}

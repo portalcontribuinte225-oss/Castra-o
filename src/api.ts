@@ -194,9 +194,7 @@ export const api = {
     return request("POST", `/requests/${encodeURIComponent(id)}/documents/${encodeURIComponent(attachmentId)}/replacement`, upload);
   },
   runProcedureAction: (id, action) => request("POST", `/requests/${id}/procedures/action`, action),
-  deleteRequest: (id) => request("DELETE", `/requests/${id}`),
 
-  lookupAnimalByMicrochip: (microchip) => request("POST", "/animals/lookup", { microchip }),
   getMyAnimals: (query = "", cursor = "") => request("GET", `/animals/mine?query=${encodeURIComponent(query)}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`),
   resolvePreviousAnimal: (reference: PreviousAnimalCandidate) => request("POST", "/animals/from-request", { sourceRequestId: reference.sourceRequestId, animalIndex: reference.animalIndex, fingerprint: reference.fingerprint }),
   getAnimalRequestContext: (id: string, requestTypeId = "") => request("GET", `/animals/${encodeURIComponent(id)}/request-context${requestTypeId ? `?requestTypeId=${encodeURIComponent(requestTypeId)}` : ""}`),
@@ -245,10 +243,7 @@ export const api = {
   ),
   getScheduleAvailability: (municipalityId: string, from: string, to: string, excludeRequestId = "") => request("GET",
     `/schedule/availability?${new URLSearchParams({ municipalityId, from, to, ...(excludeRequestId ? { excludeRequestId } : {}) })}`),
-  createScheduleDay: (body) => request("POST", "/schedule", body),
   bulkCreateScheduleDays: (body) => request("POST", "/schedule/bulk", body),
-  updateScheduleDay: (id, body) => request("PATCH", `/schedule/${id}`, body),
-  deleteScheduleDay: (id) => request("DELETE", `/schedule/${id}`),
 
   getConfig: (key, municipalityId = "", signal?: AbortSignal) => request(
     "GET", municipalityId ? `/config/${key}?municipalityId=${encodeURIComponent(municipalityId)}` : `/config/${key}`, undefined, "json", { signal },
