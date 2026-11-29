@@ -14,11 +14,20 @@ import { ADOPTION_STATUS_ADOPTED } from "../adoption/adoption-status";
 import { ShareAdoptionButton } from "../adoption-share/share-adoption-button";
 import { AdoptionPhotoCarousel, AdoptionPhotoThumb, MAX_ADOPTION_PHOTOS, carouselStartIndex } from "../adoption/adoption-photo-carousel";
 import { SharedAdoptionState } from "../adoption-share/use-shared-adoption";
+import type { SharedAdoption } from "../adoption-share/use-shared-adoption";
 import { SharedAdoptionNotice } from "../adoption-share/shared-adoption-notice";
 import { getAnimalGradient, getAnimalPhotos, isAdoptionHighlighted, normalizeAdoptionAnimal, sortAdoptionsForHighlight } from "../adoption/adoption-model";
+import { usePublicAdoptions } from "./use-public-adoptions";
 
-export function PublicAdoptions({ adoptionAnimals, limit = 24, onInterestSent, sharedAdoption = null }: AnyRecord) {
-  const availableAnimals = sortAdoptionsForHighlight(adoptionAnimals.filter((animal) => animal.status !== ADOPTION_STATUS_ADOPTED));
+interface PublicAdoptionsProps {
+  municipalityId: string;
+  limit?: number;
+  sharedAdoption?: SharedAdoption | null;
+}
+
+export function PublicAdoptions({ municipalityId, limit = 24, sharedAdoption = null }: PublicAdoptionsProps) {
+  const { animals, loading, failed, updateAnimal } = usePublicAdoptions(municipalityId);
+  const availableAnimals = sortAdoptionsForHighlight(animals.filter((animal) => animal.status !== ADOPTION_STATUS_ADOPTED));
   const [speciesFilter, setSpeciesFilter] = useState("");
   const [selectedAnimal, setSelectedAnimal] = useState(null);
   const [photoIndex, setPhotoIndex] = useState(0);
@@ -109,7 +118,7 @@ export function PublicAdoptions({ adoptionAnimals, limit = 24, onInterestSent, s
     try {
       const updated = await api.registerInterest(selectedAnimal.id, interestForm, selectedAnimal.municipality_id);
       if (interestRequest.current === request) setInterestSent(true);
-      onInterestSent?.(updated);
+      updateAnimal(updated);
     } catch {
       if (interestRequest.current === request) setInterestError("Não foi possível registrar o interesse. Tente novamente.");
     } finally {
@@ -148,7 +157,8 @@ export function PublicAdoptions({ adoptionAnimals, limit = 24, onInterestSent, s
       <div className="public-animal-grid">
         {filteredAnimals.length === 0 && (
           <div className="adoption-filter-empty" role="status">
-            {availableAnimals.length === 0 ? "Nenhum animal disponível para adoção no momento." : "Nenhum animal encontrado com estes filtros."}
+            {loading ? "Carregando animais para adoção..." : failed ? "Não foi possível carregar os animais para adoção." :
+              availableAnimals.length === 0 ? "Nenhum animal disponível para adoção no momento." : "Nenhum animal encontrado com estes filtros."}
           </div>
         )}
         {filteredAnimals.map((animal) => {

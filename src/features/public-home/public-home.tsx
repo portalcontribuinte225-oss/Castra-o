@@ -32,7 +32,7 @@ const PublicRequestTracking = lazy(() => import("../request-access/public-reques
 
 export function PublicHome({
   onLogin, accessLink = null, onProcedureIntent, onAccessRequest,
-  adoptionAnimals = [], sharedAdoption = null, onInterestSent,
+  sharedAdoption = null,
   municipalities = [], selectedMunicipalityId = "", onMunicipalitySelect,
   createRequest, aiSettings = initialAiSettings, onRequestCreated,
 }: AnyRecord) {
@@ -274,7 +274,7 @@ export function PublicHome({
           {nextMutirao && <MutiraoBanner scheduleDay={nextMutirao} onJoin={joinMutirao} />}
 
           <section className="public-adoption-section" ref={adoptionSectionRef}>
-            <PublicAdoptions adoptionAnimals={adoptionAnimals} sharedAdoption={sharedAdoption} onInterestSent={onInterestSent} />
+            <PublicAdoptions municipalityId={selectedMunicipalityId} sharedAdoption={sharedAdoption} />
           </section>
         </>
       )}

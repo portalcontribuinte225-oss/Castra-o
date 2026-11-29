@@ -89,6 +89,7 @@ import { DocumentReuseScope, normalizeDocumentReusePolicy } from "../shared/docu
 import { documentPolicyFromForm } from "./features/registered-animals/document-policy-form";
 import { normalizeAdoptionAnimal } from "./features/adoption/adoption-model";
 import { PublicHome } from "./features/public-home/public-home";
+import { usePublicMunicipality } from "./features/public-home/use-public-municipality";
 import { ProcedureRequestForm } from "./features/procedure-request/procedure-request-form-entry";
 import { mergeScheduleDaysWithRules } from "./features/schedule-picker/schedule-days";
 import { canManagePublicAnimalFlows } from "./features/animal-services/animal-flow-permissions";
@@ -306,12 +307,10 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
   const sidebar = useRef<HTMLElement>(null);
   const sidebarTrigger = useRef<HTMLButtonElement>(null);
   const accountButton = useRef<HTMLButtonElement>(null);
-  const [selectedMunicipalityId, setSelectedMunicipalityId] = useState(localStorage.getItem("castragestao:municipalityId") || "");
   const [accessLink, setAccessLink] = useState(() => readAccessLink(window.location.search));
   const [globalMunicipalityFilterId, setGlobalMunicipalityFilterId] = useState(localStorage.getItem(GLOBAL_MUNICIPALITY_FILTER_KEY) || "");
   const activeMunicipalityId = isGlobalRole(currentUser?.role) ? globalMunicipalityFilterId : currentUser?.municipalityId || "";
   const { toasts, showToast, dismissToast } = useToastQueue(JSON.stringify([currentUser?.id, activeMunicipalityId]));
-  const geoTriedRef = useRef(false);
   const [globalSearch, setGlobalSearch] = useState("");
   const [configMenuOpen, setConfigMenuOpen] = useState(false);
   // The settings item whose tabs are listed open in the sidebar (Ambiente or Integrações); opening it does not change the screen.
@@ -334,90 +333,12 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
   useModalFocus(sidebar, mobileDialogOpen, sidebarTrigger.current);
   // A shared adoption link always opens the public page on the animal: main.tsx makes that page ignore a saved session.
   const sharedAdoption = useSharedAdoption(handleMunicipalitySelect);
-
+  const { municipalities: publicMunicipalities, selectedMunicipalityId, selectMunicipality } =
+    usePublicMunicipality(!currentUser, accessLink?.slug, Boolean(sharedAdoption.id));
 
   useEffect(() => {
     if (accessLink) window.history.replaceState(window.history.state, "", window.location.pathname);
-    api.getAdoptions().then((list) => setAdoptionAnimals(list.map(normalizeAdoptionAnimal))).catch(console.error);
-    api.getMunicipalities().then((list) => {
-      const active = Array.isArray(list) ? list : [];
-      if (!isGlobalRole(currentUser?.role)) setMunicipalities(active);
-      if (geoTriedRef.current || !active.length) return;
-      geoTriedRef.current = true;
-      const linked = accessLink?.slug ? active.find((m) => m.slug === accessLink.slug) : null;
-      if (linked) {
-        setSelectedMunicipalityId(linked.id);
-        localStorage.setItem("castragestao:municipalityId", linked.id);
-        return;
-      }
-      const stored = localStorage.getItem("castragestao:municipalityId");
-      if (stored && active.some((m) => m.id === stored)) {
-        setSelectedMunicipalityId(stored);
-        return;
-      }
-      // The animal of a shared link decides the municipality; guessing it from the location would race with it.
-      if (sharedAdoption.id) return;
-      const normalize = (s) => (s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
-      function applyMatch(city, state) {
-        if (!city) return false;
-        const stateMatch = (m) => !state || !m.state || m.state.toUpperCase() === state;
-        const match =
-          active.find((m) => normalize(m.name) === city && stateMatch(m)) ||
-          active.find((m) => normalize(m.name).includes(city) && stateMatch(m)) ||
-          active.find((m) => city.includes(normalize(m.name)) && stateMatch(m));
-        if (match) {
-          setSelectedMunicipalityId(match.id);
-          localStorage.setItem("castragestao:municipalityId", match.id);
-          return true;
-        }
-        return false;
-      }
-      if (navigator.geolocation) {
-        navigator.geolocation.getCurrentPosition(
-          (pos) => {
-            const { latitude, longitude } = pos.coords;
-            fetch(`https://nominatim.openstreetmap.org/reverse?lat=${latitude}&lon=${longitude}&format=json&accept-language=pt`)
-              .then((r) => r.json())
-              .then((data) => {
-                const city = normalize(data.address?.city || data.address?.town || data.address?.municipality || data.address?.county || "");
-                const state = (data.address?.state_code || data.address?.["ISO3166-2-lvl4"] || "").replace(/^BR-/, "").toUpperCase().trim();
-                if (!applyMatch(city, state)) {
-                  fetch("https://ipapi.co/json/")
-                    .then((r) => r.json())
-                    .then((d) => { if (!d.error) applyMatch(normalize(d.city), (d.region_code || "").toUpperCase()); })
-                    .catch(() => {});
-                }
-              })
-              .catch(() => {
-                fetch("https://ipapi.co/json/")
-                  .then((r) => r.json())
-                  .then((d) => { if (!d.error) applyMatch(normalize(d.city), (d.region_code || "").toUpperCase()); })
-                  .catch(() => {});
-              });
-          },
-          () => {
-            fetch("https://ipapi.co/json/")
-              .then((r) => r.json())
-              .then((d) => { if (!d.error) applyMatch(normalize(d.city), (d.region_code || "").toUpperCase()); })
-              .catch(() => {});
-          },
-          { timeout: 8000 }
-        );
-      } else {
-        fetch("https://ipapi.co/json/")
-          .then((r) => r.json())
-          .then((d) => { if (!d.error) applyMatch(normalize(d.city), (d.region_code || "").toUpperCase()); })
-          .catch(() => {});
-      }
-    }).catch(() => {});
-  }, []);
-
-  useEffect(() => {
-    if (!selectedMunicipalityId) return;
-    if (municipalities.some((municipality) => municipality.id === selectedMunicipalityId)) return;
-    setSelectedMunicipalityId("");
-    localStorage.removeItem("castragestao:municipalityId");
-  }, [municipalities, selectedMunicipalityId]);
+  }, [accessLink]);
 
   useEffect(() => {
     if (!currentUser) return;
@@ -568,13 +489,6 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
     }
   }, [currentUser]);
 
-  useEffect(() => {
-    if (currentUser || !selectedMunicipalityId) return;
-    api.getAdoptions(selectedMunicipalityId)
-      .then((list) => setAdoptionAnimals(list.map(normalizeAdoptionAnimal)))
-      .catch(console.error);
-  }, [selectedMunicipalityId, currentUser]);
-
   async function patchRequest(requestId, patch, historyNote = "") {
     try {
       const updated = await api.patchRequest(requestId, historyNote ? { ...patch, history_note: historyNote } : patch);
@@ -654,10 +568,9 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
     return normalized;
   }
 
-  function handleMunicipalitySelect(id) {
+  function handleMunicipalitySelect(id: string) {
     onProcedureIntent(null);
-    setSelectedMunicipalityId(id);
-    localStorage.setItem("castragestao:municipalityId", id);
+    selectMunicipality(id);
   }
 
   function closeSidebarReset() { setSidebarResetOpen(false); }
@@ -684,10 +597,6 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
     setSelectedId(null);
   }
 
-  function handleInterestSent(updated) {
-    setAdoptionAnimals((current) => current.map((a) => a.id === updated.id ? normalizeAdoptionAnimal(updated) : a));
-  }
-
   if (!currentUser) {
     return (
       <PublicHome
@@ -695,10 +604,8 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
         accessLink={accessLink}
         onProcedureIntent={onProcedureIntent}
         onAccessRequest={api.createAccessRequest}
-        adoptionAnimals={adoptionAnimals}
         sharedAdoption={sharedAdoption}
-        onInterestSent={handleInterestSent}
-        municipalities={municipalities}
+        municipalities={publicMunicipalities}
         selectedMunicipalityId={selectedMunicipalityId}
         onMunicipalitySelect={handleMunicipalitySelect}
         createRequest={createRequest}

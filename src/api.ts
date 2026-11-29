@@ -225,7 +225,9 @@ export const api = {
     },
   },
 
-  getAdoptions: (municipalityId?: string) => request("GET", municipalityId ? `/adoptions?municipalityId=${encodeURIComponent(municipalityId)}` : "/adoptions"),
+  getAdoptions: (municipalityId = "", signal?: AbortSignal) => request(
+    "GET", municipalityId ? `/adoptions?municipalityId=${encodeURIComponent(municipalityId)}` : "/adoptions", undefined, "json", { signal },
+  ),
   getPublicAdoption: (id: string) => request("GET", `/adoptions/${encodeURIComponent(id)}/public`),
   createAdoption: (body) => request("POST", "/adoptions", body),
   updateAdoption: (id, body) => request("PATCH", `/adoptions/${id}`, body),
@@ -264,7 +266,7 @@ export const api = {
     value,
   ),
 
-  getMunicipalities: () => request("GET", "/municipalities"),
+  getMunicipalities: (signal?: AbortSignal) => request("GET", "/municipalities", undefined, "json", { signal }),
   getPublicHomeMetrics: (municipalityId: string, signal: AbortSignal): Promise<PublicHomeMetrics> =>
     request("GET", `/municipalities/${encodeURIComponent(municipalityId)}/public-metrics`, undefined, "json", { signal }),
   getMunicipalitiesAdmin: () => request("GET", "/municipalities/admin"),
