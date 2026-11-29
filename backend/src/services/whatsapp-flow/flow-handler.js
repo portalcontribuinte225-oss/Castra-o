@@ -41,12 +41,13 @@ const ACTIONS = Object.freeze({
   [FlowAction.RESCHEDULE_CONTINUE]: (ctx) => chooseSchedule(ctx, RESCHEDULE, () => submitRequest(ctx, FlowScreen.RESCHEDULE)),
 });
 
-// Where the arrow back lands on the screens that reload (refresh_on_back).
+// The arrow back on a screen with refresh_on_back: the Meta names the screen being left and shows the one the endpoint answers, which
+// must be the screen before it (a route of the routing model, walked backwards), with its data up to date.
 const BACK = Object.freeze({
-  [FlowScreen.ANIMAL]: returnToAnimals,
-  [FlowScreen.SCHEDULE]: (ctx) => renderSchedule(ctx),
-  [FlowScreen.DOCUMENT]: returnToDocument,
-  [FlowScreen.DOCUMENT_REVIEW]: (ctx) => renderDocumentReview(ctx),
+  [FlowScreen.ANIMAL]: (ctx) => renderNotices(ctx),
+  [FlowScreen.SCHEDULE]: returnToAnimals,
+  [FlowScreen.DOCUMENT]: (ctx) => renderPhoto(ctx),
+  [FlowScreen.DOCUMENT_REVIEW]: returnToDocument,
 });
 
 // Opening the Flow again goes on from the last screen answered.
@@ -66,7 +67,11 @@ async function answer(ctx, action, acao) {
     if (!ctx.catalog.requestTypes.length) return renderUnavailable(ctx.catalog.municipality);
     return (RESUME[ctx.session.screen] || renderStart)(ctx);
   }
-  if (action === FlowRequestAction.BACK) return (BACK[ctx.screen] || renderStart)(ctx);
+  // The screen being left may not come with the request: it is then the last one the endpoint answered.
+  if (action === FlowRequestAction.BACK) {
+    const left = ctx.screen || ctx.session.screen;
+    return (BACK[left] || RESUME[left] || renderStart)(ctx);
+  }
   const handle = ACTIONS[acao];
   return handle ? handle(ctx) : renderStart(ctx, "Não entendemos esta ação. Comece de novo por aqui.");
 }

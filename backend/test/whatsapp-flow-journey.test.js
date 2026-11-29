@@ -7,7 +7,7 @@ import { FlowAction, FlowHttpStatus, FlowScreen, NoticesAnswer } from "../src/se
 import { DocumentReviewStatus } from "../../shared/document-reuse-contract.js";
 import { RequestOrigin } from "../../shared/request-contract.js";
 import { AnimalTutorship } from "../../shared/request-tutorship-contract.js";
-import { MUNICIPALITY_ID, PNG, SCREEN_DATA_KEYS, SESSION_PHONE, VALID_CPF, agendaDay, encryptFlowMedia, fakeFetch, fakeSessionDatabase, flowCatalog } from "./fixtures/whatsapp-flow.js";
+import { FLOW_ROUTES, MUNICIPALITY_ID, PNG, SCREEN_DATA_KEYS, SESSION_PHONE, VALID_CPF, agendaDay, encryptFlowMedia, fakeFetch, fakeSessionDatabase, flowCatalog } from "./fixtures/whatsapp-flow.js";
 
 const TOKEN = "flow-token-for-tests";
 const NOW = new Date("2026-12-01T12:00:00Z");
@@ -23,7 +23,7 @@ function harness({ catalog = flowCatalog(), days = () => [agendaDay("10/12/2026"
     lookupCep: async () => ({ status: CepLookupStatus.FOUND, address: { address: "Rua das Flores", neighborhood: "centro", city: "Cidade Teste", state: "SC" } }),
     analyseDocument: async () => { calls.analysed += 1; return analysis; },
     loadCatalog: async () => catalog,
-    getAvailability: async () => ({ days: days() }),
+    getAvailability: async (_client, window) => ({ days: days(window) }),
     createRequest: async (_client, input) => {
       if (createFailure) throw createFailure;
       calls.created.push(input);
@@ -34,6 +34,12 @@ function harness({ catalog = flowCatalog(), days = () => [agendaDay("10/12/2026"
   const send = async (action, screen, data = {}) => {
     const response = await handleFlowPayload({ version: "3.0", action, screen, data, flow_token: TOKEN }, deps);
     assert.deepEqual(Object.keys(response.data).sort(), SCREEN_DATA_KEYS[response.screen], `dados da tela ${response.screen}`);
+    // The Meta refuses a screen the routing model does not lead to from the one that asked (invalid-screen-transition).
+    if (action === "data_exchange") {
+      assert.ok(response.screen === screen || FLOW_ROUTES[screen].includes(response.screen), `transição ${screen} → ${response.screen}`);
+    }
+    // Back is a route of the routing model walked backwards: from the screen left to one that leads to it.
+    if (action === "BACK" && screen) assert.ok(FLOW_ROUTES[response.screen]?.includes(screen), `voltar ${screen} → ${response.screen}`);
     return response;
   };
   const exchange = (screen, acao, data = {}) => send("data_exchange", screen, { acao, ...data });
@@ -164,7 +170,8 @@ test("changing the procedures after the documents drops them and the acceptance,
   await flow.exchange(FlowScreen.DOCUMENT, FlowAction.DOCUMENT_CONTINUE, { documentId: "residence", documento: [flow.media.item] });
   assert.ok(flow.database.state.row.progress.documents.residence);
 
-  const back = await flow.send("BACK", FlowScreen.ANIMAL, {});
+  const back = await flow.send("BACK", FlowScreen.SCHEDULE, {});
+  assert.equal(back.screen, FlowScreen.ANIMAL);
   assert.equal(back.data.modo_form, false);
   await flow.exchange(FlowScreen.ANIMAL, FlowAction.ANIMAL_LIST, { escolha: "editar", animal: "animal_1" });
   const changed = await flow.exchange(FlowScreen.ANIMAL, FlowAction.ANIMAL_PROCEDURES, animal({ requestTypeIds: ["castration", "vaccine"], breedType: "Definida", breedDescription: "Vira-lata" }));
@@ -229,4 +236,88 @@ test("an inactive municipality ends the Flow with its contact, and an unknown to
   await assert.rejects(handleFlowPayload({ action: "INIT", flow_token: "unknown", data: {} }, { database: fakeSessionDatabase(null), now: () => NOW }),
     (error) => error.status === FlowHttpStatus.INVALID_TOKEN);
   assert.deepEqual(await handleFlowPayload({ action: "ping" }, {}), { data: { status: "active" } });
+});
+
+async function upToAgenda(flow, animalOverrides = {}) {
+  await flow.send("INIT", "");
+  await flow.exchange(FlowScreen.START, FlowAction.START_CONTINUE, { tutorship: AnimalTutorship.WITH_TUTOR });
+  await flow.exchange(FlowScreen.TUTOR, FlowAction.TUTOR_CONTINUE, tutor());
+  await flow.exchange(FlowScreen.NOTICES, FlowAction.NOTICES_CONTINUE, { notify: NoticesAnswer.NO });
+  await flow.exchange(FlowScreen.ANIMAL, FlowAction.ANIMAL_SAVE, animal(animalOverrides));
+  return flow.exchange(FlowScreen.ANIMAL, FlowAction.ANIMAL_LIST, { escolha: "continuar" });
+}
+
+test("back on the photo with every document answered, the Flow goes on to the declaration (the photo never leads to the review)", async () => {
+  const flow = harness();
+  await upToAgenda(flow);
+  await flow.exchange(FlowScreen.SCHEDULE, FlowAction.SCHEDULE_CONTINUE, { schedule: DATE });
+  await flow.exchange(FlowScreen.PHOTO, FlowAction.PHOTO_CONTINUE, {});
+  const review = await flow.exchange(FlowScreen.DOCUMENT, FlowAction.DOCUMENT_CONTINUE, { documentId: "residence", documento: [flow.media.item] });
+  assert.equal(review.screen, FlowScreen.DOCUMENT_REVIEW);
+  const again = await flow.exchange(FlowScreen.PHOTO, FlowAction.PHOTO_CONTINUE, {});
+  assert.equal(again.screen, FlowScreen.DECLARATION);
+  const missingFile = await flow.exchange(FlowScreen.DOCUMENT_REVIEW, FlowAction.DOCUMENT_REVIEW_CONTINUE, { trocar_documento: "residence" });
+  assert.equal(missingFile.data.aviso, "Anexe o novo arquivo para trocar.");
+});
+
+test("a place no longer offered under its old key is still booked when the date has only one", async () => {
+  const flow = harness();
+  await upToAgenda(flow);
+  const photo = await flow.exchange(FlowScreen.SCHEDULE, FlowAction.SCHEDULE_CONTINUE, { schedule: DATE, scheduleOccurrenceKey: "rule:old:2026-12-10" });
+  assert.equal(photo.screen, FlowScreen.PHOTO);
+  assert.equal(flow.database.state.row.progress.booking.occurrenceKey, "rule:r1:10/12/2026");
+});
+
+test("a date with two places asks for the place, and an empty period asks for another month unless the agenda has no day at all", async () => {
+  const twoPlaces = harness({ days: () => [agendaDay("10/12/2026", 5), agendaDay("10/12/2026", 3, { occurrenceKey: "rule:r2:2026-12-10", locationName: "Posto Norte" })] });
+  await upToAgenda(twoPlaces);
+  const places = await twoPlaces.exchange(FlowScreen.SCHEDULE, FlowAction.SCHEDULE_DATE, { schedule: DATE });
+  assert.equal(places.data.locais_visivel, true);
+  assert.deepEqual(places.data.locais.map((option) => option.description), ["08:00 · 5 vagas", "08:00 · 3 vagas"]);
+  const askPlace = await twoPlaces.exchange(FlowScreen.SCHEDULE, FlowAction.SCHEDULE_CONTINUE, { schedule: DATE, scheduleOccurrenceKey: "" });
+  assert.equal(askPlace.data.aviso, "Escolha o local desta data.");
+
+  // The municipality attends only in April: the first window (December to February) is empty.
+  const later = harness({ days: ({ from, to }) => (from <= "2027-04-10" && "2027-04-10" <= to ? [agendaDay("10/04/2027", 5)] : []) });
+  const empty = await upToAgenda(later);
+  assert.equal(empty.data.calendario_visivel, false);
+  assert.equal(empty.data.sem_vagas_visivel, true);
+  assert.match(empty.data.contato_texto, /\(00\) 0000-0000/);
+  const otherMonth = await later.exchange(FlowScreen.SCHEDULE, FlowAction.SCHEDULE_CONTINUE, { schedule: "" });
+  assert.equal(otherMonth.screen, FlowScreen.SCHEDULE);
+  assert.match(otherMonth.data.aviso, /Escolha outro mês/);
+
+  const none = harness({ days: () => [] });
+  await upToAgenda(none);
+  const unavailable = await none.exchange(FlowScreen.SCHEDULE, FlowAction.SCHEDULE_CONTINUE, { schedule: "" });
+  assert.equal(unavailable.screen, FlowScreen.UNAVAILABLE);
+});
+
+test("without a tutor, where the municipality sends no notices by phone, a phone alone does not reach the person", async () => {
+  const flow = harness({ catalog: flowCatalog({ phoneEnabled: false }) });
+  await flow.send("INIT", "");
+  await flow.exchange(FlowScreen.START, FlowAction.START_CONTINUE, { tutorship: AnimalTutorship.WITHOUT_TUTOR });
+  const phoneOnly = await flow.exchange(FlowScreen.NOTICES, FlowAction.NOTICES_CONTINUE, { notify: NoticesAnswer.YES, phone: SESSION_PHONE, email: "" });
+  assert.equal(phoneOnly.screen, FlowScreen.NOTICES);
+  assert.match(phoneOnly.data.aviso, /ainda não envia avisos por celular\. Informe um e-mail/);
+  const withEmail = await flow.exchange(FlowScreen.NOTICES, FlowAction.NOTICES_CONTINUE, { notify: NoticesAnswer.YES, phone: SESSION_PHONE, email: "pessoa@example.test" });
+  assert.equal(withEmail.screen, FlowScreen.ANIMAL);
+});
+
+test("the arrow back answers the screen before the one being left, also when the Meta does not name it", async () => {
+  const flow = harness();
+  await upToAgenda(flow);
+  const notices = await flow.send("BACK", FlowScreen.ANIMAL, {});
+  assert.equal(notices.screen, FlowScreen.NOTICES);
+  await flow.exchange(FlowScreen.NOTICES, FlowAction.NOTICES_CONTINUE, { notify: NoticesAnswer.NO });
+  await flow.exchange(FlowScreen.ANIMAL, FlowAction.ANIMAL_LIST, { escolha: "continuar" });
+  await flow.exchange(FlowScreen.SCHEDULE, FlowAction.SCHEDULE_CONTINUE, { schedule: DATE });
+  const document = await flow.exchange(FlowScreen.PHOTO, FlowAction.PHOTO_CONTINUE, {});
+  assert.equal(document.screen, FlowScreen.DOCUMENT);
+  assert.equal((await flow.send("BACK", FlowScreen.DOCUMENT, {})).screen, FlowScreen.PHOTO);
+  await flow.exchange(FlowScreen.PHOTO, FlowAction.PHOTO_CONTINUE, {});
+  await flow.exchange(FlowScreen.DOCUMENT, FlowAction.DOCUMENT_CONTINUE, { documentId: "residence", documento: [flow.media.item] });
+  const backToDocument = await flow.send("BACK", "", {});
+  assert.equal(backToDocument.screen, FlowScreen.DOCUMENT);
+  assert.equal(backToDocument.data.doc_id, "residence");
 });

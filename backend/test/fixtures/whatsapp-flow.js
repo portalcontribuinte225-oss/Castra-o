@@ -112,3 +112,6 @@ export const SCREEN_DATA_KEYS = Object.freeze({
   CONCLUIDO: ["protocolo","protocolo_texto"],
   INDISPONIVEL: ["contato_texto","mensagem"],
 });
+
+// The forward routes the Flow allows (its routing_model); reloading the same screen is always allowed.
+export const FLOW_ROUTES = Object.freeze({"INICIO":["TUTOR","AVISOS","INDISPONIVEL"],"TUTOR":["AVISOS"],"AVISOS":["ANIMAL"],"ANIMAL":["AGENDA"],"AGENDA":["FOTO","INDISPONIVEL"],"FOTO":["DOCUMENTO","DECLARACAO"],"DOCUMENTO":["DOC_REVISAO"],"DOC_REVISAO":["DECLARACAO"],"DECLARACAO":["DECLARACAO_TEXTO","REAGENDAR","CONCLUIDO"],"DECLARACAO_TEXTO":["REAGENDAR","CONCLUIDO"],"REAGENDAR":["CONCLUIDO","INDISPONIVEL"],"CONCLUIDO":[],"INDISPONIVEL":[]});

@@ -11,6 +11,9 @@ export const NO_VACANCY_TEXT = "No momento não há datas com vagas para todos o
 const isoDay = (date) => date.toISOString().slice(0, 10);
 const addMonths = (month, count) => { const [year, value] = month.split("-").map(Number); const date = new Date(Date.UTC(year, value - 1 + count, 1)); return isoDay(date).slice(0, 7); };
 const lastDayOf = (month) => { const [year, value] = month.split("-").map(Number); return isoDay(new Date(Date.UTC(year, value, 0))); };
+const addDays = (date, count) => isoDay(new Date(Date.parse(`${date}T00:00:00Z`) + count * 86400000));
+// The agenda is read in windows of at most 93 days.
+const WINDOW_DAYS = 92;
 
 // The slot an occurrence offers to all the animals of the request: the first with room for all of them.
 export const slotForAll = (day, count) => (day.active === false ? null : (day.slots || []).find((slot) => slot.remaining >= count) || null);
@@ -32,8 +35,8 @@ export async function loadAgenda(ctx) {
 // The occurrences of a date with room for all the animals, and the one the person picked (implicit when the date has only one).
 export function occurrencesOn(agenda, date, occurrenceKey = "") {
   const options = agenda.open.filter((day) => scheduleDate(day.date) === date);
-  const picked = occurrenceKey ? options.find((day) => day.occurrenceKey === occurrenceKey) : options.length === 1 ? options[0] : null;
-  return { options, picked: picked || null };
+  const picked = options.find((day) => occurrenceKey && day.occurrenceKey === occurrenceKey) || (options.length === 1 ? options[0] : null);
+  return { options, picked };
 }
 
 export function renderAgenda(ctx, agenda, { screenName = FlowScreen.SCHEDULE, message = "", button = "Continuar" } = {}) {
@@ -81,13 +84,28 @@ export async function changeScheduleDate(ctx, options) {
   return renderSchedule(ctx, options);
 }
 
+// Whether the municipality has any day of attendance in the months the screen offers: only then the Flow ends for lack of agenda.
+async function agendaHasDays(ctx) {
+  const today = scheduleLocalDate(ctx.deps.now());
+  const end = lastDayOf(addMonths(today.slice(0, 7), MONTHS_OFFERED - 1));
+  for (let from = today; from <= end; from = addDays(from, WINDOW_DAYS + 1)) {
+    const to = addDays(from, WINDOW_DAYS) < end ? addDays(from, WINDOW_DAYS) : end;
+    const { days } = await ctx.deps.getAvailability(ctx.client, { municipalityId: ctx.catalog.municipalityId, from, to });
+    if (days.length) return true;
+  }
+  return false;
+}
+
 // The chosen date and place, kept for the request; null (with the screen to answer) when it does not hold all the animals.
 export async function bookSchedule(ctx, options, { onUnavailable }) {
   const { payload, progress } = ctx;
   const date = scheduleDate(text(payload.schedule));
   progress.schedule = { ...(progress.schedule || {}), date };
   const agenda = await loadAgenda(ctx);
-  if (!agenda.days.length) return { response: onUnavailable() };
+  if (!agenda.days.length) {
+    if (!(await agendaHasDays(ctx))) return { response: onUnavailable() };
+    return { response: renderAgenda(ctx, agenda, { ...options, message: "Não há atendimento neste período. Escolha outro mês acima." }) };
+  }
   const { options: places, picked } = occurrencesOn(agenda, date, text(payload.scheduleOccurrenceKey));
   if (!picked) {
     const message = places.length > 1 ? "Escolha o local desta data." : "Escolha uma data com vagas suficientes para todos os animais.";

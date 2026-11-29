@@ -52,12 +52,13 @@ export function renderDocumentReview(ctx, { message = "", error = "", button = "
   });
 }
 
-// The next step after the documents answered so far: the first pending one, or the review of them all, or the declaration.
-export function nextDocumentStep(ctx, { renderDeclaration }) {
+// The next step after the documents answered so far: the first pending one, or the review of them all. From the photo (which leads only
+// to a document or to the declaration) nothing pending goes straight to the declaration.
+export function nextDocumentStep(ctx, { renderDeclaration }, { fromPhoto = false } = {}) {
   const definitions = documentDefinitions(ctx.catalog, ctx.progress);
-  if (!definitions.length) return renderDeclaration(ctx);
-  const pending = pendingDocument(definitions, ctx.progress);
-  return pending ? renderDocument(ctx, pending) : renderDocumentReview(ctx);
+  const pending = definitions.length ? pendingDocument(definitions, ctx.progress) : null;
+  if (pending) return renderDocument(ctx, pending);
+  return !definitions.length || fromPhoto ? renderDeclaration(ctx) : renderDocumentReview(ctx);
 }
 
 // Reads a file of the Flow for one definition and analyses it as the site does. Answers { upload } or { notice, error, retry }.
@@ -91,12 +92,12 @@ export async function continueFromPhoto(ctx, steps) {
   progress.documentsSignature = procedureSignature(progress.animals || []);
   progress.documents = progress.documents || {};
   progress.skipped = progress.skipped || [];
-  return nextDocumentStep(ctx, steps);
+  return nextDocumentStep(ctx, steps, { fromPhoto: true });
 }
 
-async function attach(ctx, definition, item, render) {
+async function attach(ctx, definition, item, render, { missingFile = "Anexe o arquivo deste documento." } = {}) {
   const { progress } = ctx;
-  if (!item) return render({ message: "Anexe o arquivo deste documento.", error: "Anexe o arquivo" });
+  if (!item) return render({ message: missingFile, error: "Anexe o arquivo" });
   if (!progress.documents?.[definition.id] && documentCount(progress) >= MAX_REQUEST_DOCUMENTS) {
     return render({ message: `Uma solicitação aceita até ${MAX_REQUEST_DOCUMENTS} arquivos.` });
   }
@@ -127,7 +128,7 @@ export async function continueDocumentReview(ctx, { renderDeclaration }) {
   const chosen = definitions.find((item) => item.id === text(payload.trocar_documento));
   const item = firstFile(payload.novo_documento);
   if (chosen) {
-    const refused = await attach(ctx, chosen, item, (options) => renderDocumentReview(ctx, { ...options, message: options.message === "Anexe o arquivo deste documento." ? "Anexe o novo arquivo para trocar." : options.message }));
+    const refused = await attach(ctx, chosen, item, (options) => renderDocumentReview(ctx, options), { missingFile: "Anexe o novo arquivo para trocar." });
     return refused || renderDocumentReview(ctx, { message: `${chosen.name || "Documento"}: arquivo recebido.` });
   }
   if (item) return renderDocumentReview(ctx, { message: "Escolha qual documento trocar." });
