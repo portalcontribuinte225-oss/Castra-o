@@ -11,8 +11,7 @@ import {
   DEFAULT_DOCUMENT_MINIMUM_CONFIDENCE, filterByMunicipalityScope, displayText, formatScheduleDate, formatSizeRange,
   getItemMunicipalityId, initialAiSettings, initialBreeds, initialNeighborhoods, initialDocumentTypes,
   initialMunicipalities, initialRequestTypes, initialSizes, initialSpecies, initialTeams,
-  normalizeDocumentType, normalizeRequest, normalizeScheduleDateText, normalizeScheduleDay, normalizeScheduleSlots,
-  parseScheduleDate, requestResultLabel, requestTypeLabel, sumScheduleSlotsVacancies, textToCriteriaList, triageStatusTone,
+  normalizeDocumentType, normalizeRequest, requestResultLabel, requestTypeLabel, textToCriteriaList, triageStatusTone,
 } from "./domain";
 import { ConfigActiveToggle, ConfigField, ConfigRow, ConfigSectionHeader, ConfigStatusFilter, configTextareaStyle, EmptyState, InfoTile, ModalHeader, PanelHeader, StatusBadge } from "./components/ui";
 import { Button } from "./components/button";
@@ -88,7 +87,8 @@ import { normalizeAdoptionAnimal } from "./features/adoption/adoption-model";
 import { PublicHome } from "./features/public-home/public-home";
 import { usePublicMunicipality } from "./features/public-home/use-public-municipality";
 import { ProcedureRequestForm } from "./features/procedure-request/procedure-request-form-entry";
-import { mergeScheduleDaysWithRules } from "./features/schedule-picker/schedule-days";
+import { ScheduleRuleDialog, describeScheduleRule } from "./features/agenda/schedule-rule-dialog";
+import { normalizeScheduleRule } from "../shared/schedule-contract.js";
 import { canManagePublicAnimalFlows } from "./features/animal-services/animal-flow-permissions";
 
 const AdoptionView = lazy(() => import("./features/adoption/adoption-view")
@@ -201,6 +201,10 @@ function mergeScopedConfigItems(current = [], nextItems = [], municipalityId = "
   return [...retained, ...(Array.isArray(nextItems) ? nextItems : [])];
 }
 
+function scopeScheduleRules(value: unknown, municipalityId: string) {
+  return (Array.isArray(value) ? value : []).filter((rule) => rule?.id).map((rule) => normalizeScheduleRule(rule, municipalityId));
+}
+
 function scopeTenantConfigValue(value, municipalityId = "") {
   if (!municipalityId || value === undefined || value === null) return value;
   if (Array.isArray(value)) {
@@ -251,6 +255,7 @@ export default function App() {
             initialMunicipalityId={municipalityId}
             municipality={input.options[MUNICIPALITY_OPTION]}
             initialSchedule={input.intent?.schedule || ""}
+            initialScheduleOccurrenceKey={input.intent?.scheduleOccurrenceKey || ""}
             initialType={input.context?.requestTypes.find((type) => type.id === input.requestTypeId)?.name || input.intent?.requestTypeId || ""}
             onBack={input.onBack}
             onDone={input.onDone}
@@ -286,7 +291,8 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
   const [municipalities, setMunicipalities] = useState(initialMunicipalities);
   const [aiConfig, setAiConfig] = useState<{ scope: string; settings: AnyRecord | null } | null>(null);
   const [aiConfigAttempt, setAiConfigAttempt] = useState(0);
-  const [scheduleDays, setScheduleDays] = useState([]);
+  const [scheduleDays, setScheduleDays] = useState<AnyRecord[]>([]);
+  const [scheduleRevision, setScheduleRevision] = useState(0);
   const [scheduleRules, setScheduleRules] = useState([]);
   const [permissionGroups, setPermissionGroups] = useState([]);
   const [{ teams, persistTeams }, setTeamState] = useState(() => ({ teams: normalizeTeams(initialTeams), persistTeams: false }));
@@ -368,21 +374,7 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
             sectors: dedupeMunicipalityItems(configEntries.flatMap(({ municipality, values }) => scopeConfigItems(values[CONFIG_KEYS.teams]?.sectors, municipality))),
             users: dedupeMunicipalityItems(configEntries.flatMap(({ municipality, values }) => scopeConfigItems(values[CONFIG_KEYS.teams]?.users, municipality))),
           }, false);
-          setScheduleRules(configEntries.flatMap(({ municipality, values }) => (
-            Array.isArray(values[CONFIG_KEYS.scheduleRules])
-              ? values[CONFIG_KEYS.scheduleRules].map((rule) => {
-                const slots = normalizeScheduleSlots(rule.slots, rule.time, rule.vacancies);
-                return {
-                  ...rule,
-                  municipalityId: rule.municipalityId || municipality.id,
-                  municipalityName: rule.municipalityName || getMunicipalityLabel(municipality.id, [municipality]),
-                  slots,
-                  time: slots[0]?.time || rule.time,
-                  vacancies: sumScheduleSlotsVacancies(slots, rule.time, rule.vacancies),
-                };
-              })
-              : []
-          )));
+          setScheduleRules(configEntries.flatMap(({ municipality, values }) => scopeScheduleRules(values[CONFIG_KEYS.scheduleRules], municipality.id)));
           setPermissionGroups(configEntries.flatMap(({ municipality, values }) => scopeConfigItems(values[CONFIG_KEYS.permissionGroups], municipality)));
         } finally {
           if (!cancelled) setTenantConfigReady(true);
@@ -400,10 +392,7 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
       [CONFIG_KEYS.neighborhoods, setNeighborhoods],
       [CONFIG_KEYS.teams, (value) => setTeams(value, false)],
       [CONFIG_KEYS.permissionGroups, setPermissionGroups],
-      [CONFIG_KEYS.scheduleRules, (rules) => setScheduleRules((Array.isArray(rules) ? rules : []).map((rule) => {
-        const slots = normalizeScheduleSlots(rule.slots, rule.time, rule.vacancies);
-        return { ...rule, slots, time: slots[0]?.time || rule.time, vacancies: sumScheduleSlotsVacancies(slots, rule.time, rule.vacancies) };
-      }))],
+      [CONFIG_KEYS.scheduleRules, (rules) => setScheduleRules(scopeScheduleRules(rules, currentUser?.municipalityId || ""))],
     ];
     Promise.allSettled(configLoaders.map(([key, setter]) =>
       api.getConfig(key).then((value) => {
@@ -422,7 +411,6 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
   useEffect(() => { if (canPersistTenantConfig && loadedConfigKeys[CONFIG_KEYS.sizes]) api.setConfig(CONFIG_KEYS.sizes, sizeOptions).catch(() => {}); }, [canPersistTenantConfig, loadedConfigKeys, sizeOptions]);
   useEffect(() => { if (persistTeams && canPersistTenantConfig && loadedConfigKeys[CONFIG_KEYS.teams]) api.setConfig(CONFIG_KEYS.teams, teams).catch(() => {}); }, [persistTeams, canPersistTenantConfig, loadedConfigKeys, teams]);
   useEffect(() => { if (canPersistTenantConfig && loadedConfigKeys[CONFIG_KEYS.permissionGroups]) api.setConfig(CONFIG_KEYS.permissionGroups, permissionGroups).catch(() => {}); }, [canPersistTenantConfig, loadedConfigKeys, permissionGroups]);
-  useEffect(() => { if (canPersistTenantConfig && loadedConfigKeys[CONFIG_KEYS.scheduleRules]) api.setConfig(CONFIG_KEYS.scheduleRules, scheduleRules).catch(() => {}); }, [canPersistTenantConfig, loadedConfigKeys, scheduleRules]);
 
   const aiConfigMunicipalityId = currentUser
     ? (isGlobalRole(currentUser.role) ? globalMunicipalityFilterId : currentUser.municipalityId || "")
@@ -472,15 +460,34 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
     void refreshRequests().catch(console.error);
     api.getAccessRequests().then((list) => setAccessRequests(list.map(normalizeAccessRequest))).catch(console.error);
     api.getAdoptions().then((list) => setAdoptionAnimals(list.map(normalizeAdoptionAnimal))).catch(console.error);
-    const municipalityId = isGlobalRole(currentUser.role) ? "" : currentUser.municipalityId || "";
-    api.getSchedule(municipalityId).then((days) => {
-      if (!days.length) return;
-      setScheduleDays(days.map(normalizeScheduleDay).sort((left, right) => parseScheduleDate(left.date) - parseScheduleDate(right.date)));
-    }).catch(console.error);
     if (!isGlobalRole(currentUser.role)) {
       api.getMunicipalities().then((list) => setMunicipalities(Array.isArray(list) ? list : [])).catch(() => {});
     }
   }, [currentUser, refreshRequests]);
+
+  useEffect(() => {
+    if (!currentUser) return;
+    const controller = new AbortController();
+    const municipalityId = isGlobalRole(currentUser.role) ? "" : currentUser.municipalityId || "";
+    api.getSchedule(municipalityId, controller.signal).then((days) => {
+      if (!controller.signal.aborted) setScheduleDays(Array.isArray(days) ? days : []);
+    }).catch((error) => { if (!controller.signal.aborted) console.error(error); });
+    return () => controller.abort();
+  }, [currentUser?.id, currentUser?.role, currentUser?.municipalityId, scheduleRevision]);
+
+  function recordScheduleRuleSave({ rule, days }: { rule: AnyRecord; days: AnyRecord[] }) {
+    const isSameMunicipality = (item: AnyRecord) => getItemMunicipalityId(item) === rule.municipalityId;
+    const isSameRule = (item: AnyRecord) => isSameMunicipality(item) && item.id === rule.id;
+    const savedRule = normalizeScheduleRule(rule);
+    setScheduleRules((current) => current.some(isSameRule)
+      ? current.map((item) => isSameRule(item) ? savedRule : item)
+      : [savedRule, ...current]);
+    setScheduleDays((current) => [
+      ...current.filter((day) => !(isSameMunicipality(day) && (day.scheduleRuleId || day.schedule_rule_id) === rule.id)),
+      ...days,
+    ]);
+    setScheduleRevision((current) => current + 1);
+  }
 
   async function patchRequest(requestId, patch, historyNote = "") {
     const updated = await api.patchRequest(requestId, historyNote ? { ...patch, history_note: historyNote } : patch);
@@ -632,9 +639,6 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
   const scopedBreeds = filterByMunicipalityScope(breeds, scopedMunicipalityId);
   const scopedNeighborhoods = filterByMunicipalityScope(neighborhoods, scopedMunicipalityId);
   const scopedScheduleRules = filterByMunicipalityScope(scheduleRules, scopedMunicipalityId);
-  const viewScheduleDays = active === "dashboard" || active === "relatorios"
-    ? scopedScheduleDays
-    : mergeScheduleDaysWithRules(scopedScheduleDays, scopedScheduleRules);
   const scopedPermissionGroups = filterByMunicipalityScope(permissionGroups, scopedMunicipalityId);
   const scopedTeams = {
     sectors: filterByMunicipalityScope(teams.sectors || [], scopedMunicipalityId),
@@ -906,7 +910,7 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
             adoptionAnimals={scopedAdoptionAnimals}
             setAdoptionAnimals={setAdoptionAnimals}
             currentUser={currentUser}
-            scheduleDays={viewScheduleDays}
+            scheduleDays={scopedScheduleDays}
             requestTypes={scopedRequestTypes}
             documentTypes={scopedDocumentTypes}
             setRequestTypes={setRequestTypes}
@@ -926,7 +930,7 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
             setAiSettings={setAiSettings}
             aiConfigStatus={aiConfigStatus}
             retryAiConfig={retryAiConfig}
-            setScheduleDays={setScheduleDays}
+            onScheduleRuleSaved={recordScheduleRuleSave}
             scheduleRules={scopedScheduleRules}
             setScheduleRules={setScheduleRules}
             permissionGroups={scopedPermissionGroups}
@@ -1463,24 +1467,6 @@ function AdminDashboard({
   );
 }
 
-function AgendaKindSelector({ value, onChange }: AnyRecord) {
-  return (
-    <div className="tw:grid tw:grid-cols-2 tw:gap-1.5" role="group" aria-label="Tipo de agenda">
-      {["Agenda", "Mutirao"].map((option) => (
-        <Button
-          key={option}
-          variant="custom"
-          aria-pressed={value === option}
-          className="tw:min-w-0 tw:px-2 tw:border-card-border tw:bg-card-surface tw:font-medium tw:text-ui-text tw:hover:bg-card-page tw:aria-pressed:border-ui-accent tw:aria-pressed:bg-ui-accent-soft tw:aria-pressed:text-ui-accent-strong"
-          onClick={() => onChange(option)}
-        >
-          {option === "Agenda" ? "Agenda normal" : "Mutirão"}
-        </Button>
-      ))}
-    </div>
-  );
-}
-
 const documentCriteriaVariants = {
   required: { label: "Obrigatórios", accent: "green" },
   rejection: { label: "Recusa", accent: "red" },
@@ -1557,8 +1543,7 @@ function ConfigView({
   setNeighborhoods,
   municipalities = initialMunicipalities,
   setMunicipalities,
-  scheduleDays = [],
-  setScheduleDays,
+  onScheduleRuleSaved,
   scheduleRules = [],
   setScheduleRules,
   permissionGroups = [],
@@ -1566,7 +1551,6 @@ function ConfigView({
   teams = initialTeams,
   setTeams,
   onUserSession,
-  setActive,
   currentUser = null,
   configArea = "environment",
   configTab = "agenda",
@@ -1580,32 +1564,9 @@ function ConfigView({
   retryAiConfig,
 }) {
   const emptyRequestType = { name: "", charged: false, fee: "Gratuito", billingDescription: "", billingAmount: "", billingDueDate: "", active: true, overrideDailyLimit: false, breedIds: [] };
-  const emptyAgendaForm = {
-    description: "Agenda padrão",
-    active: true,
-    unavailable: false,
-    kind: "Agenda",
-    type: "Recorrência",
-    repeatEvery: "1",
-    weekdays: [1, 2, 3, 4],
-    start: "",
-    end: "",
-    time: "08:00",
-    vacancies: "10",
-    slots: [{ time: "08:00", vacancies: "10" }],
-    municipalityId: "",
-    locationName: "",
-    locationAddress: "",
-    addressUrl: "",
-    latitude: "",
-    longitude: "",
-    occurrences: [{ id: "occ_1", date: "", locationName: "", locationAddress: "", addressUrl: "", latitude: "", longitude: "", slots: [{ time: "08:00", vacancies: "10" }] }],
-  };
   const [configModal, setConfigModal] = useState(null);
   const [configStatusFilters, setConfigStatusFilters] = useState({});
-  const [editingScheduleRuleId, setEditingScheduleRuleId] = useState(null);
-  const [agendaSaving, setAgendaSaving] = useState(false);
-  const [agendaSaveStatus, setAgendaSaveStatus] = useState("");
+  const [editingScheduleRule, setEditingScheduleRule] = useState<AnyRecord | null>(null);
   const [editingSpeciesId, setEditingSpeciesId] = useState(null);
   const [editingDocumentId, setEditingDocumentId] = useState(null);
   const [newRequestType, setNewRequestType] = useState<AnyRecord>(emptyRequestType);
@@ -1684,7 +1645,6 @@ function ConfigView({
   const [sectorPickerOpen, setSectorPickerOpen] = useState(false);
   const [municipalityStateFilter, setMunicipalityStateFilter] = useState("");
   const [userSaveError, setUserSaveError] = useState("");
-  const [agendaForm, setAgendaForm] = useState(emptyAgendaForm);
   const [aiSaveStatus, setAiSaveStatus] = useState("");
   const configCurrentTeamUser = (teams.users || []).find((user) => currentUser?.id && user.id === currentUser.id);
   const configCurrentPermissionGroup = permissionGroups.find((group) =>
@@ -2088,22 +2048,7 @@ function ConfigView({
         scopeConfigItems(createdConfigs[CONFIG_KEYS.permissionGroups], createdMunicipalityScope),
         created.id,
       ));
-      setScheduleRules?.((current) => {
-        const scopedRules = (Array.isArray(createdConfigs[CONFIG_KEYS.scheduleRules])
-          ? createdConfigs[CONFIG_KEYS.scheduleRules]
-          : []).map((rule) => {
-            const slots = normalizeScheduleSlots(rule.slots, rule.time, rule.vacancies);
-            return {
-              ...rule,
-              municipalityId: rule.municipalityId || created.id,
-              municipalityName: rule.municipalityName || getMunicipalityLabel(created.id, [createdMunicipalityScope]),
-              slots,
-              time: slots[0]?.time || rule.time,
-              vacancies: sumScheduleSlotsVacancies(slots, rule.time, rule.vacancies),
-            };
-          });
-        return mergeScopedConfigItems(current, scopedRules, created.id);
-      });
+      setScheduleRules?.((current) => mergeScopedConfigItems(current, scopeScheduleRules(createdConfigs[CONFIG_KEYS.scheduleRules], created.id), created.id));
       setNewMunicipality(emptyMunicipalityForm);
       setMunicipalitySaveStatus("");
       setConfigModal(null);
@@ -2323,395 +2268,11 @@ function ConfigView({
 
 
 
-  function toInputDate(dateText) {
-    if (!dateText) return "";
-    const value = String(dateText);
-    if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
-    const [day, month, year] = value.split("/");
-    if (!day || !month || !year) return "";
-    return `${year}-${month}-${day}`;
-  }
-
-  function toScheduleDate(dateValue) {
-    if (!dateValue) return "";
-    const value = String(dateValue);
-    if (value.includes("/")) return normalizeScheduleDateText(value);
-    const [year, month, day] = value.split("-");
-    if (!year || !month || !day) return "";
-    return `${day}/${month}/${year}`;
-  }
-
-  function getWeekdayLabel(dateValue) {
-    const date = new Date(`${dateValue}T12:00:00`);
-    return ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sab"][date.getDay()];
-  }
-
-
-
-  function normalizeAgendaOccurrenceForForm(occurrence: AnyRecord = {}, fallback: AnyRecord = agendaForm) {
-    const rawDate = occurrence.date || occurrence.start || fallback.start || "";
-    const rawSlots = Array.isArray(occurrence.slots) && occurrence.slots.length
-      ? occurrence.slots
-      : Array.isArray(fallback.slots) && fallback.slots.length ? fallback.slots : [{ time: "08:00", vacancies: "10" }];
-    const slots = rawSlots.map((slot) => ({
-      time: String(slot?.time || ""),
-      vacancies: String(slot?.vacancies ?? ""),
-    }));
-
-    return {
-      id: occurrence.id || `occ_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-      date: toInputDate(rawDate) || "",
-      locationName: occurrence.locationName || fallback.locationName || "",
-      locationAddress: occurrence.locationAddress || fallback.locationAddress || "",
-      addressUrl: occurrence.addressUrl || fallback.addressUrl || "",
-      latitude: occurrence.latitude || fallback.latitude || "",
-      longitude: occurrence.longitude || fallback.longitude || "",
-      slots: slots.length ? slots : [{ time: "08:00", vacancies: "10" }],
-    };
-  }
-
-  function getAgendaOccurrenceList(source: AnyRecord = agendaForm) {
-    const sourceList = Array.isArray(source.occurrences) && source.occurrences.length ? source.occurrences : [source];
-    return sourceList.map((occurrence) => normalizeAgendaOccurrenceForForm(occurrence, source));
-  }
-
-  function patchAgendaForm(field, value) {
-    setAgendaForm((current) => {
-      if (field === "kind") {
-        const next = { ...current, kind: value };
-        if (normalizeText(value) === "mutirao") {
-          return { ...next, type: "Dia específico", occurrences: getAgendaOccurrenceList(current) };
-        }
-        return next;
-      }
-      return { ...current, [field]: value };
-    });
-  }
-
-  function patchAgendaSlot(index, field, value) {
-    setAgendaForm((current) => ({
-      ...current,
-      slots: (current.slots || []).map((slot, slotIndex) => (
-        slotIndex === index ? { ...slot, [field]: value } : slot
-      )),
-    }));
-  }
-
-  function addAgendaSlot() {
-    setAgendaForm((current) => ({
-      ...current,
-      slots: [...(current.slots || []), { time: "", vacancies: "" }],
-    }));
-  }
-
-  function removeAgendaSlot(index) {
-    setAgendaForm((current) => {
-      const nextSlots = (current.slots || []).filter((_, slotIndex) => slotIndex !== index);
-      return { ...current, slots: nextSlots.length ? nextSlots : [{ time: "08:00", vacancies: "10" }] };
-    });
-  }
-
-  function patchAgendaOccurrence(index, field, value) {
-    setAgendaForm((current) => ({
-      ...current,
-      occurrences: getAgendaOccurrenceList(current).map((occurrence, occurrenceIndex) => (
-        occurrenceIndex === index ? { ...occurrence, [field]: value } : occurrence
-      )),
-    }));
-  }
-
-  function patchAgendaOccurrenceSlot(occurrenceIndex, slotIndex, field, value) {
-    setAgendaForm((current) => ({
-      ...current,
-      occurrences: getAgendaOccurrenceList(current).map((occurrence, currentOccurrenceIndex) => {
-        if (currentOccurrenceIndex !== occurrenceIndex) return occurrence;
-        return {
-          ...occurrence,
-          slots: (occurrence.slots || []).map((slot, currentSlotIndex) => (
-            currentSlotIndex === slotIndex ? { ...slot, [field]: value } : slot
-          )),
-        };
-      }),
-    }));
-  }
-
-  function addAgendaOccurrenceSlot(occurrenceIndex) {
-    setAgendaForm((current) => ({
-      ...current,
-      occurrences: getAgendaOccurrenceList(current).map((occurrence, currentOccurrenceIndex) => (
-        currentOccurrenceIndex === occurrenceIndex
-          ? { ...occurrence, slots: [...(occurrence.slots || []), { time: "", vacancies: "" }] }
-          : occurrence
-      )),
-    }));
-  }
-
-  function removeAgendaOccurrenceSlot(occurrenceIndex, slotIndex) {
-    setAgendaForm((current) => ({
-      ...current,
-      occurrences: getAgendaOccurrenceList(current).map((occurrence, currentOccurrenceIndex) => {
-        if (currentOccurrenceIndex !== occurrenceIndex) return occurrence;
-        const nextSlots = (occurrence.slots || []).filter((_, currentSlotIndex) => currentSlotIndex !== slotIndex);
-        return { ...occurrence, slots: nextSlots.length ? nextSlots : [{ time: "08:00", vacancies: "10" }] };
-      }),
-    }));
-  }
-
-  function addAgendaOccurrence() {
-    setAgendaForm((current) => ({
-      ...current,
-      occurrences: [
-        ...getAgendaOccurrenceList(current),
-        normalizeAgendaOccurrenceForForm({ id: `occ_${Date.now()}`, date: "", locationName: "", locationAddress: "", addressUrl: "" }, current),
-      ],
-    }));
-  }
-
-  function removeAgendaOccurrence(index) {
-    setAgendaForm((current) => {
-      const nextOccurrences = getAgendaOccurrenceList(current).filter((_, occurrenceIndex) => occurrenceIndex !== index);
-      return { ...current, occurrences: nextOccurrences.length ? nextOccurrences : [normalizeAgendaOccurrenceForForm({}, current)] };
-    });
-  }
-
-  function openAgendaModal(rule = null) {
-    if (rule) {
-      const startDate = toInputDate(rule.start);
-      const fallbackWeekday = startDate ? new Date(`${startDate}T12:00:00`).getDay() : 1;
-      const isRuleMutirao = normalizeText(rule.kind || "") === "mutirao";
-      const ruleOccurrences = Array.isArray(rule.occurrences) && rule.occurrences.length
-        ? rule.occurrences
-        : [{ ...rule, date: rule.start }];
-      setEditingScheduleRuleId(rule.id);
-      setAgendaForm({
-        ...emptyAgendaForm,
-        description: rule.description || "",
-        active: rule.active !== false,
-        unavailable: rule.unavailable || false,
-        kind: rule.kind || "Agenda",
-        type: isRuleMutirao ? "Dia específico" : rule.type || "Recorrência",
-        repeatEvery: String(rule.repeatEvery || "1"),
-        weekdays: Array.isArray(rule.weekdays) && rule.weekdays.length ? rule.weekdays : [fallbackWeekday],
-        start: startDate,
-        end: toInputDate(rule.end || rule.start),
-        time: rule.time || "08:00",
-        vacancies: String(rule.vacancies || "20"),
-        slots: normalizeScheduleSlots(rule.slots, rule.time, rule.vacancies).map((slot) => ({ ...slot, vacancies: String(slot.vacancies) })),
-        municipalityId: rule.municipalityId || currentUser?.municipalityId || municipalities[0]?.id || "",
-        locationName: rule.locationName || "",
-        locationAddress: rule.locationAddress || "",
-        addressUrl: rule.addressUrl || "",
-        latitude: rule.latitude || "",
-        longitude: rule.longitude || "",
-        occurrences: ruleOccurrences.map((occurrence) => normalizeAgendaOccurrenceForForm(occurrence, rule)),
-      });
-    } else {
-      setEditingScheduleRuleId(null);
-      const municipalityId = currentUser?.municipalityId || municipalities[0]?.id || "";
-      setAgendaForm({
-        ...emptyAgendaForm,
-        municipalityId,
-        occurrences: emptyAgendaForm.occurrences.map((occurrence) => ({ ...occurrence, id: `occ_${Date.now()}` })),
-      });
-    }
-    setAgendaSaveStatus("");
+  function openAgendaModal(rule: AnyRecord | null = null) {
+    setEditingScheduleRule(rule);
     setConfigModal("agenda");
   }
 
-  async function createScheduleFromModal(event) {
-    event.preventDefault();
-    if (agendaSaving) return;
-
-    const isMutirao = normalizeText(agendaForm.kind) === "mutirao";
-    const isRecurring = !isMutirao && normalizeText(agendaForm.type) === "recorrencia";
-    const mutiraoOccurrencesForForm = isMutirao ? getAgendaOccurrenceList(agendaForm) : [];
-
-    if (!agendaForm.description.trim() || !agendaForm.municipalityId) {
-      setAgendaSaveStatus("Informe a descrição e o município da agenda.");
-      return;
-    }
-
-    if (isMutirao) {
-      const invalidOccurrence = mutiraoOccurrencesForForm.some((occurrence) => !occurrence.date || !String(occurrence.locationName || "").trim());
-      if (!mutiraoOccurrencesForForm.length || invalidOccurrence) {
-        setAgendaSaveStatus("Para mutirão, informe data e local de atendimento em cada ocorrência.");
-        return;
-      }
-      const occurrenceDates = mutiraoOccurrencesForForm.map((occurrence) => toScheduleDate(occurrence.date)).filter(Boolean);
-      if (new Set(occurrenceDates).size !== occurrenceDates.length) {
-        setAgendaSaveStatus("Cada ocorrência do mutirão precisa ter uma data diferente.");
-        return;
-      }
-    } else if (!agendaForm.start || (isRecurring && (!agendaForm.end || agendaForm.weekdays.length === 0))) {
-      setAgendaSaveStatus("Preencha os dados obrigatórios da agenda antes de salvar.");
-      return;
-    }
-
-    setAgendaSaving(true);
-    setAgendaSaveStatus("Salvando agenda...");
-    const municipality = municipalities.find((item) => item.id === agendaForm.municipalityId);
-    const currentEditingRuleId = editingScheduleRuleId;
-    const scheduleRuleId = currentEditingRuleId || `agenda_${Date.now()}`;
-    const existingRule = scheduleRules.find((rule) => rule.id === scheduleRuleId);
-    const slots = normalizeScheduleSlots(agendaForm.slots, agendaForm.time, agendaForm.vacancies);
-    const vacancies = sumScheduleSlotsVacancies(slots);
-    const startTime = slots[0]?.time || agendaForm.time;
-    const repeatEvery = Math.max(Number(agendaForm.repeatEvery) || 1, 1);
-    const nextDays = [];
-
-    const mutiraoOccurrences = mutiraoOccurrencesForForm
-      .map((occurrence, index) => {
-        const occurrenceSlots = normalizeScheduleSlots(occurrence.slots, agendaForm.time, agendaForm.vacancies);
-        const occurrenceVacancies = sumScheduleSlotsVacancies(occurrenceSlots, agendaForm.time, agendaForm.vacancies);
-        return {
-          id: occurrence.id || `${scheduleRuleId}_occ_${index + 1}`,
-          date: toScheduleDate(occurrence.date),
-          start: toScheduleDate(occurrence.date),
-          time: occurrenceSlots[0]?.time || agendaForm.time,
-          vacancies: occurrenceVacancies,
-          slots: occurrenceSlots,
-          active: agendaForm.active && !agendaForm.unavailable,
-          locationName: String(occurrence.locationName || "").trim(),
-          locationAddress: String(occurrence.locationAddress || "").trim(),
-          addressUrl: String(occurrence.addressUrl || "").trim(),
-          latitude: occurrence.latitude || "",
-          longitude: occurrence.longitude || "",
-        };
-      })
-      .sort((left, right) => parseScheduleDate(left.date) - parseScheduleDate(right.date));
-
-    if (isMutirao) {
-      mutiraoOccurrences.forEach((occurrence) => {
-        nextDays.push({
-          date: occurrence.date,
-          weekday: getWeekdayLabel(toInputDate(occurrence.date)),
-          vacancies: occurrence.vacancies,
-          slots: occurrence.slots,
-          active: occurrence.active,
-          scheduleRuleId,
-          occurrenceId: occurrence.id,
-          description: agendaForm.description.trim(),
-          startTime: occurrence.time,
-          kind: agendaForm.kind,
-          municipalityId: agendaForm.municipalityId,
-          municipalityName: municipality ? `${municipality.name}/${municipality.state}` : "",
-          locationName: occurrence.locationName,
-          locationAddress: occurrence.locationAddress,
-          addressUrl: occurrence.addressUrl,
-          latitude: occurrence.latitude,
-          longitude: occurrence.longitude,
-        });
-      });
-    } else {
-      const start = new Date(`${agendaForm.start}T12:00:00`);
-      const end = new Date(`${isRecurring ? agendaForm.end : agendaForm.start}T12:00:00`);
-      for (let date = new Date(start); date <= end; date.setDate(date.getDate() + 1)) {
-        const weekDistance = Math.floor((date.getTime() - start.getTime()) / (7 * 24 * 60 * 60 * 1000));
-        const matchesRepeat = weekDistance % repeatEvery === 0;
-        const matchesWeekday = isRecurring ? agendaForm.weekdays.includes(date.getDay()) : true;
-        if (matchesRepeat && matchesWeekday) {
-          const value = date.toISOString().slice(0, 10);
-          nextDays.push({
-            date: toScheduleDate(value),
-            weekday: getWeekdayLabel(value),
-            vacancies,
-            slots,
-            active: agendaForm.active && !agendaForm.unavailable,
-            scheduleRuleId,
-            description: agendaForm.description.trim(),
-            startTime,
-            kind: agendaForm.kind,
-            municipalityId: agendaForm.municipalityId,
-            municipalityName: municipality ? `${municipality.name}/${municipality.state}` : "",
-            locationName: agendaForm.locationName,
-            locationAddress: agendaForm.locationAddress,
-            addressUrl: agendaForm.addressUrl,
-            latitude: agendaForm.latitude,
-            longitude: agendaForm.longitude,
-          });
-        }
-      }
-    }
-
-    const firstMutiraoOccurrence = mutiraoOccurrences[0] || null;
-    const lastMutiraoOccurrence = mutiraoOccurrences[mutiraoOccurrences.length - 1] || firstMutiraoOccurrence;
-    const nextRule = {
-      id: scheduleRuleId,
-      description: agendaForm.description.trim(),
-      createdAt: existingRule?.createdAt || new Date().toLocaleString("pt-BR"),
-      active: agendaForm.active && !agendaForm.unavailable,
-      unavailable: agendaForm.unavailable,
-      type: isMutirao ? "Dia específico" : agendaForm.type,
-      kind: agendaForm.kind,
-      repeatEvery,
-      weekdays: isMutirao
-        ? mutiraoOccurrences.map((occurrence) => new Date(`${toInputDate(occurrence.date)}T12:00:00`).getDay())
-        : isRecurring ? agendaForm.weekdays : [new Date(`${agendaForm.start}T12:00:00`).getDay()],
-      start: isMutirao ? firstMutiraoOccurrence?.date || "" : toScheduleDate(agendaForm.start),
-      end: isMutirao ? lastMutiraoOccurrence?.date || "" : toScheduleDate(isRecurring ? agendaForm.end : agendaForm.start),
-      time: isMutirao ? firstMutiraoOccurrence?.time || startTime : startTime,
-      vacancies: isMutirao ? mutiraoOccurrences.reduce((sum, occurrence) => sum + occurrence.vacancies, 0) : vacancies,
-      slots: isMutirao ? firstMutiraoOccurrence?.slots || slots : slots,
-      occurrences: isMutirao ? mutiraoOccurrences : [],
-      municipalityId: agendaForm.municipalityId,
-      municipalityName: municipality ? `${municipality.name}/${municipality.state}` : "",
-      locationName: isMutirao ? firstMutiraoOccurrence?.locationName || "" : agendaForm.locationName,
-      locationAddress: isMutirao ? firstMutiraoOccurrence?.locationAddress || "" : agendaForm.locationAddress,
-      addressUrl: isMutirao ? firstMutiraoOccurrence?.addressUrl || "" : agendaForm.addressUrl,
-      latitude: isMutirao ? firstMutiraoOccurrence?.latitude || "" : agendaForm.latitude,
-      longitude: isMutirao ? firstMutiraoOccurrence?.longitude || "" : agendaForm.longitude,
-    };
-
-    const nextScheduleRules = currentEditingRuleId
-      ? scheduleRules.map((rule) => (rule.id === currentEditingRuleId ? nextRule : rule))
-      : [nextRule, ...scheduleRules];
-    const scopedNextScheduleRules = nextScheduleRules.filter((rule) => getItemMunicipalityId(rule) === agendaForm.municipalityId);
-
-    let saved = [];
-    try {
-      await api.setConfig(CONFIG_KEYS.scheduleRules, scopedNextScheduleRules, agendaForm.municipalityId);
-      const createdDays = await api.bulkCreateScheduleDays({
-        municipalityId: agendaForm.municipalityId,
-        replaceRuleId: scheduleRuleId,
-        days: nextDays,
-      });
-      saved = (Array.isArray(createdDays) ? createdDays : []).map((day) => ({ ...normalizeScheduleDay(day), scheduleRuleId }));
-    } catch (err) {
-      console.error("Erro ao salvar dias da regra em lote:", err);
-      setAgendaSaveStatus(err?.message || "Não foi possível salvar a agenda.");
-      setAgendaSaving(false);
-      return;
-    }
-
-    setScheduleRules?.(nextScheduleRules);
-    setScheduleDays?.((current) => {
-      const keptDays = currentEditingRuleId ? current.filter((day) => day.scheduleRuleId !== currentEditingRuleId) : current;
-      const byDate = new Map((keptDays as AnyRecord[]).map((day) => [day.date, day]));
-      saved.forEach((day) => byDate.set(day.date, day));
-      return (Array.from(byDate.values()) as AnyRecord[]).sort((left, right) => parseScheduleDate(left.date) - parseScheduleDate(right.date));
-    });
-    setEditingScheduleRuleId(scheduleRuleId);
-    setActive?.("config");
-    setConfigTab("agenda");
-    setConfigModal(null);
-    setAgendaSaving(false);
-    setAgendaSaveStatus("");
-  }
-
-  function formatAgendaRuleSummary(rule: AnyRecord = {}) {
-    const isMutirao = normalizeText(rule.kind || "") === "mutirao";
-    if (isMutirao) {
-      const occurrences = Array.isArray(rule.occurrences) ? rule.occurrences : [];
-      const totalVacancies = occurrences.length
-        ? occurrences.reduce((sum, occurrence) => sum + sumScheduleSlotsVacancies(occurrence.slots, occurrence.time, occurrence.vacancies), 0)
-        : Number(rule.vacancies) || 0;
-      const datesLabel = occurrences.length === 1 ? "1 data" : `${occurrences.length || 1} datas`;
-      return `${datesLabel} de mutirão · ${totalVacancies} vagas totais${rule.municipalityName ? ` · ${rule.municipalityName}` : ""}`;
-    }
-    return `${rule.start} a ${rule.end} · ${sumScheduleSlotsVacancies(rule.slots, rule.time, rule.vacancies)} vagas/dia${rule.municipalityName ? ` · ${rule.municipalityName}` : ""}`;
-  }
-
-  const agendaFormIsMutirao = normalizeText(agendaForm.kind) === "mutirao";
   const filteredRequestTypes = filterByConfigStatus(requestTypes);
   const filteredMunicipalities = filterByConfigStatus(municipalities);
   const filteredScheduleRules = filterByConfigStatus(scheduleRules);
@@ -2946,11 +2507,11 @@ function ConfigView({
               <EmptyState title="Nenhuma agenda cadastrada" text="Crie uma agenda para gerar dias disponíveis para castração." />
             )}
             {filteredScheduleRules.map((rule, index) => (
-              <ConfigRow key={rule.id} onClick={() => openAgendaModal(rule)}>
+              <ConfigRow key={JSON.stringify([rule.municipalityId, rule.id])} onClick={() => openAgendaModal(rule)}>
                 <span className="config-list-index">{index + 1}</span>
                 <span className="config-list-main">
                   <strong>{rule.description}</strong>
-                  <span>{formatAgendaRuleSummary(rule)}</span>
+                  <span>{describeScheduleRule(rule, getMunicipalityLabel(rule.municipalityId, municipalities))}</span>
                 </span>
                 <small className={rule.active ? "schedule-status active" : "schedule-status inactive"}>
                   {rule.active ? "Ativo" : "Inativo"}
@@ -3490,240 +3051,8 @@ function ConfigView({
       )}
 
       {configModal === "agenda" && (
-        <ConfigDialogBackdrop>
-          <form className="config-modal agenda-config-modal config-environment-modal" onSubmit={createScheduleFromModal} role="dialog" aria-modal="true" aria-label={editingScheduleRuleId ? "Editar agenda" : "Criar agenda"}>
-            <ModalHeader
-              appearance="config"
-              title={editingScheduleRuleId ? "Editar agenda" : "Criar agenda"}
-              onClose={() => { setConfigModal(null); setEditingScheduleRuleId(null); setAgendaForm(emptyAgendaForm); setAgendaSaving(false); setAgendaSaveStatus(""); }}
-            />
-
-            <Card className="agenda-modal-head">
-              <div>
-                <span>{agendaFormIsMutirao ? "Mutirão" : "Agenda"}</span>
-                <strong>{agendaForm.description || "Nova agenda"}</strong>
-              </div>
-              <ConfigActiveToggle
-                checked={agendaForm.active}
-                onChange={(checked) => patchAgendaForm("active", checked)}
-              />
-            </Card>
-
-            <div className="agenda-modal-layout agenda-modal-layout--modern">
-              <Card as="section" className="agenda-modal-block">
-                <div className="agenda-block-title">
-                  <div>
-                    <strong>Identificação</strong>
-                    <small>Nome, município e tipo de agenda.</small>
-                  </div>
-                </div>
-                <ConfigField label="Descrição" value={agendaForm.description} placeholder="Ex: Mutirão bairro Centro" onChange={(value) => patchAgendaForm("description", value)} />
-                <div className="modal-form-grid">
-                  <label className="field">
-                    <span>Município</span>
-                    <select value={agendaForm.municipalityId} onChange={(event) => patchAgendaForm("municipalityId", event.target.value)} disabled={!isGlobalRole(currentUser?.role) && Boolean(currentUser?.municipalityId)}>
-                      <option value="">Selecione</option>
-                      {municipalities.map((municipality) => (
-                        <option key={municipality.id} value={municipality.id}>
-                          {[municipality.name, municipality.state].filter(Boolean).join("/")}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  {!agendaFormIsMutirao && (
-                    <label className="field">
-                      <span>Tipo de período</span>
-                      <select value={agendaForm.type} onChange={(event) => patchAgendaForm("type", event.target.value)}>
-                        <option value="Recorrência">Recorrência</option>
-                        <option value="Dia específico">Dia específico</option>
-                      </select>
-                    </label>
-                  )}
-                </div>
-                <AgendaKindSelector value={agendaForm.kind} onChange={(value) => patchAgendaForm("kind", value)} />
-                {agendaFormIsMutirao && (
-                  <p className="agenda-mode-note">Mutirão usa datas específicas. Cadastre cada data com seu local e suas faixas de horário.</p>
-                )}
-              </Card>
-
-              {!agendaFormIsMutirao && (
-                <>
-                  <Card as="section" className="agenda-modal-block">
-                    <div className="agenda-block-title">
-                      <div>
-                        <strong>Local</strong>
-                        <small>Dados exibidos para o tutor no agendamento.</small>
-                      </div>
-                    </div>
-                    <div className="modal-form-grid">
-                      <ConfigField label="Local de atendimento" value={agendaForm.locationName} placeholder="Ex: Centro de zoonoses" onChange={(value) => patchAgendaForm("locationName", value)} />
-                      <ConfigField label="Endereço do local" value={agendaForm.locationAddress} placeholder="Ex: Rua Araranguá, 333 - Centro" onChange={(value) => patchAgendaForm("locationAddress", value)} />
-                      <ConfigField label="Link do endereço" value={agendaForm.addressUrl} placeholder="Cole o link do Google Maps" onChange={(value) => patchAgendaForm("addressUrl", value)} />
-                    </div>
-                  </Card>
-
-                  <Card as="section" className="agenda-modal-block">
-                    <div className="agenda-block-title">
-                      <div>
-                        <strong>Período e capacidade</strong>
-                        <small>Defina datas e vagas disponíveis.</small>
-                      </div>
-                    </div>
-                    <div className="modal-form-grid">
-                      <ConfigField label="Início da agenda" type="date" value={agendaForm.start} onChange={(value) => patchAgendaForm("start", value)} />
-                      {normalizeText(agendaForm.type) === "recorrencia" && (
-                        <ConfigField label="Fim da agenda" type="date" value={agendaForm.end} onChange={(value) => patchAgendaForm("end", value)} />
-                      )}
-                      {normalizeText(agendaForm.type) === "recorrencia" && (
-                        <ConfigField label="Repetir a cada semana(s)" value={agendaForm.repeatEvery} onChange={(value) => patchAgendaForm("repeatEvery", value)} />
-                      )}
-                    </div>
-                    {normalizeText(agendaForm.type) === "recorrencia" && (
-                      <div className="agenda-weekday-field">
-                        <div>
-                          <span>Dias da semana</span>
-                          <small>Selecione quando esta agenda abre vagas.</small>
-                        </div>
-                        <div className="weekday-picker" role="group" aria-label="Dias da semana">
-                          {[
-                            { label: "Dom", name: "Domingo" },
-                            { label: "Seg", name: "Segunda-feira" },
-                            { label: "Ter", name: "Terça-feira" },
-                            { label: "Qua", name: "Quarta-feira" },
-                            { label: "Qui", name: "Quinta-feira" },
-                            { label: "Sex", name: "Sexta-feira" },
-                            { label: "Sáb", name: "Sábado" },
-                          ].map((weekday, index) => (
-                            <Button
-                              key={weekday.name}
-                              variant={agendaForm.weekdays.includes(index) ? "primary" : "outline"}
-                              aria-label={weekday.name}
-                              aria-pressed={agendaForm.weekdays.includes(index)}
-                              title={weekday.name}
-                              className="tw:min-w-0"
-                              onClick={() =>
-                                patchAgendaForm(
-                                  "weekdays",
-                                  agendaForm.weekdays.includes(index)
-                                    ? agendaForm.weekdays.filter((item) => item !== index)
-                                    : [...agendaForm.weekdays, index],
-                                )
-                              }
-                            >
-                              {weekday.label}
-                            </Button>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                    <Card className="agenda-slots-field">
-                      <div className="agenda-slots-header">
-                        <div>
-                          <span>Faixas de horário</span>
-                          <small>Total diário: {sumScheduleSlotsVacancies(agendaForm.slots)} vagas</small>
-                        </div>
-                        <Button variant="outline" onClick={addAgendaSlot}>
-                          <Plus size={16} />
-                          Adicionar faixa
-                        </Button>
-                      </div>
-                      <div className="agenda-slots-list">
-                        {(agendaForm.slots || []).map((slot, index) => (
-                          <div className="agenda-slot-row" key={index}>
-                            <ConfigField label="Hora de início" type="time" value={slot.time} onChange={(value) => patchAgendaSlot(index, "time", value)} />
-                            <ConfigField label="Vagas" value={slot.vacancies} onChange={(value) => patchAgendaSlot(index, "vacancies", value)} />
-                            <Button className="tw:justify-self-end" variant="danger" onClick={() => removeAgendaSlot(index)} aria-label="Remover faixa" title="Remover faixa">
-                              <X size={16} />
-                            </Button>
-                          </div>
-                        ))}
-                      </div>
-                    </Card>
-                  </Card>
-                </>
-              )}
-
-              {agendaFormIsMutirao && (
-                <Card as="section" className="agenda-modal-block agenda-mutirao-block">
-                  <div className="agenda-block-title">
-                    <div>
-                      <strong>Datas e locais do mutirão</strong>
-                      <small>Adicione uma ocorrência para cada dia de atendimento.</small>
-                    </div>
-                    <Button variant="outline" onClick={addAgendaOccurrence}>
-                      <Plus size={16} />
-                      Adicionar data
-                    </Button>
-                  </div>
-
-                  <div className="agenda-occurrence-list">
-                    {getAgendaOccurrenceList(agendaForm).map((occurrence, occurrenceIndex) => (
-                      <Card as="article" className="agenda-occurrence-card" key={occurrence.id || occurrenceIndex}>
-                        <div className="agenda-occurrence-header">
-                          <div>
-                            <span>Ocorrência {occurrenceIndex + 1}</span>
-                            <strong>{occurrence.date ? toScheduleDate(occurrence.date) : "Nova data"}</strong>
-                          </div>
-                          <Button
-                            variant="danger"
-                            onClick={() => removeAgendaOccurrence(occurrenceIndex)}
-                            disabled={getAgendaOccurrenceList(agendaForm).length === 1}
-                            aria-label="Remover data do mutirão"
-                            title="Remover data"
-                          >
-                            <X size={16} />
-                          </Button>
-                        </div>
-
-                        <div className="modal-form-grid">
-                          <ConfigField label="Data do mutirão" type="date" value={occurrence.date} onChange={(value) => patchAgendaOccurrence(occurrenceIndex, "date", value)} />
-                          <ConfigField label="Local de atendimento" value={occurrence.locationName} placeholder="Ex: Escola municipal do bairro" onChange={(value) => patchAgendaOccurrence(occurrenceIndex, "locationName", value)} />
-                          <ConfigField label="Endereço do local" value={occurrence.locationAddress} placeholder="Rua, número e bairro" onChange={(value) => patchAgendaOccurrence(occurrenceIndex, "locationAddress", value)} />
-                          <ConfigField label="Link do endereço" value={occurrence.addressUrl} placeholder="Cole o link do Google Maps" onChange={(value) => patchAgendaOccurrence(occurrenceIndex, "addressUrl", value)} />
-                        </div>
-
-                        <Card className="agenda-slots-field agenda-slots-field--compact">
-                          <div className="agenda-slots-header">
-                            <div>
-                              <span>Faixas de horário</span>
-                              <small>Total: {sumScheduleSlotsVacancies(occurrence.slots)} vagas</small>
-                            </div>
-                            <Button variant="outline" onClick={() => addAgendaOccurrenceSlot(occurrenceIndex)}>
-                              <Plus size={16} />
-                              Adicionar faixa
-                            </Button>
-                          </div>
-                          <div className="agenda-slots-list">
-                            {(occurrence.slots || []).map((slot, slotIndex) => (
-                              <div className="agenda-slot-row" key={slotIndex}>
-                                <ConfigField label="Hora de início" type="time" value={slot.time} onChange={(value) => patchAgendaOccurrenceSlot(occurrenceIndex, slotIndex, "time", value)} />
-                                <ConfigField label="Vagas" value={slot.vacancies} onChange={(value) => patchAgendaOccurrenceSlot(occurrenceIndex, slotIndex, "vacancies", value)} />
-                                <Button className="tw:justify-self-end" variant="danger" onClick={() => removeAgendaOccurrenceSlot(occurrenceIndex, slotIndex)} aria-label="Remover faixa" title="Remover faixa">
-                                  <X size={16} />
-                                </Button>
-                              </div>
-                            ))}
-                          </div>
-                        </Card>
-                      </Card>
-                    ))}
-                  </div>
-                </Card>
-              )}
-            </div>
-
-            <div className="form-actions">
-              <Button type="submit" disabled={agendaSaving}>
-                {agendaSaving ? "Salvando..." : "Salvar"}
-              </Button>
-            </div>
-            {agendaSaveStatus && (
-              <p className={agendaSaving ? "helper-text" : "form-error"} role={agendaSaving ? "status" : "alert"}>
-                {agendaSaveStatus}
-              </p>
-            )}
-          </form>
-        </ConfigDialogBackdrop>
+        <ScheduleRuleDialog rule={editingScheduleRule} municipalities={municipalities} fixedMunicipalityId={configMunicipalityScopeId}
+          onSaved={onScheduleRuleSaved} onClose={() => { setEditingScheduleRule(null); setConfigModal(null); }} />
       )}
       {configModal === "requestType" && (
         <ConfigDialogBackdrop>

@@ -4,6 +4,7 @@ import type { SessionUser } from "../tutor-access/auth-types";
 export interface ProcedureIntent {
   municipalityId: string;
   schedule?: string;
+  scheduleOccurrenceKey?: string;
   requestTypeId?: string;
   ownerId?: string;
 }

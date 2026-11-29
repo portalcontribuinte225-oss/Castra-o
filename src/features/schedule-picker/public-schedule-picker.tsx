@@ -3,6 +3,7 @@ import { CalendarDays, ChevronDown } from "lucide-react";
 import { Button } from "../../components/button";
 import type { AnyRecord } from "../../types";
 import { isPastScheduleDay, parseScheduleDate } from "../../domain";
+import { ScheduleKind, matchesScheduleOccurrence } from "../../../shared/schedule-contract.js";
 import { getAvailableScheduleSlot } from "../registered-animals/use-schedule-availability";
 import { buildMonthCalendarDays, buildScheduleMonths, formatMonthYear, getCurrentScheduleMonthKey, getScheduleMonthKey } from "./schedule-months";
 
@@ -13,7 +14,7 @@ function vacancyLabel(count: number) {
 function ScheduleDayButton({
   hasVacancy,
   selected,
-  mutirao = false,
+  campaign = false,
   disabled,
   onClick,
   children,
@@ -24,7 +25,7 @@ function ScheduleDayButton({
         "calendar-day-button",
         hasVacancy ? "has-vacancy" : "",
         selected ? "selected" : "",
-        mutirao ? "mutirao-day" : "",
+        campaign ? "mutirao-day" : "",
       ].filter(Boolean).join(" ")}
       type="button"
       disabled={disabled}
@@ -59,12 +60,12 @@ export function PublicSchedulePicker({
   const scheduleMonths = buildScheduleMonths(availableDays, firstMonth);
   const activeScheduleMonth = scheduleMonths.includes(viewedMonth) ? viewedMonth : firstMonth;
   const locations = availableDays.filter((day) => day.date === selectedDate);
-  const chosenDay = locations.find((day) => !selectedOccurrenceKey || day.occurrenceKey === selectedOccurrenceKey);
+  const chosenDay = locations.find((day) => !selectedOccurrenceKey || matchesScheduleOccurrence(day, selectedOccurrenceKey));
   const chosenTime = chosenDay?.offeredSlot?.time || "";
   const scheduleByDate = new Map();
   availableDays.forEach((day) => {
     const previous = scheduleByDate.get(day.date);
-    if (!previous || day.occurrenceKey === selectedOccurrenceKey || (!previous.offeredSlot && day.offeredSlot)) scheduleByDate.set(day.date, day);
+    if (!previous || matchesScheduleOccurrence(day, selectedOccurrenceKey) || (!previous.offeredSlot && day.offeredSlot)) scheduleByDate.set(day.date, day);
   });
   const visibleScheduleDays = buildMonthCalendarDays(activeScheduleMonth).map((calendarDay) => {
     if (calendarDay.offset) return calendarDay;
@@ -143,7 +144,7 @@ export function PublicSchedulePicker({
                 <ScheduleDayButton
                   key={day.date}
                   selected={selectedDate === day.date}
-                  mutirao={day.kind === "Mutirao"}
+                  campaign={day.kind === ScheduleKind.CAMPAIGN}
                   hasVacancy={day.available && !day.isPast && Boolean(day.offeredSlot)}
                   disabled={!day.available || !day.offeredSlot || day.isPast}
                   onClick={() => onSelect(day.date, day.occurrenceKey || "")}
@@ -156,7 +157,7 @@ export function PublicSchedulePicker({
                       <span className="tw:block">{vacancyLabel(day.offeredSlot.remaining)}</span>
                     </>
                   ) : "Sem vagas suficientes"}</small>
-                  {day.kind === "Mutirao" && <em>Mutirão</em>}
+                  {day.kind === ScheduleKind.CAMPAIGN && <em>Mutirão</em>}
                 </ScheduleDayButton>
               )
           )}
@@ -167,7 +168,7 @@ export function PublicSchedulePicker({
         <div className="schedule-occurrence-options" role="group" aria-label="Local e horário">
           <p>Escolha o local desta data:</p>
           {locations.map((day) => {
-            const selected = selectedOccurrenceKey === day.occurrenceKey;
+            const selected = matchesScheduleOccurrence(day, selectedOccurrenceKey);
             const { offeredSlot } = day;
             const slotLabel = offeredSlot ? `${offeredSlot.time} · ${vacancyLabel(offeredSlot.remaining)}` : "Sem vagas suficientes";
             const label = `${day.locationName || "Local de atendimento"} · ${slotLabel}`;

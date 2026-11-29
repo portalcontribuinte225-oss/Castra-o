@@ -244,7 +244,9 @@ export const api = {
   ),
   getScheduleAvailability: (municipalityId: string, from: string, to: string, excludeRequestId = "") => request("GET",
     `/schedule/availability?${new URLSearchParams({ municipalityId, from, to, ...(excludeRequestId ? { excludeRequestId } : {}) })}`),
-  bulkCreateScheduleDays: (body) => request("POST", "/schedule/bulk", body),
+  saveScheduleRule: (rule: AnyRecord, editing: boolean): Promise<{ rule: AnyRecord; days: AnyRecord[] }> => request(
+    editing ? "PUT" : "POST", editing ? `/schedule/rules/${encodeURIComponent(rule.id)}` : "/schedule/rules", rule,
+  ),
 
   getConfig: (key, municipalityId = "", signal?: AbortSignal) => request(
     "GET", municipalityId ? `/config/${key}?municipalityId=${encodeURIComponent(municipalityId)}` : `/config/${key}`, undefined, "json", { signal },

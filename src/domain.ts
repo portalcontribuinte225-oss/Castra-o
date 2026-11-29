@@ -6,6 +6,7 @@ import { ProcedureStatus, isAwaitingProcedureClosure, requestAnimals } from "../
 import { isScheduleChangeEntry } from "../shared/request-history-contract.js";
 import { animalRequestTypeIds } from "../shared/request-types-contract.js";
 import { AccessRequesterDetails } from "../shared/access-request-contract.js";
+import { SCHEDULE_RULES_KEY } from "../shared/schedule-contract.js";
 
 export const statuses = [
   RequestStatus.NEW,
@@ -95,7 +96,7 @@ export const CONFIG_KEYS = {
   breeds: "castragestao:breeds",
   neighborhoods: "castragestao:neighborhoods",
   teams: "castragestao:teams",
-  scheduleRules: "castragestao:schedule-rules",
+  scheduleRules: SCHEDULE_RULES_KEY,
   permissionGroups: "permission_groups",
   whatsapp: "whatsapp",
 };
@@ -164,105 +165,12 @@ export function normalizeDocumentType(document: AnyRecord = {}): AnyRecord {
   };
 }
 
-export function normalizeScheduleSlots(inputSlots: any, fallbackTime = "08:00", fallbackVacancies: any = 0) {
-  const slots = Array.isArray(inputSlots) ? inputSlots : [];
-  const normalized = slots
-    .map((slot) => ({
-      time: String(slot?.time || "").trim(),
-      vacancies: Math.max(Number(slot?.vacancies) || 0, 0),
-    }))
-    .filter((slot) => slot.time && slot.vacancies > 0);
-
-  if (normalized.length > 0) return normalized.sort((left, right) => left.time.localeCompare(right.time));
-  return [{
-    time: fallbackTime || "08:00",
-    vacancies: Math.max(Number(fallbackVacancies) || 0, 0),
-  }];
-}
-
-export function sumScheduleSlotsVacancies(slots: any, fallbackTime = "08:00", fallbackVacancies: any = 0) {
-  return normalizeScheduleSlots(slots, fallbackTime, fallbackVacancies).reduce((sum, slot) => sum + slot.vacancies, 0);
-}
-
 export function formatScheduleDate(date: Date) {
   return [
     String(date.getDate()).padStart(2, "0"),
     String(date.getMonth() + 1).padStart(2, "0"),
     date.getFullYear(),
   ].join("/");
-}
-
-function getScheduleWeekdayLabel(date: Date) {
-  return ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sab"][date.getDay()];
-}
-
-export function generateScheduleDaysFromRule(rule: AnyRecord) {
-  const isMutirao = String(rule.kind || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase() === "mutirao";
-  const occurrences = Array.isArray(rule.occurrences) ? rule.occurrences : [];
-
-  if (isMutirao && occurrences.length) {
-    return occurrences
-      .map((occurrence: AnyRecord, index: number) => {
-        const dateText = normalizeScheduleDateText(occurrence.date || occurrence.start || "");
-        if (!dateText) return null;
-        const [day, month, year] = dateText.split("/").map(Number);
-        const date = new Date(year, month - 1, day);
-        const slots = normalizeScheduleSlots(occurrence.slots, occurrence.time || rule.time, occurrence.vacancies || rule.vacancies);
-        const vacancies = sumScheduleSlotsVacancies(slots, occurrence.time || rule.time, occurrence.vacancies || rule.vacancies);
-        return {
-          date: dateText,
-          weekday: getScheduleWeekdayLabel(date),
-          vacancies,
-          slots,
-          active: rule.active !== false && occurrence.active !== false,
-          scheduleRuleId: rule.id,
-          occurrenceId: occurrence.id || `${rule.id}_occ_${index + 1}`,
-          description: rule.description,
-          startTime: slots[0]?.time || occurrence.time || rule.time,
-          kind: rule.kind,
-          municipalityId: rule.municipalityId,
-          municipalityName: rule.municipalityName,
-          locationName: occurrence.locationName || rule.locationName,
-          locationAddress: occurrence.locationAddress || rule.locationAddress,
-          addressUrl: occurrence.addressUrl || rule.addressUrl,
-          latitude: occurrence.latitude || rule.latitude,
-          longitude: occurrence.longitude || rule.longitude,
-        };
-      })
-      .filter(Boolean);
-  }
-
-  const [startDay, startMonth, startYear] = rule.start.split("/").map(Number);
-  const [endDay, endMonth, endYear] = rule.end.split("/").map(Number);
-  const start = new Date(startYear, startMonth - 1, startDay);
-  const end = new Date(endYear, endMonth - 1, endDay);
-  const days = [];
-  const slots = normalizeScheduleSlots(rule.slots, rule.time, rule.vacancies);
-  const vacancies = sumScheduleSlotsVacancies(slots, rule.time, rule.vacancies);
-
-  for (let date = new Date(start); date <= end; date.setDate(date.getDate() + 1)) {
-    if (!rule.weekdays.includes(date.getDay())) continue;
-    days.push({
-      date: formatScheduleDate(date),
-      weekday: getScheduleWeekdayLabel(date),
-      vacancies,
-      slots,
-      active: rule.active !== false,
-      scheduleRuleId: rule.id,
-      description: rule.description,
-      startTime: slots[0]?.time || rule.time,
-      kind: rule.kind,
-      municipalityId: rule.municipalityId,
-      municipalityName: rule.municipalityName,
-      locationName: rule.locationName,
-      locationAddress: rule.locationAddress,
-      addressUrl: rule.addressUrl,
-      latitude: rule.latitude,
-      longitude: rule.longitude,
-    });
-  }
-
-  return days;
 }
 
 export function formatSizeRange(size: AnyRecord = {}) {
@@ -474,22 +382,6 @@ export function isRequestOnScheduleDate(request: AnyRecord = {}, targetDate = ""
   ].some((dateText) => isSameScheduleDate(dateText, targetDate));
 }
 
-export function normalizeScheduleDay(day: AnyRecord = {}) {
-  const slots = normalizeScheduleSlots(day.slots, day.startTime || day.start_time || day.time, day.vacancies);
-  return {
-    ...day,
-    date: normalizeScheduleDateText(day.date),
-    vacancies: sumScheduleSlotsVacancies(slots, day.startTime || day.start_time || day.time, day.vacancies),
-    slots,
-    startTime: day.startTime || day.start_time || slots[0]?.time || "",
-    municipalityId: day.municipalityId || day.municipality_id || "",
-    scheduleRuleId: day.scheduleRuleId || day.schedule_rule_id || "",
-    locationName: day.locationName || day.location_name || "",
-    locationAddress: day.locationAddress || day.location_address || "",
-    addressUrl: day.addressUrl || day.address_url || "",
-  };
-}
-
 export function parseScheduleDate(dateText: string) {
   const [day, month, year] = normalizeScheduleDateText(dateText).split("/").map(Number);
   return new Date(year, month - 1, day).getTime();
@@ -500,12 +392,6 @@ export function isPastScheduleDay(dateText: string) {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   return date < today.getTime();
-}
-
-export function getNextUpcomingMutirao(scheduleDays: AnyRecord[] = []) {
-  return scheduleDays
-    .filter((day) => day.active !== false && day.kind === "Mutirao" && !isPastScheduleDay(day.date))
-    .sort((left, right) => parseScheduleDate(left.date) - parseScheduleDate(right.date))[0] || null;
 }
 
 export function mergeTags(current: any[] = [], next: any[] = []) {

@@ -1,9 +1,13 @@
 import { Router } from "express";
 import { pool } from "../db/index.js";
 import { auth, optionalAuth, requireInternalUser } from "../middleware/auth.js";
-import { isGlobalUser, pickMunicipalityId, requireMunicipality } from "../tenant.js";
+import { isGlobalUser, isMunicipalAdmin, pickMunicipalityId, requireMunicipality } from "../tenant.js";
 import { availability } from "../services/schedule/availability-handler.js";
 import { mutateSchedule } from "../services/schedule/schedule-mutation.js";
+import { saveScheduleRule } from "../services/schedule/schedule-rule-save.js";
+import { isUuid } from "../repositories/request-tracking.js";
+import { replaceScheduleDays } from "../repositories/schedule-days.js";
+import { auditCtx } from "../services/audit.js";
 import { displayScheduleDate, normalizeSlots, resizeScheduleSlots } from "../../../shared/schedule-contract.js";
 
 const router = Router();
@@ -17,6 +21,31 @@ router.get("/", optionalAuth, async (req, res) => {
   const { rows } = await pool.query(query.text, query.values);
   res.json(rows);
 });
+
+async function saveRule(req, res) {
+  if (!isGlobalUser(req.user) && !isMunicipalAdmin(req.user)) {
+    return res.status(403).json({ error: "Configuração restrita à administração municipal." });
+  }
+  const municipalityId = requireMunicipality(req, res);
+  if (!municipalityId) return;
+  const editing = req.method === "PUT";
+  const id = editing ? req.params.id : req.body?.id;
+  if (!isUuid(municipalityId) || typeof id !== "string" || !id.trim() || id.length > 128) {
+    return res.status(400).json({ error: "Identificação da agenda ou do município inválida." });
+  }
+  if (req.body?.municipalityId && req.body.municipalityId !== municipalityId) {
+    return res.status(403).json({ error: "Agenda restrita ao município selecionado." });
+  }
+  try {
+    const result = await saveScheduleRule({ input: req.body, id, municipalityId, editing, audit: auditCtx(req) });
+    return res.status(editing ? 200 : 201).json(result);
+  } catch (error) {
+    return res.status(error.status || 500).json({ error: error.status ? error.message : "Não foi possível salvar a agenda." });
+  }
+}
+
+router.post("/rules", auth, saveRule);
+router.put("/rules/:id", auth, saveRule);
 
 async function write(req, res, operation, status = 200, rowId = undefined) {
   const municipalityId = rowId ? undefined : requireMunicipality(req, res);
@@ -52,14 +81,7 @@ router.post("/bulk", auth, requireInternalUser, async (req, res) => write(req, r
   if (input.length > 1000) throw Object.assign(new Error("A agenda excede o limite de datas por operação."), { status: 400 });
   const replaceRuleId = String(req.body.replaceRuleId || req.body.replace_rule_id || "");
   const days = input.map((day) => normalizeDay(day, replaceRuleId));
-  if (replaceRuleId) await client.query("DELETE FROM schedule_days WHERE municipality_id=$1 AND schedule_rule_id=$2", [municipalityId, replaceRuleId]);
-  if (!days.length) return [];
-  const { rows } = await client.query(
-    `INSERT INTO schedule_days (date, weekday, vacancies, slots, municipality_id, location_name, location_address, address_url, active, schedule_rule_id)
-     SELECT item.date,item.weekday,item.vacancies,item.slots,$2,item.location_name,item.location_address,item.address_url,item.active,item.schedule_rule_id
-     FROM jsonb_to_recordset($1::jsonb) AS item(date TEXT,weekday TEXT,vacancies INT,slots JSONB,location_name TEXT,location_address TEXT,address_url TEXT,active BOOLEAN,schedule_rule_id TEXT) RETURNING *`,
-    [JSON.stringify(days), municipalityId]);
-  return rows;
+  return replaceScheduleDays(client, municipalityId, replaceRuleId, days);
 }, 201));
 
 router.patch("/:id", auth, requireInternalUser, async (req, res) => write(req, res, async (client, municipalityId, current) => {

@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../../api";
+import { matchesScheduleOccurrence } from "../../../shared/schedule-contract.js";
 
 export interface AvailableScheduleSlot { time: string; vacancies: number; remaining: number }
 export interface AvailableScheduleDay {
   id: string;
   occurrenceKey: string;
+  ruleOccurrenceKey?: string;
   date: string;
   locationName?: string;
   locationAddress?: string;
@@ -32,7 +34,7 @@ export function getAvailableScheduleSlot(day: { slots?: AvailableScheduleSlot[] 
 }
 
 export function selectScheduleOccurrence<T extends { date: string; occurrenceKey: string; active?: boolean; slots?: AvailableScheduleSlot[] }>(days: T[], date: string, occurrenceKey = "", count = 1): T | undefined {
-  return days.find((day) => day.date === date && day.active !== false && (occurrenceKey ? day.occurrenceKey === occurrenceKey : Boolean(getAvailableScheduleSlot(day, count))));
+  return days.find((day) => day.date === date && day.active !== false && (occurrenceKey ? matchesScheduleOccurrence(day, occurrenceKey) : Boolean(getAvailableScheduleSlot(day, count))));
 }
 
 export function useScheduleAvailability(municipalityId: string, preferredDate = "", excludeRequestId = "") {

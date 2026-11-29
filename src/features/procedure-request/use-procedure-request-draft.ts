@@ -43,6 +43,7 @@ export function useProcedureRequestDraft({
   breeds = initialBreeds,
   neighborhoods = initialNeighborhoods,
   initialSchedule = "",
+  initialScheduleOccurrenceKey = "",
   initialType = "",
   initialMunicipalityId = "",
 }: ProcedureRequestFormProps) {
@@ -62,7 +63,7 @@ export function useProcedureRequestDraft({
     notes: "",
     schedule: initialSchedule,
     municipalityId: initialMunicipalityId || currentUser.municipalityId || "",
-    scheduleOccurrenceKey: "",
+    scheduleOccurrenceKey: initialScheduleOccurrenceKey,
   });
   const [animals, setAnimals] = useState<AnyRecord[]>([
     registeredContext ? { ...animalForRequest(registeredContext.animal), requestTypeIds: [] } : blankAnimal(),
@@ -102,9 +103,9 @@ export function useProcedureRequestDraft({
 
   useEffect(() => {
     if (initialSchedule) {
-      setRequestData((current) => ({ ...current, schedule: initialSchedule }));
+      setRequestData((current) => ({ ...current, schedule: initialSchedule, scheduleOccurrenceKey: initialScheduleOccurrenceKey }));
     }
-  }, [initialSchedule]);
+  }, [initialSchedule, initialScheduleOccurrenceKey]);
 
   useEffect(() => {
     if (initialMunicipalityId) {

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { displayScheduleDate, procedureGroupScheduleSelection, scheduleDate } from "../../../shared/schedule-contract.js";
+import { displayScheduleDate, matchesScheduleOccurrence, procedureGroupScheduleSelection, scheduleDate } from "../../../shared/schedule-contract.js";
 import { Button } from "../../components/button";
 import { configTextareaStyle } from "../../components/ui";
 import { isPastScheduleDay } from "../../domain";
@@ -33,7 +33,7 @@ export function RescheduleDialog({ requestId, municipalityId, schedules, animalC
 
   function eligible(day: { date: string; occurrenceKey: string }, slot: { time: string; remaining: number }) {
     return !isPastScheduleDay(day.date) && slot.remaining >= animalCount && !(current
-      && scheduleDate(day.date) === current.date && day.occurrenceKey === current.occurrenceKey && slot.time === current.time);
+      && scheduleDate(day.date) === current.date && matchesScheduleOccurrence(day, current.occurrenceKey) && slot.time === current.time);
   }
   const locations = availability.days.filter((day) => day.date === date);
   const selectedDay = locations.find((day) => day.occurrenceKey === location);

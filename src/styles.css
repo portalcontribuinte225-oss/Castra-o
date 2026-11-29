@@ -2878,22 +2878,10 @@ main {
 }
 
 
-.agenda-modal-layout {
-  display: grid;
-  gap: 12px;
-}
-
-
 .agenda-modal-block {
   padding: 12px;
   display: grid;
   gap: 10px;
-}
-
-
-.agenda-modal-block > strong,
-.agenda-block-title > strong {
-  font-size: 0.94rem;
 }
 
 
@@ -4143,10 +4131,7 @@ form textarea:where(:not([data-ui-input])):focus {
 }
 
 
-.ag-cell-top,
-.ag-week-head,
-.ag-day-bar,
-.ag-day-card-top {
+.ag-cell-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -4214,7 +4199,18 @@ form textarea:where(:not([data-ui-input])):focus {
 .ag-prog-fill {
   height: 100%;
   border-radius: inherit;
+  background: var(--agenda-occupancy-color, #0f766e);
 }
+
+.ag-cell-prog.is-mid, .ag-prog-lg.is-mid { --agenda-occupancy-color: #d97706; }
+.ag-cell-prog.is-high, .ag-prog-lg.is-high { --agenda-occupancy-color: #ea580c; }
+.ag-cell-prog.is-full, .ag-prog-lg.is-full { --agenda-occupancy-color: #be123c; }
+
+.ag-tone--pending { --agenda-status-bg: var(--status-warn-bg); --agenda-status-ink: var(--status-warn-ink); }
+.ag-tone--scheduled { --agenda-status-bg: var(--status-info-bg); --agenda-status-ink: var(--status-info-ink); }
+.ag-tone--info { --agenda-status-bg: var(--status-purple-bg); --agenda-status-ink: var(--status-purple-ink); }
+.ag-tone--success { --agenda-status-bg: var(--status-success-bg); --agenda-status-ink: var(--status-success-ink); }
+.ag-tone--danger { --agenda-status-bg: var(--status-danger-bg); --agenda-status-ink: var(--status-danger-ink); }
 
 
 .ag-cell-events {
@@ -4240,7 +4236,7 @@ form textarea:where(:not([data-ui-input])):focus {
   flex: 0 0 22px;
   padding: 2px 6px;
   border-radius: 8px;
-  background: color-mix(in srgb, var(--c, #0f766e) 16%, white);
+  background: var(--agenda-status-bg);
   color: #0f172a;
 }
 
@@ -4251,13 +4247,13 @@ form textarea:where(:not([data-ui-input])):focus {
   width: 6px;
   height: min(16px, 80%);
   border-radius: 999px;
-  background: var(--c, #0f766e);
+  background: var(--agenda-status-ink);
   flex: 0 0 auto;
 }
 
 
 .ag-ev-time {
-  color: var(--c, #0f766e);
+  color: var(--agenda-status-ink);
   font-size: 0.64rem;
   font-weight: 680;
 }
@@ -4288,7 +4284,7 @@ form textarea:where(:not([data-ui-input])):focus {
 .ag-week {
   height: 100%;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr);
   border: 1px solid #e2e8f0;
   border-radius: 16px;
   background: #ffffff;
@@ -4366,6 +4362,7 @@ form textarea:where(:not([data-ui-input])):focus {
   display: grid;
   grid-template-columns: 64px repeat(7, minmax(0, 1fr));
   min-height: 58px;
+  padding-inline: 12px;
 }
 
 
@@ -4396,8 +4393,8 @@ form textarea:where(:not([data-ui-input])):focus {
 
 .ag-day {
   height: 100%;
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  display: flex;
+  flex-direction: column;
   border: 1px solid #e2e8f0;
   border-radius: 16px;
   background: #ffffff;
@@ -4406,15 +4403,25 @@ form textarea:where(:not([data-ui-input])):focus {
 
 
 .ag-day-bar {
+  display: grid;
+  gap: 8px;
   padding: 14px 18px;
   border-bottom: 1px solid #e2e8f0;
   background: #f8fafc;
-  flex-wrap: wrap;
 }
 
+.ag-day-places {
+  display: grid;
+  gap: 5px;
+  max-height: min(10rem, 30dvh);
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
 
-.ag-day-loc,
-.ag-drawer-loc,
+.ag-day-places li,
+.ag-day-card-location,
 .ag-day-card-time {
   display: inline-flex;
   align-items: center;
@@ -4424,12 +4431,15 @@ form textarea:where(:not([data-ui-input])):focus {
   font-weight: 700;
 }
 
+.ag-day-places small {
+  margin-left: auto;
+}
 
 .ag-day-occ {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
-  min-width: min(420px, 100%);
 }
 
 
@@ -4441,6 +4451,8 @@ form textarea:where(:not([data-ui-input])):focus {
 
 
 .ag-day-tl {
+  flex: 1;
+  min-height: 0;
   overflow: auto;
   padding: 8px 14px 18px;
 }
@@ -4462,8 +4474,7 @@ form textarea:where(:not([data-ui-input])):focus {
 }
 
 
-.ag-day-card,
-.ag-drawer-card {
+.ag-day-card {
   display: flex;
   min-width: 0;
   overflow: hidden;
@@ -4472,62 +4483,29 @@ form textarea:where(:not([data-ui-input])):focus {
 
 .ag-day-card-accent {
   width: 5px;
-  background: var(--c, #0f766e);
+  background: var(--agenda-status-ink);
   flex: 0 0 auto;
-}
-
-
-.ag-drawer-card {
-  align-items: center;
-  gap: 12px;
-  padding: 12px 14px;
-}
-
-
-.ag-drawer-card-avatar {
-  flex: 0 0 auto;
-  width: 36px;
-  height: 36px;
-  display: grid;
-  place-items: center;
-  border-radius: 999px;
-  background: #ccfbf1;
-  color: #0f766e;
-  font-size: 0.78rem;
-  font-weight: 800;
-}
-
-
-.ag-day-card-body,
-.ag-drawer-card-body {
-  min-width: 0;
-  flex: 1;
 }
 
 
 .ag-day-card-body {
+  min-width: 0;
+  flex: 1;
   padding: 10px 12px;
 }
 
 
-.ag-drawer-card-top {
+.ag-day-card-top {
   display: flex;
-  align-items: baseline;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
   gap: 6px;
   min-width: 0;
 }
 
 
-.ag-drawer-card-time {
-  flex: 0 0 auto;
-  color: #94a3b8;
-  font-size: 0.78rem;
-  font-weight: 700;
-}
-
-
-.ag-day-card-name,
-.ag-drawer-card-name {
+.ag-day-card-name {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -4538,8 +4516,7 @@ form textarea:where(:not([data-ui-input])):focus {
 }
 
 
-.ag-day-card-meta,
-.ag-drawer-card-meta {
+.ag-day-card-meta {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -4553,11 +4530,15 @@ form textarea:where(:not([data-ui-input])):focus {
 .ag-badge {
   display: inline-flex;
   align-items: center;
-  padding: 0 8px;
-  white-space: nowrap;
+  min-height: 24px;
+  border-radius: var(--radius-sm);
+  padding: 2px 8px;
+  background: var(--agenda-status-bg);
+  color: var(--agenda-status-ink);
+  font-size: 0.75rem;
+  font-weight: var(--type-weight-control);
 }
 
-.ag-badge--pending { background: #ccfbf1; color: #0f766e; }
 
 
 .ag-empty {
@@ -4683,57 +4664,6 @@ form textarea:where(:not([data-ui-input])):focus {
 }
 
 
-.ag-list-row-main {
-  display: flex;
-  align-items: center;
-  flex: 1;
-  min-width: 0;
-  gap: 14px;
-}
-
-
-.ag-list-time {
-  flex: 0 0 auto;
-  width: 44px;
-  color: #0f172a;
-  font-weight: 800;
-  font-size: 0.78rem;
-}
-
-
-.ag-list-name {
-  color: #0f172a;
-  font-size: 0.82rem;
-  font-weight: 700;
-}
-
-
-.ag-list-sub {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: #94a3b8;
-  font-size: 0.76rem;
-}
-
-
-.ag-type-chip {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 22px;
-  border-radius: 6px;
-  padding: 0 8px;
-  background: #f1f5f9;
-  color: #64748b;
-  font-size: 0.7rem;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-
 .ag-drawer-overlay {
   position: fixed;
   inset: 0;
@@ -4790,29 +4720,6 @@ form textarea:where(:not([data-ui-input])):focus {
 }
 
 
-.ag-drawer-occ {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 14px 22px;
-  border-bottom: 1px solid #edf2f7;
-  background: #fbfdff;
-}
-
-
-.ag-drawer-occ .ag-prog-lg {
-  flex: 1;
-}
-
-
-.ag-drawer-occ-label {
-  flex: 0 0 auto;
-  color: #64748b;
-  font-size: 0.8rem;
-  white-space: nowrap;
-}
-
-
 .ag-drawer-list {
   display: grid;
   align-content: start;
@@ -4841,9 +4748,14 @@ form textarea:where(:not([data-ui-input])):focus {
   }
 
 
+  .ag-month-wds,
   .ag-month-grid {
     gap: 5px;
-    padding: 8px;
+    padding-inline: 8px;
+  }
+
+  .ag-month-grid {
+    padding-block: 8px;
   }
 
 
@@ -4882,8 +4794,8 @@ form textarea:where(:not([data-ui-input])):focus {
   }
 
 
-  .ag-canvas {
-    min-height: 0;
+  .ag-week {
+    min-width: 608px;
   }
 
 
@@ -4893,9 +4805,8 @@ form textarea:where(:not([data-ui-input])):focus {
   }
 
 
-  .ag-month-grid {
-    overflow-x: auto;
-    grid-template-columns: repeat(7, minmax(112px, 1fr));
+  .ag-month {
+    min-width: 848px;
   }
 
 }
@@ -4939,8 +4850,7 @@ body * {
 
 
 .ag-cell-day,
-.ag-ev-time,
-.ag-list-time {
+.ag-ev-time {
   font-family: var(--font-tabular);
   font-variant-numeric: tabular-nums;
 }
@@ -6129,7 +6039,6 @@ form textarea:where(:not([data-ui-input])):focus,
 
 .schedule-status,
 .status-badge,
-.ag-badge,
 .adoption-card-status,
 .animal-status-chip {
   border-radius: 999px;
@@ -6761,17 +6670,6 @@ form textarea:where(:not([data-ui-input])):focus,
 }
 
 
-.config-modal .agenda-modal-layout {
-  display: grid;
-  gap: 12px;
-}
-
-
-.config-modal .agenda-modal-block > strong {
-  margin-bottom: 10px;
-}
-
-
 .config-modal .modal-form-grid {
   gap: 10px;
 }
@@ -6782,7 +6680,6 @@ form textarea:where(:not([data-ui-input])):focus,
 }
 
 
-/* Modern agenda modal */
 .config-modal.agenda-config-modal {
   width: min(980px, calc(100vw - 32px));
   height: min(92dvh, 860px);
@@ -6814,9 +6711,7 @@ form textarea:where(:not([data-ui-input])):focus,
 }
 
 .agenda-modal-head > div > span,
-.agenda-occurrence-header span,
-.agenda-block-title small,
-.agenda-mode-note {
+.agenda-block-title small {
   color: #66758a;
   font-size: 0.75rem;
   line-height: 1.35;
@@ -6830,7 +6725,8 @@ form textarea:where(:not([data-ui-input])):focus,
   white-space: nowrap;
 }
 
-.config-modal .agenda-modal-layout--modern {
+.agenda-modal-layout {
+  display: grid;
   gap: 10px;
   min-height: 0;
   overflow-y: auto;
@@ -6849,23 +6745,13 @@ form textarea:where(:not([data-ui-input])):focus,
   gap: 2px;
 }
 
-.config-modal .agenda-block-title > div > strong,
-.config-modal .agenda-modal-block > strong {
+.config-modal .agenda-block-title > div > strong {
   margin: 0;
   color: #0f172a;
   font-size: 0.94rem;
 }
 
-.agenda-mode-note {
-  margin: 0;
-  padding: 8px 10px;
-  border: 1px solid #bfe8d8;
-  border-radius: 10px;
-  background: #f5fbf8;
-  color: #17684e;
-}
-
-.agenda-mutirao-block {
+.agenda-campaign-block {
   gap: 14px;
 }
 
@@ -6887,18 +6773,9 @@ form textarea:where(:not([data-ui-input])):focus,
   gap: 12px;
 }
 
-.agenda-occurrence-header > div {
-  display: grid;
-  gap: 2px;
-}
-
 .agenda-occurrence-header strong {
   color: #111827;
   font-size: 0.95rem;
-}
-
-.agenda-slots-field--compact {
-  padding: 10px;
 }
 
 .agenda-config-modal .form-actions {
@@ -9526,7 +9403,6 @@ textarea::placeholder {
 }
 
 .status-badge,
-.ag-badge,
 .tc-result-badge,
 .prm-reschedule-badge,
 .adoption-card-status,
@@ -9544,15 +9420,13 @@ textarea::placeholder {
 
 .status-badge.triage-status--analysis,
 .status-badge.triage-status--surgery,
-.tc-result-badge--pending,
-.ag-badge--neutral {
+.tc-result-badge--pending {
   background: var(--status-warn-bg) !important;
   color: var(--status-warn-ink) !important;
 }
 
 .status-badge.agendada,
-.status-badge.status-AGENDADA,
-.ag-badge--info {
+.status-badge.status-AGENDADA {
   background: var(--status-info-bg) !important;
   color: var(--status-info-ink) !important;
 }
@@ -9564,8 +9438,7 @@ textarea::placeholder {
 
 .status-badge.realizada,
 .status-badge.status-REALIZADA,
-.tc-result-badge--success,
-.ag-badge--success {
+.tc-result-badge--success {
   background: var(--status-success-bg) !important;
   color: var(--status-success-ink) !important;
 }
@@ -9573,8 +9446,7 @@ textarea::placeholder {
 .status-badge.cancelada,
 .status-badge.status-CANCELADA,
 .status-badge.status-INDEFERIDA,
-.tc-result-badge--canceled,
-.ag-badge--danger {
+.tc-result-badge--canceled {
   background: var(--status-danger-bg) !important;
   color: var(--status-danger-ink) !important;
 }
@@ -9886,7 +9758,6 @@ textarea::placeholder,
 .field > span,
 .field label,
 .panel-header p,
-.ag-drawer-occ-label,
 .document-button-field > span,
 .modal-backdrop .adoption-form-modal .animal-photo-column > small {
   font-weight: var(--type-weight-label) !important;
@@ -9932,7 +9803,6 @@ textarea::placeholder,
 }
 
 .status-badge,
-.ag-badge,
 .tc-result-badge,
 .prm-reschedule-badge,
 .adoption-card-status,

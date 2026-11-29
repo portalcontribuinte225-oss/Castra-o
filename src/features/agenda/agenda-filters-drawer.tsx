@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import type { AnyRecord } from "../../types";
+import type { AgendaVisit } from "./agenda-data";
 import { FilterGroup, FiltersDrawer } from "../request-filters/filters-drawer";
 import type { RequestFilterOption } from "../request-filters/request-filters";
 import {
@@ -12,7 +12,7 @@ import {
 import type { AgendaFilters } from "./agenda-filters";
 
 interface AgendaFiltersDrawerProps {
-  requests: AnyRecord[];
+  visits: AgendaVisit[];
   filters: AgendaFilters;
   typeOptions: RequestFilterOption[];
   onToggle: (dimension: AgendaFilterDimension, value: string) => void;
@@ -21,8 +21,8 @@ interface AgendaFiltersDrawerProps {
   onClose: () => void;
 }
 
-export function AgendaFiltersDrawer({ requests, filters, typeOptions, onToggle, onClear, onApply, onClose }: AgendaFiltersDrawerProps) {
-  const counts = useMemo(() => buildAgendaFacetCounts(requests, filters), [requests, filters]);
+export function AgendaFiltersDrawer({ visits, filters, typeOptions, onToggle, onClear, onApply, onClose }: AgendaFiltersDrawerProps) {
+  const counts = useMemo(() => buildAgendaFacetCounts(visits, filters), [visits, filters]);
   return (
     <FiltersDrawer sectionLabel="Agenda" clearDisabled={isAgendaFiltersEmpty(filters)} onClear={onClear} onApply={onApply} onClose={onClose}>
       <FilterGroup

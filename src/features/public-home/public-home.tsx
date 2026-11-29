@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { MapPin, Navigation, PawPrint, Mail, Phone } from "lucide-react";
 import { HeroCard } from "./hero-card";
 import { usePublicHomeMetrics } from "./use-public-home-metrics";
@@ -6,19 +6,19 @@ import { usePublicMunicipalityOptions } from "./use-public-municipality-options"
 import { PUBLIC_PHONE_QUERY, REQUEST_ACCESS_SERVICE, publicHomeServices, PublicMenuButton, PublicServiceButtons, PublicServicesMenu } from "./public-services-menu";
 import { useBackLayer } from "../public-navigation/use-back-layer";
 import type { AnyRecord } from "../../types";
-import { getNextUpcomingMutirao, initialAiSettings, normalizeRequest } from "../../domain";
+import { initialAiSettings, normalizeRequest } from "../../domain";
 import { Button } from "../../components/button";
 import { useMediaQuery } from "../../components/use-media-query";
 import { createRequestDocumentDataUrl } from "../municipal-documents/request-document-pdf";
 import { isPubliclyTrackableRequest, normalizeRequestProtocol } from "../../../shared/request-access-contract.js";
+import { buildScheduleOccurrences, ScheduleKind, scheduleLocalDate } from "../../../shared/schedule-contract.js";
 import { useNeighborhoodCatalog } from "../neighborhoods/use-neighborhood-catalog";
 import { RequestDoneCard } from "../request-requester/request-done-card";
 import { AuthEntry } from "../tutor-access/auth-entry";
 import { AuthEntryOrigin, authEntryKey, createAuthEntryContext } from "../tutor-access/auth-entry-context";
 import type { AuthEntryContext } from "../tutor-access/auth-entry-context";
 import { SharedAdoptionState } from "../adoption-share/use-shared-adoption";
-import { mergeScheduleDaysWithRules } from "../schedule-picker/schedule-days";
-import { MunicipalitySelectorChip, MutiraoBanner } from "./public-home-controls";
+import { CampaignBanner, MunicipalitySelectorChip } from "./public-home-controls";
 import { PublicAdoptions } from "./public-adoptions";
 import { PwaInstallPrompt } from "./pwa-install-prompt";
 import { ProcedureRequestForm } from "../procedure-request/procedure-request-form-entry";
@@ -41,7 +41,7 @@ export function PublicHome({
   const [activePublicService, setActivePublicService] = useState<string | null>(accessLink ? REQUEST_ACCESS_SERVICE : null);
   const [trackingPrefill, setTrackingPrefill] = useState<{ municipalityId: string; protocol: string } | null>(null);
   const initialProtocol = trackingPrefill?.municipalityId === selectedMunicipalityId ? trackingPrefill.protocol : "";
-  const [procedurePrefill, setProcedurePrefill] = useState<AnyRecord | null>(null);
+  const [procedurePrefill, setProcedurePrefill] = useState<{ schedule: string; scheduleOccurrenceKey: string } | null>(null);
   const [publicServiceDone, setPublicServiceDone] = useState<AnyRecord | null>(null);
   const { scheduleDays, scheduleRules, requestTypes, documentTypes, speciesOptions, sizeOptions, breeds } =
     usePublicMunicipalityOptions(selectedMunicipalityId);
@@ -69,13 +69,15 @@ export function PublicHome({
   const activeMunicipality = selectedMunicipalityId ? municipalities.find((m) => m.id === selectedMunicipalityId) : null;
   const publicHomeMetrics = usePublicHomeMetrics(activePublicService ? "" : activeMunicipality?.id ?? "");
   const activePublicServiceDetails = publicHomeServices.find((service) => service.id === activePublicService) || null;
-  const nextMutirao = getNextUpcomingMutirao(mergeScheduleDaysWithRules(scheduleDays, scheduleRules));
+  const today = scheduleLocalDate();
+  const nextCampaign = useMemo(() => buildScheduleOccurrences(scheduleDays, scheduleRules, today)
+    .find((day) => day.kind === ScheduleKind.CAMPAIGN && day.vacancies > 0), [scheduleDays, scheduleRules, today]);
 
   function openAuthEntry(origin: AuthEntryOrigin) {
     const context = createAuthEntryContext(origin, selectedMunicipalityId);
     if (!context || (origin !== AuthEntryOrigin.STAFF && (!activeMunicipality || activeMunicipality.active === false))) { setAuthEntryError("Selecione o município na página."); return; }
     setAuthEntryError("");
-    if (origin === AuthEntryOrigin.REGISTERED_ANIMAL) onProcedureIntent({ municipalityId: selectedMunicipalityId, schedule: procedurePrefill?.schedule || "", requestTypeId: procedurePrefill?.requestType || "" });
+    if (origin === AuthEntryOrigin.REGISTERED_ANIMAL) onProcedureIntent({ municipalityId: selectedMunicipalityId, ...procedurePrefill });
     else onProcedureIntent(null);
     setAuthEntry(context);
   }
@@ -98,8 +100,8 @@ export function PublicHome({
     scrollPublicPageToTop();
   }
 
-  function joinMutirao() {
-    setProcedurePrefill(nextMutirao ? { schedule: nextMutirao.date } : null);
+  function joinCampaign() {
+    setProcedurePrefill(nextCampaign ? { schedule: nextCampaign.date, scheduleOccurrenceKey: nextCampaign.occurrenceKey } : null);
     setPublicServiceDone(null);
     setActivePublicService("procedure_form");
     scrollPublicPageToTop();
@@ -246,8 +248,8 @@ export function PublicHome({
                   sizeOptions={sizeOptions}
                   breeds={breeds}
                   neighborhoods={neighborhoodCatalog.items}
-                  initialType={procedurePrefill?.requestType || ""}
                   initialSchedule={procedurePrefill?.schedule || ""}
+                  initialScheduleOccurrenceKey={procedurePrefill?.scheduleOccurrenceKey || ""}
                 />
               ) : activePublicService === "credential" ? (
                 <PublicAccessRequestForm onSubmit={onAccessRequest} municipalityId={selectedMunicipalityId} neighborhoods={neighborhoodCatalog.items} />
@@ -271,7 +273,7 @@ export function PublicHome({
             onPublicRequest={() => openPublicService("procedure_form")}
           />
 
-          {nextMutirao && <MutiraoBanner scheduleDay={nextMutirao} onJoin={joinMutirao} />}
+          {nextCampaign && <CampaignBanner scheduleDay={nextCampaign} onJoin={joinCampaign} />}
 
           <section className="public-adoption-section" ref={adoptionSectionRef}>
             <PublicAdoptions municipalityId={selectedMunicipalityId} sharedAdoption={sharedAdoption} />

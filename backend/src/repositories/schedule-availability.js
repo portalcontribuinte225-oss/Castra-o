@@ -1,4 +1,4 @@
-import { scheduleDate, displayScheduleDate } from "../../../shared/schedule-contract.js";
+import { SCHEDULE_RULES_KEY, scheduleDate, displayScheduleDate } from "../../../shared/schedule-contract.js";
 import { RequestKind } from "../../../shared/request-contract.js";
 
 // Uses the established pg transaction, with an explicit municipality in every query.
@@ -9,7 +9,7 @@ export async function loadScheduleAvailability(database, { municipalityId, from,
     dates.push(iso, displayScheduleDate(iso));
   }
   const { rows: days } = await database.query("SELECT * FROM schedule_days WHERE municipality_id = $1", [municipalityId]);
-  const { rows: configuration } = await database.query("SELECT value FROM config WHERE key = $1 AND municipality_id = $2", ["castragestao:schedule-rules", municipalityId]);
+  const { rows: configuration } = await database.query("SELECT value FROM config WHERE key = $1 AND municipality_id = $2", [SCHEDULE_RULES_KEY, municipalityId]);
   const { rows: requests } = await database.query(
     `SELECT id, status, schedule_date, animals, workflow_data FROM requests
      WHERE municipality_id = $1 AND (schedule_date = ANY($2::text[]) OR COALESCE(workflow_data->'procedureScheduleDates', '[]'::jsonb) ?| $2::text[])

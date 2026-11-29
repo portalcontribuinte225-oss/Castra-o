@@ -99,7 +99,7 @@ export function MunicipalitySelectorChip({ municipalities, selectedMunicipalityI
   );
 }
 
-export function MutiraoBanner({ scheduleDay, onJoin }: AnyRecord) {
+export function CampaignBanner({ scheduleDay, onJoin }: AnyRecord) {
   if (!scheduleDay) return null;
   const time = scheduleDay.offeredSlot?.time || scheduleDay.startTime || "";
   return (

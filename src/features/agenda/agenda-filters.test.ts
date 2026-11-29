@@ -1,33 +1,32 @@
 import { describe, expect, it } from "vitest";
 import { RequestStatus } from "../../../shared/request-contract.js";
-import { normalizeRequest } from "../../domain";
 import {
   AgendaFilterDimension,
   buildAgendaFacetCounts,
   buildAgendaFilterPills,
   clearAgendaFilter,
-  filterAgendaRequests,
+  filterAgendaVisits,
   initialAgendaFilters,
   isAgendaFiltersEmpty,
   toggleAgendaFilter,
 } from "./agenda-filters";
 import type { AgendaFilters } from "./agenda-filters";
 
-const request = (id: string, status: string, types: string[]) => normalizeRequest({ id, status, workflowData: { requestTypeNames: types } });
+const visit = (id: string, status: string, typeLabels: string[]) => ({ id, status, typeLabels });
 
-const requests = [
-  request("castration-new", RequestStatus.NEW, ["Castração"]),
-  request("castration-scheduled", RequestStatus.SCHEDULED, ["Castração", "Microchipagem"]),
-  request("chip-done", RequestStatus.COMPLETED, ["Microchipagem"]),
-  request("exam-canceled", RequestStatus.CANCELLED, ["Exame"]),
+const visits = [
+  visit("castration-new", RequestStatus.NEW, ["Castração"]),
+  visit("castration-scheduled", RequestStatus.SCHEDULED, ["Castração", "Microchipagem"]),
+  visit("chip-done", RequestStatus.COMPLETED, ["Microchipagem"]),
+  visit("exam-canceled", RequestStatus.CANCELLED, ["Exame"]),
 ];
 const typeOptions = ["Castração", "Microchipagem", "Exame"].map((type) => ({ value: type, label: type }));
-const ids = (filters: AgendaFilters) => filterAgendaRequests(requests, filters).map(({ id }) => id);
+const ids = (filters: AgendaFilters) => filterAgendaVisits(visits, filters).map(({ id }) => id);
 
 describe("agenda filters", () => {
   it("shows everything while no option is checked", () => {
     expect(isAgendaFiltersEmpty(initialAgendaFilters)).toBe(true);
-    expect(ids(initialAgendaFilters)).toHaveLength(requests.length);
+    expect(ids(initialAgendaFilters)).toHaveLength(visits.length);
   });
 
   it("accepts several types and several statuses, matching any type and any status checked", () => {
@@ -37,7 +36,7 @@ describe("agenda filters", () => {
   });
 
   it("counts every option while keeping the selection of the other group", () => {
-    const counts = buildAgendaFacetCounts(requests, { types: ["Castração"], statuses: [RequestStatus.NEW] });
+    const counts = buildAgendaFacetCounts(visits, { types: ["Castração"], statuses: [RequestStatus.NEW] });
     expect(counts.types).toEqual({ Castração: 1 });
     expect(counts.statuses).toEqual({ [RequestStatus.NEW]: 1, [RequestStatus.SCHEDULED]: 1 });
   });

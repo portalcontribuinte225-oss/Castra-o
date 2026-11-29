@@ -1,4 +1,4 @@
-import { buildScheduleOccurrences, allocateScheduleAvailability, requestScheduleBookings, scheduleDate, displayScheduleDate, scheduleLocalDate } from "../../../../shared/schedule-contract.js";
+import { buildScheduleOccurrences, allocateScheduleAvailability, requestScheduleBookings, matchesScheduleOccurrence, scheduleDate, displayScheduleDate, scheduleLocalDate } from "../../../../shared/schedule-contract.js";
 import { RequestStatus, isProcedureRequest, requestStatusOf } from "../../../../shared/request-contract.js";
 import { appointmentNumberOfAnimals, hasStoredProcedures } from "../../../../shared/request-procedure-contract.js";
 import { loadScheduleAvailability } from "../../repositories/schedule-availability.js";
@@ -35,7 +35,7 @@ export async function reserveRequestSchedule(client, { body, municipalityId, use
   const date = scheduleDate(body.schedule_date || body.preferredSchedule || body.appointment);
   if (!date || date < scheduleLocalDate(now)) fail("Escolha uma data disponível na agenda.", 400);
   const { days } = await getAvailability(client, { municipalityId, from: date, to: date, excludeId });
-  const candidates = days.filter((day) => !workflow.scheduleOccurrenceKey || day.occurrenceKey === workflow.scheduleOccurrenceKey);
+  const candidates = days.filter((day) => !workflow.scheduleOccurrenceKey || matchesScheduleOccurrence(day, workflow.scheduleOccurrenceKey));
   if (candidates.length !== 1) fail("A ocorrência da agenda mudou. Escolha a data e o local novamente.");
   const day = candidates[0];
   const count = Math.max(Array.isArray(body.animals) ? body.animals.length : 0, 1);
@@ -54,7 +54,7 @@ export async function checkProcedureSchedule(client, { request, animals, selecti
   const { date } = selection;
   if (date < scheduleLocalDate(now)) return { error: "A data do horário escolhido já passou.", status: 400 };
   const { days } = await getAvailability(client, { municipalityId: request.municipality_id, from: date, to: date, excludeId: request.id });
-  const day = days.find((item) => item.occurrenceKey === selection.occurrenceKey);
+  const day = days.find((item) => matchesScheduleOccurrence(item, selection.occurrenceKey));
   if (!day) return { error: "A data ou o local do horário reservado não está mais na agenda.", status: 409 };
   const slot = day.slots.find((item) => item.time === selection.time);
   if (!slot) return { error: "Esse horário não existe mais na agenda.", status: 409 };

@@ -11,10 +11,11 @@ import { NEIGHBORHOODS_CONFIG_KEY, buildDefaultNeighborhoods, normalizeNeighborh
 import { normalizeDocumentReusePolicy, validateDocumentReusePolicy } from "../../../shared/document-reuse-contract.js";
 import { lockMunicipalSchedule } from "../services/schedule/schedule-lock.js";
 import { EMAIL_SETTINGS_PERMISSION } from "../../../shared/email-contract.js";
+import { SCHEDULE_RULES_KEY } from "../../../shared/schedule-contract.js";
 
 const router = Router();
 const RESERVATION_CONFIG_KEYS = new Set([
-  "castragestao:schedule-rules", "castragestao:request-types", "castragestao:document-types",
+  SCHEDULE_RULES_KEY, "castragestao:request-types", "castragestao:document-types",
 ]);
 
 
@@ -55,7 +56,7 @@ const MUNICIPAL_ADMIN_WRITE_CONFIG_KEYS = new Set([
   BREEDS_CONFIG_KEY,
   NEIGHBORHOODS_CONFIG_KEY,
   "castragestao:teams",
-  "castragestao:schedule-rules",
+  SCHEDULE_RULES_KEY,
   "permission_groups",
 ]);
 

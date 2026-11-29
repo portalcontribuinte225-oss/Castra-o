@@ -21,6 +21,7 @@ export interface ProcedureRequestFormProps {
   breeds?: AnyRecord[];
   neighborhoods?: AnyRecord[];
   initialSchedule?: string;
+  initialScheduleOccurrenceKey?: string;
   initialType?: string;
   initialMunicipalityId?: string;
   municipality?: AnyRecord | null;

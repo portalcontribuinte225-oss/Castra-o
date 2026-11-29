@@ -3,7 +3,13 @@ import { NO_SHOW_CANCEL_REASON } from "./notification-contract.js";
 import { ProcedureStatus, hasStoredProcedures, holdsSchedulePlace, scheduleFromRequest } from "./request-procedure-contract.js";
 
 const DAY_MS = 86400000;
+const WEEK_MS = 7 * DAY_MS;
+const SLOT_TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const localDateFormat = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" });
+
+export const SCHEDULE_RULES_KEY = "castragestao:schedule-rules";
+export const ScheduleKind = Object.freeze({ REGULAR: "regular", CAMPAIGN: "campaign" });
+export const SchedulePeriod = Object.freeze({ SINGLE_DAY: "single_day", RECURRING: "recurring" });
 
 export function scheduleLocalDate(now = new Date()) {
   const parts = localDateFormat.formatToParts(now);
@@ -25,10 +31,15 @@ export function displayScheduleDate(value) {
   return iso ? iso.split("-").reverse().join("/") : "";
 }
 
+export function scheduleSlotTime(value) {
+  const time = String(value || "").slice(0, 5);
+  return SLOT_TIME.test(time) ? time : "";
+}
+
 export function procedureScheduleSelection(schedule) {
   const date = scheduleDate(schedule?.date);
   const { occurrenceKey, slotTime: time } = schedule || {};
-  return date && typeof occurrenceKey === "string" && occurrenceKey.trim() && typeof time === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(time)
+  return date && typeof occurrenceKey === "string" && occurrenceKey.trim() && typeof time === "string" && SLOT_TIME.test(time)
     ? { date, occurrenceKey, time } : null;
 }
 
@@ -43,7 +54,7 @@ export function procedureGroupScheduleSelection(schedules) {
 export function normalizeSlots(slots, time = "08:00", vacancies = 0) {
   const source = Array.isArray(slots) && slots.length ? slots : [{ time, vacancies }];
   const seen = new Set();
-  return source.filter((slot) => slot && /^([01]\d|2[0-3]):[0-5]\d$/.test(slot.time) && Number.isSafeInteger(Number(slot.vacancies)) && Number(slot.vacancies) > 0)
+  return source.filter((slot) => slot && SLOT_TIME.test(slot.time) && Number.isSafeInteger(Number(slot.vacancies)) && Number(slot.vacancies) > 0)
     .filter((slot) => { if (seen.has(slot.time)) return false; seen.add(slot.time); return true; })
     .map((slot) => ({ time: slot.time, vacancies: Number(slot.vacancies) })).sort((a, b) => a.time.localeCompare(b.time));
 }
@@ -58,57 +69,142 @@ export function resizeScheduleSlots(slots, total, time = "08:00") {
     return { time: slot.time, vacancies };
   }).filter((slot) => slot.vacancies > 0);
 }
+function municipalityOf(value) {
+  return value.municipalityId || value.municipality_id || "";
+}
+
+function scheduleKind(value) {
+  if (value === ScheduleKind.REGULAR || value === ScheduleKind.CAMPAIGN) return value;
+  const name = String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
+  return name === ScheduleKind.CAMPAIGN || name === "mutirao" ? ScheduleKind.CAMPAIGN : ScheduleKind.REGULAR;
+}
+
+export function normalizeScheduleRule(input, municipalityId = municipalityOf(input)) {
+  const { unavailable, type, ...rule } = input;
+  const kind = scheduleKind(rule.kind);
+  const period = kind === ScheduleKind.CAMPAIGN || rule.period === SchedulePeriod.SINGLE_DAY || type === "Dia específico"
+    ? SchedulePeriod.SINGLE_DAY : SchedulePeriod.RECURRING;
+  return { ...rule, kind, period, municipalityId, active: rule.active !== false && !unavailable };
+}
+
 function occurrence(value, key, fallback = {}) {
   const date = scheduleDate(value.date || value.start);
   if (!date) return null;
-  const slots = normalizeSlots(value.slots, value.time || fallback.time, value.vacancies ?? fallback.vacancies);
+  const slots = normalizeSlots(value.slots, value.startTime || value.start_time || value.time || fallback.time, value.vacancies ?? fallback.vacancies);
   return {
     id: value.id || key, occurrenceKey: key, date: displayScheduleDate(date), active: value.active !== false && fallback.active !== false,
     slots, vacancies: slots.reduce((sum, slot) => sum + slot.vacancies, 0), startTime: slots[0]?.time || "",
-    scheduleRuleId: value.schedule_rule_id || value.scheduleRuleId || fallback.id || "",
-    kind: value.kind || fallback.kind || "", locationName: value.location_name || value.locationName || fallback.locationName || "",
+    municipalityId: municipalityOf(value) || municipalityOf(fallback),
+    scheduleRuleId: value.schedule_rule_id || value.scheduleRuleId || fallback.scheduleRuleId || fallback.id || "",
+    kind: scheduleKind(value.kind || fallback.kind), locationName: value.location_name || value.locationName || fallback.locationName || "",
     locationAddress: value.location_address || value.locationAddress || fallback.locationAddress || "", addressUrl: value.address_url || value.addressUrl || fallback.addressUrl || "",
   };
 }
+
+const inRange = (date, from, to) => date && (!from || date >= from) && (!to || date <= to);
+const midnight = (date) => Date.parse(`${date}T00:00:00Z`);
+const ruleDayKey = (ruleId, date) => `rule:${ruleId}:${date}`;
+
+export function scheduleRuleOccurrences(rule, { from = "", to = "", limit = Infinity } = {}) {
+  const result = [];
+  if (rule.kind === ScheduleKind.CAMPAIGN && Array.isArray(rule.occurrences) && rule.occurrences.length) {
+    for (const [index, item] of rule.occurrences.entries()) {
+      const date = scheduleDate(item?.date || item?.start);
+      if (inRange(date, from, to)) result.push(occurrence(item, `rule:${rule.id}:${item.id || index}:${date}`, rule));
+      if (result.length === limit) break;
+    }
+    return result;
+  }
+
+  const first = scheduleDate(rule.start);
+  if (!first) return result;
+  if (rule.period === SchedulePeriod.SINGLE_DAY) {
+    if (inRange(first, from, to)) result.push(occurrence({ ...rule, date: first }, ruleDayKey(rule.id, first), rule));
+    return result;
+  }
+  const last = scheduleDate(rule.end || first);
+  const repeatEvery = Number(rule.repeatEvery ?? 1);
+  if (!last || !Number.isSafeInteger(repeatEvery) || repeatEvery < 1 || !Array.isArray(rule.weekdays)) return result;
+  const anchor = midnight(first);
+  const firstWeekday = new Date(anchor).getUTCDay();
+  const weekdays = [...new Set(rule.weekdays)].filter((day) => Number.isInteger(day) && day >= 0 && day < 7);
+  const offsets = weekdays.map((day) => ((day - firstWeekday + 7) % 7) * DAY_MS).sort((a, b) => a - b);
+  if (!offsets.length) return result;
+  const start = midnight(from && from > first ? from : first);
+  const end = midnight(to && to < last ? to : last);
+  const interval = repeatEvery * WEEK_MS;
+  for (let week = anchor + Math.floor((start - anchor) / interval) * interval; week <= end; week += interval) {
+    for (const offset of offsets) {
+      const instant = week + offset;
+      if (instant < start || instant > end) continue;
+      const date = new Date(instant).toISOString().slice(0, 10);
+      result.push(occurrence({ ...rule, date }, ruleDayKey(rule.id, date), rule));
+      if (result.length === limit) return result;
+    }
+  }
+  return result;
+}
+
+function addToGroup(groups, key, value) {
+  if (groups.has(key)) groups.get(key).push(value);
+  else groups.set(key, [value]);
+}
+
 export function buildScheduleOccurrences(stored, rules, from = "", to = "") {
-  const days = new Map();
-  const inRange = (date) => date && (!from || date >= from) && (!to || date <= to);
-  for (const rule of Array.isArray(rules) ? rules : []) {
-    if (!rule?.id || rule.active === false || rule.unavailable) continue;
-    const kind = String(rule.kind || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-    if (kind === "mutirao" && Array.isArray(rule.occurrences) && rule.occurrences.length) {
-      rule.occurrences.forEach((item, index) => {
-        const day = occurrence(item, `rule:${rule.id}:${item.id || index}:${scheduleDate(item.date || item.start)}`, rule);
-        if (day && day.active && inRange(scheduleDate(day.date))) days.set(day.occurrenceKey, day);
-      });
-      continue;
-    }
-    const first = scheduleDate(rule.start), last = scheduleDate(rule.end || rule.start);
-    if (!first || !last || !Array.isArray(rule.weekdays)) continue;
-    const repeatEvery = Number(rule.repeatEvery ?? 1);
-    if (!Number.isSafeInteger(repeatEvery) || repeatEvery < 1) continue;
-    const start = Date.parse(`${from && from > first ? from : first}T00:00:00Z`);
-    const end = Date.parse(`${to && to < last ? to : last}T00:00:00Z`);
-    for (let instant = start; instant <= end; instant += DAY_MS) {
-      const date = new Date(instant);
-      if (!rule.weekdays.includes(date.getUTCDay())) continue;
-      const weekDistance = Math.floor((instant - Date.parse(`${first}T00:00:00Z`)) / (7 * DAY_MS));
-      if (weekDistance % repeatEvery !== 0) continue;
-      const iso = date.toISOString().slice(0, 10);
-      const day = occurrence({ ...rule, date: iso }, `rule:${rule.id}:${iso}`, rule);
-      if (day?.active) days.set(day.occurrenceKey, day);
+  const days = Array.isArray(stored) ? stored : [];
+  const definitions = Array.isArray(rules) ? rules.filter((rule) => rule?.id) : [];
+  const municipalities = new Set([...days, ...definitions].filter(Boolean).map(municipalityOf).filter(Boolean));
+  // Older municipality-scoped callers can pass rows that omit their scope.
+  const defaultMunicipality = municipalities.size === 1 ? [...municipalities][0] : "";
+  const ruleKey = (value, id) => JSON.stringify([municipalityOf(value) || defaultMunicipality, id]);
+  const dateKey = (key, date) => `${key}:${date}`;
+  const rulesById = new Map();
+  const generated = new Map();
+  for (const input of definitions) {
+    const rule = normalizeScheduleRule(input, municipalityOf(input) || defaultMunicipality);
+    const key = ruleKey(rule, rule.id);
+    rulesById.set(key, rule);
+    if (!rule.active) continue;
+    for (const day of scheduleRuleOccurrences(rule, { from, to })) {
+      if (day.active) addToGroup(generated, dateKey(key, scheduleDate(day.date)), day);
     }
   }
-  for (const value of stored) {
-    const iso = scheduleDate(value.date);
-    if (!inRange(iso)) continue;
-    const ruleId = value.schedule_rule_id || value.scheduleRuleId;
-    // Stored occurrences override their rule's generated date without collapsing other locations.
-    if (ruleId) for (const [key, day] of days) if (key.startsWith("rule:") && day.scheduleRuleId === ruleId && scheduleDate(day.date) === iso) days.delete(key);
-    const day = occurrence(value, `day:${value.id}`);
-    if (day?.active) days.set(day.occurrenceKey, day);
+
+  const storedByDate = new Map();
+  days.forEach((value, index) => {
+    const date = scheduleDate(value?.date);
+    if (!inRange(date, from, to)) return;
+    const id = value.schedule_rule_id || value.scheduleRuleId || "";
+    const key = ruleKey(value, id);
+    const rule = rulesById.get(key);
+    const group = dateKey(key, date);
+    const definitionsForDate = generated.get(group) || [];
+    const exact = definitionsForDate.length === 1 ? definitionsForDate[0] : undefined;
+    const fallback = { ...rule, ...exact, municipalityId: municipalityOf(value) || municipalityOf(rule || {}) || defaultMunicipality };
+    const day = occurrence(value, `day:${value.id || `${date}:${index}`}`, fallback);
+    addToGroup(storedByDate, group, { day, ruleOccurrenceKey: exact?.occurrenceKey });
+  });
+
+  const result = [];
+  for (const [key, group] of storedByDate) {
+    // A stored day overrides only occurrences of its own rule and municipality.
+    generated.delete(key);
+    for (const { day, ruleOccurrenceKey } of group) {
+      if (!day.active) continue;
+      // Older reservations can reference a rule before it has any stored days.
+      if (group.length === 1 && ruleOccurrenceKey) day.ruleOccurrenceKey = ruleOccurrenceKey;
+      result.push(day);
+    }
   }
-  return [...days.values()].sort((a, b) => scheduleDate(a.date).localeCompare(scheduleDate(b.date)) || a.occurrenceKey.localeCompare(b.occurrenceKey));
+  for (const group of generated.values()) result.push(...group);
+  return result.sort((a, b) => scheduleDate(a.date).localeCompare(scheduleDate(b.date)) || a.occurrenceKey.localeCompare(b.occurrenceKey));
+}
+
+export function matchesScheduleOccurrence(day, key) {
+  if (!key) return false;
+  if (day.occurrenceKey === key || day.ruleOccurrenceKey === key) return true;
+  // A rule that used a single date before it had a list of campaign dates used this key.
+  return Boolean(day.ruleOccurrenceKey && key === ruleDayKey(day.scheduleRuleId, scheduleDate(day.date)));
 }
 // The places a request holds in the agenda. With procedures stored, each date, location and time of a procedure that holds a place
 // counts each animal once. Reports can include completed visits and no-shows through a given date.
@@ -147,7 +243,7 @@ export function allocateScheduleBookings(days, bookings) {
   for (const booking of bookings) {
     const date = scheduleDate(booking.date);
     const matches = output.filter((day) => scheduleDate(day.date) === date);
-    const exact = booking.occurrenceKey ? matches.filter((day) => day.occurrenceKey === booking.occurrenceKey) : [];
+    const exact = matches.filter((day) => matchesScheduleOccurrence(day, booking.occurrenceKey));
     // A booking without an occurrence the agenda still has takes a place in every location of its date, to stay on the safe side.
     const targets = exact.length ? exact : matches;
     for (const day of targets) {

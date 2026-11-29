@@ -3,7 +3,7 @@ import { getItemMunicipalityId, normalizeScheduleDateText } from "../../domain";
 import { normalizeSearchKey, normalizeText } from "../../utils";
 import type { AnyRecord } from "../../types";
 import { hasStoredProcedures } from "../../../shared/request-procedure-contract.js";
-import { buildScheduleOccurrences, requestScheduleBookings, scheduleDate } from "../../../shared/schedule-contract.js";
+import { buildScheduleOccurrences, matchesScheduleOccurrence, requestScheduleBookings, ScheduleKind, scheduleDate } from "../../../shared/schedule-contract.js";
 import {
   NO_NEIGHBORHOOD_FILTER,
   NO_NEIGHBORHOOD_LABEL,
@@ -26,7 +26,7 @@ enum ReportFee {
 }
 
 enum ReportAgendaKind {
-  MUTIRAO = "mutirao",
+  CAMPAIGN = "mutirao",
   STANDARD = "agenda",
 }
 
@@ -74,7 +74,7 @@ export const reportFeeOptions: RequestFilterOption[] = [
 ];
 
 export const reportAgendaOptions: RequestFilterOption[] = [
-  { value: ReportAgendaKind.MUTIRAO, label: "Mutirão" },
+  { value: ReportAgendaKind.CAMPAIGN, label: "Mutirão" },
   { value: ReportAgendaKind.STANDARD, label: "Agenda normal" },
 ];
 
@@ -131,9 +131,9 @@ function makeAgendaMatcher(scheduleDays: AnyRecord[], scheduleRules: AnyRecord[]
       const date = scheduleDate(normalizeScheduleDateText(candidate.date).slice(0, 10));
       if (!date) return false;
       const occurrences = occurrencesFor(municipalityId, date);
-      const occurrence = occurrences.find((item) => item.occurrenceKey === candidate.occurrenceKey) || occurrences[0];
+      const occurrence = occurrences.find((item) => matchesScheduleOccurrence(item, candidate.occurrenceKey)) || occurrences[0];
       if (!occurrence) return false;
-      const actualKind = normalizeText(occurrence.kind) === ReportAgendaKind.MUTIRAO ? ReportAgendaKind.MUTIRAO : ReportAgendaKind.STANDARD;
+      const actualKind = occurrence.kind === ScheduleKind.CAMPAIGN ? ReportAgendaKind.CAMPAIGN : ReportAgendaKind.STANDARD;
       return actualKind === kind;
     });
   };

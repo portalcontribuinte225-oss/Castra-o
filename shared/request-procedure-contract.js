@@ -79,7 +79,7 @@ function statusFromRequest(request) {
 }
 
 export function scheduleFromRequest(request) {
-  const date = request?.schedule_date || request?.preferredSchedule || "";
+  const date = request?.schedule_date || request?.preferredSchedule || request?.appointment || "";
   if (!date) return null;
   const workflow = workflowOf(request);
   return {

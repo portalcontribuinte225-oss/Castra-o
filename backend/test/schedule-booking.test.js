@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { scheduleDate, buildScheduleOccurrences, allocateScheduleAvailability, resizeScheduleSlots } from "../../shared/schedule-contract.js";
-import { availabilityRange, reserveRequestSchedule, bookingChanged } from "../src/services/schedule/schedule-booking.js";
+import { ScheduleKind, scheduleDate, buildScheduleOccurrences, allocateScheduleAvailability, resizeScheduleSlots } from "../../shared/schedule-contract.js";
+import { availabilityRange, reserveRequestSchedule, bookingChanged, checkProcedureSchedule } from "../src/services/schedule/schedule-booking.js";
+import { ProcedureStatus } from "../../shared/request-procedure-contract.js";
 import { lockMunicipalSchedule } from "../src/services/schedule/schedule-lock.js";
 
 const MUNICIPALITY = "11111111-1111-4111-8111-111111111111";
@@ -31,6 +32,26 @@ test("capacity counts animals, frees cancellation and keeps ambiguous legacy boo
   const precise = allocateScheduleAvailability(days, [{ status: "AGENDADA", schedule_date: day.date, animals: [{}, {}], workflow_data: { scheduleOccurrenceKey: "day:day-a", scheduleSlotTime: "08:00" } }]);
   assert.deepEqual(precise.map((item) => item.remaining), [1, 3]);
   assert.equal(JSON.stringify(precise).includes("tutor"), false);
+});
+test("a rule-only reservation is still linked to its own unit after the date is materialized", async () => {
+  const stored = [{ ...day, schedule_rule_id: "event" }, { ...day, id: "day-b", location_name: "Local B" }];
+  const rules = [{ id: "event", kind: "Mutirão", occurrences: [{ id: "campaign", date: day.date, slots: day.slots }] }];
+  const days = buildScheduleOccurrences(stored, rules, "2026-12-20", "2026-12-20");
+  assert.deepEqual(days.map((item) => item.kind), [ScheduleKind.CAMPAIGN, ScheduleKind.REGULAR]);
+
+  const alias = "rule:event:2026-12-20";
+  const schedule = { date: day.date, occurrenceKey: alias, slotTime: "08:00" };
+  const animals = [{ procedures: [{ status: ProcedureStatus.SCHEDULED, schedule }] }];
+  assert.deepEqual(allocateScheduleAvailability(days, [{ animals }]).map((item) => item.remaining), [0, 1]);
+  const client = { query(sql) {
+    if (sql.includes("FROM schedule_days")) return { rows: stored };
+    if (sql.includes("FROM config")) return { rows: [{ value: rules }] };
+    if (sql.includes("FROM requests")) return { rows: [] };
+    throw new Error("Unexpected test query");
+  } };
+  const result = await checkProcedureSchedule(client, { request: { municipality_id: MUNICIPALITY }, animals,
+    selection: { date: "2026-12-20", occurrenceKey: alias, time: "08:00" }, now });
+  assert.equal(result.schedule.occurrenceKey, "day:day-a");
 });
 test("the last place is reserved once under the municipal transaction lock", async () => {
   let tail = Promise.resolve(); const requests = []; const calls = [];
