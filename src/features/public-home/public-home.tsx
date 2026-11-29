@@ -1,12 +1,12 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { api } from "../../api";
 import { MapPin, Navigation, PawPrint, Mail, Phone } from "lucide-react";
 import { HeroCard } from "./hero-card";
 import { usePublicHomeMetrics } from "./use-public-home-metrics";
+import { usePublicMunicipalityOptions } from "./use-public-municipality-options";
 import { PUBLIC_PHONE_QUERY, REQUEST_ACCESS_SERVICE, publicHomeServices, PublicMenuButton, PublicServiceButtons, PublicServicesMenu } from "./public-services-menu";
 import { useBackLayer } from "../public-navigation/use-back-layer";
 import type { AnyRecord } from "../../types";
-import { CONFIG_KEYS, getNextUpcomingMutirao, initialAiSettings, normalizeRequest, normalizeScheduleDay, parseScheduleDate, RequestType } from "../../domain";
+import { getNextUpcomingMutirao, initialAiSettings, normalizeRequest, RequestType } from "../../domain";
 import { Button } from "../../components/button";
 import { useMediaQuery } from "../../components/use-media-query";
 import { createRequestDocumentDataUrl } from "../municipal-documents/request-document-pdf";
@@ -36,8 +36,7 @@ export function PublicHome({
   RequestForm, onLogin, accessLink = null, onProcedureIntent, onAccessRequest,
   adoptionAnimals = [], sharedAdoption = null, onInterestSent,
   municipalities = [], selectedMunicipalityId = "", onMunicipalitySelect,
-  createRequest, scheduleDays = [], requestTypes = [], documentTypes = [], speciesOptions = [],
-  sizeOptions = [], breeds = [], aiSettings = initialAiSettings, onRequestCreated,
+  createRequest, aiSettings = initialAiSettings, onRequestCreated,
 }: AnyRecord & { RequestForm: ComponentType<AnyRecord> }) {
   const [authEntry, setAuthEntry] = useState<AuthEntryContext | null>(null);
   const [authEntryError, setAuthEntryError] = useState("");
@@ -46,13 +45,8 @@ export function PublicHome({
   const initialProtocol = trackingPrefill?.municipalityId === selectedMunicipalityId ? trackingPrefill.protocol : "";
   const [procedurePrefill, setProcedurePrefill] = useState<AnyRecord | null>(null);
   const [publicServiceDone, setPublicServiceDone] = useState<AnyRecord | null>(null);
-  const [publicServiceScheduleDays, setPublicServiceScheduleDays] = useState(scheduleDays);
-  const [publicServiceScheduleRules, setPublicServiceScheduleRules] = useState([]);
-  const [publicServiceRequestTypes, setPublicServiceRequestTypes] = useState(requestTypes);
-  const [publicServiceDocumentTypes, setPublicServiceDocumentTypes] = useState(documentTypes);
-  const [publicServiceSpeciesOptions, setPublicServiceSpeciesOptions] = useState(speciesOptions);
-  const [publicServiceSizeOptions, setPublicServiceSizeOptions] = useState(sizeOptions);
-  const [publicServiceBreeds, setPublicServiceBreeds] = useState(breeds);
+  const { scheduleDays, scheduleRules, requestTypes, documentTypes, speciesOptions, sizeOptions, breeds } =
+    usePublicMunicipalityOptions(selectedMunicipalityId);
   const phoneLayout = useMediaQuery(PUBLIC_PHONE_QUERY);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuTriggerRef = useRef<HTMLButtonElement>(null);
@@ -74,33 +68,10 @@ export function PublicHome({
   useBackLayer(menuOpen, () => setMenuOpen(false));
   useBackLayer(Boolean(authEntry), closeAuthEntry);
 
-  useEffect(() => {
-    setPublicServiceScheduleDays(scheduleDays);
-    setPublicServiceRequestTypes(requestTypes);
-    setPublicServiceDocumentTypes(documentTypes);
-    setPublicServiceSpeciesOptions(speciesOptions);
-    setPublicServiceSizeOptions(sizeOptions);
-    setPublicServiceBreeds(breeds);
-  }, [scheduleDays, requestTypes, documentTypes, speciesOptions, sizeOptions, breeds]);
-
-  useEffect(() => {
-    if (!selectedMunicipalityId) return;
-    api.getSchedule(selectedMunicipalityId)
-      .then((days) => setPublicServiceScheduleDays(days.map(normalizeScheduleDay).sort((left, right) => parseScheduleDate(left.date) - parseScheduleDate(right.date))))
-      .catch(console.error);
-    api.getConfig(CONFIG_KEYS.scheduleRules, selectedMunicipalityId).then((value) => { if (Array.isArray(value)) setPublicServiceScheduleRules(value); }).catch(() => {});
-    api.getConfig(CONFIG_KEYS.requestTypes, selectedMunicipalityId).then((value) => { if (Array.isArray(value)) setPublicServiceRequestTypes(value); }).catch(() => {});
-    api.getConfig(CONFIG_KEYS.documentTypes, selectedMunicipalityId).then((value) => { if (Array.isArray(value)) setPublicServiceDocumentTypes(value); }).catch(() => {});
-    api.getConfig(CONFIG_KEYS.species, selectedMunicipalityId).then((value) => { if (Array.isArray(value)) setPublicServiceSpeciesOptions(value); }).catch(() => {});
-    api.getConfig(CONFIG_KEYS.sizes, selectedMunicipalityId).then((value) => { if (Array.isArray(value)) setPublicServiceSizeOptions(value); }).catch(() => {});
-    api.getConfig(CONFIG_KEYS.breeds, selectedMunicipalityId).then((value) => { if (Array.isArray(value)) setPublicServiceBreeds(value); }).catch(() => {});
-  }, [selectedMunicipalityId]);
-
   const activeMunicipality = selectedMunicipalityId ? municipalities.find((m) => m.id === selectedMunicipalityId) : null;
   const publicHomeMetrics = usePublicHomeMetrics(activePublicService ? "" : activeMunicipality?.id ?? "");
   const activePublicServiceDetails = publicHomeServices.find((service) => service.id === activePublicService) || null;
-  const effectivePublicServiceScheduleDays = mergeScheduleDaysWithRules(publicServiceScheduleDays, publicServiceScheduleRules);
-  const nextMutirao = getNextUpcomingMutirao(effectivePublicServiceScheduleDays);
+  const nextMutirao = getNextUpcomingMutirao(mergeScheduleDaysWithRules(scheduleDays, scheduleRules));
 
   function openAuthEntry(origin: AuthEntryOrigin) {
     const context = createAuthEntryContext(origin, selectedMunicipalityId);
@@ -270,12 +241,12 @@ export function PublicHome({
                     scrollPublicPageToTop();
                   }}
                   initialMunicipalityId={selectedMunicipalityId}
-                  requestTypes={publicServiceRequestTypes}
-                  documentTypes={publicServiceDocumentTypes}
+                  requestTypes={requestTypes}
+                  documentTypes={documentTypes}
                   aiSettings={aiSettings}
-                  speciesOptions={publicServiceSpeciesOptions}
-                  sizeOptions={publicServiceSizeOptions}
-                  breeds={publicServiceBreeds}
+                  speciesOptions={speciesOptions}
+                  sizeOptions={sizeOptions}
+                  breeds={breeds}
                   neighborhoods={neighborhoodCatalog.items}
                   initialType={procedurePrefill?.requestType || ""}
                   initialSchedule={procedurePrefill?.schedule || ""}

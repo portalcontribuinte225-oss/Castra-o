@@ -238,7 +238,9 @@ export const api = {
   createAccessRequest: (body) => request("POST", "/access-requests", body),
   reviewAccessRequest: (id, body) => request("PATCH", `/access-requests/${id}/review`, body),
 
-  getSchedule: (municipalityId = "") => request("GET", municipalityId ? `/schedule?municipalityId=${encodeURIComponent(municipalityId)}` : "/schedule"),
+  getSchedule: (municipalityId = "", signal?: AbortSignal) => request(
+    "GET", municipalityId ? `/schedule?municipalityId=${encodeURIComponent(municipalityId)}` : "/schedule", undefined, "json", { signal },
+  ),
   getScheduleAvailability: (municipalityId: string, from: string, to: string, excludeRequestId = "") => request("GET",
     `/schedule/availability?${new URLSearchParams({ municipalityId, from, to, ...(excludeRequestId ? { excludeRequestId } : {}) })}`),
   createScheduleDay: (body) => request("POST", "/schedule", body),
@@ -246,7 +248,9 @@ export const api = {
   updateScheduleDay: (id, body) => request("PATCH", `/schedule/${id}`, body),
   deleteScheduleDay: (id) => request("DELETE", `/schedule/${id}`),
 
-  getConfig: (key, municipalityId = "") => request("GET", municipalityId ? `/config/${key}?municipalityId=${encodeURIComponent(municipalityId)}` : `/config/${key}`),
+  getConfig: (key, municipalityId = "", signal?: AbortSignal) => request(
+    "GET", municipalityId ? `/config/${key}?municipalityId=${encodeURIComponent(municipalityId)}` : `/config/${key}`, undefined, "json", { signal },
+  ),
   getEmailSettings: (municipalityId = ""): Promise<EmailSettings> => request("GET", municipalityId ? `/email/settings?municipalityId=${encodeURIComponent(municipalityId)}` : "/email/settings"),
   saveEmailTemplates: (templates: Record<string, string>, municipalityId = ""): Promise<EmailSettings> => request("PUT", municipalityId ? `/email/templates?municipalityId=${encodeURIComponent(municipalityId)}` : "/email/templates", { templates }),
   setEmailUseActive: (municipalityId: string, use: string, active: boolean): Promise<EmailSettings> => request("PUT", `/email/templates/active?municipalityId=${encodeURIComponent(municipalityId)}`, { use, active }),

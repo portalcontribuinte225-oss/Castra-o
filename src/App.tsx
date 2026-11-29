@@ -713,12 +713,6 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
         selectedMunicipalityId={selectedMunicipalityId}
         onMunicipalitySelect={handleMunicipalitySelect}
         createRequest={createRequest}
-        scheduleDays={scheduleDays}
-        requestTypes={requestTypes}
-        documentTypes={documentTypes}
-        speciesOptions={speciesOptions}
-        sizeOptions={sizeOptions}
-        breeds={breeds}
         aiSettings={aiSettings}
         onRequestCreated={registerCreatedRequest}
       />
