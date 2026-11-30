@@ -24,6 +24,12 @@ function activePermissionGroup(teamUser, groups) {
   return teamUser && (Array.isArray(groups) ? groups : []).find((entry) => entry && entry.id === teamUser.permissionGroupId && entry.active !== false);
 }
 
+// The team entry of an account and its active permission group (null when it has none).
+export function findUserPermissionGroup(user, { teams, groups }) {
+  const teamUser = teamUserOf(user, teams);
+  return { teamUser, group: activePermissionGroup(teamUser, groups) || null };
+}
+
 export function requestsMenuAllowed(user, { teams, groups }) {
   if (!user || !isInternalUser(user)) return false;
   if (isGlobalUser(user)) return true;

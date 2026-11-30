@@ -174,6 +174,43 @@ test("the master saves the ids and the key of a municipality; nothing secret is 
   for (const secret of [TOKEN, "typed-token"]) assert.equal(everything.includes(secret), false, secret);
 });
 
+test("only the master can enable START with a sender and Flow verified in the same Meta account", async (t) => {
+  const { request, store, audits } = await fixture(t);
+  const phoneNumberId = "100000000000001";
+  const wabaId = "100000000000002";
+  const flowId = "100000000000003";
+  const testPhone = "5511999990000";
+  const body = { phoneNumberId, wabaId, tokenVariable: "WHATSAPP_TOKEN_TEST", start: { mode: "draft", flowId, testPhones: [testPhone] } };
+  let flowStatus = "DRAFT";
+  let senderInAccount = false;
+  globalThis.fetch = async (url, options) => {
+    const target = new URL(url);
+    assert.equal(target.origin, "https://graph.facebook.com");
+    assert.ok(target.pathname.includes(`/${wabaId}/`));
+    assert.equal(options.headers.Authorization, `Bearer ${TOKEN}`);
+    const data = target.pathname.endsWith("/flows") ? [{ id: flowId, status: flowStatus }] : (senderInAccount ? [{ id: phoneNumberId }] : []);
+    return Response.json({ data });
+  };
+  const save = (value, user = MASTER) => request(WHATSAPP_PATH, { user, method: "PUT", body: value });
+  assert.equal((await save(body, ADMIN)).status, 403);
+  assert.equal((await save(body)).status, 400);
+  assert.equal(store.has(`whatsapp:${MUNICIPALITY_ID}`), false);
+
+  senderInAccount = true;
+  const draft = await save(body);
+  assert.equal(draft.status, 200);
+  assert.deepEqual(draft.body.value.start, { mode: "draft", flowId, testPhones: [testPhone.slice(2)] });
+  assert.equal((await request(WHATSAPP_PATH)).body.start, undefined);
+  assert.equal((await request(WHATSAPP_PATH, { user: STAFF })).body.start, undefined);
+  assert.equal(JSON.stringify(audits).includes(testPhone.slice(2)), false);
+
+  const publish = { start: { mode: "published", flowId } };
+  assert.equal((await save(publish)).status, 400);
+  flowStatus = "PUBLISHED";
+  assert.deepEqual((await save(publish)).body.value.start, publish.start);
+  assert.equal((await save({ start: null })).body.value.start, undefined);
+});
+
 test("the municipal manager, the operators and the support cannot write the WhatsApp connection or test it, and nothing is stored", async (t) => {
   const { request, store } = await fixture(t);
   store.set(`whatsapp:${MUNICIPALITY_ID}`, { phoneNumberId: "123456" });

@@ -448,16 +448,31 @@ const PREVIEW_TOKEN = "flows-builder-4df5c4a7";
 const DEMO_PREVIEW = { enabled: true, municipalityId: MUNICIPALITY_ID };
 const PREVIEW_DATE = "2026-12-16";
 
-async function previewUpToDeclaration(flow) {
+async function previewUpToDeclaration(flow, phone = BUILDER_PREVIEW_PHONE) {
   await flow.send("INIT", "");
   await flow.exchange(FlowScreen.START, FlowAction.START_CONTINUE, { tutorship: AnimalTutorship.WITH_TUTOR });
-  await enterTutorWithoutAddress(flow, BUILDER_PREVIEW_PHONE);
+  await enterTutorWithoutAddress(flow, phone);
   await flow.exchange(FlowScreen.NOTICES, FlowAction.NOTICES_CONTINUE, { notify: NoticesAnswer.YES });
   await flow.exchange(FlowScreen.ANIMAL, FlowAction.ANIMAL_SAVE, animal());
   await flow.exchange(FlowScreen.ANIMAL, FlowAction.ANIMAL_LIST, { escolha: "continuar" });
   await flow.exchange(FlowScreen.SCHEDULE, FlowAction.SCHEDULE_CONTINUE, { schedule: PREVIEW_DATE });
   return flow.exchange(FlowScreen.PHOTO, FlowAction.PHOTO_CONTINUE, {});
 }
+
+test("an issued draft session finishes once without registering a request or notifying a citizen", async () => {
+  const catalog = flowCatalog();
+  catalog.requestTypes = catalog.requestTypes.map((type) => ({ ...type, documents: [] }));
+  catalog.settings = { ...catalog.settings, requestTypes: catalog.requestTypes, documentTypes: [] };
+  const flow = harness({ row: { ...sessionRow(), simulated: true }, catalog, days: () => [agendaDay("16/12/2026", 5)] });
+  assert.equal((await previewUpToDeclaration(flow, SESSION_PHONE)).screen, FlowScreen.DECLARATION);
+  const done = await flow.send("data_exchange", undefined, { acao: FlowAction.SUBMIT, declarationAccepted: true });
+  assert.equal(done.screen, FlowScreen.DONE);
+  assert.match(done.data.protocolo, /^TESTE-/);
+  assert.deepEqual(await flow.send("INIT", ""), done);
+  assert.deepEqual(flow.calls.created, []);
+  assert.deepEqual(flow.calls.notified, []);
+  assert.equal(flow.database.state.row.request_id, null);
+});
 
 test("the preview of the Flow Builder is refused (427) unless it is switched on, and only its own token format enters it", async () => {
   const off = harness({ token: PREVIEW_TOKEN, row: null });

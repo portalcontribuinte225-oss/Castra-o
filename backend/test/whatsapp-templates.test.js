@@ -1,3 +1,4 @@
+import { ATTENDANCE_RESUME_TEMPLATE_USE } from "../../shared/whatsapp-attendance-contract.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
@@ -248,7 +249,7 @@ test("resolving a use answers not configured, unavailable or ready, per municipa
   const active = { [NotificationEvent.SCHEDULE_CONFIRMED]: { name: "castracao_agendamento_confirmado", language: "pt_BR" } };
   const database = fakeDatabase({ ...withCatalog("municipality-a", [confirmation()], active), ...withCatalog("municipality-b", [confirmation({ status: "PAUSED" })], active), ...withCatalog("municipality-c", [], active) });
   const resolve = (municipality, use = NotificationEvent.SCHEDULE_CONFIRMED) => resolveActiveTemplate(municipality, use, database);
-  assert.deepEqual(await resolve("municipality-a"), { ok: true, template: { name: "castracao_agendamento_confirmado", language: "pt_BR", fields: getWhatsappUse(NotificationEvent.SCHEDULE_CONFIRMED).fields } });
+  assert.deepEqual(await resolve("municipality-a"), { ok: true, template: { name: "castracao_agendamento_confirmado", language: "pt_BR", fields: getWhatsappUse(NotificationEvent.SCHEDULE_CONFIRMED).fields, bodyText: "" } });
   assert.deepEqual(await resolve("municipality-a", NotificationEvent.NO_SHOW), { ok: false, code: DeliveryCode.NOT_CONFIGURED });
   assert.deepEqual(await resolve("municipality-a", "unknown_use"), { ok: false, code: DeliveryCode.NOT_CONFIGURED });
   assert.deepEqual(await resolve("municipality-b"), { ok: false, code: DeliveryCode.TEMPLATE_UNAVAILABLE });
@@ -373,10 +374,10 @@ test("legacy cancellation links and activations cannot send an absence message",
 test("a configured template resolves with its own fields, and the name supplies default fields after link removal", async () => {
   const active = { [NotificationEvent.NO_SHOW]: { name: "castracao_nao_comparecimento", language: "pt_BR" } };
   const linked = fakeDatabase({ ...withCatalog("municipality-a", [noShowByOwnName()], active), [`${LINKS_KEY}:municipality-a`]: { links: [noShowLink] } });
-  assert.deepEqual(await resolveActiveTemplate("municipality-a", NotificationEvent.NO_SHOW, linked), { ok: true, template: { name: "castracao_nao_comparecimento", language: "pt_BR", fields: linkFields } });
+  assert.deepEqual(await resolveActiveTemplate("municipality-a", NotificationEvent.NO_SHOW, linked), { ok: true, template: { name: "castracao_nao_comparecimento", language: "pt_BR", fields: linkFields, bodyText: noShowByOwnName().bodyText } });
   const unlinked = fakeDatabase(withCatalog("municipality-a", [noShowByOwnName()], active));
   assert.deepEqual(await resolveActiveTemplate("municipality-a", NotificationEvent.NO_SHOW, unlinked), {
-    ok: true, template: { name: "castracao_nao_comparecimento", language: "pt_BR", fields: getWhatsappUse(NotificationEvent.NO_SHOW).fields },
+    ok: true, template: { name: "castracao_nao_comparecimento", language: "pt_BR", fields: getWhatsappUse(NotificationEvent.NO_SHOW).fields, bodyText: noShowByOwnName().bodyText },
   });
 });
 
@@ -406,7 +407,7 @@ test("the picker offers every compatible purpose and an authentication link cann
   const authUses = [AuthPurpose.PASSWORD_RESET, AuthPurpose.VERIFY_PHONE, AuthPurpose.REQUEST_TRACKING];
   assert.deepEqual(whatsappUsesForCategory("AUTHENTICATION").map(({ key }) => key), authUses);
   assert.deepEqual(whatsappUsesForCategory("UTILITY").map(({ key }) => key),
-    [...Object.values(NotificationEvent), AuthPurpose.CONTACT_CHANGED, AuthPurpose.TUTOR_DATA_UPDATED]);
+    [...Object.values(NotificationEvent), AuthPurpose.CONTACT_CHANGED, AuthPurpose.TUTOR_DATA_UPDATED, ATTENDANCE_RESUME_TEMPLATE_USE]);
   const entry = authentication({ name: "meu_codigo_de_acesso" });
   const identity = { name: entry.name, language: entry.language };
   const municipalityId = "municipality-a";
@@ -418,7 +419,7 @@ test("the picker offers every compatible purpose and an authentication link cann
   const saved = await save(AuthPurpose.REQUEST_TRACKING, []);
   assert.deepEqual(saved.templates[0].variables, ["Código de verificação"]);
   await setWhatsappTemplateActive({ ...identity, municipalityId, active: true, database });
-  assert.deepEqual(await resolveActiveTemplate(municipalityId, AuthPurpose.REQUEST_TRACKING, database), { ok: true, template: { ...identity, fields: [] } });
+  assert.deepEqual(await resolveActiveTemplate(municipalityId, AuthPurpose.REQUEST_TRACKING, database), { ok: true, template: { ...identity, fields: [], bodyText: "" } });
 });
 
 test("a static URL button needs no body field and old links retain their existing positions", async () => {

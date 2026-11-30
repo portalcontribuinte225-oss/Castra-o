@@ -1,11 +1,10 @@
 import { createHash } from "node:crypto";
 import { findWhatsappMunicipality } from "../../repositories/whatsapp-events.js";
-import { findFlowRequest, saveInboundWhatsappMessage, saveWhatsappStatus } from "../../repositories/whatsapp-messages.js";
+import { WHATSAPP_STATUS_ORDER, findFlowRequest, saveInboundWhatsappMessage, saveWhatsappStatus } from "../../repositories/whatsapp-messages.js";
+import { routeWhatsappInboundMessage } from "../whatsapp-start/start-inbound.js";
 
 const ADMIN_FIELDS = new Set(["account_update", "phone_number_quality_update", "message_template_status_update"]);
 const MEDIA_TYPES = new Set(["image", "document", "audio", "video", "sticker"]);
-// Confirmation of delivery remains valid if a delayed or conflicting status arrives later.
-const STATUS_ORDER = Object.freeze(["sent", "failed", "delivered", "read"]);
 const items = (value) => Array.isArray(value) ? value : [];
 const string = (value) => typeof value === "string" && value.length ? value : null;
 
@@ -23,8 +22,10 @@ function timestamp(value) {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
+const isFlowReply = (message) => message.type === "interactive" && message.interactive?.type === "nfm_reply";
+
 async function linkFlowReply(client, message, municipalityId, phone) {
-  if (!phone || message.type !== "interactive" || message.interactive?.type !== "nfm_reply") return null;
+  if (!phone || !isFlowReply(message)) return null;
   const response = string(message.interactive.nfm_reply?.response_json);
   const token = string(parseJson(response)?.flow_token);
   if (!token) return null;
@@ -32,7 +33,7 @@ async function linkFlowReply(client, message, municipalityId, phone) {
   return findFlowRequest(client, { municipalityId, phone, tokenHash });
 }
 
-async function processMessages(client, municipalityId, value) {
+async function processMessages(client, { municipality_id: municipalityId, start, active }, phoneNumberId, value, counts) {
   const contacts = items(value.contacts);
   for (const message of items(value.messages)) {
     const wamid = string(message?.id);
@@ -43,23 +44,33 @@ async function processMessages(client, municipalityId, value) {
       || (senderId && contact?.user_id === senderId));
     const type = string(message.type);
     const media = MEDIA_TYPES.has(type) ? message[type] : null;
-    await saveInboundWhatsappMessage(client, {
-      wamid, municipalityId, phone, type, profileName: string(profile?.profile?.name),
-      occurredAt: timestamp(message.timestamp), content: message,
-      text: type === "text" ? string(message.text?.body) : null,
+    const occurredAt = timestamp(message.timestamp);
+    const messageId = await saveInboundWhatsappMessage(client, {
+      wamid, municipalityId, phone, type, profileName: string(profile?.profile?.name), occurredAt, content: message,
+      text: type === "text" ? string(message.text?.body) : string(media?.caption),
       mediaId: string(media?.id), mimeType: string(media?.mime_type), filename: string(media?.filename),
       requestId: await linkFlowReply(client, message, municipalityId, phone),
     });
+    if (!messageId) {
+      counts.duplicateInboundMessages += 1;
+      continue;
+    }
+    const action = await routeWhatsappInboundMessage(client, { municipalityId, phone, messageId, type, occurredAt }, {
+      start, active, phoneNumberId, message, flowReply: isFlowReply(message), now: new Date(),
+    });
+    if (action) counts.startActions[action] = (counts.startActions[action] ?? 0) + 1;
+    counts.storedInboundMessages += 1;
   }
 
   for (const receipt of items(value.statuses)) {
     const wamid = string(receipt?.id);
     const status = receipt?.status;
-    if (!wamid || !STATUS_ORDER.includes(status)) continue;
+    if (!wamid || !WHATSAPP_STATUS_ORDER.includes(status)) continue;
     await saveWhatsappStatus(client, {
       wamid, municipalityId, status, phone: string(receipt.recipient_id),
       occurredAt: timestamp(receipt.timestamp), content: receipt,
-    }, STATUS_ORDER);
+    });
+    counts.deliveryStatuses[status] = (counts.deliveryStatuses[status] ?? 0) + 1;
   }
 }
 
@@ -70,18 +81,24 @@ export async function processWhatsappEvent(client, payload) {
 
   const alerts = [];
   const unassociatedChanges = [];
+  const counts = {
+    associatedChanges: 0, missingPhoneNumberId: 0, storedInboundMessages: 0, duplicateInboundMessages: 0,
+    deliveryStatuses: {}, startActions: {},
+  };
   for (const [entryIndex, entry] of body.entry.entries()) {
     for (const [changeIndex, change] of items(entry?.changes).entries()) {
       if (ADMIN_FIELDS.has(change?.field)) alerts.push(change.field);
       if (change?.field !== "messages") continue;
       const phoneNumberId = string(change.value?.metadata?.phone_number_id);
-      const municipalityId = phoneNumberId && await findWhatsappMunicipality(client, phoneNumberId);
-      if (!municipalityId) {
+      const municipality = phoneNumberId && await findWhatsappMunicipality(client, phoneNumberId);
+      if (!municipality) {
         unassociatedChanges.push({ entryIndex, changeIndex });
+        if (!phoneNumberId) counts.missingPhoneNumberId += 1;
         continue;
       }
-      await processMessages(client, municipalityId, change.value);
+      counts.associatedChanges += 1;
+      await processMessages(client, municipality, phoneNumberId, change.value, counts);
     }
   }
-  return { unassociatedChanges, alerts };
+  return { unassociatedChanges, alerts, counts };
 }

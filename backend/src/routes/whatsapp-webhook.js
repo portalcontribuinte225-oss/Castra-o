@@ -7,11 +7,13 @@ import { readServerCredential } from "../services/server-credentials.js";
 const ACK_DEADLINE_MS = 750;
 const hash = (value) => createHash("sha256").update(value).digest();
 
-function validSignature(body, header, secret) {
-  const signature = /^sha256=([a-f0-9]{64})$/i.exec(header ?? "");
-  if (!signature || !secret) return false;
+function signatureRejection(body, header, secret) {
+  if (!secret) return "missing_app_secret";
+  if (!header) return "missing_signature";
+  const signature = /^sha256=([a-f0-9]{64})$/i.exec(header);
+  if (!signature) return "invalid_signature";
   const expected = createHmac("sha256", secret).update(body).digest();
-  return timingSafeEqual(expected, Buffer.from(signature[1], "hex"));
+  return timingSafeEqual(expected, Buffer.from(signature[1], "hex")) ? null : "invalid_signature";
 }
 
 export function createWhatsappWebhookRouter({ database = pool, env = process.env, logger = console } = {}) {
@@ -31,29 +33,37 @@ export function createWhatsappWebhookRouter({ database = pool, env = process.env
   router.post("/", express.raw({ type: () => true, limit: "3mb", inflate: false }), async (req, res) => {
     const body = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
     const secret = readServerCredential("WHATSAPP_APP_SECRET", () => true, env).value;
-    if (!validSignature(body, req.get("X-Hub-Signature-256"), secret)) {
-      logger.warn("[WhatsApp webhook] Invalid signature");
+    const rejection = signatureRejection(body, req.get("X-Hub-Signature-256"), secret);
+    if (rejection) {
+      logger.warn("[WhatsApp webhook] Signature rejected", { reason: rejection });
       return res.status(401).end();
     }
 
     let timeout;
+    let timedOut = false;
+    let eventId;
     try {
       const deadline = new Promise((_, reject) => {
-        timeout = setTimeout(() => reject(new Error("Webhook acknowledgement deadline exceeded")), ACK_DEADLINE_MS).unref();
+        timeout = setTimeout(() => {
+          timedOut = true;
+          reject(new Error("Webhook acknowledgement deadline exceeded"));
+        }, ACK_DEADLINE_MS).unref();
       });
-      await Promise.race([enqueueWhatsappEvent(database, body), deadline]);
-      return res.status(200).end();
+      eventId = await Promise.race([enqueueWhatsappEvent(database, body), deadline]);
     } catch {
-      logger.error("[WhatsApp webhook] Could not acknowledge event storage");
+      logger.error("[WhatsApp webhook] Event not acknowledged", { reason: timedOut ? "storage_timeout" : "storage_failed" });
       return res.status(503).end();
     } finally {
       clearTimeout(timeout);
     }
+    logger.info?.("[WhatsApp webhook] Event queued", { eventId });
+    return res.status(200).end();
   });
 
   router.use((error, _req, res, next) => {
     if (res.headersSent) return next(error);
     const status = [400, 413, 415].includes(error.status) ? error.status : 500;
+    logger.warn("[WhatsApp webhook] Request rejected by parser", { status });
     return res.status(status).end();
   });
 

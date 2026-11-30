@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { pool as migrationPool } from "./index.js";
 import bcrypt from "bcryptjs";
+import { grantDefaultGroupAttendancePermissions } from "./default-group-attendance-permissions.js";
 
 // The whole schema of the system. Every statement is idempotent: the boot runs it on a new database, which is then complete, and
 // on one already built, which it leaves as it is. A change to an existing database also needs its own SQL in backend/src/db/sql/
@@ -384,6 +385,9 @@ const SCHEMA = `
 export async function runMigrations(pool = migrationPool) {
   await pool.query(SCHEMA);
   await pool.query(await readFile(new URL("./sql/2026-11-29-whatsapp-webhook.sql", import.meta.url), "utf8"));
+  await pool.query(await readFile(new URL("./sql/2026-11-30-whatsapp-attendance.sql", import.meta.url), "utf8"));
+  await pool.query(await readFile(new URL("./sql/2026-11-30-whatsapp-start.sql", import.meta.url), "utf8"));
+  await grantDefaultGroupAttendancePermissions(pool);
   // The platform master comes from the server environment; it is created once and never changed by the boot.
   const adminEmail = (process.env.ADMIN_EMAIL || process.env.VITE_ADMIN_EMAIL || "").trim().toLowerCase();
   const adminPassword = process.env.ADMIN_PASSWORD || process.env.VITE_ADMIN_PASSWORD;

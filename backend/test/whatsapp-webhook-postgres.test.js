@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
-import { createHash, randomBytes } from "node:crypto";
+import { createHash } from "node:crypto";
 import test from "node:test";
-import pg from "pg";
-import { runMigrations } from "../src/db/migrations.js";
 import { enqueueWhatsappEvent } from "../src/repositories/whatsapp-events.js";
 import { processNextWhatsappEvent } from "../src/services/whatsapp-webhook/worker.js";
 import { CITIZEN, message, messageChange, PHONE_ID, postWebhook, receipt, serveWebhook, webhookBody } from "./fixtures/whatsapp-webhook.js";
+import { whatsappTestDatabase } from "./fixtures/whatsapp-postgres.js";
 
 const connectionString = process.env.WHATSAPP_WEBHOOK_TEST_DATABASE_URL;
 const SECOND_PHONE_ID = "100000000000003";
@@ -14,18 +13,7 @@ const TIME = 1749416383;
 const FLOW_TOKEN = "test-session";
 
 async function fixture(t) {
-  const url = new URL(connectionString);
-  assert.ok(["localhost", "127.0.0.1", "[::1]"].includes(url.hostname), "Use a local PostgreSQL test database");
-  const schema = `whatsapp_webhook_test_${randomBytes(8).toString("hex")}`;
-  const admin = new pg.Pool({ connectionString });
-  await admin.query(`CREATE SCHEMA ${schema}`);
-  const db = new pg.Pool({ connectionString, options: `-c search_path=${schema}` });
-  t.after(async () => {
-    await db.end();
-    await admin.query(`DROP SCHEMA ${schema} CASCADE`);
-    await admin.end();
-  });
-  await runMigrations(db);
+  const db = await whatsappTestDatabase(t, connectionString, "whatsapp_webhook_test");
   const { rows: [first, second] } = await db.query("INSERT INTO municipalities (name) VALUES ('First'), ('Second') RETURNING id");
   await db.query(`INSERT INTO config (key, municipality_id, value)
     VALUES ('whatsapp', $1, jsonb_build_object('phoneNumberId', $3::text)),
@@ -53,8 +41,8 @@ test("PostgreSQL persists and processes Meta payloads once per message and per s
   const failed = receipt("failed-send", "failed", TIME + 1, { errors: [{ code: 131026, title: "Message undeliverable" }] });
   const delivered = receipt("delivered-send", "delivered", TIME + 2);
   await db.query(`INSERT INTO whatsapp_conversations (municipality_id, phone) VALUES ($1, $2)`, [first, CITIZEN]);
-  await db.query(`INSERT INTO whatsapp_messages (wamid, municipality_id, phone, direction, status, text_body)
-    VALUES ($1, $2, $3, 'outbound', 'sent', 'Mensagem original')`, [delivered.id, first, CITIZEN]);
+  await db.query(`INSERT INTO whatsapp_messages (wamid, municipality_id, phone, direction, origin, status, text_body)
+    VALUES ($1, $2, $3, 'outbound', 'system', 'sent', 'Mensagem original')`, [delivered.id, first, CITIZEN]);
 
   const raw = webhookBody([
     messageChange({ contacts: [{ wa_id: "5511999990001", profile: { name: "Outra pessoa" } },
@@ -85,7 +73,7 @@ test("PostgreSQL persists and processes Meta payloads once per message and per s
   const events = await db.query("SELECT unassociated_changes, processed_at, error FROM whatsapp_events");
   assert.ok(events.rows.every((row) => row.processed_at && !row.error));
   assert.deepEqual(events.rows[0].unassociated_changes, [{ entryIndex: 0, changeIndex: 1 }]);
-  assert.deepEqual([...new Set(warnings.map(([, alert]) => alert.field))].sort(), [
+  assert.deepEqual([...new Set(warnings.filter(([entry]) => entry.endsWith("Administrator alert")).map(([, alert]) => alert.field))].sort(), [
     "account_update", "message_template_status_update", "phone_number_quality_update",
   ]);
   const { rows } = await db.query("SELECT * FROM whatsapp_messages");

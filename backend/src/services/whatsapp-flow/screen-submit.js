@@ -69,10 +69,10 @@ function missingStep({ catalog, progress }) {
 
 // Sends the request through the site's own registration, inside the session's transaction. The same session never registers twice.
 // Answers from the screen it was sent from: a pending item reloads it (never an earlier screen), a full agenda goes to REAGENDAR.
-// A Flow Builder preview completes only its session after the screen and schedule checks.
+// A simulated session completes only its own progress after the same screen and schedule checks.
 export async function submitRequest(ctx, origin) {
   const { client, catalog, progress, session, deps } = ctx;
-  if (!session.preview && session.requestId) return { response: renderDone(session.protocol) };
+  if (session.requestId) return { response: renderDone(session.protocol) };
   const reload = (options) => (origin === FlowScreen.DECLARATION_TEXT ? renderDeclarationText(ctx, options)
     : origin === FlowScreen.RESCHEDULE ? renderSchedule(ctx, { screenName: FlowScreen.RESCHEDULE, button: SUBMIT_BUTTON, ...options })
     : renderDeclarationStep(ctx, options));
@@ -81,7 +81,7 @@ export async function submitRequest(ctx, origin) {
   if (!(await bookingStillOpen(ctx))) {
     return { response: await renderSchedule(ctx, { screenName: FlowScreen.RESCHEDULE, button: SUBMIT_BUTTON, message: RESCHEDULE_NOTICE }) };
   }
-  if (session.preview) {
+  if (session.simulated) {
     const previewProtocol = `${BUILDER_PREVIEW_PROTOCOL_PREFIX}${randomUUID()}`;
     session.progress = { completed: true, previewProtocol };
     return { response: renderDone(previewProtocol) };

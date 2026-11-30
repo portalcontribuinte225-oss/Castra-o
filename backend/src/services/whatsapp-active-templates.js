@@ -152,7 +152,7 @@ export async function setWhatsappTemplateLink({ municipalityId, name, language, 
 }
 
 // The single answer to "may this use be sent?": an active template that still exists, is approved and keeps its structure, with the
-// field of each numbered variable.
+// field of each numbered variable and its approved body, to keep the text that was sent.
 export async function resolveActiveTemplate(municipalityId, useKey, database) {
   const [active, catalog, links] = await Promise.all([
     loadActiveTemplates(municipalityId, database), loadWhatsappCatalog(municipalityId, database), loadTemplateLinks(municipalityId, database),
@@ -162,5 +162,5 @@ export async function resolveActiveTemplate(municipalityId, useKey, database) {
   const entry = findCatalogTemplate(catalog, chosen.name, chosen.language);
   const link = findTemplateLink(links, chosen.name, chosen.language);
   if (!isWhatsappTemplateUsable(entry, useKey, link)) return { ok: false, code: DeliveryCode.TEMPLATE_UNAVAILABLE };
-  return { ok: true, template: { name: chosen.name, language: chosen.language, fields: templateFields(useKey, link) } };
+  return { ok: true, template: { name: chosen.name, language: chosen.language, fields: templateFields(useKey, link), bodyText: entry.bodyText } };
 }

@@ -1,5 +1,6 @@
 import { NoticeField, NotificationEvent, NotificationLabel, noticeDetailFields } from "./notification-contract.js";
 import { AuthPurpose } from "./auth-contract.js";
+import { ATTENDANCE_RESUME_TEMPLATE_USE } from "./whatsapp-attendance-contract.js";
 
 export const WHATSAPP_ACTIVE_TEMPLATES_CONFIG_KEY = "whatsapp_active_templates";
 export const WHATSAPP_CATALOG_CONFIG_KEY = "whatsapp_catalog";
@@ -35,6 +36,7 @@ export const WhatsappTemplateField = Object.freeze({
   REJECTION_REASON: NoticeField.REJECTION_REASON,
   GUIDANCE: "guidance",
   CHANGED_FIELDS: "changed_fields",
+  CONTACT_NAME: "contact_name",
 });
 
 export const whatsappFieldLabels = Object.freeze({
@@ -56,9 +58,10 @@ export const whatsappFieldLabels = Object.freeze({
   [WhatsappTemplateField.REJECTION_REASON]: "Motivo do indeferimento",
   [WhatsappTemplateField.GUIDANCE]: "Orientação",
   [WhatsappTemplateField.CHANGED_FIELDS]: "Dados de contato alterados",
+  [WhatsappTemplateField.CONTACT_NAME]: "Nome do contato",
 });
 
-export const WhatsappUseKind = Object.freeze({ NOTICE: "notice", ACCESS: "access" });
+export const WhatsappUseKind = Object.freeze({ NOTICE: "notice", ACCESS: "access", ATTENDANCE: "attendance" });
 export const WhatsappAccessLayout = Object.freeze({ CODE: "code", UTILITY: "utility" });
 
 const field = WhatsappTemplateField;
@@ -89,7 +92,16 @@ function accountNotice(key, namePart, availableFields) {
   });
 }
 
-// Notice keys are NotificationEvent values and access keys are AuthPurpose values.
+// A template of the service desk: a utility template whose variables are chosen among the data of the attendance.
+function attendance(key, label, namePart, fields) {
+  return Object.freeze({
+    key, kind: WhatsappUseKind.ATTENDANCE, label, namePart, layout: WhatsappAccessLayout.UTILITY,
+    fields: Object.freeze([...fields]), variables: Object.freeze(fields.map((item) => whatsappFieldLabels[item])),
+    availableFields: Object.freeze([...fields]),
+  });
+}
+
+// Notice keys are NotificationEvent values, access keys are AuthPurpose values and the service desk has its own key.
 export const whatsappUses = Object.freeze([
   notice(NotificationEvent.REQUEST_REGISTERED, "solicitacao_registrada", [field.PROTOCOL, field.NOTIFICATION_MESSAGE]),
   notice(NotificationEvent.DOCUMENTS_REVIEWED, "documentos_analisados", [field.TUTOR_NAME, field.PROTOCOL, field.DOCUMENT_NAME, field.DOCUMENT_STATUS]),
@@ -105,6 +117,7 @@ export const whatsappUses = Object.freeze([
   code(AuthPurpose.REQUEST_TRACKING, "codigo_acesso_solicitacao"),
   accountNotice(AuthPurpose.CONTACT_CHANGED, "contato_alterado", [field.TUTOR_NAME, field.CHANGED_FIELDS]),
   accountNotice(AuthPurpose.TUTOR_DATA_UPDATED, "dados_tutor_alterados", [field.TUTOR_NAME]),
+  attendance(ATTENDANCE_RESUME_TEMPLATE_USE, "Retomar atendimento", "retomar_atendimento", [field.CONTACT_NAME, field.CITY, field.PROTOCOL]),
 ]);
 
 export function getWhatsappUse(key) {

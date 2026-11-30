@@ -1,5 +1,6 @@
 export async function enqueueWhatsappEvent(database, payload) {
-  await database.query("INSERT INTO whatsapp_events (payload) VALUES ($1)", [payload]);
+  const { rows: [event] } = await database.query("INSERT INTO whatsapp_events (payload) VALUES ($1) RETURNING id", [payload]);
+  return event.id;
 }
 
 export async function lockNextWhatsappEvent(client) {
@@ -27,10 +28,11 @@ export async function retryWhatsappEvent(client, eventId, error) {
 
 export async function findWhatsappMunicipality(client, phoneNumberId) {
   const { rows } = await client.query(
-    `SELECT municipality_id FROM config
-      WHERE key = 'whatsapp' AND municipality_id IS NOT NULL AND value->>'phoneNumberId' = $1
+    `SELECT c.municipality_id, c.value->'start' AS start, m.active
+       FROM config c JOIN municipalities m ON m.id = c.municipality_id
+      WHERE c.key = 'whatsapp' AND c.value->>'phoneNumberId' = $1
       LIMIT 2`,
     [phoneNumberId],
   );
-  return rows.length === 1 ? rows[0].municipality_id : null;
+  return rows.length === 1 ? rows[0] : null;
 }

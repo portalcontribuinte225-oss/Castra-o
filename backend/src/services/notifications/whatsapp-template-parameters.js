@@ -15,6 +15,12 @@ export function buildBodyComponents(fields, request) {
   return parameters.length ? [{ type: "body", parameters }] : [];
 }
 
+// The text the citizen received: the approved body with each {{n}} replaced by the parameter sent for it.
+export function renderTemplateBody(bodyText, components) {
+  const parameters = components.find((component) => component.type === "body")?.parameters || [];
+  return String(bodyText || "").replace(/\{\{(\d+)\}\}/g, (match, position) => parameters[Number(position) - 1]?.text ?? match);
+}
+
 // What each field shows in the preview of a template being configured, from an example request.
 export function previewFieldValues() {
   return whatsappNoticeFields(previewRequest());
@@ -24,7 +30,7 @@ function previewRequest() {
   return {
     tutor_name: "Maria Silva", protocol: "123/2026", schedule_date: "2026-11-20", schedule_time: "09:00",
     schedule_location_name: "Unidade Veterinária Municipal", schedule_address: "Rua das Flores, 100",
-    animal_name: "Rex", species: "Cão", city: "Município", changed_fields: "telefone",
+    animal_name: "Rex", species: "Cão", city: "Município", changed_fields: "telefone", contact_name: "Maria Silva",
     document_notice: { document: "Comprovante de residência", documentStatus: "Precisa de correção" },
   };
 }

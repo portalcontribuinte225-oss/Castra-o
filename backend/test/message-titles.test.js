@@ -13,12 +13,13 @@ const TEMPLATES = [
   "castracao_agendamento_alterado",
   "castracao_nao_comparecimento", "castracao_atendimento_concluido", "castracao_solicitacao_indeferida", "castracao_codigo_recuperacao_senha",
   "castracao_codigo_confirmacao_contato", "castracao_codigo_acesso_solicitacao", "castracao_contato_alterado",
-  "castracao_dados_tutor_alterados",
+  "castracao_dados_tutor_alterados", "castracao_retomar_atendimento",
 ];
 
-test("the channels share titles and order, and the staff edit notice is available by e-mail and WhatsApp", () => {
+test("the channels share titles and order, the staff edit notice is available by e-mail and WhatsApp, and the desk template only by WhatsApp", () => {
   assert.deepEqual(smsUses.map(({ label }) => label), TITLES);
-  for (const uses of [emailUses, whatsappUses]) assert.deepEqual(uses.map(({ label }) => label), [...TITLES, "Dados do tutor alterados"]);
+  assert.deepEqual(emailUses.map(({ label }) => label), [...TITLES, "Dados do tutor alterados"]);
+  assert.deepEqual(whatsappUses.map(({ label }) => label), [...TITLES, "Dados do tutor alterados", "Retomar atendimento"]);
 });
 
 test("each WhatsApp message has its own template name, including the single document review use", () => {

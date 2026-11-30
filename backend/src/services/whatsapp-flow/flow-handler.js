@@ -96,9 +96,9 @@ export async function handleFlowPayload(payload, deps) {
       console.info("[whatsapp-flow] Prévia do Flow Builder:", String(action), String(screen || "-"));
       // The preview reopens with the same token: every opening starts over, and a finished one answers its test protocol.
       if (action === FlowRequestAction.INIT) Object.assign(session, { progress: {}, screen: "" });
-      else if (session.progress.completed) return { response: renderDone(session.progress.previewProtocol) };
     }
-    if (!session.preview && session.requestId) return { response: renderDone(session.protocol) };
+    if (session.simulated && session.progress.completed) return { response: renderDone(session.progress.previewProtocol) };
+    if (session.requestId) return { response: renderDone(session.protocol) };
     let catalog;
     try {
       catalog = await deps.loadCatalog(client, session.municipalityId);

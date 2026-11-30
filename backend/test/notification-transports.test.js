@@ -94,7 +94,15 @@ test("WhatsApp parameters come only from mapped fields and never from CPF, conta
     assert.ok(options.signal instanceof AbortSignal);
     return { ok: true };
   } });
-  assert.deepEqual(result, { status: DeliveryStatus.SENT });
+  assert.deepEqual(result, { status: DeliveryStatus.SENT, wamid: "" });
+});
+
+test("a template accepted by Meta answers the id of the message, so its copy can follow the delivery", async () => {
+  const config = { accessToken: "test-token", phoneNumberId: "test-number", templateName: "confirmation", languageCode: "pt_BR" };
+  const result = await sendWhatsappTemplateComponents(config, "(48) 99999-9999", [], {
+    fetchImpl: async () => ({ ok: true, json: async () => ({ messages: [{ id: "wamid.test-notice" }] }) }),
+  });
+  assert.deepEqual(result, { status: DeliveryStatus.SENT, wamid: "wamid.test-notice" });
 });
 
 test("WhatsApp refuses missing recipient before network and sanitizes network errors", async () => {

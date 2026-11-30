@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { pool } from "../../db/index.js";
 import { assertActiveMunicipality, loadMunicipalityIdentity } from "../../repositories/municipality-identity.js";
-import { deleteExpiredFlowSessions, deleteFlowSession, insertFlowSession, lockFlowSession, saveFlowSession } from "../../repositories/whatsapp-flow-sessions.js";
+import { deleteExpiredFlowSessions, deleteFlowSession, hasActiveFlowSession, insertFlowSession, lockFlowSession, saveFlowSession } from "../../repositories/whatsapp-flow-sessions.js";
 import { isMobilePhone, onlyPhoneDigits } from "../../../../shared/phone-contract.js";
 import { FLOW_SESSION_HOURS, FlowHttpStatus } from "./flow-contract.js";
 import { BUILDER_PREVIEW_PHONE, isBuilderToken, isPreviewToken } from "./flow-builder-preview.js";
@@ -20,15 +20,20 @@ export function flowSessionPhone(value) {
   return isMobilePhone(local) ? local : "";
 }
 
+export async function hasActiveContactFlow(client, { municipalityId, phone, now }) {
+  const localPhone = flowSessionPhone(phone);
+  return Boolean(localPhone && await hasActiveFlowSession(client, { municipalityId, phone: localPhone, now }));
+}
+
 // A session for one Flow sent to one phone of an active municipality. The token goes only to whoever creates it.
-export async function createFlowSession({ municipalityId, phone, createdBy, database = pool, now = new Date() }) {
+export async function createFlowSession({ municipalityId, phone, createdBy, simulated = false, database = pool, now = new Date() }) {
   const municipality = await assertActiveMunicipality(municipalityId, database);
   const sessionPhone = flowSessionPhone(phone);
   if (!sessionPhone) throw invalid("Informe o celular completo, com DDD e o 9.");
-  await deleteExpiredFlowSessions(database, now);
+  await deleteExpiredFlowSessions(database, now, municipality.id);
   const token = crypto.randomBytes(32).toString("base64url");
   const expiresAt = sessionExpiry(now);
-  await insertFlowSession(database, { tokenHash: hashFlowToken(token), municipalityId: municipality.id, phone: sessionPhone, createdBy, expiresAt });
+  await insertFlowSession(database, { tokenHash: hashFlowToken(token), municipalityId: municipality.id, phone: sessionPhone, createdBy, expiresAt, simulated });
   return { token, expiresAt };
 }
 
@@ -56,7 +61,8 @@ export async function runInFlowSession(token, handle, { database = pool, now = n
     if (previewSession) row = await openPreviewSession(client, tokenHash, row, preview, now);
     if (!row || new Date(row.expires_at) < now) throw invalidSession();
     const session = { tokenHash: row.token_hash, municipalityId: row.municipality_id, phone: row.phone, progress: row.progress || {},
-      screen: row.screen || "", requestId: row.request_id || "", protocol: row.protocol || "", preview: previewSession };
+      screen: row.screen || "", requestId: row.request_id || "", protocol: row.protocol || "",
+      preview: previewSession, simulated: previewSession || row.simulated === true };
     const { response, afterCommit } = await handle(session, client);
     await saveFlowSession(client, session);
     await client.query("COMMIT");

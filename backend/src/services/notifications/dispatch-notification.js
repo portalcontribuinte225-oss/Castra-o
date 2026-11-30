@@ -1,4 +1,4 @@
-import { NotificationEvent, NotificationChannel, DeliveryStatus, DeliveryCode } from "../../../../shared/notification-contract.js";
+import { NotificationEvent, NotificationChannel, NotificationLabel, DeliveryStatus, DeliveryCode } from "../../../../shared/notification-contract.js";
 import { EmailVariable } from "../../../../shared/email-uses-contract.js";
 import { WhatsappTemplateField } from "../../../../shared/whatsapp-templates-contract.js";
 import { getMunicipalityWhatsappConfig, getRuntimeConfig, sendWhatsappTemplateComponents, toE164Brazil } from "../whatsapp.js";
@@ -12,7 +12,8 @@ import { loadEmailIdentityParams } from "../email-identity.js";
 import { resolveEmailTemplate } from "../email-templates.js";
 import { sendSmsUse } from "../sms-integration-settings.js";
 import { buildWhatsappNoticeText, notificationRequestFields, notificationSchedule, rejectionNoticeFields } from "./notification-message.js";
-import { buildBodyComponents } from "./whatsapp-template-parameters.js";
+import { buildBodyComponents, renderTemplateBody } from "./whatsapp-template-parameters.js";
+import { recordWhatsappNotice } from "../whatsapp-attendance/attendance-notices.js";
 import { deliveryFailure, knownDeliveryCode } from "./delivery-result.js";
 
 function result(event, channel, status, reason = "") {
@@ -46,6 +47,15 @@ async function deliverWhatsapp({ event, request, phone, runtime, template }, dep
   const quota = await dependencies.consumeQuota(channel, request.municipality_id);
   if (!quota.allowed) return { event, channel, ...deliveryFailure(DeliveryStatus.SKIPPED, DeliveryCode.QUOTA_UNAVAILABLE) };
   const transport = await sendResolvedTemplate({ municipalityId: request.municipality_id, runtime, template, phone, components }, dependencies);
+  if (transport?.status === DeliveryStatus.SENT && transport.wamid) {
+    // Keeping the text for the service desk never changes the result of the notice.
+    const text = renderTemplateBody(template.bodyText, components) || NotificationLabel[event];
+    try {
+      await dependencies.recordWhatsappNotice({ municipalityId: request.municipality_id, phone, wamid: transport.wamid, text });
+    } catch {
+      // The notice was sent; only its copy in the desk history is missing.
+    }
+  }
   return sanitizedTransportResult(event, channel, transport);
 }
 
@@ -116,6 +126,7 @@ export async function dispatchNotification({ event, request }, overrides = {}) {
     resolveEmailTemplate,
     loadEmailIdentity: loadEmailIdentityParams,
     sendSms: sendSmsUse,
+    recordWhatsappNotice,
     ...overrides,
   };
   // Every channel the municipality uses for this notice sends on its own: a failure in one never stops the others.

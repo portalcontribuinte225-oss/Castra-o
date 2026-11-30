@@ -1,5 +1,6 @@
 import { CredentialIssue, WHATSAPP_TOKEN_VARIABLE_PATTERN } from "../../../shared/server-credential-contract.js";
 import { readServerCredential } from "./server-credentials.js";
+import { readStartSettings } from "./whatsapp-start/start-settings.js";
 
 const ID_PATTERN = /^\d{5,30}$/;
 const TOKEN_PATTERN = /^[^\s\u0000-\u001f\u007f]{1,1000}$/;
@@ -48,7 +49,12 @@ export function prepareWhatsappCredentials(current = {}, input = {}, env = proce
   if (input.tokenVariable !== undefined && tokenVariable && readWhatsappToken(tokenVariable, env).issue) {
     throw fail("Escolha uma das variáveis do WhatsApp cadastradas no servidor.");
   }
-  return { provider: "cloud_api", phoneNumberId, wabaId, tokenVariable };
+  const selectedStart = input.start === undefined ? current.start : input.start;
+  const start = readStartSettings(selectedStart);
+  if (input.start != null && !start) throw fail("Informe o Flow, o modo e os números de teste do START quando estiver em rascunho.");
+  const ready = phoneNumberId && wabaId && tokenVariable;
+  if (input.start != null && !ready) throw fail("Configure o número, a conta e o token do WhatsApp para habilitar o START.");
+  return { provider: "cloud_api", phoneNumberId, wabaId, tokenVariable, ...(ready && start ? { start } : {}) };
 }
 
 // No part of a token ever leaves. Everyone learns whether the channel can send (the follow-up form needs that); staff also whether
@@ -61,5 +67,9 @@ export function publicWhatsappConfig(value, { internal = false, master = false }
   const active = integrated && Boolean(phoneNumberId);
   if (!internal) return { active };
   if (!master) return { active, integrated };
-  return { active, integrated, phoneNumberId, wabaId: String(source.wabaId || ""), tokenVariable, tokenVariables: listWhatsappTokenVariables(env) };
+  const start = readStartSettings(source.start);
+  return {
+    active, integrated, phoneNumberId, wabaId: String(source.wabaId || ""), tokenVariable,
+    tokenVariables: listWhatsappTokenVariables(env), ...(start ? { start } : {}),
+  };
 }

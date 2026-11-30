@@ -60,6 +60,7 @@ export const FlowYesNo = Object.freeze({ YES: "sim", NO: "nao" });
 export const FlowHttpStatus = Object.freeze({ DECRYPTION_FAILED: 421, INVALID_TOKEN: 427, INVALID_SIGNATURE: 432 });
 
 export const FLOW_SESSION_HOURS = 72;
+export const isFlowId = (value) => typeof value === "string" && /^\d{5,30}$/.test(value);
 // The Meta's limits: options of a CheckboxGroup or RadioButtonsGroup, of a Dropdown, and the length of their texts.
 export const MAX_FLOW_CHOICES = 20;
 export const MAX_FLOW_DROPDOWN_OPTIONS = 200;

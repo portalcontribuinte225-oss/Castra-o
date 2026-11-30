@@ -1,0 +1,137 @@
+import { pool } from "../../db/index.js";
+import {
+  ATTENDANCE_TRANSFER_REASON_MAX_LENGTH, AttendanceEventAction, AttendancePermission, AttendanceStatus,
+} from "../../../../shared/whatsapp-attendance-contract.js";
+import { isUuid } from "../../repositories/request-tracking.js";
+import { insertAttendanceEvent } from "../../repositories/whatsapp-attendance-events.js";
+import { clearAttendanceUnread, findAttendance, isAttendanceVisible, lockConversation, updateAttendance } from "../../repositories/whatsapp-attendances.js";
+import { consumeStartMenus } from "../../repositories/whatsapp-start-replies.js";
+import { attendanceAbilities, transferTarget, visibilityScope } from "./attendance-access.js";
+import { notFound } from "./attendance-queries.js";
+import { confirmReading } from "./attendance-reading.js";
+
+const UNIQUE_VIOLATION = "23505";
+
+function httpError(status, message) {
+  return Object.assign(new Error(message), { status });
+}
+
+// Without the permission the answer is "not allowed"; with it, the attendance is simply not in a state for the action any more
+// (somebody else acted first, for example).
+function refuse(actor, permission, message) {
+  if (!actor.permissions.has(permission)) return httpError(403, "Você não tem permissão para esta ação.");
+  return httpError(409, message);
+}
+
+// Every action runs in one transaction that holds the attendance's lock, so two people acting at once are served one after the
+// other, and the second one sees what the first one did.
+async function withLockedAttendance(actor, id, work, database, { lockContact = false } = {}) {
+  if (!isUuid(id)) throw notFound();
+  const client = await database.connect();
+  try {
+    await client.query("BEGIN");
+    if (lockContact) {
+      const contact = await findAttendance(client, { municipalityId: actor.municipalityId, id });
+      if (!contact) throw notFound();
+      await lockConversation(client, actor.municipalityId, contact.phone);
+    }
+    const attendance = await findAttendance(client, { municipalityId: actor.municipalityId, id, forUpdate: true });
+    if (!attendance || !(await isAttendanceVisible(client, { municipalityId: actor.municipalityId, id, scope: visibilityScope(actor) }))) {
+      throw notFound();
+    }
+    await work(client, attendance, attendanceAbilities(actor, attendance));
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    if (error?.code === UNIQUE_VIOLATION) throw httpError(409, "Esta pessoa já tem outro atendimento aberto.");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+const current = (attendance) => ({
+  id: attendance.id, municipalityId: attendance.municipality_id, status: attendance.status, sectorId: attendance.sector_id,
+  assigneeId: attendance.assignee_id, unreadCount: attendance.unread_count, closedAt: attendance.closed_at,
+});
+
+export async function assignAttendance(actor, id, { database = pool, confirm = confirmReading } = {}) {
+  await withLockedAttendance(actor, id, async (client, attendance, can) => {
+    if (!can.assign) {
+      throw refuse(actor, AttendancePermission.ASSIGN, attendance.assignee_id ? "Outra pessoa já assumiu este atendimento." : "Este atendimento não pode ser assumido agora.");
+    }
+    await updateAttendance(client, { ...current(attendance), status: AttendanceStatus.IN_PROGRESS, assigneeId: actor.userId, unreadCount: 0 });
+    await insertAttendanceEvent(client, {
+      attendanceId: attendance.id, municipalityId: actor.municipalityId, action: AttendanceEventAction.ASSIGNED, actorId: actor.userId,
+      fromAssigneeId: attendance.assignee_id, toAssigneeId: actor.userId,
+    });
+  }, database);
+  void confirm({ municipalityId: actor.municipalityId, attendanceId: id }, { database });
+}
+
+// The destination of a transfer as the screen sends it: a sector id or null for the triage queue, a person or null for the queue of
+// that sector, and an optional reason kept only in the history.
+export function readTransfer(body = {}) {
+  const sectorId = body.sectorId === null || body.sectorId === "" ? null : body.sectorId;
+  const assigneeId = body.assigneeId === null || body.assigneeId === "" ? null : body.assigneeId;
+  const reason = typeof body.reason === "string" ? body.reason.trim() : "";
+  if ((sectorId !== null && (typeof sectorId !== "string" || sectorId.length > 120)) || (assigneeId !== null && !isUuid(assigneeId))) {
+    return { error: "Escolha o setor e a pessoa de destino." };
+  }
+  if (body.reason !== undefined && body.reason !== null && typeof body.reason !== "string") return { error: "Motivo inválido." };
+  if (reason.length > ATTENDANCE_TRANSFER_REASON_MAX_LENGTH) return { error: `Escreva o motivo com até ${ATTENDANCE_TRANSFER_REASON_MAX_LENGTH} caracteres.` };
+  return { sectorId, assigneeId, reason };
+}
+
+export async function transferAttendance(actor, id, body, { database = pool } = {}) {
+  const request = readTransfer(body);
+  if (request.error) throw httpError(400, request.error);
+  const target = transferTarget(actor, request);
+  if (target.error) throw httpError(400, target.error);
+  await withLockedAttendance(actor, id, async (client, attendance, can) => {
+    if (!can.transfer) throw refuse(actor, AttendancePermission.TRANSFER, "Este atendimento não pode ser transferido agora.");
+    if ((attendance.sector_id ?? null) === target.sectorId && (attendance.assignee_id ? String(attendance.assignee_id) : null) === target.assigneeId) {
+      throw httpError(400, "O atendimento já está nesse setor, com essa pessoa.");
+    }
+    const status = target.assigneeId ? AttendanceStatus.IN_PROGRESS : AttendanceStatus.WAITING;
+    await updateAttendance(client, { ...current(attendance), status, sectorId: target.sectorId, assigneeId: target.assigneeId });
+    await insertAttendanceEvent(client, {
+      attendanceId: attendance.id, municipalityId: actor.municipalityId, action: AttendanceEventAction.TRANSFERRED, actorId: actor.userId,
+      fromSectorId: attendance.sector_id, toSectorId: target.sectorId, fromAssigneeId: attendance.assignee_id, toAssigneeId: target.assigneeId,
+      reason: request.reason || null,
+    });
+  }, database);
+}
+
+// Closing keeps the history. The inbound router decides how the citizen's next message is handled.
+export async function closeAttendance(actor, id, { database = pool } = {}) {
+  await withLockedAttendance(actor, id, async (client, attendance, can) => {
+    if (!can.close) throw refuse(actor, AttendancePermission.CLOSE_REOPEN, "Este atendimento não pode ser encerrado agora.");
+    await updateAttendance(client, { ...current(attendance), status: AttendanceStatus.CLOSED, unreadCount: 0, closedAt: new Date() });
+    await insertAttendanceEvent(client, {
+      attendanceId: attendance.id, municipalityId: actor.municipalityId, action: AttendanceEventAction.CLOSED, actorId: actor.userId,
+    });
+  }, database);
+}
+
+// A reopened attendance waits again in its sector, with nobody; the contact may have only one open attendance.
+export async function reopenAttendance(actor, id, { database = pool } = {}) {
+  await withLockedAttendance(actor, id, async (client, attendance, can) => {
+    if (!can.reopen) throw refuse(actor, AttendancePermission.CLOSE_REOPEN, "Este atendimento não pode ser reaberto agora.");
+    await updateAttendance(client, { ...current(attendance), status: AttendanceStatus.WAITING, assigneeId: null, unreadCount: 0, closedAt: null });
+    await consumeStartMenus(client, { municipalityId: actor.municipalityId, phone: attendance.phone });
+    await insertAttendanceEvent(client, {
+      attendanceId: attendance.id, municipalityId: actor.municipalityId, action: AttendanceEventAction.REOPENED, actorId: actor.userId,
+      fromAssigneeId: attendance.assignee_id,
+    });
+  }, database, { lockContact: true });
+}
+
+// Opening one's own attendance marks it read, here and on Meta. A preview never comes here.
+export async function markAttendanceRead(actor, id, { database = pool, confirm = confirmReading } = {}) {
+  await withLockedAttendance(actor, id, async (client, attendance, can) => {
+    if (!can.reply) throw httpError(409, "Só a pessoa responsável marca o atendimento como lido.");
+    await clearAttendanceUnread(client, { id: attendance.id, municipalityId: actor.municipalityId });
+  }, database);
+  void confirm({ municipalityId: actor.municipalityId, attendanceId: id }, { database });
+}

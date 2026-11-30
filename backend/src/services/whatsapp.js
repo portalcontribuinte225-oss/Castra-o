@@ -35,16 +35,38 @@ export function getRuntimeConfig(config = {}, env = process.env) {
   };
 }
 
-async function readTemplateErrorCode(response) {
+async function readJson(response) {
   try {
-    const body = await response.json();
-    return Number(body?.error?.code);
+    return typeof response.json === "function" ? await response.json() : null;
   } catch {
-    return NaN;
+    return null;
   }
 }
 
-export async function sendWhatsappTemplateComponents(config, phone, components, { fetchImpl = globalThis.fetch, timeoutMs = 5000 } = {}) {
+// Posts one message to the Cloud API. Success carries the Meta id of the message (the `wamid`, "" when the answer has none); a
+// refusal carries Meta's error code; a connection failure, the delivery code that explains it.
+export async function postWhatsappMessage(config, body, { fetchImpl = globalThis.fetch, timeoutMs = 5000 } = {}) {
+  try {
+    const response = await fetchImpl(`${GRAPH_API_BASE}/${config.phoneNumberId}/messages`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${config.accessToken}`, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    const payload = await readJson(response);
+    if (!response.ok) return { ok: false, httpStatus: response.status, errorCode: Number(payload?.error?.code) };
+    const wamid = payload?.messages?.[0]?.id;
+    return { ok: true, wamid: typeof wamid === "string" ? wamid : "" };
+  } catch (error) {
+    return { ok: false, transportCode: ["AbortError", "TimeoutError"].includes(error?.name) ? DeliveryCode.TIMEOUT : DeliveryCode.TRANSPORT_FAILED };
+  }
+}
+
+export function postWhatsappServiceMessage(config, phone, content, options) {
+  return postWhatsappMessage(config, { messaging_product: "whatsapp", recipient_type: "individual", to: phone, ...content }, options);
+}
+
+export async function sendWhatsappTemplateComponents(config, phone, components, options = {}) {
   const to = toE164Brazil(phone);
   if (!to) return deliveryFailure(DeliveryStatus.SKIPPED, DeliveryCode.INVALID_RECIPIENT);
   if (!config.accessToken || !config.phoneNumberId || !config.templateName || !config.languageCode) {
@@ -61,22 +83,13 @@ export async function sendWhatsappTemplateComponents(config, phone, components, 
       components,
     },
   };
-  try {
-    const response = await fetchImpl(`${GRAPH_API_BASE}/${config.phoneNumberId}/messages`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${config.accessToken}`, "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(timeoutMs),
-    });
-    if (!response.ok) {
-      const errorCode = await readTemplateErrorCode(response);
-      if (Object.hasOwn(TEMPLATE_ERROR_STATUS, errorCode)) {
-        return { ...deliveryFailure(DeliveryStatus.FAILED, DeliveryCode.TEMPLATE_UNAVAILABLE), templateStatus: TEMPLATE_ERROR_STATUS[errorCode] };
-      }
-      return deliveryFailure(DeliveryStatus.FAILED, response.status === 429 ? DeliveryCode.RATE_LIMITED : DeliveryCode.PROVIDER_REJECTED);
+  const result = await postWhatsappMessage(config, body, options);
+  if (result.transportCode) return deliveryFailure(DeliveryStatus.FAILED, result.transportCode);
+  if (!result.ok) {
+    if (Object.hasOwn(TEMPLATE_ERROR_STATUS, result.errorCode)) {
+      return { ...deliveryFailure(DeliveryStatus.FAILED, DeliveryCode.TEMPLATE_UNAVAILABLE), templateStatus: TEMPLATE_ERROR_STATUS[result.errorCode] };
     }
-    return { status: DeliveryStatus.SENT };
-  } catch (error) {
-    return deliveryFailure(DeliveryStatus.FAILED, ["AbortError", "TimeoutError"].includes(error?.name) ? DeliveryCode.TIMEOUT : DeliveryCode.TRANSPORT_FAILED);
+    return deliveryFailure(DeliveryStatus.FAILED, result.httpStatus === 429 ? DeliveryCode.RATE_LIMITED : DeliveryCode.PROVIDER_REJECTED);
   }
+  return { status: DeliveryStatus.SENT, wamid: result.wamid };
 }
