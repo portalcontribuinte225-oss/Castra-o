@@ -1,10 +1,24 @@
-import { START_MENU_REPLY, WhatsappStartOption, WhatsappStartReplyState } from "../../../../shared/whatsapp-start-contract.js";
+import { START_MENU_REPLY, WhatsappStartNotice, WhatsappStartOption, WhatsappStartReplyState } from "../../../../shared/whatsapp-start-contract.js";
 import { findOpenAttendanceId, lockConversation } from "../../repositories/whatsapp-attendances.js";
-import { consumeStartMenus, enqueueStartReply, findCurrentStartMenu, hasPendingProcedureReply } from "../../repositories/whatsapp-start-replies.js";
+import {
+  consumeStartMenus, enqueueStartReply, findCurrentStartMenu, hasPendingProcedureReply, hasRecentStartReply,
+} from "../../repositories/whatsapp-start-replies.js";
 import { attachInboundToAttendance, openTriageAttendance, PASSIVE_MESSAGE_TYPES } from "../whatsapp-attendance/attendance-inbound.js";
 import { readStartSettings } from "./start-settings.js";
 
 const START_OPTIONS = new Set(Object.values(WhatsappStartOption));
+const MENU_IN_FLIGHT = new Set([WhatsappStartReplyState.PENDING, WhatsappStartReplyState.SENDING]);
+const UNAVAILABLE_NOTICE_INTERVAL_MS = 24 * 3_600_000;
+const SENDABLE_PHONE = /^\d{8,15}$/;
+
+// An inactive municipality answers only that the service is unavailable, at most once a day per contact.
+async function noticeUnavailableService(client, scope) {
+  const kind = WhatsappStartNotice.SERVICE_UNAVAILABLE;
+  const since = new Date(scope.now.getTime() - UNAVAILABLE_NOTICE_INTERVAL_MS);
+  if (!SENDABLE_PHONE.test(scope.phone) || await hasRecentStartReply(client, { ...scope, kind, since })) return null;
+  await enqueueStartReply(client, { ...scope, kind });
+  return kind;
+}
 
 // Called after the inbound message is persisted. The conversation lock serializes menu decisions and handoffs.
 export async function routeWhatsappInboundMessage(client, inbound, { start, active, phoneNumberId, message, flowReply, now }) {
@@ -12,20 +26,19 @@ export async function routeWhatsappInboundMessage(client, inbound, { start, acti
   if (!phone) return null;
   await lockConversation(client, municipalityId, phone);
   const attendanceId = await findOpenAttendanceId(client, municipalityId, phone);
-  if (attendanceId) {
-    await attachInboundToAttendance(client, { ...inbound, attendanceId });
-    return null;
-  }
+  if (attendanceId) await attachInboundToAttendance(client, { ...inbound, attendanceId });
   if (flowReply || PASSIVE_MESSAGE_TYPES.has(type)) return null;
+  const scope = { ...inbound, phoneNumberId, now };
+  if (!active) return noticeUnavailableService(client, scope);
+  if (attendanceId) return null;
 
   const listReply = type === "interactive" && message.interactive?.type === "list_reply";
-  const settings = active && readStartSettings(start);
+  const settings = readStartSettings(start);
   if (!settings) {
     if (!listReply) await openTriageAttendance(client, inbound);
     return null;
   }
-  if (!/^\d{8,15}$/.test(phone)) return null;
-  const scope = { ...inbound, phoneNumberId, now };
+  if (!SENDABLE_PHONE.test(phone)) return null;
   // A form being prepared answers in a moment; an unfinished form sent earlier does not stop the menu, so the person can still ask
   // for a new form or for an attendant.
   if (await hasPendingProcedureReply(client, scope)) return null;
@@ -39,12 +52,18 @@ export async function routeWhatsappInboundMessage(client, inbound, { start, acti
     if (menu?.state === WhatsappStartReplyState.SENDING && !menu.wamid) throw new Error("START menu acknowledgement pending");
     if (!menu?.wamid || menu.wamid !== contextId) return null;
     await consumeStartMenus(client, scope);
-    if (option === WhatsappStartOption.ATTENDANT) await openTriageAttendance(client, inbound);
-    else await enqueueStartReply(client, { ...scope, kind: option });
+    if (option === WhatsappStartOption.ATTENDANT) {
+      await openTriageAttendance(client, inbound);
+      await enqueueStartReply(client, { ...scope, kind: WhatsappStartNotice.ATTENDANT_CONFIRMATION });
+    } else {
+      await enqueueStartReply(client, { ...scope, kind: option });
+    }
     return option;
   }
 
-  if (menu) return null;
+  // Writing instead of choosing gets the menu again; a menu still on its way is enough. Only the newest menu takes a choice.
+  if (menu && MENU_IN_FLIGHT.has(menu.state)) return null;
+  if (menu) await consumeStartMenus(client, scope);
   await enqueueStartReply(client, { ...scope, kind: START_MENU_REPLY });
   return START_MENU_REPLY;
 }

@@ -59,7 +59,7 @@
       "data": {
         "intro": {
           "type": "string",
-          "__example__": "Serviço da Prefeitura de Cidade Exemplo. Leva poucos minutos."
+          "__example__": "Em poucos passos você solicita o procedimento para o seu animal."
         },
         "aviso": {
           "type": "string",
@@ -146,7 +146,7 @@
         },
         "init_tutor": {
           "type": "string",
-          "__example__": "Maria Exemplo da Silva"
+          "__example__": ""
         },
         "init_cpf": {
           "type": "string",
@@ -329,7 +329,7 @@
         },
         "init_city": {
           "type": "string",
-          "__example__": "Cidade Exemplo"
+          "__example__": ""
         },
         "init_state": {
           "type": "string",
@@ -1445,7 +1445,7 @@
         },
         "contato_texto": {
           "type": "string",
-          "__example__": "Contato: (00) 0000-0000 · bemestaranimal@exemplo.gov.br"
+          "__example__": "Procure a prefeitura do seu município."
         },
         "botao": {
           "type": "string",
@@ -1812,11 +1812,11 @@
         },
         "resumo": {
           "type": "string",
-          "__example__": "**Tutor:** Maria Exemplo\n**Animais:** 1\n**Data:** 12/01/2027 · UBS Centro"
+          "__example__": "**Tutor:** -\n**Animais:**\n1. Animal 1 · Cão · Castração\n**Data:** -\n**Documentos enviados:** 0"
         },
         "declaracao_texto": {
           "type": "string",
-          "__example__": "Declaração de ciência e responsabilidades — Prefeitura de Cidade Exemplo. Texto fictício."
+          "__example__": "**DECLARAÇÃO DE CIÊNCIA E RESPONSABILIDADES**"
         },
         "botao": {
           "type": "string",
@@ -1888,7 +1888,7 @@
         },
         "texto": {
           "type": "string",
-          "__example__": "Declaração de ciência e responsabilidades — texto fictício."
+          "__example__": "**DECLARAÇÃO DE CIÊNCIA E RESPONSABILIDADES**"
         },
         "botao": {
           "type": "string",
@@ -2049,7 +2049,7 @@
         },
         "contato_texto": {
           "type": "string",
-          "__example__": "Contato: (00) 0000-0000 · bemestaranimal@exemplo.gov.br"
+          "__example__": "Procure a prefeitura do seu município."
         },
         "botao": {
           "type": "string",
@@ -2201,7 +2201,7 @@
         },
         "contato_texto": {
           "type": "string",
-          "__example__": "Contato: (00) 0000-0000 · bemestaranimal@exemplo.gov.br"
+          "__example__": "Procure a prefeitura do seu município."
         }
       },
       "layout": {

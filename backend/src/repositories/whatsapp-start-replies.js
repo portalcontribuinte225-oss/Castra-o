@@ -1,7 +1,8 @@
 import { MessageDeliveryStatus, SERVICE_WINDOW_HOURS } from "../../../shared/whatsapp-attendance-contract.js";
 import { START_MENU_REPLY, WhatsappStartOption, WhatsappStartReplyState as State } from "../../../shared/whatsapp-start-contract.js";
 
-const MENU_STATES = [State.PENDING, State.SENDING, State.SENT, State.UNCERTAIN];
+// A reply in these states went out, or may still go out.
+const LIVE_STATES = [State.PENDING, State.SENDING, State.SENT, State.UNCERTAIN];
 const IN_FLIGHT = [State.PENDING, State.SENDING];
 const REPLY_COLUMNS = "id, municipality_id, phone, phone_number_id, source_message_id, kind, consumed_at, created_at";
 
@@ -22,7 +23,7 @@ export async function findCurrentStartMenu(client, { municipalityId, phone, phon
         AND r.created_at > $6::timestamptz - make_interval(hours => $7::integer)
         AND m.status IS DISTINCT FROM $8
       ORDER BY r.id DESC LIMIT 1`,
-    [municipalityId, phone, phoneNumberId, START_MENU_REPLY, MENU_STATES, now, SERVICE_WINDOW_HOURS, MessageDeliveryStatus.FAILED],
+    [municipalityId, phone, phoneNumberId, START_MENU_REPLY, LIVE_STATES, now, SERVICE_WINDOW_HOURS, MessageDeliveryStatus.FAILED],
   );
   return rows[0] ?? null;
 }
@@ -33,6 +34,15 @@ export async function consumeStartMenus(client, { municipalityId, phone }) {
       WHERE municipality_id = $1 AND phone = $2 AND kind = $3 AND consumed_at IS NULL`,
     [municipalityId, phone, START_MENU_REPLY],
   );
+}
+
+export async function hasRecentStartReply(client, { municipalityId, phone, kind, since }) {
+  const { rowCount } = await client.query(
+    `SELECT 1 FROM whatsapp_start_replies WHERE municipality_id = $1 AND phone = $2 AND kind = $3
+       AND state = ANY($4::text[]) AND created_at > $5 LIMIT 1`,
+    [municipalityId, phone, kind, LIVE_STATES, since],
+  );
+  return rowCount > 0;
 }
 
 export async function hasPendingProcedureReply(client, { municipalityId, phone, phoneNumberId }) {
@@ -59,10 +69,11 @@ export async function lockPendingStartReply(client, { id, municipality_id: munic
   return rows[0] ?? null;
 }
 
+// The caller decides what an inactive municipality may still send.
 export async function getStartSender(client, municipalityId) {
   const { rows } = await client.query(
-    `SELECT c.value, m.name, m.slug FROM config c JOIN municipalities m ON m.id = c.municipality_id
-      WHERE c.key = 'whatsapp' AND c.municipality_id = $1 AND m.active = TRUE`, [municipalityId],
+    `SELECT c.value, m.name, m.slug, m.active FROM config c JOIN municipalities m ON m.id = c.municipality_id
+      WHERE c.key = 'whatsapp' AND c.municipality_id = $1`, [municipalityId],
   );
   return rows[0] ?? null;
 }

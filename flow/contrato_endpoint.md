@@ -1,9 +1,31 @@
 # Contrato do endpoint — WhatsApp Flow "Solicitação de procedimentos – Proteção Animal"
 
-- **Flow ID:** 1521121836500658 (rascunho na Meta: publicar antes de ligar o START do município) · **Flow JSON:** 7.3 · **data_api_version:** 3.0
-- **Fonte da verdade:** `flow/flow_final.json` (idêntico ao rascunho salvo na Meta; SHA-256 do JSON compacto `f57553e4…a945`).
+- **Flow ID:** o do Flow publicado na Meta, informado no cartão "START e formulário" de cada município · **Flow JSON:** 7.3 · **data_api_version:** 3.0
+- **Fonte da verdade:** `flow/flow_final.json`, colado sem mudanças no Flow da Meta. Os dados de exemplo (`__example__`) só aparecem na pré-visualização da Meta e repetem o que o servidor envia a um contato novo.
 - **Quem envia:** só o START do WhatsApp, quando o cidadão escolhe "Solicitar procedimentos". Não há envio, sessão ou conclusão de teste: toda conclusão gera protocolo de verdade.
 - **Princípio:** o Flow só coleta e mostra. Toda regra é decidida aqui, reaproveitando as funções do `POST /api/requests`.
+
+---
+
+## 0. Antes do Flow: o START
+
+O START fica fora do Flow: o menu é uma mensagem de lista do WhatsApp, e o Flow só abre em "Solicitar procedimentos". Nada do START é criado na Meta.
+
+```
+Cidadão escreve para o número do município
+  ├─ município inativo ──► "No momento este serviço de WhatsApp está indisponível..." (no máximo 1x a cada 24 h), sem atendimento
+  ├─ atendimento aberto ──► a mensagem entra no atendimento (central)
+  ├─ START desligado ─────► atendimento na Triagem
+  └─ START ligado ────────► menu "Olá! Aqui é a Proteção Animal de <município>. Como podemos ajudar? ..."
+        │  escreveu em vez de tocar numa opção ──► o menu chega de novo (só o mais novo vale)
+        ├─ Solicitar procedimentos ──► mensagem com o botão "Iniciar solicitação" ──► Flow ──► protocolo
+        │     ├─ escreve de novo sem concluir ──► menu de novo (pedir outra vez substitui o formulário antigo)
+        │     └─ a Meta recusa o Flow ──► aviso + Triagem
+        ├─ Acompanhar solicitação / Consultar microchip / Animais para adoção ──► link do portal
+        └─ Falar com atendente ──► Triagem + "Pronto! Encaminhamos sua conversa para a nossa equipe, que vai responder por aqui."
+```
+
+As respostas do START saem só dentro da janela de 24 horas da última mensagem do cidadão: não gastam cota nem pedem modelo aprovado.
 
 ---
 
@@ -15,13 +37,13 @@
 | Requisição | Corpo com `encrypted_flow_data`, `encrypted_aes_key`, `initial_vector`. Decifrar a chave AES com a chave privada RSA (OAEP, SHA-256); decifrar o payload com AES-GCM (tag de 16 bytes no fim). |
 | Resposta | Cifrar o JSON com AES-GCM usando a mesma chave e o IV **invertido** (cada byte XOR `0xFF`), anexar a tag, codificar em Base64 e devolver como texto puro, HTTP 200. |
 | Falha ao decifrar | HTTP **421** (o cliente baixa a chave pública de novo e repete). |
-| `flow_token` inválido/expirado | HTTP **427**. O cliente mostra erro genérico e desativa o botão; o atendente precisa enviar uma nova mensagem com o Flow. |
+| `flow_token` inválido/expirado | HTTP **427**. O cliente mostra erro genérico e desativa o botão; o cidadão escreve de novo e escolhe "Solicitar procedimentos" no menu. |
 | Assinatura inválida | HTTP **432**. |
 | Tempo limite | **10 segundos** por requisição (erro `timeout_error` na Meta). Meta interna sugerida: responder em até 8 s. |
 | Assinatura do token | `flow_token_signature` só existe com `data_api_version` ≥ 4.0. Este Flow usa 3.0, portanto ela **não** é enviada. |
 
 ### 1.2 `flow_token`
-- Gerado pelo START **a cada envio** do Flow: 32 bytes aleatórios; o banco (`whatsapp_flow_sessions`) guarda só o hash SHA-256. Enquanto o contato tem uma sessão ativa, o START não envia outro formulário.
+- Gerado pelo START **a cada envio** do Flow: 32 bytes aleatórios; o banco (`whatsapp_flow_sessions`) guarda só o hash SHA-256. Pedir o formulário de novo substitui o que não foi concluído: só o token mais novo abre.
 - O registro do token guarda: `municipio_id` (resolvido pelo Phone Number ID que enviou a mensagem), **celular do destinatário** (a Meta não envia o telefone na requisição do Flow), rascunho/progresso, `criado_em` e `expira_em`.
 - O celular da conversa vem com o DDI 55. O endpoint remove o 55 antes de validar, porque o sistema espera 11 dígitos com DDD e o 9.
 - **Validade:** **72 h** (a Meta recomenda 2 a 3 dias). Depois disso, responder 427.

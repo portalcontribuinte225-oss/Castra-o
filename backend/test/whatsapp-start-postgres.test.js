@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { AttendanceStatus } from "../../shared/whatsapp-attendance-contract.js";
-import { START_MENU_REPLY, WhatsappStartOption as Option, WhatsappStartReplyState as State } from "../../shared/whatsapp-start-contract.js";
+import {
+  START_MENU_REPLY, WhatsappStartNotice as Notice, WhatsappStartOption as Option, WhatsappStartReplyState as State,
+} from "../../shared/whatsapp-start-contract.js";
 import { enqueueWhatsappEvent } from "../src/repositories/whatsapp-events.js";
 import { processNextStartReply, recoverInterruptedStartReplies } from "../src/services/whatsapp-start/start-dispatch.js";
-import { FLOW_UNAVAILABLE_TEXT } from "../src/services/whatsapp-start/start-message.js";
+import { ATTENDANT_CONFIRMATION_TEXT, FLOW_UNAVAILABLE_TEXT, SERVICE_UNAVAILABLE_TEXT } from "../src/services/whatsapp-start/start-message.js";
 import { flowSessionPhone, hashFlowToken } from "../src/services/whatsapp-flow/flow-session.js";
 import { processNextWhatsappEvent } from "../src/services/whatsapp-webhook/worker.js";
 import { whatsappTestDatabase } from "./fixtures/whatsapp-postgres.js";
@@ -70,16 +73,18 @@ test("concurrent greetings queue one menu and early delivery receipts attach to 
   assert.equal(sent.length, 1);
   const { interactive } = sent[0].payload;
   assert.equal(interactive.type, "list");
+  const greetingText = "Olá! Aqui é a Proteção Animal de First. Como podemos ajudar? Escolha uma opção em Ver serviços.";
+  assert.deepEqual([interactive.body.text, interactive.action.button], [greetingText, "Ver serviços"]);
   assert.deepEqual(interactive.action.sections[0].rows.map(({ title }) => title), [
     "Solicitar procedimentos", "Acompanhar solicitação", "Consultar microchip", "Animais para adoção", "Falar com atendente",
   ]);
-  const { rows } = await db.query("SELECT municipality_id, status FROM whatsapp_messages WHERE wamid = $1", [sent[0].id]);
-  assert.deepEqual(rows, [{ municipality_id: first, status: "delivered" }]);
+  const { rows } = await db.query("SELECT municipality_id, status, text_body FROM whatsapp_messages WHERE wamid = $1", [sent[0].id]);
+  assert.deepEqual(rows, [{ municipality_id: first, status: "delivered", text_body: greetingText }]);
   assert.equal((await replies())[0].state, State.SENT);
   for (const value of [CITIZEN, SECRET, "Private greeting"]) assert.equal(JSON.stringify(logs).includes(value), false);
 });
 
-test("only a current selection opens one triage ticket and the next contact after closing returns to START", options, async (t) => {
+test("only a current selection opens one triage ticket, confirmed inside it, and the next contact after closing returns to START", options, async (t) => {
   const { db, receive, process, enqueue, send, sent, replies, attendances } = await fixture(t);
   await receive([greeting("one")]);
   await send();
@@ -97,12 +102,80 @@ test("only a current selection opens one triage ticket and the next contact afte
   assert.equal((await attendances()).length, 1);
   assert.equal(ticket.status, AttendanceStatus.WAITING);
   assert.ok(ticket.protocol);
-  assert.equal((await replies()).length, 1);
+  assert.deepEqual((await replies()).map(({ kind }) => kind), [START_MENU_REPLY, Notice.ATTENDANT_CONFIRMATION]);
+  await send();
+  assert.equal(sent.at(-1).payload.text.body, ATTENDANT_CONFIRMATION_TEXT);
+  const { rows: [confirmation] } = await db.query(
+    "SELECT origin, status, attendance_id FROM whatsapp_messages WHERE text_body = $1", [ATTENDANT_CONFIRMATION_TEXT],
+  );
+  assert.deepEqual(confirmation, { origin: "system", status: "sent", attendance_id: ticket.id });
+  assert.equal(await send(), false);
   await db.query("UPDATE whatsapp_attendances SET status = $1, closed_at = NOW() WHERE id = $2", [AttendanceStatus.CLOSED, ticket.id]);
   await receive([greeting("after-close")]);
   await send();
   assert.equal((await attendances()).length, 1);
+  assert.equal(sent.length, 3);
+  assert.equal(sent.at(-1).payload.interactive.type, "list");
+});
+
+test("writing instead of choosing gets the menu again, and only the newest menu takes a choice", options, async (t) => {
+  const { receive, send, sent, replies, attendances } = await fixture(t);
+  await receive([greeting("first-menu")]);
+  await receive([greeting("while-on-its-way")]);
+  assert.equal((await replies()).length, 1, "a menu still on its way is enough");
+  await send();
+  const oldMenu = sent[0].id;
+  await receive([greeting("instead-of-choosing")]);
+  await send();
   assert.equal(sent.length, 2);
+  assert.equal(sent[1].payload.interactive.type, "list");
+  await receive([choose("old-choice", oldMenu, Option.ATTENDANT)]);
+  assert.deepEqual(await attendances(), []);
+  assert.equal(await send(), false);
+  await receive([choose("new-choice", sent[1].id, Option.TRACK)]);
+  await send();
+  assert.ok(sent.at(-1).payload.text.body.includes(PUBLIC_URL));
+  assert.deepEqual((await replies()).map(({ kind, consumed_at: consumed }) => [kind, Boolean(consumed)]), [
+    [START_MENU_REPLY, true], [START_MENU_REPLY, true], [Option.TRACK, false],
+  ]);
+});
+
+test("an inactive municipality only tells the contact, at most once a day, that the service is unavailable", options, async (t) => {
+  const { db, first, receive, send, sent, replies, attendances } = await fixture(t);
+  await db.query("UPDATE municipalities SET active = FALSE WHERE id = $1", [first]);
+  await receive([greeting("inactive-one"), greeting("inactive-two")]);
+  assert.deepEqual((await replies()).map(({ kind }) => kind), [Notice.SERVICE_UNAVAILABLE]);
+  await send();
+  assert.equal(sent[0].payload.text.body, SERVICE_UNAVAILABLE_TEXT);
+  await receive([greeting("same-day")]);
+  assert.equal(await send(), false);
+  assert.deepEqual(await attendances(), []);
+
+  await db.query("UPDATE whatsapp_start_replies SET created_at = created_at - INTERVAL '25 hours'");
+  await receive([greeting("next-day")]);
+  await send();
+  assert.equal(sent.length, 2);
+  // Reactivated before the notice goes out: the notice is dropped and the START answers the next message.
+  await db.query("UPDATE whatsapp_start_replies SET created_at = created_at - INTERVAL '25 hours'");
+  await receive([greeting("before-reactivation")]);
+  await db.query("UPDATE municipalities SET active = TRUE WHERE id = $1", [first]);
+  await send();
+  assert.deepEqual([sent.length, (await replies()).at(-1).state], [2, State.SKIPPED]);
+  await receive([greeting("active-again")]);
+  await send();
+  assert.equal(sent.at(-1).payload.interactive.type, "list");
+  assert.deepEqual(await attendances(), []);
+});
+
+test("the START reply kinds can be widened again without errors", options, async (t) => {
+  const { db } = await fixture(t);
+  await db.query(await readFile(new URL("../src/db/sql/2026-11-30-whatsapp-start-replies-kinds.sql", import.meta.url), "utf8"));
+  const { rows: [constraint] } = await db.query(
+    "SELECT pg_get_constraintdef(oid) AS definition FROM pg_constraint WHERE conname = 'whatsapp_start_replies_kind_check'",
+  );
+  for (const kind of [START_MENU_REPLY, ...Object.values(Option).filter((option) => option !== Option.ATTENDANT), ...Object.values(Notice)]) {
+    assert.ok(constraint.definition.includes(`'${kind}'`), kind);
+  }
 });
 
 test("each municipality's procedure choice opens its own session of the published Flow, and asking again replaces an unfinished form", options, async (t) => {
@@ -172,7 +245,7 @@ test("a Flow the Meta refuses tells the citizen and sends the conversation to th
   assert.deepEqual(notice, { origin: "system", text_body: FLOW_UNAVAILABLE_TEXT, status: "sent", attendance_id: ticket.id });
 });
 
-test("unconfirmed sends are never replayed while an explicit rejection allows a new menu", options, async (t) => {
+test("unconfirmed sends are never replayed, and a new message after a rejected or uncertain menu gets a new one", options, async (t) => {
   const { db, receive, send, sent, replies, logs, logger } = await fixture(t);
   await receive([greeting("rejected")]);
   await send(() => Response.json({ error: { code: 131047, message: "Private provider details" } }, { status: 400 }));
@@ -182,10 +255,12 @@ test("unconfirmed sends are never replayed while an explicit rejection allows a 
   await send(() => { throw new DOMException("Private transport details", "TimeoutError"); });
   assert.equal((await replies()).at(-1).state, State.UNCERTAIN);
   await receive([greeting("after-timeout")]);
+  assert.equal(await send(), true);
   assert.equal(await send(), false);
-  assert.equal(sent.length, 2);
+  assert.equal(sent.length, 3);
+  assert.deepEqual((await replies()).map(({ state }) => state), [State.FAILED, State.UNCERTAIN, State.SENT]);
   await db.query("UPDATE whatsapp_start_replies SET state = $1, updated_at = NOW() - INTERVAL '5 minutes' WHERE state = $2", [State.SENDING, State.UNCERTAIN]);
   await recoverInterruptedStartReplies(db, logger);
-  assert.equal((await replies()).at(-1).reason, "interrupted_send");
+  assert.equal((await replies())[1].reason, "interrupted_send");
   assert.equal(await send(), false);
 });

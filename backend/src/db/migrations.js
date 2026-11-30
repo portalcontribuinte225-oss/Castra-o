@@ -386,6 +386,7 @@ export async function runMigrations(pool = migrationPool) {
   await pool.query(await readFile(new URL("./sql/2026-11-29-whatsapp-webhook.sql", import.meta.url), "utf8"));
   await pool.query(await readFile(new URL("./sql/2026-11-30-whatsapp-attendance.sql", import.meta.url), "utf8"));
   await pool.query(await readFile(new URL("./sql/2026-11-30-whatsapp-start.sql", import.meta.url), "utf8"));
+  await pool.query(await readFile(new URL("./sql/2026-11-30-whatsapp-start-replies-kinds.sql", import.meta.url), "utf8"));
   await grantDefaultGroupAttendancePermissions(pool);
   // The platform master comes from the server environment; it is created once and never changed by the boot.
   const adminEmail = (process.env.ADMIN_EMAIL || process.env.VITE_ADMIN_EMAIL || "").trim().toLowerCase();
