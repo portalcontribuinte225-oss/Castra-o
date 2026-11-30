@@ -8,6 +8,8 @@ import { documentDefinitions, missingRequiredDocuments } from "./flow-progress.j
 import { buildFlowRequestBody } from "./flow-request-payload.js";
 import { bookingStillOpen, renderSchedule } from "./screen-schedule.js";
 import { tutorIssues } from "./screen-tutor.js";
+import { contactIssues } from "./screen-contact.js";
+import { addressIssue } from "./screen-address.js";
 import { BUILDER_PREVIEW_PROTOCOL_PREFIX } from "./flow-builder-preview.js";
 
 const SUBMIT_BUTTON = "Enviar solicitação";
@@ -53,7 +55,11 @@ export function renderDone(protocol) {
 // What the request still misses, and on which screen it is answered (the screens recheck their own fields).
 function missingStep({ catalog, progress }) {
   if (!isAnimalTutorship(progress.tutorship)) return "a primeira tela";
-  if (progress.tutorship === AnimalTutorship.WITH_TUTOR && tutorIssues(catalog, { neighborhood: "", ...progress.tutor }).length) return "Seus dados";
+  if (progress.tutorship === AnimalTutorship.WITH_TUTOR) {
+    if (tutorIssues(progress.tutor).length) return "Sobre você";
+    if (contactIssues(progress.tutor).length) return "Contato";
+    if (addressIssue(catalog, progress.tutor)) return "Endereço";
+  }
   if (![NoticesAnswer.YES, NoticesAnswer.NO].includes(progress.notify)) return "Avisos";
   if (!(progress.animals || []).length) return "Animais";
   if (!progress.booking) return "Agenda";

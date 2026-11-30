@@ -3,6 +3,7 @@ import { FlowScreen, MAX_FIELD_ERROR } from "./flow-contract.js";
 // A hidden text of the Flow cannot be blank: "-" stands in for it.
 const HIDDEN_TEXT = "-";
 
+export const NEXT_BUTTON = "Próximo";
 export const RETRY_NOTICE = "Não conseguimos carregar agora. Toque em Tentar novamente.";
 export const RETRY_BUTTON = "Tentar novamente";
 const FLOW_SCREENS = new Set(Object.values(FlowScreen));
@@ -33,8 +34,13 @@ export function notice(text = "") {
   return { aviso: value || HIDDEN_TEXT, aviso_visivel: Boolean(value) };
 }
 
-// A screen and all the data it declares.
-export const screen = (name, data) => ({ screen: name, data });
+// An unset initial value leaves the field untouched in the Flow.
+export function screen(name, data) {
+  const entries = Object.entries(data).filter(([key, value]) => (
+    !key.startsWith("init_") || (value != null && value !== "" && (!Array.isArray(value) || value.length > 0))
+  ));
+  return { screen: name, data: Object.fromEntries(entries) };
+}
 
 // The short error under a field (the Meta allows 30 characters); the full message goes in the notice.
 export const fieldError = (text) => String(text || "").slice(0, MAX_FIELD_ERROR);

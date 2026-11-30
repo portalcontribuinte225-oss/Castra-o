@@ -8,7 +8,7 @@ import { FlowAction, FlowHttpStatus, FlowScreen, NoticesAnswer } from "../src/se
 import { DocumentReviewStatus } from "../../shared/document-reuse-contract.js";
 import { RequestOrigin } from "../../shared/request-contract.js";
 import { AnimalTutorship } from "../../shared/request-tutorship-contract.js";
-import { FLOW_ROUTES, MUNICIPALITY_ID, PNG, SCREEN_DATA_KEYS, SESSION_PHONE, VALID_CPF, agendaDay, encryptFlowMedia, fakeFetch, fakeSessionDatabase, flowCatalog } from "./fixtures/whatsapp-flow.js";
+import { FLOW_ROUTES, FLOW_SCREEN_DATA, MUNICIPALITY_ID, PNG, SESSION_PHONE, VALID_CPF, agendaDay, encryptFlowMedia, fakeFetch, fakeSessionDatabase, flowCatalog } from "./fixtures/whatsapp-flow.js";
 
 const TOKEN = "flow-token-for-tests";
 const NOW = new Date("2026-12-01T12:00:00Z");
@@ -24,7 +24,9 @@ function harness({ catalog = flowCatalog(), days = () => [agendaDay("10/12/2026"
   const calls = { created: [], notified: [], analysed: 0 };
   const deps = {
     database, now: () => NOW, fetchImpl: fetchImpl ?? fakeFetch(new Map([[media.item.cdn_url, media.file]])),
-    lookupCep: async () => ({ status: CepLookupStatus.FOUND, address: { address: "Rua das Flores", neighborhood: "centro", city: "Cidade Teste", state: "SC" } }),
+    lookupCep: async (cep) => (cep === "00000000" ? { status: CepLookupStatus.NOT_FOUND } : {
+      status: CepLookupStatus.FOUND, address: { address: "Rua das Flores", neighborhood: "centro", city: "Cidade Teste", state: "SC" },
+    }),
     analyseDocument: async () => { calls.analysed += 1; return analysis; },
     loadCatalog: async () => catalog,
     getAvailability: async (_client, window) => ({ days: days(window) }),
@@ -39,7 +41,15 @@ function harness({ catalog = flowCatalog(), days = () => [agendaDay("10/12/2026"
   const send = async (action, screen, data = {}) => {
     const previousScreen = screen || database.state.row?.screen;
     const response = await handleFlowPayload({ version: "3.0", action, screen, data, flow_token: token }, deps);
-    assert.deepEqual(Object.keys(response.data).sort(), SCREEN_DATA_KEYS[response.screen], `dados da tela ${response.screen}`);
+    const schema = FLOW_SCREEN_DATA[response.screen];
+    const initialValue = (key) => key.startsWith("init_");
+    const required = (object) => Object.keys(object).filter((key) => !initialValue(key)).sort();
+    assert.deepEqual(required(response.data), required(schema), `dados da tela ${response.screen}`);
+    for (const [key, value] of Object.entries(response.data)) {
+      const type = Array.isArray(value) ? "array" : typeof value;
+      assert.equal(type, schema[key]?.type, `${response.screen}.${key}`);
+      if (initialValue(key)) assert.ok(value !== "" && (!Array.isArray(value) || value.length), `${response.screen}.${key} vazio`);
+    }
     // The Meta refuses a screen the routing model does not lead to from the one that asked (invalid-screen-transition).
     if (action === "data_exchange") {
       assert.ok(response.screen === previousScreen || FLOW_ROUTES[previousScreen]?.includes(response.screen), `transição ${previousScreen} → ${response.screen}`);
@@ -55,7 +65,13 @@ function harness({ catalog = flowCatalog(), days = () => [agendaDay("10/12/2026"
 const animal = (overrides = {}) => ({ requestTypeIds: ["castration"], species: "Cão", sex: "Macho", breedType: "Indefinida", breedDescription: "",
   breedDescription_texto: "", size: "Pequeno", neighborhood: "Centro", neighborhood_texto: "", name: "Pipoca", coat: "", age: "", dewormed: "sim",
   vaccinated: "", illnessHistory: "nao", food: "sim", ...overrides });
-const tutor = (overrides = {}) => ({ tutor: "Pessoa Teste", cpf: VALID_CPF, phone: SESSION_PHONE, email: "", cep: "", address: "", neighborhood: "", neighborhood_texto: "", city: "", state: "", ...overrides });
+const identity = { tutor: "Pessoa Teste", cpf: VALID_CPF };
+
+async function enterTutorWithoutAddress(flow, phone = SESSION_PHONE) {
+  await flow.exchange(FlowScreen.TUTOR, FlowAction.TUTOR_CONTINUE, identity);
+  await flow.exchange(FlowScreen.CONTACT, FlowAction.CONTACT_CONTINUE, { phone });
+  return flow.exchange(FlowScreen.ADDRESS, FlowAction.ADDRESS_SKIP);
+}
 
 test("a request with a tutor goes from the first screen to the protocol, through the site's registration and only once", async () => {
   const flow = harness();
@@ -64,43 +80,73 @@ test("a request with a tutor goes from the first screen to the protocol, through
   assert.match(start.data.intro, /Cidade Teste/);
   assert.equal(start.data.aviso_visivel, false);
   assert.equal(start.data.aviso, "-");
+  assert.equal(start.data.botao, "Próximo");
+  assert.ok(!Object.hasOwn(start.data, "init_tutorship"));
 
   const tutorScreen = await flow.exchange(FlowScreen.START, FlowAction.START_CONTINUE, { tutorship: AnimalTutorship.WITH_TUTOR });
   assert.equal(tutorScreen.screen, FlowScreen.TUTOR);
-  assert.equal(tutorScreen.data.init_phone, SESSION_PHONE);
-  assert.equal(tutorScreen.data.bairro_lista_visivel, true);
+  assert.ok(!Object.hasOwn(tutorScreen.data, "init_tutor"));
+  assert.ok(!Object.hasOwn(tutorScreen.data, "init_cpf"));
+  assert.equal(tutorScreen.data.err_tutor, "");
+  assert.equal(tutorScreen.data.err_cpf, "");
 
-  const wrongCpf = await flow.exchange(FlowScreen.TUTOR, FlowAction.TUTOR_CONTINUE, tutor({ cpf: "11111111111" }));
+  const wrongCpf = await flow.exchange(FlowScreen.TUTOR, FlowAction.TUTOR_CONTINUE, { ...identity, cpf: "11111111111" });
   assert.equal(wrongCpf.screen, FlowScreen.TUTOR);
   assert.equal(wrongCpf.data.err_cpf, "CPF inválido");
   assert.equal(wrongCpf.data.aviso, "Informe um CPF válido.");
   assert.equal(wrongCpf.data.init_tutor, "Pessoa Teste");
 
-  const cep = await flow.exchange(FlowScreen.TUTOR, FlowAction.TUTOR_FIND_CEP, tutor({ cep: "88000000" }));
+  const contact = await flow.exchange(FlowScreen.TUTOR, FlowAction.TUTOR_CONTINUE, identity);
+  assert.equal(contact.screen, FlowScreen.CONTACT);
+  assert.equal(contact.data.init_phone, SESSION_PHONE);
+  const typedPhone = "48987654321";
+  const address = await flow.exchange(FlowScreen.CONTACT, FlowAction.CONTACT_CONTINUE, { phone: typedPhone, email: "pessoa@example.test" });
+  assert.equal(address.screen, FlowScreen.ADDRESS);
+  assert.equal(address.data.bairro_lista_visivel, true);
+  const cep = await flow.exchange(FlowScreen.ADDRESS, FlowAction.ADDRESS_FIND_CEP, { cep: "88000-000" });
+  assert.equal(cep.screen, FlowScreen.ADDRESS);
   assert.equal(cep.data.init_address, "Rua das Flores");
   assert.equal(cep.data.init_neighborhood, "Centro");
 
-  const notices = await flow.exchange(FlowScreen.TUTOR, FlowAction.TUTOR_CONTINUE, tutor({ email: "pessoa@example.test", neighborhood: "Centro" }));
+  const notices = await flow.exchange(FlowScreen.ADDRESS, FlowAction.ADDRESS_CONTINUE, {
+    cep: "88000-000", address: "Rua das Flores, 1", neighborhood: "Centro", city: "Cidade Teste", state: "sc",
+  });
   assert.equal(notices.screen, FlowScreen.NOTICES);
   assert.equal(notices.data.sem_tutor, false);
+  assert.equal(notices.data.init_contato_phone, typedPhone);
+  assert.equal(notices.data.init_contato_email, "pessoa@example.test");
 
   const form = await flow.exchange(FlowScreen.NOTICES, FlowAction.NOTICES_CONTINUE, { notify: NoticesAnswer.YES });
   assert.equal(form.screen, FlowScreen.ANIMAL);
   assert.equal(form.data.modo_form, true);
-  assert.equal(form.data.botao, "Salvar este animal");
+  assert.equal(form.data.botao, "Salvar animal");
+  assert.equal(form.data.mostrar_extra, false);
+  assert.deepEqual(form.data.especies, [{ id: "Cão", title: "Cão" }, { id: "Gato", title: "Gato" }]);
+  assert.ok(!Object.hasOwn(form.data, "init_requestTypeIds"));
   assert.deepEqual(form.data.procedimentos.map((option) => option.description), ["Gratuito", "Com taxa municipal"]);
 
   const missing = await flow.exchange(FlowScreen.ANIMAL, FlowAction.ANIMAL_SAVE, animal({ requestTypeIds: [] }));
   assert.equal(missing.data.aviso, "Escolha ao menos um procedimento do animal.");
   const listed = await flow.exchange(FlowScreen.ANIMAL, FlowAction.ANIMAL_SAVE, animal());
   assert.equal(listed.data.modo_form, false);
+  assert.equal(listed.data.mostrar_extra, false);
+  assert.equal(listed.data.botao, "Confirmar");
   assert.match(listed.data.lista_texto, /Pipoca/);
 
   const repeated = await flow.exchange(FlowScreen.ANIMAL, FlowAction.ANIMAL_LIST, { escolha: "repetir" });
   assert.equal(repeated.data.init_species, "Cão");
   assert.deepEqual(repeated.data.init_requestTypeIds, ["castration"]);
-  assert.equal(repeated.data.init_name, "");
+  assert.equal(repeated.data.mostrar_extra, true);
+  assert.ok(!Object.hasOwn(repeated.data, "init_name"));
+  const repeatedForm = await flow.exchange(FlowScreen.ANIMAL, FlowAction.ANIMAL_SPECIES, { species: "Cão", requestTypeIds: ["castration"] });
+  assert.equal(repeatedForm.data.mostrar_extra, true);
   await flow.exchange(FlowScreen.ANIMAL, FlowAction.ANIMAL_SAVE, animal({ name: "Bolinha", sex: "Fêmea" }));
+  const edited = await flow.exchange(FlowScreen.ANIMAL, FlowAction.ANIMAL_LIST, { escolha: "editar", animal: "animal_1" });
+  assert.equal(edited.data.mostrar_extra, true);
+  assert.equal(edited.data.init_name, "Pipoca");
+  assert.equal(edited.data.init_dewormed, "sim");
+  assert.equal(edited.data.init_illnessHistory, "nao");
+  await flow.exchange(FlowScreen.ANIMAL, FlowAction.ANIMAL_SAVE, animal());
 
   const agenda = await flow.exchange(FlowScreen.ANIMAL, FlowAction.ANIMAL_LIST, { escolha: "continuar" });
   assert.equal(agenda.screen, FlowScreen.SCHEDULE);
@@ -132,10 +178,14 @@ test("a request with a tutor goes from the first screen to the protocol, through
   assert.equal(created.municipalityId, MUNICIPALITY_ID);
   assert.equal(created.body.declarationAccepted, true);
   assert.equal(created.body.cpf, VALID_CPF);
-  assert.equal(created.body.phone, SESSION_PHONE);
+  assert.equal(created.body.phone, typedPhone);
+  assert.equal(created.body.address, "Rua das Flores, 1");
+  assert.equal(created.body.cep, "88000000");
+  assert.equal(created.body.city, "Cidade Teste");
+  assert.equal(created.body.state, "SC");
   assert.equal(created.body.preferredSchedule, "10/12/2026");
   assert.equal(created.body.workflowData.scheduleSlotTime, "08:00");
-  assert.deepEqual(created.body.workflowData.followUp, { enabled: true, email: "pessoa@example.test", phone: SESSION_PHONE });
+  assert.deepEqual(created.body.workflowData.followUp, { enabled: true, email: "pessoa@example.test", phone: typedPhone });
   assert.deepEqual(created.body.animals.map((item) => [item.name, item.dewormed, item.illnessHistory, item.food, item.neighborhood, item.tutorship]),
     [["Pipoca", "Sim", "Não", "Ração", "Centro", AnimalTutorship.WITH_TUTOR], ["Bolinha", "Sim", "Não", "Ração", "Centro", AnimalTutorship.WITH_TUTOR]]);
   assert.deepEqual(created.body.documents.map((item) => [item.documentId, item.fileType]), [["residence", "image/png"]]);
@@ -159,15 +209,81 @@ test("without a tutor nothing about one is sent, and a yes to the notices needs 
   assert.equal(noContact.data.aviso_visivel, true);
   const badEmail = await flow.exchange(FlowScreen.NOTICES, FlowAction.NOTICES_CONTINUE, { notify: NoticesAnswer.YES, phone: "", email: "sem-arroba" });
   assert.equal(badEmail.data.err_contato_email, "E-mail inválido");
-  const form = await flow.exchange(FlowScreen.NOTICES, FlowAction.NOTICES_CONTINUE, { notify: NoticesAnswer.NO, phone: SESSION_PHONE, email: "" });
+  const email = "contato@example.test";
+  const form = await flow.exchange(FlowScreen.NOTICES, FlowAction.NOTICES_CONTINUE, { notify: NoticesAnswer.YES, phone: "", email });
   assert.equal(form.screen, FlowScreen.ANIMAL);
+  const noDetails = animal({ requestTypeIds: ["vaccine"], name: "", dewormed: "", illnessHistory: "", food: "" });
+  await flow.exchange(FlowScreen.ANIMAL, FlowAction.ANIMAL_SAVE, noDetails);
+  const repeated = await flow.exchange(FlowScreen.ANIMAL, FlowAction.ANIMAL_LIST, { escolha: "repetir" });
+  assert.equal(repeated.data.mostrar_extra, false);
+  const edited = await flow.exchange(FlowScreen.ANIMAL, FlowAction.ANIMAL_LIST, { escolha: "editar", animal: "animal_1" });
+  assert.equal(edited.data.mostrar_extra, false);
+  await flow.exchange(FlowScreen.ANIMAL, FlowAction.ANIMAL_SAVE, noDetails);
+  await flow.exchange(FlowScreen.ANIMAL, FlowAction.ANIMAL_LIST, { escolha: "continuar" });
+  await flow.exchange(FlowScreen.SCHEDULE, FlowAction.SCHEDULE_CONTINUE, { schedule: DATE });
+  await flow.exchange(FlowScreen.PHOTO, FlowAction.PHOTO_CONTINUE);
+  const done = await flow.exchange(FlowScreen.DECLARATION, FlowAction.SUBMIT, { declarationAccepted: true });
+  assert.equal(done.screen, FlowScreen.DONE);
+  const [{ body }] = flow.calls.created;
+  assert.equal(body.tutor, "");
+  assert.equal(body.cpf, "");
+  assert.deepEqual(body.workflowData.followUp, { enabled: true, email, phone: "" });
+});
+
+test("tutor, contact and address resume with their own data and skipping clears the address", async () => {
+  const flow = harness({ row: { ...sessionRow(), phone: `55${SESSION_PHONE}` } });
+  const tutor = await flow.exchange(FlowScreen.START, FlowAction.START_CONTINUE, { tutorship: AnimalTutorship.WITH_TUTOR });
+  assert.equal(tutor.screen, FlowScreen.TUTOR);
+  const shortName = await flow.exchange(FlowScreen.TUTOR, FlowAction.TUTOR_CONTINUE, { ...identity, tutor: "A" });
+  assert.equal(shortName.data.err_tutor, "Nome com 2 a 160 letras");
+  const resumedTutor = await flow.send("INIT", "");
+  assert.equal(resumedTutor.screen, FlowScreen.TUTOR);
+  assert.equal(resumedTutor.data.init_tutor, "A");
+  assert.equal(resumedTutor.data.init_cpf, VALID_CPF);
+
+  const contact = await flow.exchange(FlowScreen.TUTOR, FlowAction.TUTOR_CONTINUE, identity);
+  assert.equal(contact.data.init_phone, SESSION_PHONE);
+  const invalidContact = await flow.exchange(FlowScreen.CONTACT, FlowAction.CONTACT_CONTINUE, { phone: "1133334444", email: "errado" });
+  assert.equal(invalidContact.screen, FlowScreen.CONTACT);
+  assert.equal(invalidContact.data.err_phone, "Celular com DDD e o 9");
+  assert.equal(invalidContact.data.err_email, "E-mail inválido");
+  const resumedContact = await flow.send("INIT", "");
+  assert.equal(resumedContact.screen, FlowScreen.CONTACT);
+  assert.equal(resumedContact.data.init_phone, "1133334444");
+  assert.equal(resumedContact.data.init_email, "errado");
+
+  const address = await flow.exchange(FlowScreen.CONTACT, FlowAction.CONTACT_CONTINUE, { phone: `55${SESSION_PHONE}` });
+  assert.equal(address.screen, FlowScreen.ADDRESS);
+  assert.ok(!Object.keys(address.data).some((key) => key.startsWith("init_")));
+  const badCep = await flow.exchange(FlowScreen.ADDRESS, FlowAction.ADDRESS_CONTINUE, { cep: "abc" });
+  assert.equal(badCep.screen, FlowScreen.ADDRESS);
+  assert.equal(badCep.data.err_cep, "CEP com 8 dígitos");
+  const notFound = await flow.exchange(FlowScreen.ADDRESS, FlowAction.ADDRESS_FIND_CEP, { cep: "00000000" });
+  assert.equal(notFound.screen, FlowScreen.ADDRESS);
+  assert.equal(notFound.data.err_cep, "CEP não encontrado");
+  await flow.exchange(FlowScreen.ADDRESS, FlowAction.ADDRESS_FIND_CEP, { cep: "88000000", address: "Rua Diurna, 1" });
+  const resumedAddress = await flow.send("INIT", "");
+  assert.equal(resumedAddress.screen, FlowScreen.ADDRESS);
+  assert.equal(resumedAddress.data.init_cep, "88000000");
+  assert.equal(resumedAddress.data.init_address, "Rua Diurna, 1");
+  assert.equal(resumedAddress.data.init_city, "Cidade Teste");
+  assert.equal(resumedAddress.data.init_state, "SC");
+
+  const notices = await flow.exchange(FlowScreen.ADDRESS, FlowAction.ADDRESS_SKIP);
+  assert.equal(notices.screen, FlowScreen.NOTICES);
+  assert.equal(notices.data.sem_tutor, false);
+  assert.equal(notices.data.init_contato_phone, SESSION_PHONE);
+  assert.ok(!Object.hasOwn(notices.data, "init_contato_email"));
+  assert.deepEqual(flow.database.state.row.progress.tutor, {
+    ...identity, phone: SESSION_PHONE, email: "", cep: "", address: "", neighborhood: "", city: "", state: "",
+  });
 });
 
 test("changing the procedures after the documents drops them and the acceptance, as on the site", async () => {
   const flow = harness();
   await flow.send("INIT", "");
   await flow.exchange(FlowScreen.START, FlowAction.START_CONTINUE, { tutorship: AnimalTutorship.WITH_TUTOR });
-  await flow.exchange(FlowScreen.TUTOR, FlowAction.TUTOR_CONTINUE, tutor());
+  await enterTutorWithoutAddress(flow);
   await flow.exchange(FlowScreen.NOTICES, FlowAction.NOTICES_CONTINUE, { notify: NoticesAnswer.NO });
   await flow.exchange(FlowScreen.ANIMAL, FlowAction.ANIMAL_SAVE, animal());
   await flow.exchange(FlowScreen.ANIMAL, FlowAction.ANIMAL_LIST, { escolha: "continuar" });
@@ -183,7 +299,7 @@ test("changing the procedures after the documents drops them and the acceptance,
   const changed = await flow.exchange(FlowScreen.ANIMAL, FlowAction.ANIMAL_PROCEDURES, animal({ requestTypeIds: ["castration", "vaccine"], breedType: "Definida", breedDescription: "Vira-lata" }));
   assert.match(changed.data.aviso, /Os procedimentos mudaram/);
   // The vaccine links only the Poodle: the breed chosen before is cleared.
-  assert.equal(changed.data.init_breedDescription, "");
+  assert.ok(!Object.hasOwn(changed.data, "init_breedDescription"));
   assert.deepEqual(changed.data.racas.map((option) => option.id), ["Poodle"]);
   assert.deepEqual(flow.database.state.row.progress.documents, {});
 });
@@ -193,7 +309,7 @@ test("a full agenda at the time of sending goes to REAGENDAR, and a pending item
   const flow = harness({ days: () => [agendaDay("10/12/2026", remaining), agendaDay("12/12/2026", 5)] });
   await flow.send("INIT", "");
   await flow.exchange(FlowScreen.START, FlowAction.START_CONTINUE, { tutorship: AnimalTutorship.WITH_TUTOR });
-  await flow.exchange(FlowScreen.TUTOR, FlowAction.TUTOR_CONTINUE, tutor());
+  await enterTutorWithoutAddress(flow);
   await flow.exchange(FlowScreen.NOTICES, FlowAction.NOTICES_CONTINUE, { notify: NoticesAnswer.NO });
   await flow.exchange(FlowScreen.ANIMAL, FlowAction.ANIMAL_SAVE, animal({ requestTypeIds: ["vaccine"] }));
   await flow.exchange(FlowScreen.ANIMAL, FlowAction.ANIMAL_LIST, { escolha: "continuar" });
@@ -221,7 +337,7 @@ test("a refused registration keeps the person on the screen with the reason, and
   const flow = harness({ createFailure: Object.assign(new Error("Tipo de solicitação inválido para o município."), { status: 400 }) });
   await flow.send("INIT", "");
   await flow.exchange(FlowScreen.START, FlowAction.START_CONTINUE, { tutorship: AnimalTutorship.WITH_TUTOR });
-  await flow.exchange(FlowScreen.TUTOR, FlowAction.TUTOR_CONTINUE, tutor());
+  await enterTutorWithoutAddress(flow);
   await flow.exchange(FlowScreen.NOTICES, FlowAction.NOTICES_CONTINUE, { notify: NoticesAnswer.NO });
   await flow.exchange(FlowScreen.ANIMAL, FlowAction.ANIMAL_SAVE, animal({ requestTypeIds: ["vaccine"] }));
   await flow.exchange(FlowScreen.ANIMAL, FlowAction.ANIMAL_LIST, { escolha: "continuar" });
@@ -247,7 +363,7 @@ test("an inactive municipality ends the Flow with its contact, and an unknown to
 async function upToAgenda(flow, animalOverrides = {}) {
   await flow.send("INIT", "");
   await flow.exchange(FlowScreen.START, FlowAction.START_CONTINUE, { tutorship: AnimalTutorship.WITH_TUTOR });
-  await flow.exchange(FlowScreen.TUTOR, FlowAction.TUTOR_CONTINUE, tutor());
+  await enterTutorWithoutAddress(flow);
   await flow.exchange(FlowScreen.NOTICES, FlowAction.NOTICES_CONTINUE, { notify: NoticesAnswer.NO });
   await flow.exchange(FlowScreen.ANIMAL, FlowAction.ANIMAL_SAVE, animal(animalOverrides));
   return flow.exchange(FlowScreen.ANIMAL, FlowAction.ANIMAL_LIST, { escolha: "continuar" });
@@ -335,7 +451,7 @@ const PREVIEW_DATE = "2026-12-16";
 async function previewUpToDeclaration(flow) {
   await flow.send("INIT", "");
   await flow.exchange(FlowScreen.START, FlowAction.START_CONTINUE, { tutorship: AnimalTutorship.WITH_TUTOR });
-  await flow.exchange(FlowScreen.TUTOR, FlowAction.TUTOR_CONTINUE, tutor({ phone: BUILDER_PREVIEW_PHONE }));
+  await enterTutorWithoutAddress(flow, BUILDER_PREVIEW_PHONE);
   await flow.exchange(FlowScreen.NOTICES, FlowAction.NOTICES_CONTINUE, { notify: NoticesAnswer.YES });
   await flow.exchange(FlowScreen.ANIMAL, FlowAction.ANIMAL_SAVE, animal());
   await flow.exchange(FlowScreen.ANIMAL, FlowAction.ANIMAL_LIST, { escolha: "continuar" });
@@ -390,7 +506,7 @@ test("the builder submits a dog and a schedule with zero documents and stores a 
 
   const reopened = await flow.send("INIT", "");
   assert.equal(reopened.screen, FlowScreen.START);
-  assert.equal(reopened.data.init_tutorship, "");
+  assert.ok(!Object.hasOwn(reopened.data, "init_tutorship"));
   assert.deepEqual(flow.database.state.row.progress, {});
 });
 

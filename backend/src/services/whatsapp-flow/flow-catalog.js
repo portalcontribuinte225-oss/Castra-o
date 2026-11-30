@@ -3,7 +3,7 @@ import { readConfigValue } from "../../repositories/config-values.js";
 import { loadMunicipalityIdentity } from "../../repositories/municipality-identity.js";
 import { BREEDS_CONFIG_KEY } from "../breed-defaults.js";
 import { activeInMunicipality } from "../request-procedures.js";
-import { activeNeighborhoods } from "../neighborhood-defaults.js";
+import { activeNeighborhoods, normalizeNeighborhoodName } from "../neighborhood-defaults.js";
 import { canReachByPhone } from "../follow-up-phone.js";
 import { breedOptionsForAnimal } from "../../../../shared/breed-options-contract.js";
 import { sizeWeightLabel } from "../../../../shared/animal-size-contract.js";
@@ -58,7 +58,8 @@ export const procedureOptions = (catalog) => flowOptions(catalog.requestTypes.ma
   id: type.id, title: type.name, description: isRequestTypeCharged(type) ? "Com taxa municipal" : "Gratuito",
 })));
 
-export const speciesOptions = (catalog) => flowOptions(catalog.species.map((item) => ({ id: item.name, title: item.name })));
+export const speciesOptions = (catalog) => flowOptions(catalog.species.map((item) => ({ id: item.name, title: item.name })))
+  .map(({ id, title }) => ({ id, title }));
 
 export const sizeOptions = (catalog) => flowOptions(catalog.sizes.map((item) => ({ id: item.name, title: item.name, description: sizeWeightLabel(item) })));
 
@@ -70,4 +71,10 @@ export function breedChoices(animal, catalog) {
 export function neighborhoodField(catalog) {
   const listed = catalog.neighborhoodNames.length > 0 && catalog.neighborhoodNames.length <= MAX_FLOW_DROPDOWN_OPTIONS;
   return { listed, options: flowOptions(listed ? catalog.neighborhoodNames.map((name) => ({ id: name, title: name })) : []) };
+}
+
+// The registered name a typed neighborhood matches, ignoring case and accents.
+export function matchNeighborhood(catalog, value) {
+  const key = normalizeNeighborhoodName(value);
+  return key ? catalog.neighborhoodNames.find((name) => normalizeNeighborhoodName(name) === key) || "" : "";
 }

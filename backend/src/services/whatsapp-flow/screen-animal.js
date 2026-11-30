@@ -11,6 +11,10 @@ const indexOfAnimal = (id, animals) => { const index = Number(/^animal_(\d+)$/.e
 const breedContext = (catalog) => ({ requestTypes: catalog.requestTypes, breeds: catalog.breeds, speciesOptions: catalog.species });
 const joinNotices = (...messages) => messages.filter(Boolean).join(" ");
 
+function hasAnimalDetails({ name, coat, age, dewormed, vaccinated, illnessHistory, food }) {
+  return [name, coat, age, dewormed, vaccinated, illnessHistory, food].some(Boolean);
+}
+
 function procedureNames(animal, catalog) {
   return catalog.requestTypes.filter((type) => (animal.requestTypeIds || []).includes(type.id)).map((type) => type.name).join(", ");
 }
@@ -20,7 +24,7 @@ export function renderAnimal(ctx, { message = "" } = {}) {
   const { catalog, progress } = ctx;
   const animals = progress.animals || [];
   const form = progress.form?.animal || blankAnimalForm();
-  const editing = progress.form && Number.isInteger(progress.form.index);
+  const editing = Number.isInteger(progress.form?.index);
   const breeds = breedChoices(form, catalog);
   const neighborhood = neighborhoodField(catalog);
   const actions = [
@@ -33,6 +37,7 @@ export function renderAnimal(ctx, { message = "" } = {}) {
   return screen(FlowScreen.ANIMAL, {
     ...notice(message),
     modo_form: Boolean(progress.form),
+    mostrar_extra: progress.form?.showExtra === true || (editing && hasAnimalDetails(form)),
     titulo_animal: editing ? `Editando animal ${progress.form.index + 1}` : `Animal ${animals.length + 1}`,
     procedimentos: procedureOptions(catalog), especies: speciesOptions(catalog), portes: sizeOptions(catalog),
     racas: flowOptions(breeds.map((breed) => ({ id: breed.name, title: breed.name }))),
@@ -48,7 +53,7 @@ export function renderAnimal(ctx, { message = "" } = {}) {
     lista_texto: shownText(animals.map((animal, index) => `${index + 1}. **${animal.name || `Animal ${index + 1}`}** · ${animal.species} · ${procedureNames(animal, catalog)}`).join("\n")),
     acoes: flowOptions(actions),
     animais: flowOptions(animals.map((animal, index) => ({ id: animalId(index), title: `${index + 1}. ${animal.name || animal.species || "Animal"}` }))),
-    botao: progress.form ? "Salvar este animal" : "Confirmar",
+    botao: progress.form ? "Salvar animal" : "Confirmar",
   });
 }
 
@@ -71,7 +76,7 @@ const animalsWithForm = (progress, catalog) => {
 export function changeAnimalProcedures(ctx) {
   const { catalog, progress, payload } = ctx;
   const form = withoutStaleBreed(readAnimalForm(payload), breedContext(catalog));
-  progress.form = { index: progress.form?.index ?? null, animal: form };
+  progress.form = { ...progress.form, animal: form };
   const dropped = syncDocumentsWithProcedures(progress, animalsWithForm(progress, catalog));
   return renderAnimal(ctx, { message: dropped ? PROCEDURES_CHANGED_NOTICE : "" });
 }
@@ -81,7 +86,7 @@ export function changeAnimalSpecies(ctx) {
   const { progress, payload } = ctx;
   const form = readAnimalForm(payload);
   const previous = progress.form?.animal?.species || "";
-  progress.form = { index: progress.form?.index ?? null, animal: form.species !== previous ? { ...form, breedDescription: "", breedDescription_texto: "" } : form };
+  progress.form = { ...progress.form, animal: form.species !== previous ? { ...form, breedDescription: "", breedDescription_texto: "" } : form };
   return renderAnimal(ctx);
 }
 
@@ -90,7 +95,7 @@ export function saveAnimal(ctx) {
   const animals = progress.animals || [];
   const index = Number.isInteger(progress.form?.index) ? progress.form.index : animals.length;
   const form = readAnimalForm(payload);
-  progress.form = { index: progress.form?.index ?? null, animal: form };
+  progress.form = { ...progress.form, animal: form };
   const total = Math.max(animals.length, index + 1);
   const issues = animalFormIssues(form, catalog, total > 1 ? ` do animal ${index + 1}` : " do animal");
   if (issues.length) return renderAnimal(ctx, { message: issues[0] });
@@ -115,7 +120,7 @@ export async function chooseAnimalAction(ctx, { renderSchedule }) {
   if (choice === AnimalListAction.ADD) { progress.form = { index: null, animal: blankAnimalForm() }; return renderAnimal(ctx); }
   if (choice === AnimalListAction.REPEAT && animals.length) {
     const last = animalAsForm(animals[animals.length - 1]);
-    progress.form = { index: null, animal: { ...blankAnimalForm(), species: last.species, size: last.size, breedType: last.breedType,
+    progress.form = { index: null, showExtra: hasAnimalDetails(last), animal: { ...blankAnimalForm(), species: last.species, size: last.size, breedType: last.breedType,
       breedDescription: last.breedDescription, neighborhood: last.neighborhood, requestTypeIds: last.requestTypeIds } };
     return renderAnimal(ctx);
   }

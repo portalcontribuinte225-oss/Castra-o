@@ -3,7 +3,7 @@ import { DocumentReviewStatus, MAX_REQUEST_DOCUMENTS } from "../../../../shared/
 import { FlowScreen, MAX_DOCUMENT_TITLE } from "./flow-contract.js";
 import { flowOptions } from "./flow-catalog.js";
 import { FlowMediaIssue, flowFileAsUpload, readFlowMedia } from "./flow-media.js";
-import { notice, retryOptions, screen, shownText, text } from "./flow-response.js";
+import { NEXT_BUTTON, notice, retryOptions, screen, shownText, text } from "./flow-response.js";
 import { documentDefinitions, isSendable, missingRequiredDocuments, pendingDocument, procedureSignature } from "./flow-progress.js";
 
 const FORMAT_NAMES = Object.freeze({ "application/pdf": "PDF", "image/jpeg": "JPG", "image/png": "PNG", "image/gif": "GIF", "image/webp": "WEBP" });
@@ -19,11 +19,11 @@ function describe(definition) {
   return `${definition.required ? "Obrigatório" : "Opcional"}. ${formats}, até ${Math.min(definition.maxSizeMb, SERVER_MAX_MB)} MB.`;
 }
 
-export function renderPhoto(_ctx, { message = "", button = "Continuar" } = {}) {
+export function renderPhoto(_ctx, { message = "", button = NEXT_BUTTON } = {}) {
   return screen(FlowScreen.PHOTO, { ...notice(message), botao: button });
 }
 
-export function renderDocument(ctx, definition, { message = "", error = "", button = "Continuar" } = {}) {
+export function renderDocument(ctx, definition, { message = "", error = "", button = NEXT_BUTTON } = {}) {
   const definitions = documentDefinitions(ctx.catalog, ctx.progress);
   ctx.progress.currentDocId = definition.id;
   const position = definitions.findIndex((item) => item.id === definition.id) + 1;
@@ -40,7 +40,7 @@ function statusLabel(definition, progress) {
   return definition.required ? "falta enviar" : "opcional não enviado";
 }
 
-export function renderDocumentReview(ctx, { message = "", error = "", button = "Continuar" } = {}) {
+export function renderDocumentReview(ctx, { message = "", error = "", button = NEXT_BUTTON } = {}) {
   const { catalog, progress } = ctx;
   const definitions = documentDefinitions(catalog, progress);
   return screen(FlowScreen.DOCUMENT_REVIEW, {

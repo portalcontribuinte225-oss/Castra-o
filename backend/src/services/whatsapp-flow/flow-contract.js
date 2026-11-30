@@ -3,6 +3,8 @@
 export const FlowScreen = Object.freeze({
   START: "INICIO",
   TUTOR: "TUTOR",
+  CONTACT: "CONTATO",
+  ADDRESS: "ENDERECO",
   NOTICES: "AVISOS",
   ANIMAL: "ANIMAL",
   SCHEDULE: "AGENDA",
@@ -22,8 +24,11 @@ export const FlowRequestAction = Object.freeze({ PING: "ping", INIT: "INIT", DAT
 // The `acao` a screen puts in its data_exchange payload.
 export const FlowAction = Object.freeze({
   START_CONTINUE: "inicio_continuar",
-  TUTOR_FIND_CEP: "tutor_buscar_cep",
   TUTOR_CONTINUE: "tutor_continuar",
+  CONTACT_CONTINUE: "contato_continuar",
+  ADDRESS_FIND_CEP: "endereco_buscar_cep",
+  ADDRESS_CONTINUE: "endereco_continuar",
+  ADDRESS_SKIP: "endereco_pular",
   NOTICES_CONTINUE: "avisos_continuar",
   ANIMAL_PROCEDURES: "animal_procedimentos",
   ANIMAL_SPECIES: "animal_especie",

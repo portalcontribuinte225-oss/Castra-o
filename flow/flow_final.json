@@ -1,0 +1,2232 @@
+{
+  "version": "7.3",
+  "data_api_version": "3.0",
+  "routing_model": {
+    "INICIO": [
+      "TUTOR",
+      "AVISOS",
+      "INDISPONIVEL"
+    ],
+    "TUTOR": [
+      "CONTATO"
+    ],
+    "CONTATO": [
+      "ENDERECO"
+    ],
+    "ENDERECO": [
+      "AVISOS"
+    ],
+    "AVISOS": [
+      "ANIMAL"
+    ],
+    "ANIMAL": [
+      "AGENDA"
+    ],
+    "AGENDA": [
+      "FOTO",
+      "INDISPONIVEL"
+    ],
+    "FOTO": [
+      "DOCUMENTO",
+      "DECLARACAO"
+    ],
+    "DOCUMENTO": [
+      "DOC_REVISAO"
+    ],
+    "DOC_REVISAO": [
+      "DECLARACAO"
+    ],
+    "DECLARACAO": [
+      "DECLARACAO_TEXTO",
+      "REAGENDAR",
+      "CONCLUIDO"
+    ],
+    "DECLARACAO_TEXTO": [
+      "REAGENDAR",
+      "CONCLUIDO"
+    ],
+    "REAGENDAR": [
+      "CONCLUIDO",
+      "INDISPONIVEL"
+    ],
+    "CONCLUIDO": [],
+    "INDISPONIVEL": []
+  },
+  "screens": [
+    {
+      "id": "INICIO",
+      "title": "Proteção Animal",
+      "data": {
+        "intro": {
+          "type": "string",
+          "__example__": "Serviço da Prefeitura de Cidade Exemplo. Leva poucos minutos."
+        },
+        "aviso": {
+          "type": "string",
+          "__example__": "Confira os campos destacados."
+        },
+        "aviso_visivel": {
+          "type": "boolean",
+          "__example__": false
+        },
+        "botao": {
+          "type": "string",
+          "__example__": "Próximo"
+        }
+      },
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "TextBody",
+            "text": "${data.intro}"
+          },
+          {
+            "type": "TextBody",
+            "text": "${data.aviso}",
+            "visible": "${data.aviso_visivel}",
+            "font-weight": "bold"
+          },
+          {
+            "type": "TextHeading",
+            "text": "O animal tem tutor?"
+          },
+          {
+            "type": "RadioButtonsGroup",
+            "name": "tutorship",
+            "label": "Tutor",
+            "required": true,
+            "data-source": [
+              {
+                "id": "animal_com_tutor",
+                "title": "Sim, tem tutor"
+              },
+              {
+                "id": "animal_sem_tutor",
+                "title": "Não, é de rua"
+              }
+            ]
+          },
+          {
+            "type": "TextCaption",
+            "text": "Tutor é quem cuida do animal e se responsabiliza por ele."
+          },
+          {
+            "type": "Footer",
+            "label": "${data.botao}",
+            "on-click-action": {
+              "name": "data_exchange",
+              "payload": {
+                "acao": "inicio_continuar",
+                "tutorship": "${form.tutorship}"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "TUTOR",
+      "title": "Sobre você",
+      "sensitive": [
+        "cpf"
+      ],
+      "data": {
+        "aviso": {
+          "type": "string",
+          "__example__": "Confira os campos destacados."
+        },
+        "aviso_visivel": {
+          "type": "boolean",
+          "__example__": false
+        },
+        "botao": {
+          "type": "string",
+          "__example__": "Próximo"
+        },
+        "init_tutor": {
+          "type": "string",
+          "__example__": "Maria Exemplo da Silva"
+        },
+        "init_cpf": {
+          "type": "string",
+          "__example__": "12345678909"
+        },
+        "err_tutor": {
+          "type": "string",
+          "__example__": ""
+        },
+        "err_cpf": {
+          "type": "string",
+          "__example__": ""
+        }
+      },
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "TextBody",
+            "text": "${data.aviso}",
+            "visible": "${data.aviso_visivel}",
+            "font-weight": "bold"
+          },
+          {
+            "type": "TextHeading",
+            "text": "Quem é você?"
+          },
+          {
+            "type": "TextInput",
+            "name": "tutor",
+            "label": "Nome completo",
+            "required": true,
+            "min-chars": 2,
+            "max-chars": 160,
+            "init-value": "${data.init_tutor}",
+            "error-message": "${data.err_tutor}"
+          },
+          {
+            "type": "TextInput",
+            "name": "cpf",
+            "label": "CPF",
+            "required": true,
+            "input-type": "text",
+            "pattern": "^[0-9]{11}$",
+            "max-chars": 11,
+            "helper-text": "Só os 11 números, sem pontos ou traço.",
+            "init-value": "${data.init_cpf}",
+            "error-message": "${data.err_cpf}"
+          },
+          {
+            "type": "TextCaption",
+            "text": "Seus dados ficam protegidos e só são usados nesta solicitação."
+          },
+          {
+            "type": "Footer",
+            "label": "${data.botao}",
+            "on-click-action": {
+              "name": "data_exchange",
+              "payload": {
+                "acao": "tutor_continuar",
+                "tutor": "${form.tutor}",
+                "cpf": "${form.cpf}"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "CONTATO",
+      "title": "Contato",
+      "data": {
+        "aviso": {
+          "type": "string",
+          "__example__": "Confira os campos destacados."
+        },
+        "aviso_visivel": {
+          "type": "boolean",
+          "__example__": false
+        },
+        "botao": {
+          "type": "string",
+          "__example__": "Próximo"
+        },
+        "init_phone": {
+          "type": "string",
+          "__example__": "(48) 90000-0000"
+        },
+        "init_email": {
+          "type": "string",
+          "__example__": ""
+        },
+        "err_phone": {
+          "type": "string",
+          "__example__": ""
+        },
+        "err_email": {
+          "type": "string",
+          "__example__": ""
+        }
+      },
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "TextBody",
+            "text": "${data.aviso}",
+            "visible": "${data.aviso_visivel}",
+            "font-weight": "bold"
+          },
+          {
+            "type": "TextHeading",
+            "text": "Como falamos com você?"
+          },
+          {
+            "type": "TextInput",
+            "name": "phone",
+            "label": "Celular com DDD",
+            "required": true,
+            "input-type": "phone",
+            "helper-text": "(00) 00000-0000",
+            "init-value": "${data.init_phone}",
+            "error-message": "${data.err_phone}"
+          },
+          {
+            "type": "TextInput",
+            "name": "email",
+            "label": "E-mail",
+            "required": false,
+            "input-type": "email",
+            "init-value": "${data.init_email}",
+            "error-message": "${data.err_email}"
+          },
+          {
+            "type": "Footer",
+            "label": "${data.botao}",
+            "on-click-action": {
+              "name": "data_exchange",
+              "payload": {
+                "acao": "contato_continuar",
+                "phone": "${form.phone}",
+                "email": "${form.email}"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "ENDERECO",
+      "title": "Endereço",
+      "data": {
+        "aviso": {
+          "type": "string",
+          "__example__": "Confira os campos destacados."
+        },
+        "aviso_visivel": {
+          "type": "boolean",
+          "__example__": false
+        },
+        "botao": {
+          "type": "string",
+          "__example__": "Próximo"
+        },
+        "init_cep": {
+          "type": "string",
+          "__example__": ""
+        },
+        "init_address": {
+          "type": "string",
+          "__example__": ""
+        },
+        "init_neighborhood": {
+          "type": "string",
+          "__example__": "b1"
+        },
+        "init_neighborhood_texto": {
+          "type": "string",
+          "__example__": ""
+        },
+        "init_city": {
+          "type": "string",
+          "__example__": "Cidade Exemplo"
+        },
+        "init_state": {
+          "type": "string",
+          "__example__": "SC"
+        },
+        "bairros": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              }
+            }
+          },
+          "__example__": [
+            {
+              "id": "b1",
+              "title": "Centro",
+              "description": ""
+            },
+            {
+              "id": "b2",
+              "title": "Jardim das Flores",
+              "description": ""
+            }
+          ]
+        },
+        "bairro_lista_visivel": {
+          "type": "boolean",
+          "__example__": true
+        },
+        "bairro_texto_visivel": {
+          "type": "boolean",
+          "__example__": false
+        },
+        "err_cep": {
+          "type": "string",
+          "__example__": ""
+        }
+      },
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "TextBody",
+            "text": "${data.aviso}",
+            "visible": "${data.aviso_visivel}",
+            "font-weight": "bold"
+          },
+          {
+            "type": "TextHeading",
+            "text": "Onde você mora?"
+          },
+          {
+            "type": "TextCaption",
+            "text": "Opcional. Se preferir, pule esta etapa."
+          },
+          {
+            "type": "TextInput",
+            "name": "cep",
+            "label": "CEP",
+            "required": false,
+            "max-chars": 9,
+            "helper-text": "Só números. Toque em Buscar endereço.",
+            "init-value": "${data.init_cep}",
+            "error-message": "${data.err_cep}"
+          },
+          {
+            "type": "EmbeddedLink",
+            "text": "Buscar endereço pelo CEP",
+            "on-click-action": {
+              "name": "data_exchange",
+              "payload": {
+                "acao": "endereco_buscar_cep",
+                "cep": "${form.cep}",
+                "address": "${form.address}",
+                "neighborhood": "${form.neighborhood}",
+                "neighborhood_texto": "${form.neighborhood_texto}",
+                "city": "${form.city}",
+                "state": "${form.state}"
+              }
+            }
+          },
+          {
+            "type": "TextInput",
+            "name": "address",
+            "label": "Endereço completo",
+            "required": false,
+            "max-chars": 200,
+            "init-value": "${data.init_address}"
+          },
+          {
+            "type": "Dropdown",
+            "name": "neighborhood",
+            "label": "Bairro",
+            "required": false,
+            "data-source": "${data.bairros}",
+            "visible": "${data.bairro_lista_visivel}",
+            "init-value": "${data.init_neighborhood}"
+          },
+          {
+            "type": "TextInput",
+            "name": "neighborhood_texto",
+            "label": "Bairro",
+            "required": false,
+            "max-chars": 120,
+            "visible": "${data.bairro_texto_visivel}",
+            "init-value": "${data.init_neighborhood_texto}"
+          },
+          {
+            "type": "TextInput",
+            "name": "city",
+            "label": "Cidade",
+            "required": false,
+            "max-chars": 120,
+            "init-value": "${data.init_city}"
+          },
+          {
+            "type": "TextInput",
+            "name": "state",
+            "label": "UF",
+            "required": false,
+            "max-chars": 2,
+            "init-value": "${data.init_state}"
+          },
+          {
+            "type": "EmbeddedLink",
+            "text": "Pular esta etapa",
+            "on-click-action": {
+              "name": "data_exchange",
+              "payload": {
+                "acao": "endereco_pular"
+              }
+            }
+          },
+          {
+            "type": "Footer",
+            "label": "${data.botao}",
+            "on-click-action": {
+              "name": "data_exchange",
+              "payload": {
+                "acao": "endereco_continuar",
+                "cep": "${form.cep}",
+                "address": "${form.address}",
+                "neighborhood": "${form.neighborhood}",
+                "neighborhood_texto": "${form.neighborhood_texto}",
+                "city": "${form.city}",
+                "state": "${form.state}"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "AVISOS",
+      "title": "Avisos",
+      "data": {
+        "aviso": {
+          "type": "string",
+          "__example__": "Confira os campos destacados."
+        },
+        "aviso_visivel": {
+          "type": "boolean",
+          "__example__": false
+        },
+        "sem_tutor": {
+          "type": "boolean",
+          "__example__": false
+        },
+        "quer_avisos": {
+          "type": "boolean",
+          "__example__": false
+        },
+        "init_notify": {
+          "type": "string",
+          "__example__": "avisos_sim"
+        },
+        "init_contato_phone": {
+          "type": "string",
+          "__example__": "(48) 90000-0000"
+        },
+        "init_contato_email": {
+          "type": "string",
+          "__example__": ""
+        },
+        "err_contato_phone": {
+          "type": "string",
+          "__example__": ""
+        },
+        "err_contato_email": {
+          "type": "string",
+          "__example__": ""
+        },
+        "botao": {
+          "type": "string",
+          "__example__": "Próximo"
+        }
+      },
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "TextBody",
+            "text": "${data.aviso}",
+            "visible": "${data.aviso_visivel}",
+            "font-weight": "bold"
+          },
+          {
+            "type": "TextHeading",
+            "text": "Quer receber avisos?"
+          },
+          {
+            "type": "RadioButtonsGroup",
+            "name": "notify",
+            "label": "Avisos",
+            "required": true,
+            "init-value": "${data.init_notify}",
+            "data-source": [
+              {
+                "id": "avisos_sim",
+                "title": "Sim, quero",
+                "description": "Você recebe a confirmação da data e o resultado do pedido.",
+                "on-select-action": {
+                  "name": "update_data",
+                  "payload": {
+                    "quer_avisos": true
+                  }
+                }
+              },
+              {
+                "id": "avisos_nao",
+                "title": "Não precisa",
+                "description": "Você acompanha pelo número do protocolo.",
+                "on-select-action": {
+                  "name": "update_data",
+                  "payload": {
+                    "quer_avisos": false
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "type": "If",
+            "condition": "${data.sem_tutor} && ${data.quer_avisos}",
+            "then": [
+              {
+                "type": "TextBody",
+                "text": "Informe ao menos um contato para receber os avisos."
+              },
+              {
+                "type": "TextInput",
+                "name": "contato_phone",
+                "label": "Celular com DDD",
+                "required": false,
+                "input-type": "phone",
+                "helper-text": "(00) 00000-0000",
+                "init-value": "${data.init_contato_phone}",
+                "error-message": "${data.err_contato_phone}"
+              },
+              {
+                "type": "TextInput",
+                "name": "contato_email",
+                "label": "E-mail",
+                "required": false,
+                "input-type": "email",
+                "init-value": "${data.init_contato_email}",
+                "error-message": "${data.err_contato_email}"
+              }
+            ]
+          },
+          {
+            "type": "Footer",
+            "label": "${data.botao}",
+            "on-click-action": {
+              "name": "data_exchange",
+              "payload": {
+                "acao": "avisos_continuar",
+                "notify": "${form.notify}",
+                "phone": "${form.contato_phone}",
+                "email": "${form.contato_email}"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "ANIMAL",
+      "title": "Animais",
+      "refresh_on_back": true,
+      "data": {
+        "aviso": {
+          "type": "string",
+          "__example__": "Confira os campos destacados."
+        },
+        "aviso_visivel": {
+          "type": "boolean",
+          "__example__": false
+        },
+        "modo_form": {
+          "type": "boolean",
+          "__example__": true
+        },
+        "titulo_animal": {
+          "type": "string",
+          "__example__": "Animal 1"
+        },
+        "procedimentos": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              }
+            }
+          },
+          "__example__": [
+            {
+              "id": "1",
+              "title": "Castração",
+              "description": "Gratuito"
+            },
+            {
+              "id": "2",
+              "title": "Microchipagem",
+              "description": "Com taxa municipal"
+            }
+          ]
+        },
+        "especies": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            }
+          },
+          "__example__": [
+            {
+              "id": "cao",
+              "title": "Cão"
+            },
+            {
+              "id": "gato",
+              "title": "Gato"
+            }
+          ]
+        },
+        "racas": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              }
+            }
+          },
+          "__example__": [
+            {
+              "id": "r1",
+              "title": "Labrador",
+              "description": ""
+            }
+          ]
+        },
+        "raca_visivel": {
+          "type": "boolean",
+          "__example__": false
+        },
+        "raca_lista_visivel": {
+          "type": "boolean",
+          "__example__": true
+        },
+        "portes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              }
+            }
+          },
+          "__example__": [
+            {
+              "id": "pequeno",
+              "title": "Pequeno",
+              "description": "Até 10 kg"
+            },
+            {
+              "id": "medio",
+              "title": "Médio",
+              "description": "De 10 a 25 kg"
+            }
+          ]
+        },
+        "bairros": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              }
+            }
+          },
+          "__example__": [
+            {
+              "id": "b1",
+              "title": "Centro",
+              "description": ""
+            },
+            {
+              "id": "b2",
+              "title": "Jardim das Flores",
+              "description": ""
+            }
+          ]
+        },
+        "bairro_lista_visivel": {
+          "type": "boolean",
+          "__example__": true
+        },
+        "init_requestTypeIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "__example__": [
+            "1"
+          ]
+        },
+        "init_species": {
+          "type": "string",
+          "__example__": ""
+        },
+        "init_sex": {
+          "type": "string",
+          "__example__": ""
+        },
+        "init_breedType": {
+          "type": "string",
+          "__example__": "Indefinida"
+        },
+        "init_breedDescription": {
+          "type": "string",
+          "__example__": "r1"
+        },
+        "init_breedDescription_texto": {
+          "type": "string",
+          "__example__": ""
+        },
+        "init_size": {
+          "type": "string",
+          "__example__": "medio"
+        },
+        "init_neighborhood": {
+          "type": "string",
+          "__example__": "b1"
+        },
+        "init_neighborhood_texto": {
+          "type": "string",
+          "__example__": ""
+        },
+        "init_name": {
+          "type": "string",
+          "__example__": "Pipoca"
+        },
+        "init_coat": {
+          "type": "string",
+          "__example__": "Caramelo"
+        },
+        "init_age": {
+          "type": "string",
+          "__example__": "2 anos"
+        },
+        "init_dewormed": {
+          "type": "string",
+          "__example__": ""
+        },
+        "init_vaccinated": {
+          "type": "string",
+          "__example__": ""
+        },
+        "init_illnessHistory": {
+          "type": "string",
+          "__example__": ""
+        },
+        "init_food": {
+          "type": "string",
+          "__example__": ""
+        },
+        "lista_texto": {
+          "type": "string",
+          "__example__": "1. **Pipoca** · Cão · Castração"
+        },
+        "acoes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              }
+            }
+          },
+          "__example__": [
+            {
+              "id": "adicionar",
+              "title": "Adicionar outro animal",
+              "description": ""
+            },
+            {
+              "id": "continuar",
+              "title": "Continuar",
+              "description": "Ir para a agenda"
+            }
+          ]
+        },
+        "animais": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              }
+            }
+          },
+          "__example__": [
+            {
+              "id": "0",
+              "title": "Animal 1 · Pipoca",
+              "description": ""
+            }
+          ]
+        },
+        "raca_texto_visivel": {
+          "type": "boolean",
+          "__example__": false
+        },
+        "botao": {
+          "type": "string",
+          "__example__": "Salvar animal"
+        },
+        "mostrar_extra": {
+          "type": "boolean",
+          "__example__": false
+        }
+      },
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "TextBody",
+            "text": "${data.aviso}",
+            "visible": "${data.aviso_visivel}",
+            "font-weight": "bold"
+          },
+          {
+            "type": "If",
+            "condition": "${data.modo_form}",
+            "then": [
+              {
+                "type": "TextHeading",
+                "text": "${data.titulo_animal}"
+              },
+              {
+                "type": "TextSubheading",
+                "text": "O que ele precisa?"
+              },
+              {
+                "type": "CheckboxGroup",
+                "name": "requestTypeIds",
+                "label": "Procedimentos",
+                "required": true,
+                "min-selected-items": 1,
+                "max-selected-items": 10,
+                "data-source": "${data.procedimentos}",
+                "init-value": "${data.init_requestTypeIds}",
+                "on-select-action": {
+                  "name": "data_exchange",
+                  "payload": {
+                    "acao": "animal_procedimentos",
+                    "requestTypeIds": "${form.requestTypeIds}",
+                    "species": "${form.species}",
+                    "sex": "${form.sex}",
+                    "breedType": "${form.breedType}",
+                    "breedDescription": "${form.breedDescription}",
+                    "breedDescription_texto": "${form.breedDescription_texto}",
+                    "size": "${form.size}",
+                    "neighborhood": "${form.neighborhood}",
+                    "neighborhood_texto": "${form.neighborhood_texto}",
+                    "name": "${form.name}",
+                    "coat": "${form.coat}",
+                    "age": "${form.age}",
+                    "dewormed": "${form.dewormed}",
+                    "vaccinated": "${form.vaccinated}",
+                    "illnessHistory": "${form.illnessHistory}",
+                    "food": "${form.food}"
+                  }
+                },
+                "on-unselect-action": {
+                  "name": "data_exchange",
+                  "payload": {
+                    "acao": "animal_procedimentos",
+                    "requestTypeIds": "${form.requestTypeIds}",
+                    "species": "${form.species}",
+                    "sex": "${form.sex}",
+                    "breedType": "${form.breedType}",
+                    "breedDescription": "${form.breedDescription}",
+                    "breedDescription_texto": "${form.breedDescription_texto}",
+                    "size": "${form.size}",
+                    "neighborhood": "${form.neighborhood}",
+                    "neighborhood_texto": "${form.neighborhood_texto}",
+                    "name": "${form.name}",
+                    "coat": "${form.coat}",
+                    "age": "${form.age}",
+                    "dewormed": "${form.dewormed}",
+                    "vaccinated": "${form.vaccinated}",
+                    "illnessHistory": "${form.illnessHistory}",
+                    "food": "${form.food}"
+                  }
+                }
+              },
+              {
+                "type": "RadioButtonsGroup",
+                "name": "species",
+                "label": "Espécie",
+                "required": true,
+                "data-source": "${data.especies}",
+                "init-value": "${data.init_species}",
+                "on-select-action": {
+                  "name": "data_exchange",
+                  "payload": {
+                    "acao": "animal_especie",
+                    "requestTypeIds": "${form.requestTypeIds}",
+                    "species": "${form.species}",
+                    "sex": "${form.sex}",
+                    "breedType": "${form.breedType}",
+                    "breedDescription": "${form.breedDescription}",
+                    "breedDescription_texto": "${form.breedDescription_texto}",
+                    "size": "${form.size}",
+                    "neighborhood": "${form.neighborhood}",
+                    "neighborhood_texto": "${form.neighborhood_texto}",
+                    "name": "${form.name}",
+                    "coat": "${form.coat}",
+                    "age": "${form.age}",
+                    "dewormed": "${form.dewormed}",
+                    "vaccinated": "${form.vaccinated}",
+                    "illnessHistory": "${form.illnessHistory}",
+                    "food": "${form.food}"
+                  }
+                }
+              },
+              {
+                "type": "RadioButtonsGroup",
+                "name": "sex",
+                "label": "Sexo",
+                "required": true,
+                "data-source": [
+                  {
+                    "id": "Macho",
+                    "title": "Macho"
+                  },
+                  {
+                    "id": "Fêmea",
+                    "title": "Fêmea"
+                  }
+                ],
+                "init-value": "${data.init_sex}"
+              },
+              {
+                "type": "RadioButtonsGroup",
+                "name": "breedType",
+                "label": "Tem raça definida?",
+                "required": true,
+                "init-value": "${data.init_breedType}",
+                "data-source": [
+                  {
+                    "id": "Definida",
+                    "title": "Sim",
+                    "on-select-action": {
+                      "name": "update_data",
+                      "payload": {
+                        "raca_visivel": true
+                      }
+                    }
+                  },
+                  {
+                    "id": "Indefinida",
+                    "title": "Não",
+                    "on-select-action": {
+                      "name": "update_data",
+                      "payload": {
+                        "raca_visivel": false
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "type": "If",
+                "condition": "${data.raca_visivel}",
+                "then": [
+                  {
+                    "type": "Dropdown",
+                    "name": "breedDescription",
+                    "label": "Raça",
+                    "required": false,
+                    "data-source": "${data.racas}",
+                    "init-value": "${data.init_breedDescription}",
+                    "visible": "${data.raca_lista_visivel}"
+                  },
+                  {
+                    "type": "TextInput",
+                    "name": "breedDescription_texto",
+                    "label": "Raça",
+                    "required": false,
+                    "max-chars": 120,
+                    "init-value": "${data.init_breedDescription_texto}",
+                    "visible": "${data.raca_texto_visivel}"
+                  }
+                ]
+              },
+              {
+                "type": "RadioButtonsGroup",
+                "name": "size",
+                "label": "Qual o porte?",
+                "required": true,
+                "data-source": "${data.portes}",
+                "init-value": "${data.init_size}"
+              },
+              {
+                "type": "If",
+                "condition": "${data.bairro_lista_visivel}",
+                "then": [
+                  {
+                    "type": "Dropdown",
+                    "name": "neighborhood",
+                    "label": "Em que bairro vive?",
+                    "required": true,
+                    "data-source": "${data.bairros}",
+                    "init-value": "${data.init_neighborhood}"
+                  }
+                ],
+                "else": [
+                  {
+                    "type": "TextInput",
+                    "name": "neighborhood_texto",
+                    "label": "Em que bairro vive?",
+                    "required": true,
+                    "max-chars": 120,
+                    "init-value": "${data.init_neighborhood_texto}"
+                  }
+                ]
+              },
+              {
+                "type": "OptIn",
+                "name": "mais_detalhes",
+                "label": "Quero contar mais sobre ele",
+                "on-select-action": {
+                  "name": "update_data",
+                  "payload": {
+                    "mostrar_extra": true
+                  }
+                },
+                "on-unselect-action": {
+                  "name": "update_data",
+                  "payload": {
+                    "mostrar_extra": false
+                  }
+                }
+              },
+              {
+                "type": "TextInput",
+                "name": "name",
+                "label": "Como ele se chama?",
+                "required": false,
+                "max-chars": 80,
+                "init-value": "${data.init_name}",
+                "visible": "${data.mostrar_extra}"
+              },
+              {
+                "type": "TextInput",
+                "name": "coat",
+                "label": "Cor da pelagem",
+                "required": false,
+                "max-chars": 80,
+                "init-value": "${data.init_coat}",
+                "visible": "${data.mostrar_extra}"
+              },
+              {
+                "type": "TextInput",
+                "name": "age",
+                "label": "Idade aproximada",
+                "required": false,
+                "max-chars": 40,
+                "init-value": "${data.init_age}",
+                "visible": "${data.mostrar_extra}"
+              },
+              {
+                "type": "RadioButtonsGroup",
+                "name": "dewormed",
+                "label": "Já tomou vermífugo?",
+                "required": false,
+                "data-source": [
+                  {
+                    "id": "sim",
+                    "title": "Sim"
+                  },
+                  {
+                    "id": "nao",
+                    "title": "Não"
+                  }
+                ],
+                "init-value": "${data.init_dewormed}",
+                "visible": "${data.mostrar_extra}"
+              },
+              {
+                "type": "RadioButtonsGroup",
+                "name": "vaccinated",
+                "label": "Vacinas em dia?",
+                "required": false,
+                "data-source": [
+                  {
+                    "id": "sim",
+                    "title": "Sim"
+                  },
+                  {
+                    "id": "nao",
+                    "title": "Não"
+                  }
+                ],
+                "init-value": "${data.init_vaccinated}",
+                "visible": "${data.mostrar_extra}"
+              },
+              {
+                "type": "RadioButtonsGroup",
+                "name": "illnessHistory",
+                "label": "Já teve alguma doença?",
+                "required": false,
+                "data-source": [
+                  {
+                    "id": "sim",
+                    "title": "Sim"
+                  },
+                  {
+                    "id": "nao",
+                    "title": "Não"
+                  }
+                ],
+                "init-value": "${data.init_illnessHistory}",
+                "visible": "${data.mostrar_extra}"
+              },
+              {
+                "type": "RadioButtonsGroup",
+                "name": "food",
+                "label": "Come só ração?",
+                "required": false,
+                "data-source": [
+                  {
+                    "id": "sim",
+                    "title": "Sim"
+                  },
+                  {
+                    "id": "nao",
+                    "title": "Não"
+                  }
+                ],
+                "init-value": "${data.init_food}",
+                "visible": "${data.mostrar_extra}"
+              },
+              {
+                "type": "Footer",
+                "label": "${data.botao}",
+                "on-click-action": {
+                  "name": "data_exchange",
+                  "payload": {
+                    "acao": "animal_salvar",
+                    "requestTypeIds": "${form.requestTypeIds}",
+                    "species": "${form.species}",
+                    "sex": "${form.sex}",
+                    "breedType": "${form.breedType}",
+                    "breedDescription": "${form.breedDescription}",
+                    "breedDescription_texto": "${form.breedDescription_texto}",
+                    "size": "${form.size}",
+                    "neighborhood": "${form.neighborhood}",
+                    "neighborhood_texto": "${form.neighborhood_texto}",
+                    "name": "${form.name}",
+                    "coat": "${form.coat}",
+                    "age": "${form.age}",
+                    "dewormed": "${form.dewormed}",
+                    "vaccinated": "${form.vaccinated}",
+                    "illnessHistory": "${form.illnessHistory}",
+                    "food": "${form.food}"
+                  }
+                }
+              }
+            ],
+            "else": [
+              {
+                "type": "TextSubheading",
+                "text": "Animais desta solicitação"
+              },
+              {
+                "type": "TextBody",
+                "text": "${data.lista_texto}",
+                "markdown": true
+              },
+              {
+                "type": "RadioButtonsGroup",
+                "name": "acao_lista",
+                "label": "O que fazer agora?",
+                "required": true,
+                "data-source": "${data.acoes}"
+              },
+              {
+                "type": "Dropdown",
+                "name": "animal_alvo",
+                "label": "Qual animal?",
+                "required": false,
+                "data-source": "${data.animais}"
+              },
+              {
+                "type": "Footer",
+                "label": "${data.botao}",
+                "on-click-action": {
+                  "name": "data_exchange",
+                  "payload": {
+                    "acao": "animal_lista",
+                    "escolha": "${form.acao_lista}",
+                    "animal": "${form.animal_alvo}"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "AGENDA",
+      "title": "Agenda",
+      "refresh_on_back": true,
+      "data": {
+        "aviso": {
+          "type": "string",
+          "__example__": "Confira os campos destacados."
+        },
+        "aviso_visivel": {
+          "type": "boolean",
+          "__example__": false
+        },
+        "meses": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              }
+            }
+          },
+          "__example__": [
+            {
+              "id": "2027-01",
+              "title": "Janeiro de 2027",
+              "description": ""
+            },
+            {
+              "id": "2027-02",
+              "title": "Fevereiro de 2027",
+              "description": ""
+            }
+          ]
+        },
+        "init_mes": {
+          "type": "string",
+          "__example__": "2027-01"
+        },
+        "calendario_visivel": {
+          "type": "boolean",
+          "__example__": true
+        },
+        "min_date": {
+          "type": "string",
+          "__example__": "2027-01-04"
+        },
+        "max_date": {
+          "type": "string",
+          "__example__": "2027-03-31"
+        },
+        "datas_indisponiveis": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "__example__": [
+            "2027-01-05"
+          ]
+        },
+        "init_schedule": {
+          "type": "string",
+          "__example__": "2027-01-12"
+        },
+        "mutiroes_texto": {
+          "type": "string",
+          "__example__": "Mutirão: 12/01 e 26/01"
+        },
+        "mutiroes_visivel": {
+          "type": "boolean",
+          "__example__": true
+        },
+        "locais": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              }
+            }
+          },
+          "__example__": [
+            {
+              "id": "occ-1",
+              "title": "UBS Centro",
+              "description": "08:00 · 12 vagas"
+            },
+            {
+              "id": "occ-2",
+              "title": "Ginásio Municipal",
+              "description": "13:00 · 20 vagas"
+            }
+          ]
+        },
+        "locais_visivel": {
+          "type": "boolean",
+          "__example__": false
+        },
+        "sem_vagas_visivel": {
+          "type": "boolean",
+          "__example__": false
+        },
+        "sem_vagas_texto": {
+          "type": "string",
+          "__example__": "No momento não há datas com vagas para todos os animais."
+        },
+        "contato_texto": {
+          "type": "string",
+          "__example__": "Contato: (00) 0000-0000 · bemestaranimal@exemplo.gov.br"
+        },
+        "botao": {
+          "type": "string",
+          "__example__": "Próximo"
+        }
+      },
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "TextBody",
+            "text": "${data.aviso}",
+            "visible": "${data.aviso_visivel}",
+            "font-weight": "bold"
+          },
+          {
+            "type": "TextHeading",
+            "text": "Quando fica bom?"
+          },
+          {
+            "type": "Dropdown",
+            "name": "mes",
+            "label": "Ver outro mês",
+            "required": false,
+            "data-source": "${data.meses}",
+            "init-value": "${data.init_mes}",
+            "on-select-action": {
+              "name": "data_exchange",
+              "payload": {
+                "acao": "agenda_mes",
+                "mes": "${form.mes}"
+              }
+            }
+          },
+          {
+            "type": "TextBody",
+            "text": "${data.sem_vagas_texto}",
+            "visible": "${data.sem_vagas_visivel}"
+          },
+          {
+            "type": "TextBody",
+            "text": "${data.contato_texto}",
+            "visible": "${data.sem_vagas_visivel}"
+          },
+          {
+            "type": "TextCaption",
+            "text": "${data.mutiroes_texto}",
+            "visible": "${data.mutiroes_visivel}"
+          },
+          {
+            "type": "CalendarPicker",
+            "name": "schedule",
+            "label": "Escolha a data",
+            "required": "${data.calendario_visivel}",
+            "visible": "${data.calendario_visivel}",
+            "min-date": "${data.min_date}",
+            "max-date": "${data.max_date}",
+            "unavailable-dates": "${data.datas_indisponiveis}",
+            "init-value": "${data.init_schedule}",
+            "on-select-action": {
+              "name": "data_exchange",
+              "payload": {
+                "acao": "agenda_data",
+                "schedule": "${form.schedule}"
+              }
+            }
+          },
+          {
+            "type": "TextBody",
+            "text": "Escolha o local desta data:",
+            "visible": "${data.locais_visivel}"
+          },
+          {
+            "type": "RadioButtonsGroup",
+            "name": "scheduleOccurrenceKey",
+            "label": "Local",
+            "required": "${data.locais_visivel}",
+            "visible": "${data.locais_visivel}",
+            "data-source": "${data.locais}"
+          },
+          {
+            "type": "Footer",
+            "label": "${data.botao}",
+            "on-click-action": {
+              "name": "data_exchange",
+              "payload": {
+                "acao": "agenda_continuar",
+                "schedule": "${form.schedule}",
+                "scheduleOccurrenceKey": "${form.scheduleOccurrenceKey}"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "FOTO",
+      "title": "Foto",
+      "data": {
+        "aviso": {
+          "type": "string",
+          "__example__": "Confira os campos destacados."
+        },
+        "aviso_visivel": {
+          "type": "boolean",
+          "__example__": false
+        },
+        "botao": {
+          "type": "string",
+          "__example__": "Próximo"
+        }
+      },
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "TextBody",
+            "text": "${data.aviso}",
+            "visible": "${data.aviso_visivel}",
+            "font-weight": "bold"
+          },
+          {
+            "type": "TextHeading",
+            "text": "Tem uma foto dele?"
+          },
+          {
+            "type": "PhotoPicker",
+            "name": "animal_photo",
+            "label": "Foto do animal (opcional)",
+            "description": "Uma foto ajuda a equipe a reconhecer o animal. Até 5 MB.",
+            "photo-source": "camera_gallery",
+            "min-uploaded-photos": 0,
+            "max-uploaded-photos": 1,
+            "max-file-size-kb": 5120
+          },
+          {
+            "type": "Footer",
+            "label": "${data.botao}",
+            "on-click-action": {
+              "name": "data_exchange",
+              "payload": {
+                "acao": "foto_continuar",
+                "animal_photo": "${form.animal_photo}"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "DOCUMENTO",
+      "title": "Documentos",
+      "refresh_on_back": true,
+      "data": {
+        "aviso": {
+          "type": "string",
+          "__example__": "Confira os campos destacados."
+        },
+        "aviso_visivel": {
+          "type": "boolean",
+          "__example__": false
+        },
+        "doc_id": {
+          "type": "string",
+          "__example__": "doc-3"
+        },
+        "doc_titulo": {
+          "type": "string",
+          "__example__": "Documento 2 de 4: Comprovante de residência"
+        },
+        "doc_descricao": {
+          "type": "string",
+          "__example__": "Obrigatório. PDF, JPG ou PNG, até 5 MB."
+        },
+        "doc_erro": {
+          "type": "string",
+          "__example__": ""
+        },
+        "pode_pular": {
+          "type": "boolean",
+          "__example__": false
+        },
+        "botao": {
+          "type": "string",
+          "__example__": "Próximo"
+        }
+      },
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "TextBody",
+            "text": "${data.aviso}",
+            "visible": "${data.aviso_visivel}",
+            "font-weight": "bold"
+          },
+          {
+            "type": "DocumentPicker",
+            "name": "documento",
+            "label": "${data.doc_titulo}",
+            "description": "${data.doc_descricao}",
+            "min-uploaded-documents": 1,
+            "max-uploaded-documents": 1,
+            "max-file-size-kb": 12288,
+            "allowed-mime-types": [
+              "application/pdf",
+              "image/jpeg",
+              "image/png"
+            ],
+            "error-message": "${data.doc_erro}"
+          },
+          {
+            "type": "EmbeddedLink",
+            "text": "Pular este documento",
+            "visible": "${data.pode_pular}",
+            "on-click-action": {
+              "name": "data_exchange",
+              "payload": {
+                "acao": "doc_pular",
+                "documentId": "${data.doc_id}"
+              }
+            }
+          },
+          {
+            "type": "Footer",
+            "label": "${data.botao}",
+            "on-click-action": {
+              "name": "data_exchange",
+              "payload": {
+                "acao": "doc_continuar",
+                "documentId": "${data.doc_id}",
+                "documento": "${form.documento}"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "DOC_REVISAO",
+      "title": "Documentos enviados",
+      "refresh_on_back": true,
+      "data": {
+        "aviso": {
+          "type": "string",
+          "__example__": "Confira os campos destacados."
+        },
+        "aviso_visivel": {
+          "type": "boolean",
+          "__example__": false
+        },
+        "enviados_texto": {
+          "type": "string",
+          "__example__": "1. **Comprovante de residência** · confirmado\n2. **Receita veterinária** · para conferência da equipe"
+        },
+        "documentos": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              }
+            }
+          },
+          "__example__": [
+            {
+              "id": "doc-3",
+              "title": "Comprovante de residência",
+              "description": "confirmado"
+            },
+            {
+              "id": "doc-7",
+              "title": "Receita veterinária",
+              "description": "para conferência da equipe"
+            }
+          ]
+        },
+        "novo_doc_descricao": {
+          "type": "string",
+          "__example__": "Só se for trocar. PDF, JPG ou PNG, até 5 MB."
+        },
+        "novo_doc_erro": {
+          "type": "string",
+          "__example__": ""
+        },
+        "botao": {
+          "type": "string",
+          "__example__": "Próximo"
+        }
+      },
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "TextBody",
+            "text": "${data.aviso}",
+            "visible": "${data.aviso_visivel}",
+            "font-weight": "bold"
+          },
+          {
+            "type": "TextHeading",
+            "text": "Confira os documentos"
+          },
+          {
+            "type": "TextBody",
+            "text": "${data.enviados_texto}",
+            "markdown": true
+          },
+          {
+            "type": "Dropdown",
+            "name": "trocar_documento",
+            "label": "Trocar algum?",
+            "required": false,
+            "data-source": "${data.documentos}"
+          },
+          {
+            "type": "DocumentPicker",
+            "name": "novo_documento",
+            "label": "Novo arquivo",
+            "description": "${data.novo_doc_descricao}",
+            "min-uploaded-documents": 0,
+            "max-uploaded-documents": 1,
+            "max-file-size-kb": 12288,
+            "allowed-mime-types": [
+              "application/pdf",
+              "image/jpeg",
+              "image/png"
+            ],
+            "error-message": "${data.novo_doc_erro}"
+          },
+          {
+            "type": "Footer",
+            "label": "${data.botao}",
+            "on-click-action": {
+              "name": "data_exchange",
+              "payload": {
+                "acao": "doc_revisao_continuar",
+                "trocar_documento": "${form.trocar_documento}",
+                "novo_documento": "${form.novo_documento}"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "DECLARACAO",
+      "title": "Revisão",
+      "data": {
+        "aviso": {
+          "type": "string",
+          "__example__": "Confira os campos destacados."
+        },
+        "aviso_visivel": {
+          "type": "boolean",
+          "__example__": false
+        },
+        "resumo": {
+          "type": "string",
+          "__example__": "**Tutor:** Maria Exemplo\n**Animais:** 1\n**Data:** 12/01/2027 · UBS Centro"
+        },
+        "declaracao_texto": {
+          "type": "string",
+          "__example__": "Declaração de ciência e responsabilidades — Prefeitura de Cidade Exemplo. Texto fictício."
+        },
+        "botao": {
+          "type": "string",
+          "__example__": "Enviar solicitação"
+        }
+      },
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "TextBody",
+            "text": "${data.aviso}",
+            "visible": "${data.aviso_visivel}",
+            "font-weight": "bold"
+          },
+          {
+            "type": "TextHeading",
+            "text": "Confira antes de enviar"
+          },
+          {
+            "type": "TextBody",
+            "text": "${data.resumo}",
+            "markdown": true
+          },
+          {
+            "type": "OptIn",
+            "name": "declarationAccepted",
+            "required": true,
+            "label": "Li e concordo com a Declaração de ciência e responsabilidades.",
+            "on-click-action": {
+              "name": "navigate",
+              "next": {
+                "type": "screen",
+                "name": "DECLARACAO_TEXTO"
+              },
+              "payload": {
+                "texto": "${data.declaracao_texto}",
+                "botao": "Concordo e enviar",
+                "aviso": "-",
+                "aviso_visivel": false
+              }
+            }
+          },
+          {
+            "type": "Footer",
+            "label": "${data.botao}",
+            "on-click-action": {
+              "name": "data_exchange",
+              "payload": {
+                "acao": "enviar",
+                "declarationAccepted": "${form.declarationAccepted}"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "DECLARACAO_TEXTO",
+      "title": "Declaração",
+      "data": {
+        "aviso": {
+          "type": "string",
+          "__example__": "Confira os campos destacados."
+        },
+        "aviso_visivel": {
+          "type": "boolean",
+          "__example__": false
+        },
+        "texto": {
+          "type": "string",
+          "__example__": "Declaração de ciência e responsabilidades — texto fictício."
+        },
+        "botao": {
+          "type": "string",
+          "__example__": "Concordo e enviar"
+        }
+      },
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "TextBody",
+            "text": "${data.aviso}",
+            "visible": "${data.aviso_visivel}",
+            "font-weight": "bold"
+          },
+          {
+            "type": "TextBody",
+            "text": "${data.texto}",
+            "markdown": true
+          },
+          {
+            "type": "TextCaption",
+            "text": "Para voltar sem enviar, toque na seta ←."
+          },
+          {
+            "type": "Footer",
+            "label": "${data.botao}",
+            "on-click-action": {
+              "name": "data_exchange",
+              "payload": {
+                "acao": "enviar",
+                "declarationAccepted": true
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "REAGENDAR",
+      "title": "Nova data",
+      "refresh_on_back": false,
+      "data": {
+        "aviso": {
+          "type": "string",
+          "__example__": "Confira os campos destacados."
+        },
+        "aviso_visivel": {
+          "type": "boolean",
+          "__example__": false
+        },
+        "meses": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              }
+            }
+          },
+          "__example__": [
+            {
+              "id": "2027-01",
+              "title": "Janeiro de 2027",
+              "description": ""
+            },
+            {
+              "id": "2027-02",
+              "title": "Fevereiro de 2027",
+              "description": ""
+            }
+          ]
+        },
+        "init_mes": {
+          "type": "string",
+          "__example__": "2027-01"
+        },
+        "calendario_visivel": {
+          "type": "boolean",
+          "__example__": true
+        },
+        "min_date": {
+          "type": "string",
+          "__example__": "2027-01-04"
+        },
+        "max_date": {
+          "type": "string",
+          "__example__": "2027-03-31"
+        },
+        "datas_indisponiveis": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "__example__": [
+            "2027-01-05"
+          ]
+        },
+        "init_schedule": {
+          "type": "string",
+          "__example__": "2027-01-12"
+        },
+        "mutiroes_texto": {
+          "type": "string",
+          "__example__": "Mutirão: 12/01 e 26/01"
+        },
+        "mutiroes_visivel": {
+          "type": "boolean",
+          "__example__": true
+        },
+        "locais": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              }
+            }
+          },
+          "__example__": [
+            {
+              "id": "occ-1",
+              "title": "UBS Centro",
+              "description": "08:00 · 12 vagas"
+            },
+            {
+              "id": "occ-2",
+              "title": "Ginásio Municipal",
+              "description": "13:00 · 20 vagas"
+            }
+          ]
+        },
+        "locais_visivel": {
+          "type": "boolean",
+          "__example__": false
+        },
+        "sem_vagas_visivel": {
+          "type": "boolean",
+          "__example__": false
+        },
+        "sem_vagas_texto": {
+          "type": "string",
+          "__example__": "No momento não há datas com vagas para todos os animais."
+        },
+        "contato_texto": {
+          "type": "string",
+          "__example__": "Contato: (00) 0000-0000 · bemestaranimal@exemplo.gov.br"
+        },
+        "botao": {
+          "type": "string",
+          "__example__": "Enviar solicitação"
+        }
+      },
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "TextBody",
+            "text": "${data.aviso}",
+            "visible": "${data.aviso_visivel}",
+            "font-weight": "bold"
+          },
+          {
+            "type": "TextHeading",
+            "text": "Escolha outra data"
+          },
+          {
+            "type": "Dropdown",
+            "name": "mes",
+            "label": "Ver outro mês",
+            "required": false,
+            "data-source": "${data.meses}",
+            "init-value": "${data.init_mes}",
+            "on-select-action": {
+              "name": "data_exchange",
+              "payload": {
+                "acao": "reagendar_mes",
+                "mes": "${form.mes}"
+              }
+            }
+          },
+          {
+            "type": "TextBody",
+            "text": "${data.sem_vagas_texto}",
+            "visible": "${data.sem_vagas_visivel}"
+          },
+          {
+            "type": "TextBody",
+            "text": "${data.contato_texto}",
+            "visible": "${data.sem_vagas_visivel}"
+          },
+          {
+            "type": "TextCaption",
+            "text": "${data.mutiroes_texto}",
+            "visible": "${data.mutiroes_visivel}"
+          },
+          {
+            "type": "CalendarPicker",
+            "name": "schedule",
+            "label": "Escolha a data",
+            "required": "${data.calendario_visivel}",
+            "visible": "${data.calendario_visivel}",
+            "min-date": "${data.min_date}",
+            "max-date": "${data.max_date}",
+            "unavailable-dates": "${data.datas_indisponiveis}",
+            "init-value": "${data.init_schedule}",
+            "on-select-action": {
+              "name": "data_exchange",
+              "payload": {
+                "acao": "reagendar_data",
+                "schedule": "${form.schedule}"
+              }
+            }
+          },
+          {
+            "type": "TextBody",
+            "text": "Escolha o local desta data:",
+            "visible": "${data.locais_visivel}"
+          },
+          {
+            "type": "RadioButtonsGroup",
+            "name": "scheduleOccurrenceKey",
+            "label": "Local",
+            "required": "${data.locais_visivel}",
+            "visible": "${data.locais_visivel}",
+            "data-source": "${data.locais}"
+          },
+          {
+            "type": "Footer",
+            "label": "${data.botao}",
+            "on-click-action": {
+              "name": "data_exchange",
+              "payload": {
+                "acao": "reagendar_continuar",
+                "schedule": "${form.schedule}",
+                "scheduleOccurrenceKey": "${form.scheduleOccurrenceKey}"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "CONCLUIDO",
+      "title": "Pronto",
+      "terminal": true,
+      "success": true,
+      "data": {
+        "protocolo": {
+          "type": "string",
+          "__example__": "000001/2027"
+        },
+        "protocolo_texto": {
+          "type": "string",
+          "__example__": "Protocolo oficial: 000001/2027"
+        }
+      },
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "TextHeading",
+            "text": "Recebemos sua solicitação!"
+          },
+          {
+            "type": "TextBody",
+            "text": "Ela está em análise."
+          },
+          {
+            "type": "TextBody",
+            "text": "${data.protocolo_texto}",
+            "font-weight": "bold"
+          },
+          {
+            "type": "Footer",
+            "label": "Concluir",
+            "on-click-action": {
+              "name": "complete",
+              "payload": {
+                "protocolo": "${data.protocolo}"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "INDISPONIVEL",
+      "title": "Proteção Animal",
+      "terminal": true,
+      "success": false,
+      "data": {
+        "mensagem": {
+          "type": "string",
+          "__example__": "No momento não há procedimentos disponíveis por aqui."
+        },
+        "contato_texto": {
+          "type": "string",
+          "__example__": "Contato: (00) 0000-0000 · bemestaranimal@exemplo.gov.br"
+        }
+      },
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "TextBody",
+            "text": "${data.mensagem}"
+          },
+          {
+            "type": "TextBody",
+            "text": "${data.contato_texto}"
+          },
+          {
+            "type": "Footer",
+            "label": "Fechar",
+            "on-click-action": {
+              "name": "complete",
+              "payload": {
+                "status": "indisponivel"
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

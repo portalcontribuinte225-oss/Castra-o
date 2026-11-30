@@ -2,7 +2,7 @@ import { DEFINED_BREED_TYPE } from "../../../../shared/breed-options-contract.js
 import { MAX_REQUEST_TYPES_PER_ANIMAL } from "../../../../shared/request-types-contract.js";
 import { FlowYesNo } from "./flow-contract.js";
 import { text } from "./flow-response.js";
-import { matchNeighborhood } from "./screen-tutor.js";
+import { matchNeighborhood } from "./flow-catalog.js";
 
 const SEX_OPTIONS = Object.freeze(["Macho", "Fêmea"]);
 const BREED_TYPES = Object.freeze([DEFINED_BREED_TYPE, "Indefinida"]);

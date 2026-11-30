@@ -1,15 +1,14 @@
 import { AnimalTutorship, isAnimalTutorship } from "../../../../shared/request-tutorship-contract.js";
 import { FlowScreen } from "./flow-contract.js";
-import { notice, screen, shownText } from "./flow-response.js";
+import { NEXT_BUTTON, notice, screen, shownText } from "./flow-response.js";
 
-export function renderStart({ catalog, progress }, message = "") {
+export function renderStart({ catalog }, message = "") {
   const name = catalog.municipality.name;
   return screen(FlowScreen.START, {
     intro: name ? `Prefeitura de ${name}. Em poucos passos você solicita o procedimento para o seu animal.`
       : "Em poucos passos você solicita o procedimento para o seu animal.",
-    init_tutorship: progress.tutorship || "",
     ...notice(message),
-    botao: "Continuar",
+    botao: NEXT_BUTTON,
   });
 }
 

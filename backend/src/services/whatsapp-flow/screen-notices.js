@@ -2,7 +2,7 @@ import { followUpContacts, isEmailAddress } from "../../../../shared/notificatio
 import { MOBILE_PHONE_MESSAGE, isMobilePhone, onlyPhoneDigits } from "../../../../shared/phone-contract.js";
 import { AnimalTutorship } from "../../../../shared/request-tutorship-contract.js";
 import { FlowScreen, NoticesAnswer } from "./flow-contract.js";
-import { fieldError, notice, screen, text } from "./flow-response.js";
+import { NEXT_BUTTON, fieldError, notice, screen, text } from "./flow-response.js";
 import { flowSessionPhone } from "./flow-session.js";
 
 const NO_CHANNEL_TEXT = "Este município ainda não envia avisos por celular e nenhum e-mail foi informado. Toque na seta ← e informe um e-mail, ou escolha Não precisa.";
@@ -11,17 +11,18 @@ const NO_PHONE_CHANNEL_TEXT = "Este município ainda não envia avisos por celul
 const withoutTutor = (progress) => progress.tutorship === AnimalTutorship.WITHOUT_TUTOR;
 
 export function renderNotices({ progress, session }, { message = "", errors = {} } = {}) {
-  const contacts = progress.contacts || {};
+  const semTutor = withoutTutor(progress);
+  const contacts = (semTutor ? progress.contacts : progress.tutor) || {};
   return screen(FlowScreen.NOTICES, {
     ...notice(message),
-    sem_tutor: withoutTutor(progress),
+    sem_tutor: semTutor,
     quer_avisos: progress.notify === NoticesAnswer.YES,
     init_notify: progress.notify || "",
-    init_contato_phone: contacts.phone || session.phone || "",
+    init_contato_phone: contacts.phone || (semTutor ? session.phone : ""),
     init_contato_email: contacts.email || "",
     err_contato_phone: fieldError(errors.phone),
     err_contato_email: fieldError(errors.email),
-    botao: "Continuar",
+    botao: NEXT_BUTTON,
   });
 }
 

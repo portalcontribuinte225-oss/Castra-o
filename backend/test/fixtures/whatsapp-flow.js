@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { readFileSync } from "node:fs";
 
 export const MUNICIPALITY_ID = "11111111-1111-4111-8111-111111111111";
 export const SESSION_PHONE = "11987654321";
@@ -109,23 +110,6 @@ export const agendaDay = (date, remaining, overrides = {}) => ({
   locationAddress: "Rua Exemplo, 1", addressUrl: "", slots: [{ time: "08:00", vacancies: 5, remaining }], ...overrides,
 });
 
-const AGENDA_KEYS = ["aviso","aviso_visivel","botao","calendario_visivel","contato_texto","datas_indisponiveis","init_mes","init_schedule","locais","locais_visivel","max_date","meses","min_date","mutiroes_texto","mutiroes_visivel","sem_vagas_texto","sem_vagas_visivel"];
-// The data each screen of the Flow declares (flow/flow_final.json): an answer must carry all of it, and nothing else.
-export const SCREEN_DATA_KEYS = Object.freeze({
-  INICIO: ["aviso","aviso_visivel","botao","init_tutorship","intro"],
-  TUTOR: ["aviso","aviso_visivel","bairro_lista_visivel","bairro_texto_visivel","bairros","botao","err_cep","err_cpf","err_email","err_phone","err_tutor","init_address","init_cep","init_city","init_cpf","init_email","init_neighborhood","init_neighborhood_texto","init_phone","init_state","init_tutor"],
-  AVISOS: ["aviso","aviso_visivel","botao","err_contato_email","err_contato_phone","init_contato_email","init_contato_phone","init_notify","quer_avisos","sem_tutor"],
-  ANIMAL: ["acoes","animais","aviso","aviso_visivel","bairro_lista_visivel","bairros","botao","especies","init_age","init_breedDescription","init_breedDescription_texto","init_breedType","init_coat","init_dewormed","init_food","init_illnessHistory","init_name","init_neighborhood","init_neighborhood_texto","init_requestTypeIds","init_sex","init_size","init_species","init_vaccinated","lista_texto","modo_form","portes","procedimentos","raca_lista_visivel","raca_texto_visivel","raca_visivel","racas","titulo_animal"],
-  AGENDA: AGENDA_KEYS,
-  FOTO: ["aviso","aviso_visivel","botao"],
-  DOCUMENTO: ["aviso","aviso_visivel","botao","doc_descricao","doc_erro","doc_id","doc_titulo","pode_pular"],
-  DOC_REVISAO: ["aviso","aviso_visivel","botao","documentos","enviados_texto","novo_doc_descricao","novo_doc_erro"],
-  DECLARACAO: ["aviso","aviso_visivel","botao","declaracao_texto","resumo"],
-  DECLARACAO_TEXTO: ["aviso","aviso_visivel","botao","texto"],
-  REAGENDAR: AGENDA_KEYS,
-  CONCLUIDO: ["protocolo","protocolo_texto"],
-  INDISPONIVEL: ["contato_texto","mensagem"],
-});
-
-// The forward routes the Flow allows (its routing_model); reloading the same screen is always allowed.
-export const FLOW_ROUTES = Object.freeze({"INICIO":["TUTOR","AVISOS","INDISPONIVEL"],"TUTOR":["AVISOS"],"AVISOS":["ANIMAL"],"ANIMAL":["AGENDA"],"AGENDA":["FOTO","INDISPONIVEL"],"FOTO":["DOCUMENTO","DECLARACAO"],"DOCUMENTO":["DOC_REVISAO"],"DOC_REVISAO":["DECLARACAO"],"DECLARACAO":["DECLARACAO_TEXTO","REAGENDAR","CONCLUIDO"],"DECLARACAO_TEXTO":["REAGENDAR","CONCLUIDO"],"REAGENDAR":["CONCLUIDO","INDISPONIVEL"],"CONCLUIDO":[],"INDISPONIVEL":[]});
+const flowDefinition = JSON.parse(readFileSync(new URL("../../../flow/flow_final.json", import.meta.url), "utf8"));
+export const FLOW_SCREEN_DATA = Object.fromEntries(flowDefinition.screens.map(({ id, data }) => [id, data]));
+export const FLOW_ROUTES = flowDefinition.routing_model;

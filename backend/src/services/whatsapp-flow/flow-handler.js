@@ -2,7 +2,9 @@ import { loadMunicipalityIdentity } from "../../repositories/municipality-identi
 import { FlowAction, FlowRequestAction, FlowScreen } from "./flow-contract.js";
 import { runInFlowSession } from "./flow-session.js";
 import { continueFromStart, renderStart, renderUnavailable } from "./screen-start.js";
-import { continueFromTutor, findTutorCep, renderTutor } from "./screen-tutor.js";
+import { continueFromTutor, renderTutor } from "./screen-tutor.js";
+import { continueFromContact, renderContact } from "./screen-contact.js";
+import { continueFromAddress, findAddressByCep, renderAddress, skipAddress } from "./screen-address.js";
 import { continueFromNotices, renderNotices } from "./screen-notices.js";
 import { changeAnimalProcedures, changeAnimalSpecies, chooseAnimalAction, renderAnimalStep, returnToAnimals, saveAnimal } from "./screen-animal.js";
 import { bookSchedule, changeScheduleDate, changeScheduleMonth, renderSchedule } from "./screen-schedule.js";
@@ -21,8 +23,11 @@ async function chooseSchedule(ctx, options, onBooked) {
 // What each screen's action does; each answers a screen (or { response, afterCommit } when it registers the request).
 const ACTIONS = Object.freeze({
   [FlowAction.START_CONTINUE]: (ctx) => continueFromStart(ctx, steps),
-  [FlowAction.TUTOR_FIND_CEP]: (ctx) => findTutorCep(ctx),
-  [FlowAction.TUTOR_CONTINUE]: (ctx) => continueFromTutor(ctx, steps),
+  [FlowAction.TUTOR_CONTINUE]: continueFromTutor,
+  [FlowAction.CONTACT_CONTINUE]: continueFromContact,
+  [FlowAction.ADDRESS_FIND_CEP]: findAddressByCep,
+  [FlowAction.ADDRESS_CONTINUE]: continueFromAddress,
+  [FlowAction.ADDRESS_SKIP]: skipAddress,
   [FlowAction.NOTICES_CONTINUE]: (ctx) => continueFromNotices(ctx, steps),
   [FlowAction.ANIMAL_PROCEDURES]: (ctx) => changeAnimalProcedures(ctx),
   [FlowAction.ANIMAL_SPECIES]: (ctx) => changeAnimalSpecies(ctx),
@@ -53,6 +58,8 @@ const BACK = Object.freeze({
 // Opening the Flow again goes on from the last screen answered.
 const RESUME = Object.freeze({
   [FlowScreen.TUTOR]: renderTutor,
+  [FlowScreen.CONTACT]: renderContact,
+  [FlowScreen.ADDRESS]: renderAddress,
   [FlowScreen.NOTICES]: renderNotices,
   [FlowScreen.ANIMAL]: renderAnimalStep,
   [FlowScreen.SCHEDULE]: (ctx) => renderSchedule(ctx),

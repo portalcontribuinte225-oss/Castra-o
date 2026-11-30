@@ -1,7 +1,7 @@
 import { ScheduleKind, displayScheduleDate, scheduleDate, scheduleLocalDate } from "../../../../shared/schedule-contract.js";
 import { FlowScreen } from "./flow-contract.js";
 import { flowOptions } from "./flow-catalog.js";
-import { notice, screen, shownText, text } from "./flow-response.js";
+import { NEXT_BUTTON, notice, screen, shownText, text } from "./flow-response.js";
 
 const MONTHS_OFFERED = 6;
 const MONTH_NAMES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
@@ -39,7 +39,7 @@ export function occurrencesOn(agenda, date, occurrenceKey = "") {
   return { options, picked };
 }
 
-export function renderAgenda(ctx, agenda, { screenName = FlowScreen.SCHEDULE, message = "", button = "Continuar" } = {}) {
+export function renderAgenda(ctx, agenda, { screenName = FlowScreen.SCHEDULE, message = "", button = NEXT_BUTTON } = {}) {
   const { catalog, progress } = ctx;
   const openDates = new Set(agenda.open.map((day) => scheduleDate(day.date)));
   const unavailable = [];
