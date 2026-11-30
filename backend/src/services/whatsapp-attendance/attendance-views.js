@@ -28,7 +28,8 @@ export function serviceWindow(lastInboundAt, now = new Date()) {
   return { expiresAt: expiresAt.toISOString(), open: expiresAt > now };
 }
 
-// The sector of an attendance as the cards show it; null is the triage queue. A sector no longer registered keeps its place.
+// The sector of an attendance as the cards show it; null is no sector (the triage queue while nobody took it). A sector no longer
+// registered keeps its place.
 function sectorView(actor, sectorId) {
   if (!sectorId) return null;
   const sector = actor.sectors.find((item) => item.id === sectorId);

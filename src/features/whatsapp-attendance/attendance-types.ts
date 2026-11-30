@@ -10,7 +10,7 @@ export interface AttendancePerson {
 }
 
 // What the person may do with one attendance, as the server answered it.
-export interface AttendanceAbilities {
+interface AttendanceAbilities {
   assign: boolean;
   transfer: boolean;
   close: boolean;
@@ -69,7 +69,7 @@ export interface DeskFilters {
   search: string;
 }
 
-export interface ServiceWindow {
+interface ServiceWindow {
   expiresAt: string | null;
   open: boolean;
 }
@@ -86,7 +86,7 @@ export interface AttendanceEvent {
   createdAt: string | null;
 }
 
-export interface LinkedRequest {
+interface LinkedRequest {
   id: string;
   protocol: string;
   status: string;

@@ -9,12 +9,9 @@ import { consumeStartMenus } from "../../repositories/whatsapp-start-replies.js"
 import { attendanceAbilities, transferTarget, visibilityScope } from "./attendance-access.js";
 import { notFound } from "./attendance-queries.js";
 import { confirmReading } from "./attendance-reading.js";
+import { httpError } from "../http-error.js";
 
 const UNIQUE_VIOLATION = "23505";
-
-function httpError(status, message) {
-  return Object.assign(new Error(message), { status });
-}
 
 // Without the permission the answer is "not allowed"; with it, the attendance is simply not in a state for the action any more
 // (somebody else acted first, for example).

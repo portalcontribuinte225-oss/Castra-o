@@ -20,7 +20,7 @@ function procedureNames(animal, catalog) {
 }
 
 // One screen, two modes: the form of one animal, or the list of the animals with what can be done with it.
-export function renderAnimal(ctx, { message = "" } = {}) {
+function renderAnimal(ctx, { message = "" } = {}) {
   const { catalog, progress } = ctx;
   const animals = progress.animals || [];
   const form = progress.form?.animal || blankAnimalForm();

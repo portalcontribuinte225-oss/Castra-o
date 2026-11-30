@@ -6,7 +6,7 @@ import { NEXT_BUTTON, notice, screen, shownText, text } from "./flow-response.js
 const MONTHS_OFFERED = 6;
 const MONTH_NAMES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 const MONTH_PATTERN = /^(\d{4})-(\d{2})$/;
-export const NO_VACANCY_TEXT = "No momento não há datas com vagas para todos os animais.";
+const NO_VACANCY_TEXT = "No momento não há datas com vagas para todos os animais.";
 
 const isoDay = (date) => date.toISOString().slice(0, 10);
 const addMonths = (month, count) => { const [year, value] = month.split("-").map(Number); const date = new Date(Date.UTC(year, value - 1 + count, 1)); return isoDay(date).slice(0, 7); };
@@ -16,10 +16,10 @@ const addDays = (date, count) => isoDay(new Date(Date.parse(`${date}T00:00:00Z`)
 const WINDOW_DAYS = 92;
 
 // The slot an occurrence offers to all the animals of the request: the first with room for all of them.
-export const slotForAll = (day, count) => (day.active === false ? null : (day.slots || []).find((slot) => slot.remaining >= count) || null);
+const slotForAll = (day, count) => (day.active === false ? null : (day.slots || []).find((slot) => slot.remaining >= count) || null);
 
 // The window of the agenda: from the chosen month (never before today) to the end of the second month after it, as on the site.
-export async function loadAgenda(ctx) {
+async function loadAgenda(ctx) {
   const { client, catalog, progress, deps } = ctx;
   const today = scheduleLocalDate(deps.now());
   const currentMonth = today.slice(0, 7);
@@ -33,13 +33,13 @@ export async function loadAgenda(ctx) {
 }
 
 // The occurrences of a date with room for all the animals, and the one the person picked (implicit when the date has only one).
-export function occurrencesOn(agenda, date, occurrenceKey = "") {
+function occurrencesOn(agenda, date, occurrenceKey = "") {
   const options = agenda.open.filter((day) => scheduleDate(day.date) === date);
   const picked = options.find((day) => occurrenceKey && day.occurrenceKey === occurrenceKey) || (options.length === 1 ? options[0] : null);
   return { options, picked };
 }
 
-export function renderAgenda(ctx, agenda, { screenName = FlowScreen.SCHEDULE, message = "", button = NEXT_BUTTON } = {}) {
+function renderAgenda(ctx, agenda, { screenName = FlowScreen.SCHEDULE, message = "", button = NEXT_BUTTON } = {}) {
   const { catalog, progress } = ctx;
   const openDates = new Set(agenda.open.map((day) => scheduleDate(day.date)));
   const unavailable = [];

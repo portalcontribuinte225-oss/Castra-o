@@ -14,8 +14,9 @@ import { isWhatsappReady } from "../whatsapp-credentials.js";
 import { getRuntimeConfig, postWhatsappServiceMessage } from "../whatsapp.js";
 import { openTriageAttendance } from "../whatsapp-attendance/attendance-inbound.js";
 import {
-  ATTENDANT_CONFIRMATION_TEXT, FLOW_UNAVAILABLE_TEXT, SERVICE_UNAVAILABLE_TEXT, startMenuContent, startMenuText, startPortalText, textMessageContent,
+  ATTENDANT_CONFIRMATION_TEXT, FLOW_UNAVAILABLE_TEXT, SERVICE_UNAVAILABLE_TEXT, startMenuContent, startMenuText, startPortalText,
 } from "./start-message.js";
+import { textMessageContent } from "../whatsapp-cloud-messages.js";
 import { readStartSettings } from "./start-settings.js";
 
 const SEND_RECOVERY_MS = 60_000;

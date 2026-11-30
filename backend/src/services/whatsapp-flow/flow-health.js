@@ -7,6 +7,7 @@ import { readStartSettings } from "../whatsapp-start/start-settings.js";
 import { FLOW_ENDPOINT_PATH, FLOW_PUBLISHED_STATUS } from "./flow-contract.js";
 import { deriveFlowPublicKey, readFlowCredentials } from "./flow-crypto.js";
 import { readFlow, readNumberPublicKey, readTokenApp, saveNumberPublicKey } from "./flow-meta.js";
+import { httpError } from "../http-error.js";
 
 // What the verification looks at, one line each on the screen.
 export const FlowHealthCheck = Object.freeze({
@@ -22,10 +23,6 @@ export const FlowHealthCheck = Object.freeze({
 });
 
 const SENDING_AVAILABLE = "AVAILABLE";
-
-function httpError(status, message) {
-  return Object.assign(new Error(message), { status });
-}
 
 function sameKey(first, second) {
   try {

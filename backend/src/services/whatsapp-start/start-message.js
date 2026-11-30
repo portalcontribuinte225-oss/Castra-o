@@ -30,10 +30,6 @@ export function startMenuContent(municipalityName) {
   };
 }
 
-export function textMessageContent(text) {
-  return { type: "text", text: { body: text, preview_url: false } };
-}
-
 export function startPortalText(option, { name, slug, publicUrl }) {
   if (!publicUrl) return "O portal da Proteção Animal está indisponível no momento. Tente de novo mais tarde.";
   switch (option) {

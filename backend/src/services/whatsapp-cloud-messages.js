@@ -10,7 +10,8 @@ const MEDIA_TIMEOUT_MS = 20000;
 export const MAX_RECEIVED_MEDIA_BYTES = 16 * 1024 * 1024;
 
 // The conversation key is the citizen's WhatsApp id: the international number, digits only.
-const recipient = (phone) => /^\d{8,15}$/.test(String(phone || "")) ? String(phone) : "";
+export const isWhatsappRecipient = (phone) => /^\d{8,15}$/.test(String(phone || ""));
+const recipient = (phone) => (isWhatsappRecipient(phone) ? String(phone) : "");
 
 function failure(result) {
   if (result.transportCode) return deliveryFailure(DeliveryStatus.FAILED, result.transportCode);
@@ -26,8 +27,13 @@ async function sendMessage(runtime, phone, content, options) {
   return result.ok ? { status: DeliveryStatus.SENT, wamid: result.wamid } : failure(result);
 }
 
+// A plain text message; a link in it stays text, without a preview.
+export function textMessageContent(text) {
+  return { type: "text", text: { body: text, preview_url: false } };
+}
+
 export function sendWhatsappText(runtime, phone, text, { fetchImpl } = {}) {
-  return sendMessage(runtime, phone, { type: "text", text: { body: text, preview_url: false } }, { fetchImpl, timeoutMs: TEXT_TIMEOUT_MS });
+  return sendMessage(runtime, phone, textMessageContent(text), { fetchImpl, timeoutMs: TEXT_TIMEOUT_MS });
 }
 
 // `kind` is the WhatsApp message type of the file (image or document); a document keeps its file name.

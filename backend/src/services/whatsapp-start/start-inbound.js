@@ -4,18 +4,18 @@ import {
   consumeStartMenus, enqueueStartReply, findCurrentStartMenu, hasPendingProcedureReply, hasRecentStartReply,
 } from "../../repositories/whatsapp-start-replies.js";
 import { attachInboundToAttendance, openTriageAttendance, PASSIVE_MESSAGE_TYPES } from "../whatsapp-attendance/attendance-inbound.js";
+import { isWhatsappRecipient } from "../whatsapp-cloud-messages.js";
 import { readStartSettings } from "./start-settings.js";
 
 const START_OPTIONS = new Set(Object.values(WhatsappStartOption));
 const MENU_IN_FLIGHT = new Set([WhatsappStartReplyState.PENDING, WhatsappStartReplyState.SENDING]);
 const UNAVAILABLE_NOTICE_INTERVAL_MS = 24 * 3_600_000;
-const SENDABLE_PHONE = /^\d{8,15}$/;
 
 // An inactive municipality answers only that the service is unavailable, at most once a day per contact.
 async function noticeUnavailableService(client, scope) {
   const kind = WhatsappStartNotice.SERVICE_UNAVAILABLE;
   const since = new Date(scope.now.getTime() - UNAVAILABLE_NOTICE_INTERVAL_MS);
-  if (!SENDABLE_PHONE.test(scope.phone) || await hasRecentStartReply(client, { ...scope, kind, since })) return null;
+  if (!isWhatsappRecipient(scope.phone) || await hasRecentStartReply(client, { ...scope, kind, since })) return null;
   await enqueueStartReply(client, { ...scope, kind });
   return kind;
 }
@@ -38,7 +38,7 @@ export async function routeWhatsappInboundMessage(client, inbound, { start, acti
     if (!listReply) await openTriageAttendance(client, inbound);
     return null;
   }
-  if (!SENDABLE_PHONE.test(phone)) return null;
+  if (!isWhatsappRecipient(phone)) return null;
   // A form being prepared answers in a moment; an unfinished form sent earlier does not stop the menu, so the person can still ask
   // for a new form or for an attendant.
   if (await hasPendingProcedureReply(client, scope)) return null;

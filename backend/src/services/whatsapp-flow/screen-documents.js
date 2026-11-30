@@ -23,7 +23,7 @@ export function renderPhoto(_ctx, { message = "", button = NEXT_BUTTON } = {}) {
   return screen(FlowScreen.PHOTO, { ...notice(message), botao: button });
 }
 
-export function renderDocument(ctx, definition, { message = "", error = "", button = NEXT_BUTTON } = {}) {
+function renderDocument(ctx, definition, { message = "", error = "", button = NEXT_BUTTON } = {}) {
   const definitions = documentDefinitions(ctx.catalog, ctx.progress);
   ctx.progress.currentDocId = definition.id;
   const position = definitions.findIndex((item) => item.id === definition.id) + 1;
@@ -54,7 +54,7 @@ export function renderDocumentReview(ctx, { message = "", error = "", button = N
 
 // The next step after the documents answered so far: the first pending one, or the review of them all. From the photo (which leads only
 // to a document or to the declaration) nothing pending goes straight to the declaration.
-export function nextDocumentStep(ctx, { renderDeclaration }, { fromPhoto = false } = {}) {
+function nextDocumentStep(ctx, { renderDeclaration }, { fromPhoto = false } = {}) {
   const definitions = documentDefinitions(ctx.catalog, ctx.progress);
   const pending = definitions.length ? pendingDocument(definitions, ctx.progress) : null;
   if (pending) return renderDocument(ctx, pending);

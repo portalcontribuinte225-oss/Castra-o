@@ -1,14 +1,11 @@
 import { CredentialIssue, WHATSAPP_TOKEN_VARIABLE_PATTERN } from "../../../shared/server-credential-contract.js";
 import { isWhatsappNumberTaken } from "../repositories/whatsapp-events.js";
+import { httpError } from "./http-error.js";
 import { readServerCredential } from "./server-credentials.js";
 import { readStartSettings } from "./whatsapp-start/start-settings.js";
 
 const ID_PATTERN = /^\d{5,30}$/;
 const TOKEN_PATTERN = /^[^\s\u0000-\u001f\u007f]{1,1000}$/;
-
-function fail(message, status = 400) {
-  return Object.assign(new Error(message), { status });
-}
 
 function pick(next, current) {
   return String(next === undefined ? current ?? "" : next).trim();
@@ -45,24 +42,24 @@ export function prepareWhatsappCredentials(current = {}, input = {}, env = proce
   const phoneNumberId = pick(input.phoneNumberId, current.phoneNumberId);
   const wabaId = pick(input.wabaId, current.wabaId);
   const tokenVariable = pick(input.tokenVariable, current.tokenVariable);
-  if (phoneNumberId && !ID_PATTERN.test(phoneNumberId)) throw fail("O ID do número de telefone deve conter apenas dígitos.");
-  if (wabaId && !ID_PATTERN.test(wabaId)) throw fail("O ID da conta do WhatsApp Business deve conter apenas dígitos.");
+  if (phoneNumberId && !ID_PATTERN.test(phoneNumberId)) throw httpError(400, "O ID do número de telefone deve conter apenas dígitos.");
+  if (wabaId && !ID_PATTERN.test(wabaId)) throw httpError(400, "O ID da conta do WhatsApp Business deve conter apenas dígitos.");
   if (input.tokenVariable !== undefined && tokenVariable && readWhatsappToken(tokenVariable, env).issue) {
-    throw fail("Escolha uma das variáveis do WhatsApp cadastradas no servidor.");
+    throw httpError(400, "Escolha uma das variáveis do WhatsApp cadastradas no servidor.");
   }
   const selectedStart = input.start === undefined ? current.start : input.start;
   const start = readStartSettings(selectedStart);
-  if (input.start != null && !start) throw fail("Não foi possível ler as configurações do START.");
-  if (input.start?.flowId && !start.flowId) throw fail("O ID do Flow deve conter apenas dígitos.");
+  if (input.start != null && !start) throw httpError(400, "Não foi possível ler as configurações do START.");
+  if (input.start?.flowId && !start.flowId) throw httpError(400, "O ID do Flow deve conter apenas dígitos.");
   const ready = phoneNumberId && wabaId && tokenVariable;
-  if (input.start != null && !ready) throw fail("Configure o número, a conta e o token do WhatsApp para habilitar o START.");
+  if (input.start != null && !ready) throw httpError(400, "Configure o número, a conta e o token do WhatsApp para habilitar o START.");
   return { provider: "cloud_api", phoneNumberId, wabaId, tokenVariable, ...(ready && start ? { start } : {}) };
 }
 
 // Each number belongs to one municipality: the webhook finds the municipality of a message by it. Which one holds it is not told.
 export async function assertWhatsappNumberFree(database, municipalityId, phoneNumberId) {
   if (phoneNumberId && await isWhatsappNumberTaken(database, { municipalityId, phoneNumberId })) {
-    throw fail("Este número já está ligado a outro município.", 409);
+    throw httpError(409, "Este número já está ligado a outro município.");
   }
 }
 

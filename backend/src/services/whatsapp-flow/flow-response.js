@@ -4,8 +4,8 @@ import { FlowScreen, MAX_FIELD_ERROR } from "./flow-contract.js";
 const HIDDEN_TEXT = "-";
 
 export const NEXT_BUTTON = "Próximo";
-export const RETRY_NOTICE = "Não conseguimos carregar agora. Toque em Tentar novamente.";
-export const RETRY_BUTTON = "Tentar novamente";
+const RETRY_NOTICE = "Não conseguimos carregar agora. Toque em Tentar novamente.";
+const RETRY_BUTTON = "Tentar novamente";
 const FLOW_SCREENS = new Set(Object.values(FlowScreen));
 const ERROR_TYPES = new Set(["Error", "TypeError", "ReferenceError", "RangeError", "SyntaxError", "AbortError", "TimeoutError"]);
 

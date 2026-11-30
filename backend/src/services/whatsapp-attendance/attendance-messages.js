@@ -18,12 +18,9 @@ import { attendanceAbilities } from "./attendance-access.js";
 import { readAttendanceAttachment } from "./attendance-attachments.js";
 import { loadVisibleAttendance } from "./attendance-queries.js";
 import { messageView, serviceWindow } from "./attendance-views.js";
+import { httpError } from "../http-error.js";
 
 const UNIQUE_VIOLATION = "23505";
-
-function httpError(status, message) {
-  return Object.assign(new Error(message), { status });
-}
 
 // The attendance the person answers, with the number of the municipality. Only the person responsible answers, and only free
 // text needs the service window open: that rule is the server's, counted from the citizen's last message.

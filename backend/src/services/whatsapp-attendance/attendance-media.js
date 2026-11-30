@@ -5,6 +5,7 @@ import { findMessage } from "../../repositories/whatsapp-messages.js";
 import { getMunicipalityWhatsappConfig, getRuntimeConfig } from "../whatsapp.js";
 import { fetchWhatsappMedia } from "../whatsapp-cloud-messages.js";
 import { visibilityScope } from "./attendance-access.js";
+import { httpError } from "../http-error.js";
 
 // Files the browser may open in the page. Anything else is downloaded as plain bytes, so a file sent by a citizen can never run as a
 // page of the system.
@@ -12,10 +13,6 @@ const INLINE_TYPES = new Set([
   "image/jpeg", "image/png", "image/webp", "application/pdf",
   "audio/ogg", "audio/mpeg", "audio/aac", "audio/mp4", "audio/amr", "video/mp4", "video/3gpp",
 ]);
-
-function httpError(status, message) {
-  return Object.assign(new Error(message), { status });
-}
 
 function downloadName(message) {
   const name = String(message.filename || "").replace(/[^\w.\- ]/g, "").trim().slice(0, 120);

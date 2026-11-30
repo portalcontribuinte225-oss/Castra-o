@@ -1,10 +1,7 @@
 import { FLOW_PUBLISHED_STATUS } from "../whatsapp-flow/flow-contract.js";
 import { isWhatsappReady } from "../whatsapp-credentials.js";
 import { getRuntimeConfig, GRAPH_API_BASE } from "../whatsapp.js";
-
-function configError(message, status = 400) {
-  return Object.assign(new Error(message), { status });
-}
+import { httpError } from "../http-error.js";
 
 // Only the cursor is reused. Graph pagination URLs can include the access token.
 async function findAccountAsset({ wabaId, accessToken }, { edge, fields, id, fetchImpl, signal }) {
@@ -34,7 +31,7 @@ export async function verifyStartFlowBinding(config, previous, { fetchImpl = glo
     && previous.tokenVariable === config.tokenVariable) return;
 
   const runtime = getRuntimeConfig(config);
-  if (!isWhatsappReady(runtime)) throw configError("O token configurado para o START está indisponível.");
+  if (!isWhatsappReady(runtime)) throw httpError(400, "O token configurado para o START está indisponível.");
   const signal = AbortSignal.timeout(5000);
   let phone;
   let flow;
@@ -44,8 +41,8 @@ export async function verifyStartFlowBinding(config, previous, { fetchImpl = glo
       findAccountAsset(runtime, { edge: "flows", fields: "id,status", id: config.start.flowId, fetchImpl, signal }),
     ]);
   } catch {
-    throw configError("Não foi possível verificar o número e o Flow na conta da Meta.", 502);
+    throw httpError(502, "Não foi possível verificar o número e o Flow na conta da Meta.");
   }
-  if (!phone || !flow) throw configError("O número remetente e o Flow precisam pertencer à conta do WhatsApp Business do município.");
-  if (flow.status !== FLOW_PUBLISHED_STATUS) throw configError("Publique o Flow na Meta antes de ligar o START.");
+  if (!phone || !flow) throw httpError(400, "O número remetente e o Flow precisam pertencer à conta do WhatsApp Business do município.");
+  if (flow.status !== FLOW_PUBLISHED_STATUS) throw httpError(400, "Publique o Flow na Meta antes de ligar o START.");
 }
