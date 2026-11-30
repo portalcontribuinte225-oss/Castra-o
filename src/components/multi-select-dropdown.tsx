@@ -14,12 +14,16 @@ interface MultiSelectDropdownProps {
   invalid?: boolean;
   errorText?: string;
   emptyText: string;
+  // What the closed field shows instead of the chosen labels, such as "Situação (2)".
+  summary?: string;
+  // Offers "Limpar" at the top of the open list while something is chosen.
+  onClear?: () => void;
 }
 
 // A field that shows what was chosen, separated by commas, and opens a list floating over what comes below: one checkbox per item
 // with its detail on the right, and a search field when the list is long. Escape, a click outside or the field itself closes it.
 // The ids come back in the order they were chosen.
-export function MultiSelectDropdown({ label, placeholder, items, selectedIds, onChange, invalid = false, errorText = "", emptyText }: MultiSelectDropdownProps) {
+export function MultiSelectDropdown({ label, placeholder, items, selectedIds, onChange, invalid = false, errorText = "", emptyText, summary, onClear }: MultiSelectDropdownProps) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -47,7 +51,7 @@ export function MultiSelectDropdown({ label, placeholder, items, selectedIds, on
   }, [open]);
 
   if (items.length === 0) return <p className="scroll-checklist-empty" role="status">{emptyText}</p>;
-  const chosen = selectedIds.map((id) => items.find((item) => item.id === id)?.label).filter(Boolean).join(", ");
+  const chosen = summary ?? selectedIds.map((id) => items.find((item) => item.id === id)?.label).filter(Boolean).join(", ");
 
   return (
     <div className={`multi-select${invalid ? " is-invalid" : ""}`} ref={rootRef}>
@@ -64,7 +68,7 @@ export function MultiSelectDropdown({ label, placeholder, items, selectedIds, on
           <span className={chosen ? "multi-select-value" : "multi-select-value is-placeholder"}>{chosen || placeholder}</span>
           <ChevronDown size={16} aria-hidden="true" className={open ? "is-open" : ""} />
         </button>
-        {open && <MultiSelectPanel id={panelId} label={label} items={items} selectedIds={selectedIds} onChange={onChange} />}
+        {open && <MultiSelectPanel id={panelId} label={label} items={items} selectedIds={selectedIds} onChange={onChange} onClear={onClear} />}
       </div>
       {invalid && errorText && <small className="field-error-message">{errorText}</small>}
     </div>
@@ -77,15 +81,19 @@ interface MultiSelectPanelProps {
   items: ChecklistItem[];
   selectedIds: string[];
   onChange: (ids: string[]) => void;
+  onClear?: () => void;
 }
 
 // The open list: a search field when the list is long, then one checkbox per item with its detail on the right. The search
 // starts empty each time the list opens.
-export function MultiSelectPanel({ id, label, items, selectedIds, onChange }: MultiSelectPanelProps) {
+export function MultiSelectPanel({ id, label, items, selectedIds, onChange, onClear }: MultiSelectPanelProps) {
   const [query, setQuery] = useState("");
   const visible = filterChecklistGroups([{ id: "items", items }], query)[0]?.items || [];
   return (
     <div className="multi-select-panel" id={id}>
+      {onClear && selectedIds.length > 0 && (
+        <button type="button" className="multi-select-clear" onClick={onClear}>Limpar</button>
+      )}
       {items.length > CHECKLIST_SEARCH_THRESHOLD && (
         <input
           className="scroll-checklist-search"
@@ -98,7 +106,7 @@ export function MultiSelectPanel({ id, label, items, selectedIds, onChange }: Mu
       )}
       {visible.length === 0 && <p className="scroll-checklist-empty" role="status">Nada encontrado para a busca.</p>}
       {visible.map((item) => (
-        <label className="multi-select-row" key={item.id}>
+        <label className={`multi-select-row${item.divided ? " is-divided" : ""}`} key={item.id}>
           <input type="checkbox" checked={selectedIds.includes(item.id)} onChange={() => onChange(toggleSelection(selectedIds, item.id))} />
           <span>{item.label}</span>
           {item.detail && <small>{item.detail}</small>}

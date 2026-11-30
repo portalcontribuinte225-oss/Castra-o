@@ -1,0 +1,149 @@
+import { useCallback, useState } from "react";
+import { MessageCircle } from "lucide-react";
+import { AttendanceStatus } from "../../../shared/whatsapp-attendance-contract.js";
+import { api } from "../../api";
+import type { ToastNotice } from "../../components/toast-container";
+import { EmptyState } from "../../components/ui";
+import { useMediaQuery } from "../../components/use-media-query";
+import type { AnyRecord } from "../../types";
+import type { CardAction } from "./attendance-card";
+import { CloseAttendanceDialog, PreviewAttendanceDialog, TransferAttendanceDialog } from "./attendance-dialogs";
+import { AttendanceList } from "./attendance-list";
+import type { AttendanceAction, AttendanceCard, HiddenAttendance } from "./attendance-types";
+import { AttendanceWorkspace } from "./attendance-workspace";
+import { useAttendanceDesk } from "./use-attendance-desk";
+
+// Up to this width the list and the chat take turns; from the next one the details sit beside the chat.
+const COMPACT_QUERY = "(max-width: 900px)";
+const WIDE_QUERY = "(min-width: 1280px)";
+
+const ACTION_DONE: Record<AttendanceAction, string> = {
+  read: "",
+  assign: "Atendimento assumido.",
+  transfer: "Atendimento transferido.",
+  close: "Atendimento encerrado.",
+  reopen: "Atendimento reaberto.",
+};
+
+type Dialog = { kind: "transfer" | "close" | "preview"; card: AttendanceCard } | null;
+
+interface DeskProps {
+  municipalityId: string;
+  userId: string;
+  showToast: (notice: ToastNotice) => void;
+  openRequest?: (request: AnyRecord) => void;
+}
+
+function AttendanceDesk({ municipalityId, userId, showToast, openRequest }: DeskProps) {
+  const desk = useAttendanceDesk(municipalityId);
+  const compact = useMediaQuery(COMPACT_QUERY);
+  const wide = useMediaQuery(WIDE_QUERY);
+  const [selectedId, setSelectedId] = useState("");
+  const [showChat, setShowChat] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(wide);
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [dialog, setDialog] = useState<Dialog>(null);
+  const [busyId, setBusyId] = useState("");
+  const [refreshToken, setRefreshToken] = useState(0);
+  const { applyCard } = desk;
+
+  const onCardChange = useCallback((card: AttendanceCard | HiddenAttendance) => {
+    applyCard(card);
+    if ("visible" in card) setSelectedId((current) => (current === card.id ? "" : current));
+  }, [applyCard]);
+
+  function openChat(id: string) {
+    setSelectedId(id);
+    setShowChat(true);
+  }
+
+  async function run(card: AttendanceCard, action: AttendanceAction, body: Record<string, unknown> = {}) {
+    setBusyId(card.id);
+    try {
+      const result = await api.runWhatsappAttendanceAction(municipalityId, card.id, action, body);
+      onCardChange(result);
+      setDialog(null);
+      if (ACTION_DONE[action]) showToast({ title: ACTION_DONE[action], tone: "success" });
+      if (action === "assign") openChat(card.id);
+      if (card.id === selectedId) setRefreshToken((value) => value + 1);
+    } catch (error) {
+      showToast({ title: error instanceof Error && error.message ? error.message : "Não foi possível concluir a ação.", tone: "warning" });
+      void desk.refresh();
+    } finally {
+      setBusyId("");
+    }
+  }
+
+  // A closed attendance or one's own opens in the chat; anything else opens only for a look, without taking it.
+  function open(card: AttendanceCard) {
+    if (card.status === AttendanceStatus.CLOSED || card.assignee?.id === userId) openChat(card.id);
+    else setDialog({ kind: "preview", card });
+  }
+
+  function act(action: CardAction, card: AttendanceCard) {
+    if (action === "assign") void run(card, "assign");
+    else setDialog({ kind: action, card });
+  }
+
+  async function openProcess(requestId: string) {
+    try {
+      openRequest?.(await api.getRequest(requestId));
+    } catch {
+      showToast({ title: "Não foi possível abrir o processo.", tone: "warning" });
+    }
+  }
+
+  const sectors = desk.meta?.sectors ?? [];
+  const people = desk.meta?.transferAssignees ?? [];
+  const listVisible = !compact || !showChat || !selectedId;
+  const chatVisible = !compact || (showChat && Boolean(selectedId));
+  return (
+    <div className={`attendance-desk${wide && detailsOpen && selectedId ? " has-details" : ""}${compact ? " is-compact" : ""}`}>
+      {listVisible && <AttendanceList desk={desk} selectedId={selectedId} busyId={busyId} onOpen={open} onAction={act} />}
+      {chatVisible && (selectedId ? (
+        <AttendanceWorkspace
+          key={selectedId}
+          municipalityId={municipalityId}
+          attendanceId={selectedId}
+          refreshToken={refreshToken}
+          draft={drafts[selectedId] || ""}
+          onDraft={(text) => setDrafts((current) => ({ ...current, [selectedId]: text }))}
+          inlineDetails={wide}
+          detailsOpen={detailsOpen}
+          onToggleDetails={setDetailsOpen}
+          busy={busyId === selectedId}
+          onBack={compact ? () => setShowChat(false) : undefined}
+          onCardChange={onCardChange}
+          onReopen={(card) => void run(card, "reopen")}
+          onOpenRequest={(requestId) => void openProcess(requestId)}
+          showToast={showToast}
+        />
+      ) : (
+        <section className="attendance-region tw:place-content-center tw:p-6">
+          <EmptyState title="Nenhuma conversa aberta" text="Escolha um atendimento na lista. Os que não são seus abrem só para pré-visualizar." />
+        </section>
+      ))}
+      {dialog?.kind === "transfer" && (
+        <TransferAttendanceDialog card={dialog.card} sectors={sectors} people={people} busy={busyId === dialog.card.id}
+          onClose={() => setDialog(null)} onConfirm={(target) => void run(dialog.card, "transfer", target)} />
+      )}
+      {dialog?.kind === "close" && (
+        <CloseAttendanceDialog card={dialog.card} busy={busyId === dialog.card.id} onClose={() => setDialog(null)} onConfirm={() => void run(dialog.card, "close")} />
+      )}
+      {dialog?.kind === "preview" && <PreviewAttendanceDialog municipalityId={municipalityId} card={dialog.card} onClose={() => setDialog(null)} />}
+    </div>
+  );
+}
+
+// The WhatsApp service desk of the municipality chosen in the system.
+export function WhatsappAttendanceView({ selectedMunicipalityId, currentUser, showToast, openRequest }: AnyRecord) {
+  if (!selectedMunicipalityId) {
+    return (
+      <div className="tw:grid tw:place-items-center tw:gap-2 tw:p-8">
+        <MessageCircle size={28} aria-hidden="true" className="tw:text-ui-muted" />
+        <EmptyState title="Escolha um município" text="Selecione um município no topo da página para abrir a central de atendimento." />
+      </div>
+    );
+  }
+  return <AttendanceDesk key={selectedMunicipalityId} municipalityId={selectedMunicipalityId} userId={String(currentUser?.id || "")} showToast={showToast} openRequest={openRequest} />;
+}

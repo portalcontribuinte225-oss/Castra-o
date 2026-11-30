@@ -2,7 +2,7 @@ import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useStat
 import { api } from "./api";
 import {
   Activity, BarChart3, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Download, HeartHandshake,
-  KeyRound, LayoutDashboard, ListChecks, LogOut, MapPin, Menu, Plus, ClipboardList, Search, Settings, ShieldCheck, X,
+  KeyRound, LayoutDashboard, ListChecks, LogOut, MapPin, Menu, MessageCircle, Plus, ClipboardList, Search, Settings, ShieldCheck, X,
 } from "lucide-react";
 import "./styles.css";
 import type { AnyRecord } from "./types";
@@ -41,6 +41,7 @@ import { StaffNotificationBell } from "./features/staff-notifications/staff-noti
 import { SidebarMunicipalityBrand } from "./components/sidebar-municipality-brand";
 import { REQUESTS_MENU_ITEM } from "../shared/staff-notifications-contract.js";
 import { ATTENDANCE_PERMISSIONS, ATTENDANCE_PERMISSION_FIELD, attendancePermissionLabels, toggleAttendancePermission } from "../shared/whatsapp-attendance-contract.js";
+import { canOpenAttendanceDesk } from "./features/whatsapp-attendance/attendance-format";
 import { ACCESS_REQUEST_SOURCE, getEmptyListMessage, isRequestFiltersEmpty } from "./features/request-filters/request-filters";
 import type { RequestListFilters } from "./features/request-filters/request-filters";
 import { RequestFiltersDrawer } from "./features/request-filters/request-filters-drawer";
@@ -96,6 +97,8 @@ import { canManagePublicAnimalFlows } from "./features/animal-services/animal-fl
 
 const AdoptionView = lazy(() => import("./features/adoption/adoption-view")
   .then(({ AdoptionView }) => ({ default: AdoptionView })));
+const WhatsappAttendanceView = lazy(() => import("./features/whatsapp-attendance/whatsapp-attendance-view")
+  .then(({ WhatsappAttendanceView }) => ({ default: WhatsappAttendanceView })));
 // The dashboard and its chart library load only when someone opens it, so the public form does not carry them.
 const DashboardView = lazy(() => import("./features/dashboard/dashboard-view").then((module) => ({ default: module.DashboardView })));
 
@@ -125,6 +128,12 @@ const settingsNavButtonClassName = [
   "tw:bg-transparent tw:py-2 tw:pr-2 tw:pl-2 tw:text-left tw:font-medium tw:text-ui-text tw:hover:bg-card-page tw:aria-[current=page]:border-l-ui-accent",
 ].join(" ");
 const settingsNavLabelClassName = "tw:min-w-0 tw:flex-1 tw:leading-snug tw:[overflow-wrap:anywhere]";
+const sidebarItemClassName = [
+  "tw:w-full tw:justify-start tw:gap-2 tw:border-transparent tw:bg-transparent tw:text-left tw:font-medium tw:text-ui-text tw:hover:bg-card-page",
+  "tw:data-[selected=true]:border-ui-accent tw:data-[selected=true]:bg-ui-accent-soft tw:data-[selected=true]:font-semibold tw:data-[selected=true]:text-ui-accent-strong",
+].join(" ");
+// The WhatsApp service desk has its own entry above the account card, outside the main menu.
+const ATTENDANCE_DESK_VIEW = "whatsapp";
 
 const environmentConfigTabs: ConfigTabItem[] = [
   { id: "agenda", label: "Agenda" },
@@ -588,6 +597,12 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
     setMobileOpen(false);
   }
 
+  // Opens a request in its process, from the notices of the team or from the WhatsApp desk.
+  function openWorkspaceRequest(request: AnyRecord) {
+    setNotificationRequest(recordWorkspaceRequest(request));
+    navigateWorkspace(REQUESTS_MENU_ITEM);
+  }
+
   function handleGlobalMunicipalityFilter(id) {
     setGlobalMunicipalityFilterId(id);
     if (id) {
@@ -621,6 +636,7 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
   const visibleMenu = canUsePermissions
     ? menu.filter((item) => currentPermissionGroup.allowedMenuItems?.includes(item.id))
     : menu;
+  const canUseAttendanceDesk = canOpenAttendanceDesk(currentUser, currentPermissionGroup || null);
   const visibleEnvironmentTabs = filterVisibleConfigTabs(environmentConfigTabs, currentUser, canUsePermissions, currentPermissionGroup);
   const visibleIntegrationsTabs = filterVisibleConfigTabs(integrationsConfigTabs, currentUser, canUsePermissions, currentPermissionGroup);
   const visibleConfigSidebarItems = configSidebarItems
@@ -659,9 +675,14 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
     dashboard: DashboardView,
     relatorios: ReportsView,
     config: ConfigView,
+    [ATTENDANCE_DESK_VIEW]: WhatsappAttendanceView,
   }[active];
 
   const pageHeadings: Record<string, { title: string; subtitle: string }> = {
+    [ATTENDANCE_DESK_VIEW]: {
+      title: "Atendimento WhatsApp",
+      subtitle: "Converse com os cidadãos e organize a fila de atendimento.",
+    },
     admin: {
       title: "Solicita\u00e7\u00f5es",
       subtitle: "Acompanhe triagem, agenda e atendimento.",
@@ -739,7 +760,7 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
               <React.Fragment key={item.id}>
                 <Button
                   variant="custom"
-                  className="tw:w-full tw:justify-start tw:gap-2 tw:border-transparent tw:bg-transparent tw:text-left tw:font-medium tw:text-ui-text tw:hover:bg-card-page tw:data-[selected=true]:border-ui-accent tw:data-[selected=true]:bg-ui-accent-soft tw:data-[selected=true]:font-semibold tw:data-[selected=true]:text-ui-accent-strong"
+                  className={sidebarItemClassName}
                   data-selected={!settingsExpanded && active === item.id}
                   title={sidebarIsCollapsed ? item.label : undefined}
                   aria-label={sidebarIsCollapsed ? item.label : undefined}
@@ -819,6 +840,23 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
           })}
         </nav>
 
+        {canUseAttendanceDesk && (
+          <div className="tw:grid">
+            <Button
+              variant="custom"
+              className={sidebarItemClassName}
+              data-selected={active === ATTENDANCE_DESK_VIEW}
+              title={sidebarIsCollapsed ? "Atendimento WhatsApp" : undefined}
+              aria-label={sidebarIsCollapsed ? "Atendimento WhatsApp" : undefined}
+              aria-current={active === ATTENDANCE_DESK_VIEW ? "page" : undefined}
+              onClick={() => navigateWorkspace(ATTENDANCE_DESK_VIEW)}
+            >
+              <MessageCircle size={18} aria-hidden="true" className="tw:shrink-0" />
+              <span className="tw:min-w-0 tw:flex-1 tw:truncate">Atendimento WhatsApp</span>
+            </Button>
+          </div>
+        )}
+
         <div className="sidebar-footer">
           {userMenuOpen && (
             <>
@@ -892,10 +930,7 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
               <StaffNotificationBell
                 key={activeMunicipalityId}
                 municipalityId={activeMunicipalityId}
-                onOpenRequest={(request) => {
-                  setNotificationRequest(recordWorkspaceRequest(request));
-                  navigateWorkspace(REQUESTS_MENU_ITEM);
-                }}
+                onOpenRequest={openWorkspaceRequest}
               />
             )}
           </div>
@@ -951,6 +986,7 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
             integrationsTabs={visibleIntegrationsTabs}
             globalSearch={globalSearch}
             selectedMunicipalityId={activeMunicipalityId}
+            openRequest={openWorkspaceRequest}
             onConsultAnimal={(query: AnyRecord) => api.consultAnimalByMicrochip(query)}
             onGenerateProntuario={(history: AnyRecord) => downloadAnimalRecordPdf({ history, municipality: municipalities.find((item) => item.id === (history?.animal?.municipality_id || activeMunicipalityId)) || null })}
           />

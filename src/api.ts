@@ -8,11 +8,15 @@ import type { MessageQuotaInput, MessageQuotaStatus } from "./features/message-c
 import type { WhatsappTemplateList } from "./features/whatsapp-integration/whatsapp-integration-types";
 import type { EmailSettings } from "./features/email/email-integration-types";
 import type { OpenStaffNotification, StaffNotificationPage } from "./features/staff-notifications/staff-notification-types";
+import type {
+  AttendanceAction, AttendanceAttachment, AttendanceCard, AttendanceDetails, AttendanceMessage, DeskPage, HiddenAttendance, MessagePage,
+} from "./features/whatsapp-attendance/attendance-types";
 import type { ProcessHistoryEvent } from "./features/process-modal/process-history";
 import type { RequestDocumentStage } from "../shared/document-reuse-contract.js";
 import type { AnyRecord } from "./types";
 
 const BASE = import.meta.env.VITE_API_URL || "/api";
+const ATTENDANCES_PATH = "/whatsapp/attendances";
 const TUTOR_PROFILE_PATH = "/auth/tutor/profile";
 
 export interface DocumentReplacementResult {
@@ -280,4 +284,31 @@ export const api = {
   syncWhatsappTemplates: (municipalityId: string): Promise<WhatsappTemplateList> => request("POST", "/whatsapp/templates/sync", { municipalityId }),
   setWhatsappTemplateActive: (municipalityId: string, body: { name: string; language: string; active: boolean }): Promise<WhatsappTemplateList> => request("PUT", "/whatsapp/templates/active", { ...body, municipalityId }),
   setWhatsappTemplateLink: (municipalityId: string, body: { name: string; language: string; use: string; fields: string[] }): Promise<WhatsappTemplateList> => request("PUT", "/whatsapp/templates/link", { ...body, municipalityId }),
+
+  listWhatsappAttendances(municipalityId: string, query: Record<string, string>, options?: AuthRequestOptions): Promise<DeskPage> {
+    const params = new URLSearchParams({ ...query, municipalityId });
+    return request("GET", `${ATTENDANCES_PATH}?${params}`, undefined, "json", options);
+  },
+  getWhatsappAttendance(municipalityId: string, id: string, options?: AuthRequestOptions): Promise<AttendanceDetails> {
+    return request("GET", `${ATTENDANCES_PATH}/${encodeURIComponent(id)}?municipalityId=${encodeURIComponent(municipalityId)}`, undefined, "json", options);
+  },
+  listWhatsappAttendanceMessages(municipalityId: string, id: string, before = "", options?: AuthRequestOptions): Promise<MessagePage> {
+    const params = new URLSearchParams({ municipalityId, ...(before ? { before } : {}) });
+    return request("GET", `${ATTENDANCES_PATH}/${encodeURIComponent(id)}/messages?${params}`, undefined, "json", options);
+  },
+  runWhatsappAttendanceAction(municipalityId: string, id: string, action: AttendanceAction, body: Record<string, unknown> = {}): Promise<AttendanceCard | HiddenAttendance> {
+    return request("POST", `${ATTENDANCES_PATH}/${encodeURIComponent(id)}/${action}?municipalityId=${encodeURIComponent(municipalityId)}`, body);
+  },
+  sendWhatsappAttendanceMessage(municipalityId: string, id: string, body: { text: string; attachment?: AttendanceAttachment }): Promise<AttendanceMessage> {
+    return request("POST", `${ATTENDANCES_PATH}/${encodeURIComponent(id)}/messages?municipalityId=${encodeURIComponent(municipalityId)}`, body);
+  },
+  retryWhatsappAttendanceMessage(municipalityId: string, id: string, messageId: string): Promise<AttendanceMessage> {
+    return request("POST", `${ATTENDANCES_PATH}/${encodeURIComponent(id)}/messages/${encodeURIComponent(messageId)}/retry?municipalityId=${encodeURIComponent(municipalityId)}`);
+  },
+  sendWhatsappAttendanceResumeTemplate(municipalityId: string, id: string): Promise<AttendanceMessage> {
+    return request("POST", `${ATTENDANCES_PATH}/${encodeURIComponent(id)}/resume-template?municipalityId=${encodeURIComponent(municipalityId)}`);
+  },
+  getWhatsappAttendanceMedia(municipalityId: string, messageId: string, options?: AuthRequestOptions): Promise<Blob> {
+    return request("GET", `${ATTENDANCES_PATH}/messages/${encodeURIComponent(messageId)}/media?municipalityId=${encodeURIComponent(municipalityId)}`, undefined, "blob", options);
+  },
 };

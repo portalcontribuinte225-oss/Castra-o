@@ -10891,6 +10891,28 @@ small,
   background: #f8fafc;
 }
 
+.multi-select-row.is-divided {
+  margin-top: 4px;
+  border-top: 1px solid var(--ui-border);
+  border-radius: 0 0 8px 8px;
+}
+
+.multi-select-clear {
+  justify-self: end;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ui-action);
+  font-size: var(--type-size-label);
+  font-weight: var(--type-weight-label);
+  cursor: pointer;
+}
+
+.multi-select-clear:hover {
+  background: #f8fafc;
+}
+
 .multi-select-row input {
   flex: 0 0 auto;
   width: 16px;
@@ -11365,5 +11387,255 @@ small,
 
   .dash-pie {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* WhatsApp service desk: list, chat and details share the useful height, each region with its own scroll. */
+main:has(> .attendance-desk) {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  padding-bottom: 16px;
+}
+
+.attendance-desk {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(280px, 340px) minmax(0, 1fr);
+  gap: 12px;
+}
+
+.attendance-desk.has-details {
+  grid-template-columns: minmax(280px, 340px) minmax(0, 1fr) minmax(260px, 320px);
+}
+
+.attendance-desk.is-compact {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.attendance-region {
+  min-height: 0;
+  display: grid;
+  overflow: hidden;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-lg);
+  background: var(--surface);
+}
+
+.attendance-list,
+.attendance-details {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.attendance-chat {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+.attendance-scroll {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.attendance-card {
+  display: flex;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-md);
+  background: var(--surface);
+}
+
+.attendance-card.is-selected {
+  border-color: var(--ui-action);
+  box-shadow: 0 0 0 1px var(--ui-action);
+}
+
+.attendance-card-open {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.attendance-card-open:focus-visible,
+.attendance-icon-button:focus-visible {
+  outline: 2px solid var(--ui-action);
+  outline-offset: 2px;
+}
+
+.attendance-avatar {
+  display: inline-grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  background: var(--ui-page);
+  color: var(--type-color-secondary);
+  font-size: var(--type-size-detail);
+  font-weight: var(--type-weight-strong);
+}
+
+.attendance-unread {
+  display: inline-grid;
+  flex: 0 0 auto;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--ui-action);
+  color: #ffffff;
+  font-size: var(--type-size-detail);
+  font-weight: var(--type-weight-strong);
+}
+
+/* The situation of an attendance: text with a dot, in colors apart from the sector colors. */
+.attendance-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--type-color-secondary);
+  font-size: var(--type-size-detail);
+}
+
+.attendance-status::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: currentColor;
+}
+
+.attendance-status--waiting {
+  color: #b45309;
+}
+
+.attendance-status--in_progress {
+  color: #1d4ed8;
+}
+
+.attendance-status--closed {
+  color: var(--type-color-muted);
+}
+
+.attendance-icon-button {
+  display: inline-grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--type-color-secondary);
+  cursor: pointer;
+}
+
+.attendance-icon-button:hover:not([aria-disabled="true"]):not(:disabled) {
+  background: var(--ui-page);
+  color: var(--type-color-primary);
+}
+
+.attendance-icon-button[aria-disabled="true"],
+.attendance-icon-button:disabled {
+  color: var(--type-color-disabled);
+  cursor: not-allowed;
+}
+
+.attendance-bubble {
+  display: grid;
+  gap: 4px;
+  max-width: min(78%, 560px);
+  padding: 8px 12px;
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-page);
+  color: var(--type-color-primary);
+  font-size: var(--type-size-body);
+}
+
+.attendance-bubble--out {
+  justify-self: end;
+  background: var(--accent-green-soft);
+}
+
+.attendance-bubble.is-notice {
+  justify-self: center;
+  border: 1px dashed var(--ui-border);
+  background: var(--surface);
+}
+
+.attendance-divider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 0;
+  color: var(--type-color-muted);
+  font-size: var(--type-size-detail);
+}
+
+.attendance-divider::before,
+.attendance-divider::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid var(--ui-border);
+}
+
+.attendance-delivery {
+  display: inline-flex;
+}
+
+.attendance-delivery--read {
+  color: #2563eb;
+}
+
+.attendance-delivery--failed {
+  color: var(--color-ui-danger, #b91c1c);
+}
+
+.attendance-window {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--accent-green-soft);
+  color: var(--type-color-secondary);
+  font-size: var(--type-size-detail);
+}
+
+.attendance-window.is-closed {
+  background: var(--ui-page);
+  color: var(--type-color-muted);
+}
+
+.attendance-composer {
+  margin: 0;
+  padding: 10px 12px;
+  border-top: 1px solid var(--ui-border);
+}
+
+.prm-dialog.attendance-preview-dialog {
+  width: min(640px, 100%);
+}
+
+@media (max-width: 900px) {
+  main:has(> .attendance-desk) {
+    padding-bottom: 12px;
+  }
+
+  .attendance-bubble {
+    max-width: 88%;
   }
 }

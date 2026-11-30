@@ -38,6 +38,22 @@ export function isAttendancePermission(value) {
   return ATTENDANCE_PERMISSIONS.includes(value);
 }
 
+// The permissions a stored list really grants: a permission whose requirement is missing grants nothing.
+export function effectiveAttendancePermissions(items) {
+  const selected = new Set(Array.isArray(items) ? items.filter(isAttendancePermission) : []);
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const item of selected) {
+      if (REQUIREMENTS[item].some((required) => !selected.has(required))) {
+        selected.delete(item);
+        changed = true;
+      }
+    }
+  }
+  return ATTENDANCE_PERMISSIONS.filter((item) => selected.has(item));
+}
+
 // Turning a permission on also turns on what it needs; turning it off also turns off what needs it. The result keeps the catalog
 // order and drops unknown values.
 export function toggleAttendancePermission(items, permission) {
@@ -62,3 +78,39 @@ export function toggleAttendancePermission(items, permission) {
   }
   return ATTENDANCE_PERMISSIONS.filter((item) => selected.has(item));
 }
+
+export const AttendanceStatus = Object.freeze({ WAITING: "waiting", IN_PROGRESS: "in_progress", CLOSED: "closed" });
+
+export const ATTENDANCE_STATUSES = Object.freeze(Object.values(AttendanceStatus));
+
+// What the administrative history of an attendance records.
+export const AttendanceEventAction = Object.freeze({
+  OPENED: "opened",
+  ASSIGNED: "assigned",
+  TRANSFERRED: "transferred",
+  CLOSED: "closed",
+  REOPENED: "reopened",
+});
+
+// Who a message came from: the citizen, a person of the team, an automatic notice, or the system (sends kept without their text).
+export const MessageOrigin = Object.freeze({ CITIZEN: "citizen", AGENT: "agent", NOTIFICATION: "notification", SYSTEM: "system" });
+
+// The delivery of a sent message, never mixed with the situation of the attendance. Pending and failed before Meta accepted the
+// message are the system's own; the rest come from Meta.
+export const MessageDeliveryStatus = Object.freeze({ PENDING: "pending", SENT: "sent", DELIVERED: "delivered", READ: "read", FAILED: "failed" });
+
+// The options of the "Responsável" filter besides the people of the team.
+export const AttendanceAssigneeFilter = Object.freeze({ MINE: "mine", NONE: "none" });
+
+// Meta's customer service window: free text only within this time of the citizen's last message.
+export const SERVICE_WINDOW_HOURS = 24;
+export const ATTENDANCE_PAGE_SIZE = 30;
+export const ATTENDANCE_MESSAGE_PAGE_SIZE = 40;
+export const ATTENDANCE_SEARCH_MAX_LENGTH = 80;
+export const ATTENDANCE_TEXT_MAX_LENGTH = 4096;
+export const ATTENDANCE_TRANSFER_REASON_MAX_LENGTH = 500;
+export const ATTENDANCE_ATTACHMENT_MAX_BYTES = 5 * 1024 * 1024;
+// The files a person of the team may send, with the kind of WhatsApp message each one becomes.
+export const ATTENDANCE_ATTACHMENT_TYPES = Object.freeze({ "image/jpeg": "image", "image/png": "image", "application/pdf": "document" });
+// The use of the templates screen that resumes a conversation after the service window closed.
+export const ATTENDANCE_RESUME_TEMPLATE_USE = "attendance_resume";

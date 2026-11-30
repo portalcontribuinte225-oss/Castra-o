@@ -6,6 +6,8 @@ export interface ChecklistItem {
   id: string;
   label: string;
   detail?: string;
+  // Shown apart from the items above it, for an option that combines with them instead of adding to them.
+  divided?: boolean;
 }
 
 export interface ChecklistGroup {
