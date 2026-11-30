@@ -41,7 +41,7 @@ async function withStartTransaction(database, action) {
 
 async function buildReply(client, job, start, sender, { now, env }) {
   if (job.kind === START_MENU_REPLY) return { content: startMenuContent(sender.name), text: startMenuText(sender.name) };
-  if (job.kind === WhatsappStartOption.PROCEDURES) {
+  if (job.kind === WhatsappStartOption.PROCEDURES && start.flowId) {
     const { token } = await createFlowSession({ municipalityId: job.municipality_id, phone: job.phone, database: client, now });
     return { content: flowMessageContent({ flowId: start.flowId, token }), text: FLOW_MESSAGE_TEXT, tokenHash: hashFlowToken(token) };
   }
@@ -77,7 +77,9 @@ async function prepareReply(client, candidate, options) {
   const attendanceId = await findOpenAttendanceId(client, municipalityId, phone);
   if (attendanceId && !NOTICE_TEXTS[job.kind]) return skipped(client, job, "contact_busy");
   if (!attendanceId && job.kind === Notice.ATTENDANT_CONFIRMATION) return skipped(client, job, "attendance_closed");
-  if (job.kind === WhatsappStartOption.PROCEDURES && !flowSessionPhone(phone)) return skipped(client, job, DeliveryCode.INVALID_RECIPIENT);
+  if (job.kind === WhatsappStartOption.PROCEDURES && start.flowId && !flowSessionPhone(phone)) {
+    return skipped(client, job, DeliveryCode.INVALID_RECIPIENT);
+  }
 
   const { content, text, tokenHash } = await buildReply(client, job, start, sender, { now, env: options.env });
   const outboundId = await insertPendingMessage(client, {
@@ -122,8 +124,8 @@ async function finishDispatch(database, { job, outboundId, tokenHash }, result, 
   }
 }
 
-// The Meta refused the Flow: the citizen is told, and the conversation waits in the triage queue for a person, with the choice that
-// asked for the form. A contact already in an attendance stays in it.
+// The Meta refused the Flow (the only reply with a session token): the citizen is told, and the conversation waits in the triage
+// queue for a person, with the choice that asked for the form. A contact already in an attendance stays in it.
 async function handOverToTriage(database, job, runtime, { fetchImpl, logger }) {
   const { municipality_id: municipalityId, phone } = job;
   const outboundId = await withStartTransaction(database, async (client) => {
@@ -157,7 +159,7 @@ export async function processNextStartReply(database = pool, { fetchImpl, logger
   const finished = dispatchOutcome(result);
   await finishDispatch(database, prepared, result, finished);
   logDispatch(logger, job, finished, result);
-  if (finished.state === State.FAILED && job.kind === WhatsappStartOption.PROCEDURES) await handOverToTriage(database, job, runtime, { fetchImpl, logger });
+  if (finished.state === State.FAILED && prepared.tokenHash) await handOverToTriage(database, job, runtime, { fetchImpl, logger });
   return true;
 }
 

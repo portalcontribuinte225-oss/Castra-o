@@ -44,6 +44,11 @@ async function fixture(t) {
       const value = store.get(`${values[0]}:${values[1]}`);
       return { rows: value === undefined ? [] : [{ value }] };
     }
+    if (sql.includes("value->>'phoneNumberId' = $1")) {
+      const taken = [...store].some(([entry, value]) => entry.startsWith("whatsapp:") && entry !== `whatsapp:${values[1]}`
+        && value?.phoneNumberId === values[0]);
+      return { rows: taken ? [{}] : [], rowCount: taken ? 1 : 0 };
+    }
     if (sql.includes("INSERT INTO config")) {
       const value = JSON.parse(values[2]);
       store.set(`${values[0]}:${values[1]}`, value);
@@ -257,7 +262,7 @@ test("WhatsApp tests are the master's: the manager, the operators and the suppor
 test("the WhatsApp connection is written by the master only, who chooses the municipality, and the manager cannot write it", async (t) => {
   const { request, calls, store } = await fixture(t);
   store.set(`whatsapp:${MUNICIPALITY_ID}`, { phoneNumberId: "12345" });
-  store.set(`whatsapp:${OTHER_MUNICIPALITY_ID}`, { phoneNumberId: "12345" });
+  store.set(`whatsapp:${OTHER_MUNICIPALITY_ID}`, { phoneNumberId: "67890" });
   const refused = await request("/config/whatsapp", { method: "PUT", user: ADMIN, body: { tokenVariable: "WHATSAPP_TOKEN_TEST" } });
   assert.equal(refused.status, 403);
   assert.equal(store.get(`whatsapp:${MUNICIPALITY_ID}`).tokenVariable, undefined);

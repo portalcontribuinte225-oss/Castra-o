@@ -1,4 +1,5 @@
 import { CredentialIssue, WHATSAPP_TOKEN_VARIABLE_PATTERN } from "../../../shared/server-credential-contract.js";
+import { isWhatsappNumberTaken } from "../repositories/whatsapp-events.js";
 import { readServerCredential } from "./server-credentials.js";
 import { readStartSettings } from "./whatsapp-start/start-settings.js";
 
@@ -51,10 +52,18 @@ export function prepareWhatsappCredentials(current = {}, input = {}, env = proce
   }
   const selectedStart = input.start === undefined ? current.start : input.start;
   const start = readStartSettings(selectedStart);
-  if (input.start != null && !start) throw fail("Informe o ID do Flow do START (somente dígitos).");
+  if (input.start != null && !start) throw fail("Não foi possível ler as configurações do START.");
+  if (input.start?.flowId && !start.flowId) throw fail("O ID do Flow deve conter apenas dígitos.");
   const ready = phoneNumberId && wabaId && tokenVariable;
   if (input.start != null && !ready) throw fail("Configure o número, a conta e o token do WhatsApp para habilitar o START.");
   return { provider: "cloud_api", phoneNumberId, wabaId, tokenVariable, ...(ready && start ? { start } : {}) };
+}
+
+// Each number belongs to one municipality: the webhook finds the municipality of a message by it. Which one holds it is not told.
+export async function assertWhatsappNumberFree(database, municipalityId, phoneNumberId) {
+  if (phoneNumberId && await isWhatsappNumberTaken(database, { municipalityId, phoneNumberId })) {
+    throw fail("Este número já está ligado a outro município.", 409);
+  }
 }
 
 // No part of a token ever leaves. Everyone learns whether the channel can send (the follow-up form needs that); staff also whether

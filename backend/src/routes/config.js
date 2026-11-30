@@ -4,7 +4,7 @@ import { auth, optionalAuth } from "../middleware/auth.js";
 import { isGlobalUser, isMasterUser, isMunicipalAdmin, isInternalUser, pickMunicipalityId } from "../tenant.js";
 import { logAudit, auditCtx, AUDIT_ACTIONS } from "../services/audit.js";
 import { decryptSecret, encryptSecret, encryptSecretStrict, isEncryptedSecret } from "../services/config-secret-cipher.js";
-import { prepareWhatsappCredentials, publicWhatsappConfig } from "../services/whatsapp-credentials.js";
+import { assertWhatsappNumberFree, prepareWhatsappCredentials, publicWhatsappConfig } from "../services/whatsapp-credentials.js";
 import { verifyStartFlowBinding } from "../services/whatsapp-start/flow-binding.js";
 import { testProviderKey } from "../services/documents/ai-document-validation.js";
 import { BREEDS_CONFIG_KEY } from "../services/breed-defaults.js";
@@ -361,6 +361,7 @@ async function prepareConfigValue(key, value = {}, municipalityId = null, client
   const current = rows[0]?.value && typeof rows[0].value === "object" ? rows[0].value : {};
   if (key === "whatsapp") {
     const prepared = prepareWhatsappCredentials(current, value);
+    await assertWhatsappNumberFree(db, municipalityId, prepared.phoneNumberId);
     await verifyStartFlowBinding(prepared, current);
     Object.defineProperty(prepared, "__previous", { value: current, enumerable: false });
     return prepared;

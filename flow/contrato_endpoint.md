@@ -9,7 +9,7 @@
 
 ## 0. Antes do Flow: o START
 
-O START fica fora do Flow: o menu é uma mensagem de lista do WhatsApp, e o Flow só abre em "Solicitar procedimentos". Nada do START é criado na Meta.
+O START fica fora do Flow: o menu é uma mensagem de lista do WhatsApp, e o Flow só abre em "Solicitar procedimentos". Nada do START é criado na Meta. O ID do Flow é opcional no cartão "START e formulário": sem um Flow publicado, o START funciona do mesmo jeito e "Solicitar procedimentos" manda o link do portal.
 
 ```
 Cidadão escreve para o número do município
@@ -19,6 +19,7 @@ Cidadão escreve para o número do município
   └─ START ligado ────────► menu "Olá! Aqui é a Proteção Animal de <município>. Como podemos ajudar? ..."
         │  escreveu em vez de tocar numa opção ──► o menu chega de novo (só o mais novo vale)
         ├─ Solicitar procedimentos ──► mensagem com o botão "Iniciar solicitação" ──► Flow ──► protocolo
+        │     ├─ sem Flow publicado ──► link do portal ("selecione <município> e escolha 'Solicitar procedimento'")
         │     ├─ escreve de novo sem concluir ──► menu de novo (pedir outra vez substitui o formulário antigo)
         │     └─ a Meta recusa o Flow ──► aviso + Triagem
         ├─ Acompanhar solicitação / Consultar microchip / Animais para adoção ──► link do portal

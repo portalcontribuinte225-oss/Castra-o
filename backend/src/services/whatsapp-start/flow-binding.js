@@ -25,9 +25,10 @@ async function findAccountAsset({ wabaId, accessToken }, { edge, fields, id, fet
   return null;
 }
 
-// Turning the START on, or changing what it uses, needs the number and the Flow in the municipality's account and the Flow published.
+// A START with a Flow, or a change of what it uses, needs the number and the Flow in the municipality's account and the Flow
+// published. A START without a Flow answers with the portal and needs nothing from the Meta here.
 export async function verifyStartFlowBinding(config, previous, { fetchImpl = globalThis.fetch } = {}) {
-  if (!config.start) return;
+  if (!config.start?.flowId) return;
   if (previous?.start?.flowId === config.start.flowId
     && previous.phoneNumberId === config.phoneNumberId && previous.wabaId === config.wabaId
     && previous.tokenVariable === config.tokenVariable) return;

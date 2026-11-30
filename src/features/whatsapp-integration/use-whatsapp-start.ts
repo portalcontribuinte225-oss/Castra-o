@@ -10,11 +10,12 @@ const FLOW_ID_PATTERN = /^\d{5,30}$/;
 
 const failure = (error: unknown, fallback: string) => (error instanceof Error && error.message ? error.message : fallback);
 
-// The START of the municipality (on, with the published Flow it sends) and the verification of that Flow with the Meta. Saving goes
-// through the WhatsApp configuration, where the server checks the Flow before turning the START on.
+// The START of the municipality (on, with an optional published Flow) and the verification of that Flow with the Meta. Saving goes
+// through the WhatsApp configuration, where the server checks a Flow, when there is one, before turning the START on.
 export function useWhatsappStart(municipalityId: string, credentials: Credentials) {
+  const savedEnabled = Boolean(credentials.settings.start);
   const savedFlowId = String(credentials.settings.start?.flowId || "");
-  const [enabled, setEnabled] = useState(Boolean(savedFlowId));
+  const [enabled, setEnabled] = useState(savedEnabled);
   const [flowId, setFlowIdValue] = useState(savedFlowId);
   const [saving, setSaving] = useState(false);
   const [saveStatus, setSaveStatus] = useState("");
@@ -26,15 +27,17 @@ export function useWhatsappStart(municipalityId: string, credentials: Credential
   scope.current = municipalityId;
 
   useEffect(() => {
-    setEnabled(Boolean(savedFlowId));
+    setEnabled(savedEnabled);
     setFlowIdValue(savedFlowId);
     setSaveStatus("");
     setCheck(null);
     setCheckError("");
-  }, [municipalityId, savedFlowId, credentials.ready]);
+  }, [municipalityId, savedEnabled, savedFlowId, credentials.ready]);
 
   const validFlowId = FLOW_ID_PATTERN.test(flowId.trim());
-  const changed = enabled !== Boolean(savedFlowId) || (enabled && flowId.trim() !== savedFlowId);
+  // The Flow is optional; one that was typed must be valid.
+  const savableFlowId = !flowId.trim() || validFlowId;
+  const changed = enabled !== savedEnabled || (enabled && flowId.trim() !== savedFlowId);
 
   function setFlowId(value: string) {
     setFlowIdValue(value.replace(/\D/g, ""));
@@ -42,7 +45,7 @@ export function useWhatsappStart(municipalityId: string, credentials: Credential
   }
 
   async function save() {
-    if (saving || !credentials.ready || (enabled && !validFlowId)) return;
+    if (saving || !credentials.ready || (enabled && !savableFlowId)) return;
     const captured = municipalityId;
     setSaving(true);
     setSaveStatus("Salvando...");
@@ -73,7 +76,7 @@ export function useWhatsappStart(municipalityId: string, credentials: Credential
   }
 
   return {
-    enabled, setEnabled, flowId, setFlowId, validFlowId, changed, saving, saveStatus, save, check, checkError, checking, registering,
+    enabled, setEnabled, flowId, setFlowId, validFlowId, savableFlowId, changed, saving, saveStatus, save, check, checkError, checking, registering,
     verify: () => run(() => api.checkWhatsappFlow(municipalityId, flowId.trim()), setChecking, "Não foi possível verificar o Flow."),
     registerKey: () => run(() => api.registerWhatsappFlowKey(municipalityId, flowId.trim()), setRegistering, "Não foi possível cadastrar a chave no número."),
   };

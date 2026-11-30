@@ -41,6 +41,11 @@ async function fixture(t) {
       const value = store.get(`${values[0]}:${values[1]}`);
       return { rows: value === undefined ? [] : [{ value }] };
     }
+    if (sql.includes("value->>'phoneNumberId' = $1")) {
+      const taken = [...store].some(([entry, value]) => entry.startsWith("whatsapp:") && entry !== `whatsapp:${values[1]}`
+        && value?.phoneNumberId === values[0]);
+      return { rows: taken ? [{}] : [], rowCount: taken ? 1 : 0 };
+    }
     if (sql.includes("INSERT INTO config")) {
       const value = JSON.parse(values[2]);
       store.set(`${values[0]}:${values[1]}`, value);
@@ -174,7 +179,7 @@ test("the master saves the ids and the key of a municipality; nothing secret is 
   for (const secret of [TOKEN, "typed-token"]) assert.equal(everything.includes(secret), false, secret);
 });
 
-test("only the master turns START on, with the sender and a published Flow in the same Meta account", async (t) => {
+test("only the master turns START on; a Flow, when given, must be published in the same Meta account as the sender", async (t) => {
   const { request, store } = await fixture(t);
   const phoneNumberId = "100000000000001";
   const wabaId = "100000000000002";
@@ -207,8 +212,30 @@ test("only the master turns START on, with the sender and a published Flow in th
   assert.deepEqual(on.body.value.start, { flowId });
   assert.equal((await request(WHATSAPP_PATH)).body.start, undefined);
   assert.equal((await request(WHATSAPP_PATH, { user: STAFF })).body.start, undefined);
-  assert.equal((await save({ start: { flowId: "not-an-id" } })).status, 400);
+  const invalid = await save({ start: { flowId: "not-an-id" } });
+  assert.deepEqual([invalid.status, invalid.body.error], [400, "O ID do Flow deve conter apenas dígitos."]);
   assert.equal((await save({ start: null })).body.value.start, undefined);
+
+  // Without a Flow the START answers with the portal: nothing is asked of the Meta.
+  globalThis.fetch = async () => assert.fail("a START without a Flow is not checked with the Meta");
+  const withoutFlow = await save({ start: { flowId: "" } });
+  assert.equal(withoutFlow.status, 200);
+  assert.deepEqual(withoutFlow.body.value.start, {});
+  assert.deepEqual(store.get(`whatsapp:${MUNICIPALITY_ID}`).start, {});
+});
+
+test("a WhatsApp number linked to another municipality is refused without telling which one", async (t) => {
+  const { request, store } = await fixture(t);
+  const OTHER_ID = "22222222-2222-4222-8222-222222222222";
+  store.set(`whatsapp:${OTHER_ID}`, { phoneNumberId: "100000000000009", wabaId: "100000000000002" });
+  const save = (phoneNumberId) => request(WHATSAPP_PATH, {
+    user: MASTER, method: "PUT", body: { phoneNumberId, wabaId: "100000000000002", tokenVariable: "WHATSAPP_TOKEN_TEST" },
+  });
+  const taken = await save("100000000000009");
+  assert.deepEqual([taken.status, taken.body.error], [409, "Este número já está ligado a outro município."]);
+  assert.equal(store.has(`whatsapp:${MUNICIPALITY_ID}`), false);
+  assert.equal((await save("100000000000001")).status, 200);
+  assert.equal((await save("100000000000001")).status, 200, "its own number saves again");
 });
 
 test("the municipal manager, the operators and the support cannot write the WhatsApp connection or test it, and nothing is stored", async (t) => {

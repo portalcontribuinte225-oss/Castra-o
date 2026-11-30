@@ -19,20 +19,22 @@ function CheckLine({ item }: { item: WhatsappFlowCheckItem }) {
   );
 }
 
-// The START of the municipality (the menu that answers the citizens and sends the procedure form) and the verification of its Flow
-// with the Meta. Only the master sees this card.
+// The START of the municipality (the menu that answers the citizens, with the procedure form when there is a published Flow) and
+// the verification of that Flow with the Meta. Only the master sees this card.
 export function WhatsappStartCard({ start, ready }: { start: ReturnType<typeof useWhatsappStart>; ready: boolean }) {
-  const { enabled, setEnabled, flowId, setFlowId, validFlowId, changed, saving, saveStatus, save, check, checkError, checking, registering } = start;
+  const {
+    enabled, setEnabled, flowId, setFlowId, validFlowId, savableFlowId, changed, saving, saveStatus, save, check, checkError, checking, registering,
+  } = start;
   const busy = !ready || saving;
   return (
     <IntegrationCard title="START e formulário" actions={<ConfigActiveToggle checked={enabled} onChange={setEnabled} onText="Ligado" offText="Desligado" disabled={busy} />}>
       <p className="whatsapp-note">
-        Com o START ligado, quem escreve para o número do município recebe o menu de serviços, e "Solicitar procedimentos" abre o formulário.
-        O Flow precisa estar publicado na Meta.
+        Com o START ligado, quem escreve para o número do município recebe o menu de serviços. Com o ID de um Flow publicado na Meta,
+        "Solicitar procedimentos" abre o formulário; sem ele, a pessoa recebe o link do portal para fazer a solicitação.
       </p>
       <div className={integrationFieldsStyle}>
         <ConfigField
-          label="ID do Flow"
+          label="ID do Flow (opcional)"
           value={flowId}
           inputMode="numeric"
           autoComplete="off"
@@ -43,7 +45,7 @@ export function WhatsappStartCard({ start, ready }: { start: ReturnType<typeof u
         />
       </div>
       <div className="tw:flex tw:flex-wrap tw:gap-2">
-        <Button onClick={() => void save()} disabled={busy || !changed || (enabled && !validFlowId)}>{saving ? "Salvando..." : "Salvar"}</Button>
+        <Button onClick={() => void save()} disabled={busy || !changed || (enabled && !savableFlowId)}>{saving ? "Salvando..." : "Salvar"}</Button>
         <Button variant="outline" onClick={() => void start.verify()} disabled={!ready || checking || registering || !validFlowId}>
           {checking ? "Verificando..." : "Verificar Flow"}
         </Button>

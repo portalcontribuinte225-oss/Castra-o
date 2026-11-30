@@ -8,7 +8,8 @@ const noop = () => undefined;
 
 function start(overrides: Partial<Start> = {}): Start {
   return {
-    enabled: false, setEnabled: noop, flowId: "1521121836500658", setFlowId: noop, validFlowId: true, changed: false, saving: false, saveStatus: "",
+    enabled: false, setEnabled: noop, flowId: "1521121836500658", setFlowId: noop, validFlowId: true, savableFlowId: true, changed: false,
+    saving: false, saveStatus: "",
     save: async () => undefined, check: null, checkError: "", checking: false, registering: false, verify: async () => undefined,
     registerKey: async () => undefined, ...overrides,
   };
@@ -27,8 +28,16 @@ describe("WhatsappStartCard", () => {
     expect(card({ changed: true, enabled: true })).toMatch(/<button(?![^>]*disabled)[^>]*>Salvar<\/button>/);
   });
 
+  it("turns the START on without a Flow, but verifies only a Flow id", () => {
+    const html = card({ flowId: "", validFlowId: false, savableFlowId: true, changed: true, enabled: true });
+    expect(html).toContain("ID do Flow (opcional)");
+    expect(html).toContain("sem ele, a pessoa recebe o link do portal");
+    expect(html).toMatch(/<button(?![^>]*disabled)[^>]*>Salvar<\/button>/);
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Verificar Flow<\/button>/);
+  });
+
   it("does not save or verify an invalid Flow id", () => {
-    const html = card({ flowId: "12", validFlowId: false, changed: true, enabled: true });
+    const html = card({ flowId: "12", validFlowId: false, savableFlowId: false, changed: true, enabled: true });
     expect(html).toContain('aria-invalid="true"');
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Salvar<\/button>/);
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Verificar Flow<\/button>/);

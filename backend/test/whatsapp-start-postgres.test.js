@@ -226,6 +226,21 @@ test("portal choices return public navigation without opening an attendance", op
   assert.deepEqual(await attendances(), []);
 });
 
+test("without a published Flow the START still answers, and the procedure choice sends the portal instead of the form", options, async (t) => {
+  const { db, first, receive, send, sent, replies, attendances } = await fixture(t);
+  await db.query("UPDATE config SET value = value || '{\"start\": {}}'::jsonb WHERE key = 'whatsapp' AND municipality_id = $1", [first]);
+  await receive([greeting("menu-without-flow")]);
+  await send();
+  assert.equal(sent.at(-1).payload.interactive.type, "list");
+  await receive([choose("procedures-without-flow", sent.at(-1).id, Option.PROCEDURES)]);
+  await send();
+  const { body } = sent.at(-1).payload.text;
+  for (const part of ["selecione First", "“Solicitar procedimento”", PUBLIC_URL]) assert.ok(body.includes(part), part);
+  assert.equal((await db.query("SELECT 1 FROM whatsapp_flow_sessions")).rows.length, 0);
+  assert.equal((await replies()).at(-1).state, State.SENT);
+  assert.deepEqual(await attendances(), []);
+});
+
 test("a Flow the Meta refuses tells the citizen and sends the conversation to the triage queue", options, async (t) => {
   const { db, receive, send, sent, replies, attendances } = await fixture(t);
   await receive([greeting("menu-before-refusal")]);

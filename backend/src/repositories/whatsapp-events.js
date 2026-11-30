@@ -36,3 +36,12 @@ export async function findWhatsappMunicipality(client, phoneNumberId) {
   );
   return rows.length === 1 ? rows[0] : null;
 }
+
+export async function isWhatsappNumberTaken(database, { municipalityId, phoneNumberId }) {
+  const { rowCount } = await database.query(
+    `SELECT 1 FROM config WHERE key = 'whatsapp' AND value->>'phoneNumberId' = $1
+       AND municipality_id IS NOT NULL AND municipality_id IS DISTINCT FROM $2::uuid LIMIT 1`,
+    [phoneNumberId, municipalityId],
+  );
+  return rowCount > 0;
+}

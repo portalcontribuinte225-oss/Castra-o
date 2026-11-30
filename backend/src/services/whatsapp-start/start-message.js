@@ -37,6 +37,9 @@ export function textMessageContent(text) {
 export function startPortalText(option, { name, slug, publicUrl }) {
   if (!publicUrl) return "O portal da Proteção Animal está indisponível no momento. Tente de novo mais tarde.";
   switch (option) {
+    // Without a published Flow, the request is made on the portal.
+    case Option.PROCEDURES:
+      return `Acesse o portal, selecione ${name} e escolha “Solicitar procedimento”: ${publicUrl}`;
     case Option.TRACK: {
       const accessUrl = buildAccessUrl({ publicUrl, slug });
       return accessUrl ? `Acompanhe sua solicitação pelo protocolo no portal: ${accessUrl}`
