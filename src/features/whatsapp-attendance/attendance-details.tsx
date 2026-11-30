@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { ExternalLink, FolderOpen, History, RotateCcw, UserRound, X } from "lucide-react";
 import { Button } from "../../components/button";
 import { sectorColorTokens } from "../teams/sector-color";
-import { TRIAGE_LABEL, attendanceStatusLabels, eventText, formatDateTime, formatPhone, initialsOf } from "./attendance-format";
+import { attendancePlaceLabel, attendanceStatusLabels, eventText, formatDateTime, formatPhone, initialsOf } from "./attendance-format";
 import type { AttendanceDetails as Details } from "./attendance-types";
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
@@ -43,7 +43,7 @@ export function AttendanceDetailsContent({ details, busy, onReopen, onOpenReques
           <Field label="Setor">
             <span className="attendance-detail-sector">
               <span style={{ backgroundColor: dot }} aria-hidden="true" />
-              {details.sector?.name || TRIAGE_LABEL}
+              {attendancePlaceLabel(details)}
             </span>
           </Field>
           <Field label="Responsável">{details.assignee?.name || "Sem responsável"}</Field>

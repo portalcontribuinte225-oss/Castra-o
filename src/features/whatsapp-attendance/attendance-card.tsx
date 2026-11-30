@@ -2,7 +2,7 @@ import { ArrowLeftRight, CircleCheck, Eye, UserCheck } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { AttendanceStatus } from "../../../shared/whatsapp-attendance-contract.js";
 import { SectorStrip } from "../teams/sector-strip";
-import { TRIAGE_LABEL, attendanceStatusLabels, formatCardTime, initialsOf, previewText } from "./attendance-format";
+import { attendancePlaceLabel, attendanceStatusLabels, formatCardTime, initialsOf, previewText } from "./attendance-format";
 import type { AttendanceCard as Card } from "./attendance-types";
 
 export type CardAction = "assign" | "transfer" | "preview" | "close";
@@ -38,7 +38,7 @@ interface AttendanceCardProps {
 // actions of the card. The actions live only here, never in the chat or in the details.
 export function AttendanceCard({ card, selected, busy, onOpen, onAction }: AttendanceCardProps) {
   const name = card.contact.name || "Contato sem nome";
-  const sector = card.sector?.name || TRIAGE_LABEL;
+  const sector = attendancePlaceLabel(card);
   const status = attendanceStatusLabels[card.status] || card.status;
   const preview = previewText(card.preview);
   return (

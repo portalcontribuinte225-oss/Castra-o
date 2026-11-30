@@ -120,6 +120,47 @@ test("two people taking the same attendance at once: one takes it, the other is 
   assert.equal(rows[0].total, 1);
 });
 
+test("taking an attendance from triage brings it to the first active sector of who took it; with none it has no sector, and a sector is kept",
+  { skip: !connectionString }, async (t) => {
+    const { db, first, actor, receive, attendances, quiet } = await fixture(t);
+    const MANAGER = "66666666-6666-4666-8666-666666666666";
+    const [SECOND, THIRD] = ["5511999990001", "5511999990002"];
+    await db.query("INSERT INTO users (id, name, email, password, role, municipality_id) VALUES ($1, 'Gestora', 'manager@example.test', 'x', 'admin_municipal', $2)",
+      [MANAGER, first]);
+    await db.query("UPDATE config SET value = $2 WHERE key = 'castragestao:teams' AND municipality_id = $1", [first, JSON.stringify({
+      sectors: [{ id: "desk", name: "Balcão", color: "#1F7A5C" }, { id: "old", name: "Antigo", color: null, active: false }],
+      users: [
+        { id: ME, name: "Eu", sectorIds: ["desk"], permissionGroupId: "agents" },
+        { id: COLLEAGUE, name: "Colega", sectorIds: ["old", "desk"], permissionGroupId: "agents" },
+      ],
+    })]);
+    const time = now();
+    await receive([message("one", time, "text", { text: { body: "Oi" } }), message("two", time, "text", { text: { body: "Oi" } }, SECOND),
+      message("three", time, "text", { text: { body: "Oi" } }, THIRD)]);
+    const byPhone = Object.fromEntries((await attendances()).map((row) => [row.phone, row.id]));
+    const colleague = await actor(COLLEAGUE);
+    const manager = await loadAttendanceActor({ id: MANAGER, role: "admin_municipal", municipalityId: first }, first, { database: db });
+    await assignAttendance(colleague, byPhone[CITIZEN], quiet);
+    await assignAttendance(manager, byPhone[SECOND], quiet);
+    await transferAttendance(colleague, byPhone[THIRD], { sectorId: "desk", assigneeId: null }, { database: db });
+    await assignAttendance(manager, byPhone[THIRD], quiet);
+
+    const places = Object.fromEntries((await attendances()).map((row) => [row.phone, [row.sector_id, row.assignee_id, row.status]]));
+    assert.deepEqual(places, {
+      [CITIZEN]: ["desk", COLLEAGUE, AttendanceStatus.IN_PROGRESS],
+      [SECOND]: [null, MANAGER, AttendanceStatus.IN_PROGRESS],
+      [THIRD]: ["desk", MANAGER, AttendanceStatus.IN_PROGRESS],
+    }, "the inactive sector is skipped, nobody's sector stays empty, and a sector is kept");
+    const { rows } = await db.query(`SELECT a.phone, e.from_sector_id, e.to_sector_id FROM whatsapp_attendance_events e
+      JOIN whatsapp_attendances a ON a.id = e.attendance_id WHERE e.action = 'assigned' ORDER BY e.id`);
+    assert.deepEqual(rows.map((row) => [row.phone, row.from_sector_id, row.to_sector_id]), [
+      [CITIZEN, null, "desk"], [SECOND, null, null], [THIRD, "desk", "desk"],
+    ]);
+    const details = await getAttendanceDetails(colleague, byPhone[CITIZEN], { database: db });
+    const assigned = details.events.find(({ action }) => action === "assigned");
+    assert.deepEqual([assigned.fromSector, assigned.toSector?.name, details.sector?.name], [null, "Balcão", "Balcão"]);
+  });
+
 test("a transfer changes sector, person and situation, keeps who, when and why, and the attendance leaves the view of who lost it",
   { skip: !connectionString }, async (t) => {
     const { db, actor, receive, attendances, quiet } = await fixture(t);

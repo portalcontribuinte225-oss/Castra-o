@@ -55,15 +55,25 @@ const current = (attendance) => ({
   assigneeId: attendance.assignee_id, unreadCount: attendance.unread_count, closedAt: attendance.closed_at,
 });
 
+// The triage queue is the way in, not a sector: taking an attendance from it brings it to the first active sector of the person, in
+// the order of the team registry. Without one it stays with no sector; an attendance already in a sector keeps it.
+function sectorOnAssign(actor, attendance) {
+  if (attendance.sector_id) return attendance.sector_id;
+  return actor.sectorIds.find((sectorId) => actor.sectors.some((sector) => sector.id === sectorId && sector.active)) ?? null;
+}
+
 export async function assignAttendance(actor, id, { database = pool, confirm = confirmReading } = {}) {
   await withLockedAttendance(actor, id, async (client, attendance, can) => {
     if (!can.assign) {
       throw refuse(actor, AttendancePermission.ASSIGN, attendance.assignee_id ? "Outra pessoa já assumiu este atendimento." : "Este atendimento não pode ser assumido agora.");
     }
-    await updateAttendance(client, { ...current(attendance), status: AttendanceStatus.IN_PROGRESS, assigneeId: actor.userId, unreadCount: 0 });
+    const sectorId = sectorOnAssign(actor, attendance);
+    await updateAttendance(client, {
+      ...current(attendance), status: AttendanceStatus.IN_PROGRESS, sectorId, assigneeId: actor.userId, unreadCount: 0,
+    });
     await insertAttendanceEvent(client, {
       attendanceId: attendance.id, municipalityId: actor.municipalityId, action: AttendanceEventAction.ASSIGNED, actorId: actor.userId,
-      fromAssigneeId: attendance.assignee_id, toAssigneeId: actor.userId,
+      fromSectorId: attendance.sector_id, toSectorId: sectorId, fromAssigneeId: attendance.assignee_id, toAssigneeId: actor.userId,
     });
   }, database);
   void confirm({ municipalityId: actor.municipalityId, attendanceId: id }, { database });

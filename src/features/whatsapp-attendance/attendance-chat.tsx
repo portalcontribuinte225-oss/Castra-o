@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
 import { ArrowLeft, Clock, Lock, PanelRightClose, PanelRightOpen } from "lucide-react";
-import { TRIAGE_LABEL, formatPhone, initialsOf, windowRemaining } from "./attendance-format";
+import { attendancePlaceLabel, formatPhone, initialsOf, windowRemaining } from "./attendance-format";
 import { AttendanceComposer } from "./attendance-composer";
 import { AttendanceMessages } from "./attendance-messages";
 import type { AttendanceAttachment, AttendanceMessage } from "./attendance-types";
@@ -55,7 +55,7 @@ export function AttendanceChat({ municipalityId, chat, draft, onDraft, detailsOp
   if (!details) return <section className="attendance-region attendance-chat"><p className="form-error tw:p-4" role="alert">{error || "Atendimento indisponível."}</p></section>;
 
   const name = details.contact.name || "Contato sem nome";
-  const contactLine = `${formatPhone(details.contact.phone)} · ${details.sector?.name || TRIAGE_LABEL} · Protocolo ${details.protocol}`;
+  const contactLine = `${formatPhone(details.contact.phone)} · ${attendancePlaceLabel(details)} · Protocolo ${details.protocol}`;
   const remaining = windowRemaining(details.window.expiresAt);
   const DetailsIcon = detailsOpen ? PanelRightClose : PanelRightOpen;
   return (

@@ -4,10 +4,17 @@ import {
 } from "../../../shared/whatsapp-attendance-contract.js";
 import { isGlobalRole } from "../../utils";
 import type { AnyRecord } from "../../types";
-import type { AttendanceEvent, AttendancePreview } from "./attendance-types";
+import type { AttendanceEvent, AttendancePerson, AttendancePreview, AttendanceSector } from "./attendance-types";
 
-// The queue of attendances with no sector.
+// The way in of every new attendance: no sector and nobody on it yet.
 export const TRIAGE_LABEL = "Triagem";
+const NO_SECTOR_LABEL = "Sem setor";
+
+// Where an attendance is: its sector; taken by someone with no sector, no sector at all; otherwise the triage queue.
+export function attendancePlaceLabel({ sector, assignee }: { sector: AttendanceSector | null; assignee: AttendancePerson | null }) {
+  if (sector) return sector.name;
+  return assignee ? NO_SECTOR_LABEL : TRIAGE_LABEL;
+}
 // A person of the team whose name the server could not give.
 const SOMEONE = "Alguém da equipe";
 
@@ -110,8 +117,10 @@ export function eventText(event: AttendanceEvent) {
   switch (event.action) {
     case AttendanceEventAction.OPENED:
       return "Atendimento aberto pela mensagem do cidadão";
-    case AttendanceEventAction.ASSIGNED:
-      return event.fromAssignee ? `${actor} assumiu (estava com ${event.fromAssignee})` : `${actor} assumiu o atendimento`;
+    case AttendanceEventAction.ASSIGNED: {
+      const taken = event.fromAssignee ? `${actor} assumiu (estava com ${event.fromAssignee})` : `${actor} assumiu o atendimento`;
+      return event.toSector && event.toSector.id !== event.fromSector?.id ? `${taken} · ${event.toSector.name}` : taken;
+    }
     case AttendanceEventAction.TRANSFERRED:
       return `${actor} transferiu para ${sectorName(event.toSector)} · ${event.toAssignee || "fila do setor"}`;
     case AttendanceEventAction.CLOSED:

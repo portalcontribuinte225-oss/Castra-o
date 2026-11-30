@@ -5,7 +5,7 @@ import { MultiSelectDropdown } from "../../components/multi-select-dropdown";
 import { AttendanceCard } from "./attendance-card";
 import { AttendanceComposer, composerLock, sendsOnEnter } from "./attendance-composer";
 import { AttendanceFilters } from "./attendance-filters";
-import { canOpenAttendanceDesk, eventText, formatPhone, initialsOf, previewText, windowRemaining } from "./attendance-format";
+import { attendancePlaceLabel, canOpenAttendanceDesk, eventText, formatPhone, initialsOf, previewText, windowRemaining } from "./attendance-format";
 import type { AttendanceCard as Card, AttendanceDetails, AttendanceMessage } from "./attendance-types";
 import { EMPTY_DESK_FILTERS, deskQuery, mergeCards } from "./use-attendance-desk";
 import { mergeMessages } from "./use-attendance-chat";
@@ -157,5 +157,17 @@ describe("the words of the desk", () => {
     expect(windowRemaining("2026-11-30T11:00:00Z", now)).toEqual({ open: false, text: "Janela encerrada" });
     const transfer = { id: "1", action: "transferred", actor: "Eu", fromSector: null, toSector: null, fromAssignee: "", toAssignee: "", reason: "", createdAt: null };
     expect(eventText(transfer)).toBe("Eu transferiu para Triagem · fila do setor");
+    const desk = { id: "desk", name: "Balcão", color: null };
+    const assigned = { ...transfer, action: "assigned", fromSector: null, toSector: desk };
+    expect(eventText(assigned)).toBe("Eu assumiu o atendimento · Balcão");
+    expect(eventText({ ...assigned, fromSector: desk, fromAssignee: "Colega" })).toBe("Eu assumiu (estava com Colega)");
+    expect(eventText({ ...assigned, toSector: null })).toBe("Eu assumiu o atendimento");
+  });
+
+  it("tells the triage queue, an attendance with nobody's sector and a sector apart", () => {
+    const person = { id: "p1", name: "Gestora" };
+    expect(attendancePlaceLabel({ sector: null, assignee: null })).toBe("Triagem");
+    expect(attendancePlaceLabel({ sector: null, assignee: person })).toBe("Sem setor");
+    expect(attendancePlaceLabel({ sector: { id: "desk", name: "Balcão", color: null }, assignee: person })).toBe("Balcão");
   });
 });

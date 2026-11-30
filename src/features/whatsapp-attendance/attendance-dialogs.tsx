@@ -4,7 +4,7 @@ import { api } from "../../api";
 import { Button } from "../../components/button";
 import { configTextareaStyle } from "../../components/ui";
 import { ProcessDialog } from "../process-modal/process-dialog";
-import { TRIAGE_LABEL, attendanceStatusLabels } from "./attendance-format";
+import { TRIAGE_LABEL, attendancePlaceLabel, attendanceStatusLabels } from "./attendance-format";
 import { AttendanceMessages } from "./attendance-messages";
 import type { AttendanceCard, AttendanceMessage, DeskPage } from "./attendance-types";
 
@@ -99,7 +99,7 @@ export function PreviewAttendanceDialog({ municipalityId, card, onClose }: { mun
   return (
     <ProcessDialog title={`Pré-visualizar · ${card.contact.name || "Contato sem nome"}`} onClose={onClose} busy={false} className="attendance-preview-dialog" actions={null}>
       <p className="prm-dialog-description">
-        {card.sector?.name || TRIAGE_LABEL} · {attendanceStatusLabels[card.status] || card.status} · {card.assignee?.name || "Sem responsável"}
+        {attendancePlaceLabel(card)} · {attendanceStatusLabels[card.status] || card.status} · {card.assignee?.name || "Sem responsável"}
       </p>
       <div className="attendance-scroll tw:max-h-[60vh] tw:rounded-[var(--ui-radius-md)] tw:bg-card-page tw:p-3">
         {failed && <p className="form-error" role="alert">Não foi possível carregar a conversa.</p>}
