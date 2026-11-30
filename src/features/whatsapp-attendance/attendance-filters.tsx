@@ -33,7 +33,7 @@ export function AttendanceFilters({ filters, counts, people, onChange }: Attenda
     ...people.map(({ id, name }) => ({ id, label: name || "Sem nome", detail: String(counts?.assignee.people[id] ?? 0) })),
   ];
   return (
-    <div className="tw:grid tw:grid-cols-2 tw:gap-2">
+    <div className="attendance-filters" role="group" aria-label="Filtrar atendimentos">
       <MultiSelectDropdown
         label="Situação"
         placeholder="Situação"

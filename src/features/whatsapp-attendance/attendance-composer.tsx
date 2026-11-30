@@ -101,14 +101,14 @@ export function AttendanceComposer({ details, draft, onDraft, onSend, onResume }
           </button>
         </span>
       )}
-      <div className="tw:flex tw:items-end tw:gap-2">
+      <div className="attendance-compose-row">
         <input ref={fileInput} type="file" className="tw:sr-only" tabIndex={-1} accept={ACCEPTED_TYPES.join(",")}
           onChange={(event) => { void chooseFile(event.target.files?.[0]); event.target.value = ""; }} />
-        <button type="button" className="attendance-icon-button tw:h-10 tw:w-10" aria-label="Anexar arquivo" title="Anexar imagem ou PDF" disabled={sending} onClick={() => fileInput.current?.click()}>
+        <button type="button" className="attendance-icon-button" aria-label="Anexar arquivo" title="Anexar imagem ou PDF" disabled={sending} onClick={() => fileInput.current?.click()}>
           <Paperclip size={18} aria-hidden="true" />
         </button>
         <textarea
-          className={`${configTextareaStyle} tw:max-h-40 tw:min-h-10 tw:flex-1 tw:resize-none tw:py-2`}
+          className={`${configTextareaStyle} attendance-compose-input`}
           rows={1}
           aria-label="Mensagem"
           placeholder={attachment ? "Legenda (opcional)" : "Escreva sua mensagem"}
@@ -121,7 +121,7 @@ export function AttendanceComposer({ details, draft, onDraft, onSend, onResume }
             void send();
           }}
         />
-        <Button className="tw:w-10 tw:shrink-0 tw:px-0" aria-label="Enviar" title="Enviar" disabled={sending || (!draft.trim() && !attachment)} onClick={() => void send()}>
+        <Button className="attendance-send-button" aria-label="Enviar" title="Enviar" disabled={sending || (!draft.trim() && !attachment)} onClick={() => void send()}>
           <Send size={16} aria-hidden="true" />
         </Button>
       </div>

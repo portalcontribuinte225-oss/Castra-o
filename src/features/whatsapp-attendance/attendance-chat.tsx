@@ -55,32 +55,33 @@ export function AttendanceChat({ municipalityId, chat, draft, onDraft, detailsOp
   if (!details) return <section className="attendance-region attendance-chat"><p className="form-error tw:p-4" role="alert">{error || "Atendimento indisponível."}</p></section>;
 
   const name = details.contact.name || "Contato sem nome";
+  const contactLine = `${formatPhone(details.contact.phone)} · ${details.sector?.name || TRIAGE_LABEL} · Protocolo ${details.protocol}`;
   const remaining = windowRemaining(details.window.expiresAt);
   const DetailsIcon = detailsOpen ? PanelRightClose : PanelRightOpen;
   return (
     <section className="attendance-region attendance-chat" aria-label={`Conversa com ${name}`}>
-      <header className="tw:flex tw:items-center tw:gap-3 tw:border-b tw:border-solid tw:border-card-border tw:px-3 tw:py-2">
-        {onBack && (
-          <button type="button" className="attendance-icon-button tw:h-9 tw:w-9" aria-label="Voltar para a lista" title="Voltar" onClick={onBack}>
-            <ArrowLeft size={18} aria-hidden="true" />
-          </button>
-        )}
-        <span className="attendance-avatar" aria-hidden="true">{initialsOf(name)}</span>
-        <div className="tw:grid tw:min-w-0 tw:flex-1">
-          <h2 className="tw:m-0 tw:truncate tw:text-base tw:font-semibold tw:text-ui-ink">{name}</h2>
-          <small className="tw:truncate tw:text-xs tw:text-ui-muted">
-            {formatPhone(details.contact.phone)} · {details.sector?.name || TRIAGE_LABEL} · Protocolo {details.protocol}
-          </small>
+      <header className="attendance-chat-header">
+        <div className="attendance-chat-contact">
+          {onBack && (
+            <button type="button" className="attendance-icon-button" aria-label="Voltar para a lista" title="Voltar" onClick={onBack}>
+              <ArrowLeft size={18} aria-hidden="true" />
+            </button>
+          )}
+          <span className="attendance-avatar" aria-hidden="true">{initialsOf(name)}</span>
+          <div className="attendance-chat-identity">
+            <h2 title={name}>{name}</h2>
+            <small title={contactLine}>{contactLine}</small>
+          </div>
         </div>
         <span className={`attendance-window${remaining.open ? "" : " is-closed"}`} title={remaining.open ? "Tempo restante da janela de 24 horas do WhatsApp" : "Fora da janela de 24 horas: só o modelo aprovado"}>
           {remaining.open ? <Clock size={14} aria-hidden="true" /> : <Lock size={14} aria-hidden="true" />}
           {remaining.text}
         </span>
-        <button type="button" className="attendance-icon-button tw:h-9 tw:w-9" aria-label={detailsOpen ? "Ocultar detalhes" : "Mostrar detalhes"} aria-expanded={detailsOpen} title={detailsOpen ? "Ocultar detalhes" : "Mostrar detalhes"} onClick={onToggleDetails}>
+        <button type="button" className="attendance-icon-button attendance-details-toggle" aria-label={detailsOpen ? "Ocultar detalhes" : "Mostrar detalhes"} aria-expanded={detailsOpen} title={detailsOpen ? "Ocultar detalhes" : "Mostrar detalhes"} onClick={onToggleDetails}>
           <DetailsIcon size={18} aria-hidden="true" />
         </button>
       </header>
-      <div ref={scroller} className="attendance-scroll tw:grid tw:content-start tw:gap-2 tw:px-4 tw:py-3" onScroll={onScroll} aria-busy={loadingOlder}>
+      <div ref={scroller} className="attendance-scroll attendance-chat-history" onScroll={onScroll} aria-busy={loadingOlder}>
         {loadingOlder && <p className="form-hint tw:text-center" role="status">Carregando mensagens anteriores...</p>}
         {error && <p className="form-error" role="alert">{error}</p>}
         {!messages.length && <p className="form-hint" role="status">Ainda não há mensagens.</p>}

@@ -40,10 +40,11 @@ export function AttendanceCard({ card, selected, busy, onOpen, onAction }: Atten
   const name = card.contact.name || "Contato sem nome";
   const sector = card.sector?.name || TRIAGE_LABEL;
   const status = attendanceStatusLabels[card.status] || card.status;
+  const preview = previewText(card.preview);
   return (
     <article className={`attendance-card${selected ? " is-selected" : ""}`} aria-busy={busy}>
       <SectorStrip name={sector} color={card.sector?.color ?? null} className="tw:self-stretch" />
-      <div className="tw:grid tw:min-w-0 tw:flex-1 tw:gap-1.5 tw:py-2.5 tw:pl-2.5 tw:pr-3">
+      <div className="attendance-card-body">
         <button
           type="button"
           className="attendance-card-open"
@@ -52,25 +53,22 @@ export function AttendanceCard({ card, selected, busy, onOpen, onAction }: Atten
           onClick={() => onOpen(card)}
         >
           <span className="attendance-avatar" aria-hidden="true">{initialsOf(name)}</span>
-          <span className="tw:grid tw:min-w-0 tw:flex-1 tw:gap-0.5">
-            <span className="tw:flex tw:items-baseline tw:gap-2">
-              <strong className="tw:min-w-0 tw:flex-1 tw:truncate tw:text-sm tw:font-semibold tw:text-ui-ink">{name}</strong>
-              <small className="tw:shrink-0 tw:text-xs tw:text-ui-muted">{formatCardTime(card.lastMessageAt)}</small>
-            </span>
-            <span className="tw:flex tw:items-center tw:gap-2">
-              <span className="tw:min-w-0 tw:flex-1 tw:truncate tw:text-[length:var(--type-size-label)] tw:text-ui-muted">{previewText(card.preview)}</span>
-              {card.unreadCount > 0 && <span className="attendance-unread" aria-hidden="true">{card.unreadCount}</span>}
-            </span>
+          <strong className="attendance-card-name" title={name}>{name}</strong>
+          <span className="attendance-card-activity">
+            <time dateTime={card.lastMessageAt || undefined}>{formatCardTime(card.lastMessageAt)}</time>
+            {card.unreadCount > 0 && <span className="attendance-unread" aria-hidden="true">{card.unreadCount}</span>}
           </span>
+          <span className="attendance-card-preview" title={preview}>{preview}</span>
         </button>
-        <div className="tw:flex tw:items-center tw:gap-2">
+        <div className="attendance-card-footer">
           <span className={`attendance-status attendance-status--${card.status}`}>{status}</span>
-          <span className="tw:ml-auto tw:flex tw:items-center tw:gap-0.5">
+          <span className="attendance-card-actions">
             {actionsOf(card).map(({ action, label, icon: Icon, available, unavailable }) => (
               <button
                 key={action}
                 type="button"
                 className="attendance-icon-button"
+                data-action={action}
                 aria-label={`${label} atendimento de ${name}`}
                 aria-disabled={!available || busy || undefined}
                 title={available ? label : `${label}: ${unavailable}`}

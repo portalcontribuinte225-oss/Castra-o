@@ -1,17 +1,19 @@
 import { useCallback, useState } from "react";
-import { MessageCircle } from "lucide-react";
+import { MapPin, MessageCircle } from "lucide-react";
 import { AttendanceStatus } from "../../../shared/whatsapp-attendance-contract.js";
 import { api } from "../../api";
 import type { ToastNotice } from "../../components/toast-container";
-import { EmptyState } from "../../components/ui";
 import { useMediaQuery } from "../../components/use-media-query";
 import type { AnyRecord } from "../../types";
 import type { CardAction } from "./attendance-card";
 import { CloseAttendanceDialog, PreviewAttendanceDialog, TransferAttendanceDialog } from "./attendance-dialogs";
 import { AttendanceList } from "./attendance-list";
+import { AttendancePlaceholder } from "./attendance-placeholder";
 import type { AttendanceAction, AttendanceCard, HiddenAttendance } from "./attendance-types";
 import { AttendanceWorkspace } from "./attendance-workspace";
 import { useAttendanceDesk } from "./use-attendance-desk";
+import "./attendance.css";
+import "./attendance-chat.css";
 
 // Up to this width the list and the chat take turns; from the next one the details sit beside the chat.
 const COMPACT_QUERY = "(max-width: 900px)";
@@ -119,8 +121,9 @@ function AttendanceDesk({ municipalityId, userId, showToast, openRequest }: Desk
           showToast={showToast}
         />
       ) : (
-        <section className="attendance-region tw:place-content-center tw:p-6">
-          <EmptyState title="Nenhuma conversa aberta" text="Escolha um atendimento na lista. Os que não são seus abrem só para pré-visualizar." />
+        <section className="attendance-region attendance-empty-chat" aria-label="Conversa">
+          <AttendancePlaceholder icon={MessageCircle} title="Nenhuma conversa aberta"
+            description="Selecione um atendimento na fila para visualizar a conversa." />
         </section>
       ))}
       {dialog?.kind === "transfer" && (
@@ -139,9 +142,11 @@ function AttendanceDesk({ municipalityId, userId, showToast, openRequest }: Desk
 export function WhatsappAttendanceView({ selectedMunicipalityId, currentUser, showToast, openRequest }: AnyRecord) {
   if (!selectedMunicipalityId) {
     return (
-      <div className="tw:grid tw:place-items-center tw:gap-2 tw:p-8">
-        <MessageCircle size={28} aria-hidden="true" className="tw:text-ui-muted" />
-        <EmptyState title="Escolha um município" text="Selecione um município no topo da página para abrir a central de atendimento." />
+      <div className="attendance-desk is-compact">
+        <section className="attendance-region attendance-empty-chat" aria-label="Atendimento WhatsApp">
+          <AttendancePlaceholder icon={MapPin} title="Escolha um município"
+            description="Selecione o município no topo da página para abrir a fila de atendimento." />
+        </section>
       </div>
     );
   }
