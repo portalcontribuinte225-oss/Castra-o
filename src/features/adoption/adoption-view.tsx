@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Cat, CheckCircle2, Clock, Dog, Edit3, Eye, HeartHandshake, LayoutDashboard, ListChecks, PawPrint, Plus, RefreshCw, Users, X } from "lucide-react";
+import { Cat, CheckCircle2, Clock, Dog, Edit3, Eye, HeartHandshake, LayoutDashboard, ListChecks, PawPrint, Plus, RefreshCw, Trash2, Users } from "lucide-react";
 import { api } from "../../api";
 import { Button } from "../../components/button";
 import { Card } from "../../components/card";
@@ -9,6 +9,7 @@ import { initialSpecies } from "../../domain";
 import type { AnyRecord } from "../../types";
 import { normalizeText } from "../../utils";
 import { canManagePublicAnimalFlows } from "../animal-services/animal-flow-permissions";
+import { AdoptionAnimalCard } from "./adoption-animal-card";
 import { AdoptionAnimalEditor } from "./adoption-animal-editor";
 import { AdoptionConfirmation } from "./adoption-confirmation";
 import { AdoptionChoiceGroup, adoptionIconButtonStyle, adoptionPrimaryButtonStyle, adoptionSelectedButtonStyle } from "./adoption-controls";
@@ -21,12 +22,6 @@ import {
 import { ADOPTION_STATUS_ADOPTED, ADOPTION_STATUS_AVAILABLE, ADOPTION_STATUS_IN_PROGRESS } from "./adoption-status";
 
 const adoptionBlueButtonStyle = "tw:border-[color:var(--teal)] tw:bg-[var(--teal)] tw:text-white tw:enabled:hover:brightness-95";
-
-// Small translucent controls over the photo of an adoption card: the dark glass keeps them readable on light and dark photos.
-const adoptionPhotoControlStyle = "tw:absolute tw:top-2 tw:z-[3] tw:inline-flex tw:h-7 tw:min-w-7 tw:items-center tw:justify-center tw:gap-1 tw:rounded-full tw:border-0 tw:bg-slate-900/45 tw:px-2 tw:text-xs tw:text-white tw:backdrop-blur-sm tw:focus-visible:outline-2 tw:focus-visible:outline-offset-2 tw:focus-visible:outline-white";
-
-// Icon actions of an adoption card without border or fill: the color stays in the icon and the hover brings a light background.
-const adoptionGhostIconButtonStyle = `${adoptionIconButtonStyle} tw:border-transparent tw:bg-transparent tw:enabled:hover:bg-card-page`;
 
 export function AdoptionView({
   adoptionAnimals,
@@ -252,53 +247,48 @@ export function AdoptionView({
             )}
 
             {displayedAnimals.length > 0 && adoptionViewMode === "grid" && (
-              <div className="adoption-grid adoption-grid-modern">
+              <div className="adoption-animal-grid">
                 {displayedAnimals.map((animal) => {
-                  const interestCount = getAdoptionInterestCount(animal);
                   const displayName = animal.name || animal.animal_name || "Animal";
+                  const adopted = animal.status === ADOPTION_STATUS_ADOPTED;
                   return (
-                    <Card as="article" className="adoption-card adoption-card-modern tw:relative" key={animal.id || animal.name}>
-                      <Card as="button"
-                        className={`animal-photo ${getAnimalGradient(animal)} tw:focus-visible:outline-2 tw:focus-visible:outline-offset-2 tw:focus-visible:outline-ui-accent`}
-                        onClick={(event) => showAdoptionDrawer(animal, event.currentTarget)}
-                        aria-label={`Abrir ficha de ${displayName}`}
-                      >
-                        {getAnimalMainPhoto(animal) ? <img src={getAnimalMainPhoto(animal)} alt="" /> : <PawPrint size={44} aria-hidden="true" />}
-                        <span className="adoption-card-name">{displayName}</span>
-                      </Card>
-
+                    <AdoptionAnimalCard
+                      key={animal.id || animal.name}
+                      animal={animal}
+                      showName
+                      // The share link is the public one: it only fits the animals the public list shows.
+                      shareable={!adopted}
+                      onPhotoClick={(_index, trigger) => showAdoptionDrawer(animal, trigger)}
+                      onInterestsClick={(trigger) => showAdoptionDrawer(animal, trigger)}
+                    >
                       {canManageAdoptions && (
-                        <>
-                          <button type="button" className={`${adoptionPhotoControlStyle} tw:right-2 tw:hover:bg-ui-danger`} aria-label={`Excluir ${displayName}`} onClick={() => deleteAnimal(animal)}>
-                            <X size={14} aria-hidden="true" />
-                          </button>
-                          <button
-                            type="button"
-                            className={`${adoptionPhotoControlStyle} tw:left-2 tw:hover:bg-slate-900/65`}
-                            onClick={(event) => showAdoptionDrawer(animal, event.currentTarget)}
-                            title="Interessados"
-                            aria-label={`Interessados em ${displayName}: ${interestCount}`}
-                          >
-                            <Users size={13} aria-hidden="true" />
-                            <span className={interestCount > 0 ? "tw:font-semibold" : undefined}>{interestCount}</span>
-                          </button>
-                          <div className="tw:flex tw:flex-wrap tw:justify-end tw:gap-1.5 tw:p-2">
-                            <Button variant="custom" className={`${adoptionGhostIconButtonStyle} tw:text-ui-muted tw:enabled:hover:text-ui-ink`} onClick={(event) => editAnimal(animal, event.currentTarget)} title="Editar" aria-label={`Editar ${displayName}`}>
-                              <Edit3 size={15} aria-hidden="true" />
+                        <div className="tw:flex tw:items-center tw:gap-1.5">
+                          {adopted ? (
+                            <Button className="tw:flex-1" onClick={() => updateAnimalStatus(animal, ADOPTION_STATUS_AVAILABLE)}>
+                              <RefreshCw size={14} aria-hidden="true" />
+                              Reativar
                             </Button>
-                            {animal.status === ADOPTION_STATUS_ADOPTED ? (
-                              <Button variant="custom" className={`${adoptionGhostIconButtonStyle} tw:text-[color:var(--teal)]`} onClick={() => updateAnimalStatus(animal, ADOPTION_STATUS_AVAILABLE)} title="Reativar" aria-label={`Reativar ${displayName}`}>
-                                <RefreshCw size={15} aria-hidden="true" />
-                              </Button>
-                            ) : (
-                              <Button variant="custom" className={`${adoptionGhostIconButtonStyle} tw:text-[color:var(--teal)]`} onClick={(event) => openAdoptionConfirmModal(animal, event.currentTarget)} title="Concluir adoção" aria-label={`Concluir adoção de ${displayName}`}>
-                                <CheckCircle2 size={15} aria-hidden="true" />
-                              </Button>
-                            )}
-                          </div>
-                        </>
+                          ) : (
+                            <Button className="tw:flex-1" onClick={(event) => openAdoptionConfirmModal(animal, event.currentTarget)}>
+                              <CheckCircle2 size={14} aria-hidden="true" />
+                              Concluir adoção
+                            </Button>
+                          )}
+                          <Button variant="outline" className={adoptionIconButtonStyle} onClick={(event) => editAnimal(animal, event.currentTarget)} title="Editar" aria-label={`Editar ${displayName}`}>
+                            <Edit3 size={15} aria-hidden="true" />
+                          </Button>
+                          <Button
+                            variant="outline"
+                            className={`${adoptionIconButtonStyle} tw:enabled:hover:border-ui-danger tw:enabled:hover:text-ui-danger`}
+                            onClick={() => deleteAnimal(animal)}
+                            title="Excluir"
+                            aria-label={`Excluir ${displayName}`}
+                          >
+                            <Trash2 size={15} aria-hidden="true" />
+                          </Button>
+                        </div>
                       )}
-                    </Card>
+                    </AdoptionAnimalCard>
                   );
                 })}
               </div>

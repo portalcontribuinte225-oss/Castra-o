@@ -47,9 +47,9 @@ interface AdoptionPhotoCarouselProps {
   fallbackIconSize?: number;
   // On a card the photos only load once the person uses the carousel, so the list of animals stays light.
   deferOtherPhotos?: boolean;
-  onIndexChange: (index: number) => void;
+  onIndexChange?: (index: number) => void;
   // On a card a photo opens the animal's window, on the photo that was showing.
-  onPhotoClick?: (index: number) => void;
+  onPhotoClick?: (index: number, trigger: HTMLButtonElement) => void;
 }
 
 // The photos of an animal, one at a time: swiped on a phone, with arrows on a screen with a mouse, and dots that tell (and pick)
@@ -73,7 +73,7 @@ export function AdoptionPhotoCarousel({
     const paw = <PawPrint size={fallbackIconSize} aria-hidden="true" />;
     const fallback = `tw:grid tw:h-full tw:w-full tw:min-h-0 tw:flex-1 tw:place-items-center tw:text-white ${fallbackClassName}`;
     return onPhotoClick
-      ? <button type="button" className={`${fallback} tw:border-0 tw:p-0`} aria-label={`Ver detalhes de ${name}`} onClick={() => onPhotoClick(0)}>{paw}</button>
+      ? <button type="button" className={`${fallback} tw:border-0 tw:p-0`} aria-label={`Ver detalhes de ${name}`} onClick={(event) => onPhotoClick(0, event.currentTarget)}>{paw}</button>
       : <div className={fallback}>{paw}</div>;
   }
 
@@ -95,7 +95,7 @@ export function AdoptionPhotoCarousel({
     const next = Math.min(Math.round(track.scrollLeft / track.clientWidth), shown.length - 1);
     if (next === index) return;
     setIndex(next);
-    onIndexChange(next);
+    onIndexChange?.(next);
   }
 
   function moveWithKeys(event: KeyboardEvent<HTMLDivElement>) {
@@ -132,7 +132,7 @@ export function AdoptionPhotoCarousel({
                 className={photoButtonStyle}
                 aria-label={`Ver detalhes de ${name}${position(photoIndex)}`}
                 tabIndex={photoIndex === index ? 0 : -1}
-                onClick={() => onPhotoClick(photoIndex)}
+                onClick={(event) => onPhotoClick(photoIndex, event.currentTarget)}
               >
                 <img src={photo} alt="" loading={loading} className="tw:h-full tw:w-full tw:object-cover" />
               </button>

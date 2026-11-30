@@ -1110,7 +1110,7 @@ button:disabled {
 }
 
 
-.public-animal-grid {
+.adoption-animal-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   gap: 20px;
@@ -1131,7 +1131,7 @@ button:disabled {
 }
 
 
-.public-animal-photo {
+.adoption-animal-photo {
   position: relative;
   aspect-ratio: 4 / 3;
   display: grid;
@@ -1142,7 +1142,7 @@ button:disabled {
 }
 
 
-.public-animal-photo img,
+.adoption-animal-photo img,
 .animal-detail-grid img {
   width: 100%;
   height: 100%;
@@ -1150,7 +1150,7 @@ button:disabled {
 }
 
 
-.public-animal-footer {
+.adoption-animal-footer {
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -1159,7 +1159,7 @@ button:disabled {
 }
 
 
-.public-interest-count {
+.adoption-interest-count {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -1169,7 +1169,7 @@ button:disabled {
 }
 
 
-.public-interest-count.has-interest {
+.adoption-interest-count.has-interest {
   color: #1f8a5f;
   font-weight: 600;
 }
@@ -2016,8 +2016,7 @@ main {
 }
 
 
-.panel,
-.adoption-card {
+.panel {
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -2048,20 +2047,10 @@ main {
 
 
 .panel-header h2,
-.form-section h3,
-.adoption-card h3 {
+.form-section h3 {
   margin: 0;
   font-weight: 750;
   letter-spacing: 0;
-}
-
-
-.adoption-card h3 {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 0.98rem;
 }
 
 
@@ -2132,33 +2121,6 @@ main {
 .field span,
 .muted {
   display: block;
-}
-
-
-.adoption-card p {
-  display: -webkit-box;
-  margin: 7px 0 0;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  font-size: 0.86rem;
-  line-height: 1.35;
-}
-
-
-.adoption-card p:first-of-type {
-  -webkit-line-clamp: 1;
-}
-
-
-.adoption-card .animal-photo svg {
-  width: 34px;
-  height: 34px;
-}
-
-
-.adoption-card p {
-  color: var(--muted);
 }
 
 
@@ -2733,20 +2695,6 @@ main {
 }
 
 
-.adoption-grid {
-  grid-column: 1 / -1;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(176px, 220px));
-  justify-content: start;
-  gap: 12px;
-}
-
-
-.adoption-grid > .empty-state {
-  grid-column: 1 / -1;
-}
-
-
 .adoption-form-modal {
   background: #ffffff;
   box-shadow: 0 30px 90px rgba(15, 23, 42, 0.28);
@@ -2791,8 +2739,7 @@ main {
 }
 
 
-.animal-photo-uploader img,
-.animal-photo img {
+.animal-photo-uploader img {
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -2831,37 +2778,6 @@ main {
   display: block;
   padding: 5px;
   font-size: 0.76rem;
-}
-
-
-.adoption-card {
-  overflow: hidden;
-  display: grid;
-  align-content: start;
-  min-height: 282px;
-}
-
-
-.adoption-card > div:not(.animal-photo),
-.adoption-card > button {
-  margin: 8px;
-}
-
-
-.adoption-card > .secondary-action {
-  min-height: 32px;
-  padding: 0 10px;
-  font-size: 0.8rem;
-}
-
-
-.animal-photo {
-  min-height: 0;
-  aspect-ratio: 4 / 3;
-  display: grid;
-  place-items: center;
-  color: white;
-  overflow: hidden;
 }
 
 
@@ -3610,8 +3526,7 @@ main {
   }
 
 
-  .adoption-grid,
-  .public-animal-grid,
+  .adoption-animal-grid,
   .animal-detail-grid,
   .animal-photo-picker {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -3665,8 +3580,7 @@ main {
   }
 
 
-  .adoption-grid,
-  .public-animal-grid,
+  .adoption-animal-grid,
   .animal-detail-grid,
   .animal-photo-picker,
   .two-column-fields,
@@ -3758,7 +3672,7 @@ main {
   }
 
 
-  .public-animal-grid {
+  .adoption-animal-grid {
     grid-template-columns: 1fr;
   }
 
@@ -3897,7 +3811,6 @@ main {
 
 
 .panel,
-.adoption-card,
 .workflow-modal {
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
   border: 1px solid #e5e7eb;
@@ -5043,48 +4956,6 @@ body * {
 /* Nav de filtros da adoção */
 
 
-.adoption-workspace .adoption-grid {
-  grid-template-columns: repeat(auto-fill, minmax(176px, 210px));
-  gap: 14px;
-}
-
-
-.adoption-workspace .adoption-card {
-  position: relative;
-  min-height: 0;
-  border: 1px solid rgba(203, 213, 225, 0.84);
-  border-radius: 18px;
-  background: #ffffff;
-  grid-template-rows: auto;
-  overflow: hidden;
-  box-shadow: 0 14px 34px rgba(15, 23, 42, 0.08);
-  transition: transform 0.18s, border-color 0.18s, box-shadow 0.18s;
-}
-
-
-.adoption-workspace .adoption-card:hover {
-  transform: translateY(-3px);
-  border-color: #e2e8f0;
-  box-shadow: 0 22px 50px rgba(15, 23, 42, 0.12);
-}
-
-
-/* Foto: ocupa o topo do card */
-.adoption-workspace .animal-photo {
-  order: -1;
-  aspect-ratio: 4 / 3;
-  margin: 0;
-  border-radius: 0;
-}
-
-
-/* Zera margens automáticas da base no contexto workspace */
-.adoption-workspace .adoption-card > div:not(.animal-photo),
-.adoption-workspace .adoption-card > button {
-  margin: 0;
-}
-
-
 .adoption-form-modal {
   max-height: min(84vh, 720px);
   border: 1px solid rgba(190, 215, 224, 0.9);
@@ -5213,10 +5084,6 @@ body * {
 
 
 @media (max-width: 640px) {
-
-  .adoption-workspace .adoption-grid {
-    grid-template-columns: 1fr;
-  }
 
 
   .adoption-form-modal,
@@ -5485,7 +5352,7 @@ body * {
 }
 
 
-.public-animal-grid {
+.adoption-animal-grid {
   overscroll-behavior: contain;
 }
 
@@ -5922,8 +5789,7 @@ main {
 }
 
 
-.panel:hover,
-.adoption-card:hover {
+.panel:hover {
   border-color: var(--ui-border-strong);
   box-shadow: 0 8px 22px rgba(15, 23, 42, 0.055);
 }
@@ -6036,14 +5902,6 @@ form textarea:where(:not([data-ui-input])):focus,
 .config-list-row > .schedule-status,
 .config-list-row > small:last-child {
   margin-right: 18px;
-}
-
-
-.adoption-card {
-  border: 1px solid var(--ui-border);
-  border-radius: 16px;
-  background: #ffffff;
-  box-shadow: var(--ui-shadow-line);
 }
 
 
@@ -7907,8 +7765,7 @@ main {
   box-shadow: var(--ui-shadow-line);
 }
 
-.panel:hover,
-.adoption-card:hover {
+.panel:hover {
   border-color: var(--ui-border-strong);
   box-shadow: 0 12px 28px -26px rgba(15, 23, 42, 0.45);
 }
@@ -8846,13 +8703,7 @@ form textarea:where(:not([data-ui-input])):focus,
   min-width: 0;
 }
 
-.adoption-workspace .adoption-card-modern:hover .animal-photo {
-  transform: translateY(-2px);
-  box-shadow: 0 16px 32px rgba(28, 25, 23, 0.16);
-}
 
-
-.adoption-workspace .adoption-card-modern .animal-photo,
 .adoption-list-thumb,
 .adoption-drawer-photo {
   position: relative;
@@ -8861,7 +8712,6 @@ form textarea:where(:not([data-ui-input])):focus,
   transition: transform 0.18s ease, box-shadow 0.18s ease;
 }
 
-.adoption-workspace .adoption-card-modern .animal-photo img,
 .adoption-list-thumb img,
 .adoption-drawer-photo img {
   width: 100%;
@@ -9121,54 +8971,6 @@ form textarea:where(:not([data-ui-input])):focus,
   border-radius: 0;
   padding: 0;
   background: transparent;
-}
-
-.adoption-workspace .adoption-grid-modern {
-  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
-  gap: 14px;
-}
-
-.adoption-workspace .adoption-card-modern {
-  padding: 0;
-  display: block;
-}
-
-.adoption-workspace .adoption-card-modern .animal-photo {
-  position: relative;
-  width: 100%;
-  height: 210px;
-  aspect-ratio: auto;
-  margin: 0;
-  border: 0;
-  border-radius: 18px;
-  padding: 0;
-  cursor: pointer;
-  overflow: hidden;
-}
-
-.adoption-workspace .adoption-card-modern .animal-photo .adoption-card-status {
-  position: absolute;
-  top: 10px;
-  left: 10px;
-  z-index: 2;
-}
-
-.adoption-workspace .adoption-card-modern .adoption-card-name {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 2;
-  margin: 0;
-  padding: 22px 12px 10px;
-  background: linear-gradient(to top, rgba(15, 12, 10, 0.75), rgba(15, 12, 10, 0));
-  color: #ffffff;
-  font-size: 0.98rem;
-  font-weight: 750;
-  text-align: left;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 @media (max-width: 1180px) {
@@ -9623,7 +9425,6 @@ main,
   background: var(--surface, #ffffff) !important;
 }
 
-.adoption-workspace .adoption-card-modern .animal-photo,
 .adoption-list-thumb,
 .adoption-drawer-photo {
   border-color: var(--ui-border, #e2e8f0) !important;
@@ -9636,7 +9437,7 @@ main,
   background-color: var(--ui-border, #e2e8f0) !important;
 }
 
-.public-animal-card.is-highlighted {
+.adoption-animal-card.is-highlighted {
   outline: 1px solid #93c5fd;
   background: #f8fbff;
   box-shadow: 0 10px 24px rgba(37, 99, 235, 0.10);
@@ -9736,7 +9537,6 @@ body,
 .app-shell,
 main,
 .panel,
-.adoption-card,
 .config-workspace,
 .ag-root {
   font-weight: var(--type-weight-body) !important;
@@ -9833,7 +9633,6 @@ h2,
 h3,
 .panel-header h2,
 .panel-header h3,
-.adoption-card-name,
 .adoption-list-info strong {
   font-weight: var(--type-weight-card-title) !important;
   letter-spacing: 0 !important;

@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { api } from "../../api";
-import { CheckCircle2, HeartHandshake, Users } from "lucide-react";
+import { CheckCircle2, HeartHandshake } from "lucide-react";
 import { RequestTextField } from "../request-steps/request-text-field";
 import { useBackLayer } from "../public-navigation/use-back-layer";
 import type { AnyRecord } from "../../types";
@@ -9,14 +9,13 @@ import { Card } from "../../components/card";
 import { CloseButton } from "../../components/close-button";
 import { Input } from "../../components/input";
 import { formatPhone, isValidPhone, normalizeText } from "../../utils";
-import { getAdoptionInterestCount } from "../adoption/adoption-interest-count";
+import { AdoptionAnimalCard } from "../adoption/adoption-animal-card";
 import { ADOPTION_STATUS_ADOPTED } from "../adoption/adoption-status";
-import { ShareAdoptionButton } from "../adoption-share/share-adoption-button";
 import { AdoptionPhotoCarousel, AdoptionPhotoThumb, MAX_ADOPTION_PHOTOS, carouselStartIndex } from "../adoption/adoption-photo-carousel";
 import { SharedAdoptionState } from "../adoption-share/use-shared-adoption";
 import type { SharedAdoption } from "../adoption-share/use-shared-adoption";
 import { SharedAdoptionNotice } from "../adoption-share/shared-adoption-notice";
-import { getAnimalGradient, getAnimalPhotos, isAdoptionHighlighted, normalizeAdoptionAnimal, sortAdoptionsForHighlight } from "../adoption/adoption-model";
+import { getAnimalGradient, getAnimalPhotos, normalizeAdoptionAnimal, sortAdoptionsForHighlight } from "../adoption/adoption-model";
 import { usePublicAdoptions } from "./use-public-adoptions";
 
 interface PublicAdoptionsProps {
@@ -154,7 +153,7 @@ export function PublicAdoptions({ municipalityId, limit = 24, sharedAdoption = n
 
       {sharedAdoption && <SharedAdoptionNotice shared={sharedAdoption} />}
 
-      <div className="public-animal-grid">
+      <div className="adoption-animal-grid">
         {filteredAnimals.length === 0 && (
           <div className="adoption-filter-empty" role="status">
             {loading ? "Carregando animais para adoção..." : failed ? "Não foi possível carregar os animais para adoção." :
@@ -162,45 +161,20 @@ export function PublicAdoptions({ municipalityId, limit = 24, sharedAdoption = n
           </div>
         )}
         {filteredAnimals.map((animal) => {
-          const displayName = String(animal.name || animal.animal_name || "Animal").trim();
           const cardKey = String(animal.id || animal.name);
-          const interestCount = getAdoptionInterestCount(animal);
-          const highlighted = isAdoptionHighlighted(animal);
           return (
-            <Card
-              as="article"
-              className={`public-animal-card tw:grid tw:grid-rows-[1fr_auto] tw:overflow-hidden tw:shadow-sm tw:motion-safe:transition-shadow tw:hover:shadow-md${highlighted ? " is-highlighted" : ""}`}
-              key={animal.id || animal.name}
+            <AdoptionAnimalCard
+              key={cardKey}
+              animal={animal}
+              shareable
+              onPhotoIndexChange={(index) => cardPhotoIndex.current.set(cardKey, index)}
+              onPhotoClick={(index) => openAnimalModal(animal, false, index)}
             >
-              <div className={`public-animal-photo ${getAnimalGradient(animal)}`}>
-                <AdoptionPhotoCarousel
-                  photos={getAnimalPhotos(animal)}
-                  startIndex={animal.mainPhotoIndex || 0}
-                  name={displayName}
-                  fallbackClassName={getAnimalGradient(animal)}
-                  fallbackIconSize={24}
-                  deferOtherPhotos
-                  onIndexChange={(index) => cardPhotoIndex.current.set(cardKey, index)}
-                  onPhotoClick={(index) => openAnimalModal(animal, false, index)}
-                />
-              </div>
-              <div className="public-animal-footer">
-                <div className="tw:flex tw:items-center tw:justify-between tw:gap-2">
-                  <span className={interestCount > 0 ? "public-interest-count has-interest" : "public-interest-count"}>
-                    <Users size={13} />
-                    {interestCount} interessado{interestCount === 1 ? "" : "s"}
-                  </span>
-                  <ShareAdoptionButton animal={animal} />
-                </div>
-                <Button
-                  className="tw:w-full"
-                  onClick={() => openAnimalModal(animal, true, cardPhotoIndex.current.get(cardKey))}
-                >
-                  <HeartHandshake size={14} />
-                  Quero adotar
-                </Button>
-              </div>
-            </Card>
+              <Button className="tw:w-full" onClick={() => openAnimalModal(animal, true, cardPhotoIndex.current.get(cardKey))}>
+                <HeartHandshake size={14} />
+                Quero adotar
+              </Button>
+            </AdoptionAnimalCard>
           );
         })}
       </div>
