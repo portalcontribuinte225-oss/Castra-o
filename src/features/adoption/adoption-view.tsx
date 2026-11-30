@@ -262,16 +262,14 @@ export function AdoptionView({
                       onInterestsClick={(trigger) => showAdoptionDrawer(animal, trigger)}
                     >
                       {canManageAdoptions && (
-                        <div className="tw:flex tw:items-center tw:gap-1.5">
+                        <div className="tw:flex tw:items-center tw:justify-end tw:gap-1.5">
                           {adopted ? (
-                            <Button className="tw:flex-1" onClick={() => updateAnimalStatus(animal, ADOPTION_STATUS_AVAILABLE)}>
-                              <RefreshCw size={14} aria-hidden="true" />
-                              Reativar
+                            <Button className={adoptionIconButtonStyle} onClick={() => updateAnimalStatus(animal, ADOPTION_STATUS_AVAILABLE)} title="Reativar" aria-label={`Reativar ${displayName}`}>
+                              <RefreshCw size={15} aria-hidden="true" />
                             </Button>
                           ) : (
-                            <Button className="tw:flex-1" onClick={(event) => openAdoptionConfirmModal(animal, event.currentTarget)}>
-                              <CheckCircle2 size={14} aria-hidden="true" />
-                              Concluir adoção
+                            <Button className={adoptionIconButtonStyle} onClick={(event) => openAdoptionConfirmModal(animal, event.currentTarget)} title="Concluir adoção" aria-label={`Concluir adoção de ${displayName}`}>
+                              <CheckCircle2 size={15} aria-hidden="true" />
                             </Button>
                           )}
                           <Button variant="outline" className={adoptionIconButtonStyle} onClick={(event) => editAnimal(animal, event.currentTarget)} title="Editar" aria-label={`Editar ${displayName}`}>
