@@ -1,6 +1,6 @@
 import { NoticeField, NotificationEvent, NotificationLabel, noticeDetailFields } from "./notification-contract.js";
 import { AuthPurpose } from "./auth-contract.js";
-import { ATTENDANCE_RESUME_TEMPLATE_USE } from "./whatsapp-attendance-contract.js";
+import { ATTENDANCE_CLOSE_NOTICE_TEMPLATE_USE, ATTENDANCE_RESUME_TEMPLATE_USE } from "./whatsapp-attendance-contract.js";
 
 export const WHATSAPP_ACTIVE_TEMPLATES_CONFIG_KEY = "whatsapp_active_templates";
 export const WHATSAPP_CATALOG_CONFIG_KEY = "whatsapp_catalog";
@@ -118,6 +118,7 @@ export const whatsappUses = Object.freeze([
   accountNotice(AuthPurpose.CONTACT_CHANGED, "contato_alterado", [field.TUTOR_NAME, field.CHANGED_FIELDS]),
   accountNotice(AuthPurpose.TUTOR_DATA_UPDATED, "dados_tutor_alterados", [field.TUTOR_NAME]),
   attendance(ATTENDANCE_RESUME_TEMPLATE_USE, "Retomar atendimento", "retomar_atendimento", [field.CONTACT_NAME, field.CITY, field.PROTOCOL]),
+  attendance(ATTENDANCE_CLOSE_NOTICE_TEMPLATE_USE, "Aviso de encerramento", "atendimento_encerrado", []),
 ]);
 
 export function getWhatsappUse(key) {

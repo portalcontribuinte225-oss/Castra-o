@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { MapPin, MessageCircle } from "lucide-react";
-import { AttendanceStatus } from "../../../shared/whatsapp-attendance-contract.js";
+import { AttendanceCloseNoticeReason, AttendanceCloseNoticeStatus, AttendanceStatus } from "../../../shared/whatsapp-attendance-contract.js";
 import { api } from "../../api";
 import type { ToastNotice } from "../../components/toast-container";
 import { useMediaQuery } from "../../components/use-media-query";
@@ -13,15 +13,14 @@ import type { AttendanceAction, AttendanceCard, HiddenAttendance } from "./atten
 import { AttendanceWorkspace } from "./attendance-workspace";
 import { useAttendanceDesk } from "./use-attendance-desk";
 
-// Up to this width the list and the chat take turns; from the next one the details sit beside the chat.
+// Up to 900px, the list and chat take turns.
 const COMPACT_QUERY = "(max-width: 900px)";
-const WIDE_QUERY = "(min-width: 1280px)";
+// Keep the details inline only when there is enough room for the sidebar, queue, chat and details together.
+const WIDE_QUERY = "(min-width: 1500px)";
 
-const ACTION_DONE: Record<AttendanceAction, string> = {
-  read: "",
+const ACTION_DONE: Partial<Record<AttendanceAction, string>> = {
   assign: "Atendimento assumido.",
   transfer: "Atendimento transferido.",
-  close: "Atendimento encerrado.",
   reopen: "Atendimento reaberto.",
 };
 
@@ -61,9 +60,22 @@ function AttendanceDesk({ municipalityId, userId, showToast, openRequest }: Desk
     setBusyId(card.id);
     try {
       const result = await api.runWhatsappAttendanceAction(municipalityId, card.id, action, body);
-      onCardChange(result);
+      onCardChange(result.card);
       setDialog(null);
-      if (ACTION_DONE[action]) showToast({ title: ACTION_DONE[action], tone: "success" });
+      if (action === "close") {
+        if (result.closeNotice?.status === AttendanceCloseNoticeStatus.SENT) {
+          showToast({ title: "Atendimento encerrado.", detail: "Aviso enviado ao cidadão pelo WhatsApp.", tone: "success" });
+        } else if (result.closeNotice?.status === AttendanceCloseNoticeStatus.NOT_SENT) {
+          const detail = result.closeNotice.reason === AttendanceCloseNoticeReason.WINDOW_CLOSED_NO_TEMPLATE
+            ? "A janela de 24 horas fechou. Ative um modelo aprovado de aviso de encerramento nas configurações do WhatsApp."
+            : result.closeNotice.reason === AttendanceCloseNoticeReason.QUOTA_UNAVAILABLE
+              ? "A cota de mensagens WhatsApp está indisponível."
+              : "O WhatsApp do município não está configurado. O cidadão não recebeu o aviso.";
+          showToast({ title: "Atendimento encerrado; aviso não enviado.", detail, tone: "warning" });
+        } else {
+          showToast({ title: "Atendimento encerrado; não foi possível enviar o aviso.", tone: "warning" });
+        }
+      } else if (ACTION_DONE[action]) showToast({ title: ACTION_DONE[action], tone: "success" });
       if (action === "assign") openChat(card.id);
       if (card.id === selectedId) setRefreshToken((value) => value + 1);
     } catch (error) {

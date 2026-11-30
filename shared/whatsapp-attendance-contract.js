@@ -114,3 +114,12 @@ export const ATTENDANCE_ATTACHMENT_MAX_BYTES = 5 * 1024 * 1024;
 export const ATTENDANCE_ATTACHMENT_TYPES = Object.freeze({ "image/jpeg": "image", "image/png": "image", "application/pdf": "document" });
 // The use of the templates screen that resumes a conversation after the service window closed.
 export const ATTENDANCE_RESUME_TEMPLATE_USE = "attendance_resume";
+// The approved utility template used to tell a citizen their attendance was closed outside the service window.
+export const ATTENDANCE_CLOSE_NOTICE_TEMPLATE_USE = "attendance_close_notice";
+
+export const AttendanceCloseNoticeStatus = Object.freeze({ SENT: "sent", NOT_SENT: "not_sent", FAILED: "failed" });
+export const AttendanceCloseNoticeReason = Object.freeze({
+  WHATSAPP_UNAVAILABLE: "whatsapp_unavailable",
+  WINDOW_CLOSED_NO_TEMPLATE: "window_closed_no_template",
+  QUOTA_UNAVAILABLE: "quota_unavailable",
+});

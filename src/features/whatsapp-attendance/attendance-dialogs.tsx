@@ -77,7 +77,7 @@ export function CloseAttendanceDialog({ card, busy, onConfirm, onClose }: { card
       </>}
     >
       <p className="prm-dialog-description">
-        Encerrar o atendimento de {card.contact.name || "contato sem nome"}? O histórico continua guardado e o cidadão não recebe mensagem.
+        Encerrar o atendimento de {card.contact.name || "contato sem nome"}? Enviaremos um aviso pelo WhatsApp se a janela de atendimento estiver aberta ou houver um modelo aprovado ativo.
         Se ele escrever de novo, um novo atendimento é aberto.
       </p>
     </ProcessDialog>

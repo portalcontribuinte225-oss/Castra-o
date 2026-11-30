@@ -9,6 +9,7 @@ import { consumeStartMenus } from "../../repositories/whatsapp-start-replies.js"
 import { attendanceAbilities, transferTarget, visibilityScope } from "./attendance-access.js";
 import { notFound } from "./attendance-queries.js";
 import { confirmReading } from "./attendance-reading.js";
+import { sendAttendanceCloseNotice } from "./attendance-close-notice.js";
 import { httpError } from "../http-error.js";
 
 const UNIQUE_VIOLATION = "23505";
@@ -27,17 +28,19 @@ async function withLockedAttendance(actor, id, work, database, { lockContact = f
   const client = await database.connect();
   try {
     await client.query("BEGIN");
+    let contact = null;
     if (lockContact) {
-      const contact = await findAttendance(client, { municipalityId: actor.municipalityId, id });
-      if (!contact) throw notFound();
-      await lockConversation(client, actor.municipalityId, contact.phone);
+      const attendanceForContact = await findAttendance(client, { municipalityId: actor.municipalityId, id });
+      if (!attendanceForContact) throw notFound();
+      contact = await lockConversation(client, actor.municipalityId, attendanceForContact.phone);
     }
     const attendance = await findAttendance(client, { municipalityId: actor.municipalityId, id, forUpdate: true });
     if (!attendance || !(await isAttendanceVisible(client, { municipalityId: actor.municipalityId, id, scope: visibilityScope(actor) }))) {
       throw notFound();
     }
-    await work(client, attendance, attendanceAbilities(actor, attendance));
+    const result = await work(client, attendance, attendanceAbilities(actor, attendance), contact);
     await client.query("COMMIT");
+    return result;
   } catch (error) {
     await client.query("ROLLBACK").catch(() => {});
     if (error?.code === UNIQUE_VIOLATION) throw httpError(409, "Esta pessoa já tem outro atendimento aberto.");
@@ -110,15 +113,17 @@ export async function transferAttendance(actor, id, body, { database = pool } = 
   }, database);
 }
 
-// Closing keeps the history. The inbound router decides how the citizen's next message is handled.
-export async function closeAttendance(actor, id, { database = pool } = {}) {
-  await withLockedAttendance(actor, id, async (client, attendance, can) => {
+// Closing keeps the history, then sends a notice when the WhatsApp window or an approved template allows it.
+export async function closeAttendance(actor, id, { database = pool, notify = sendAttendanceCloseNotice } = {}) {
+  const closed = await withLockedAttendance(actor, id, async (client, attendance, can, contact) => {
     if (!can.close) throw refuse(actor, AttendancePermission.CLOSE_REOPEN, "Este atendimento não pode ser encerrado agora.");
     await updateAttendance(client, { ...current(attendance), status: AttendanceStatus.CLOSED, unreadCount: 0, closedAt: new Date() });
     await insertAttendanceEvent(client, {
       attendanceId: attendance.id, municipalityId: actor.municipalityId, action: AttendanceEventAction.CLOSED, actorId: actor.userId,
     });
-  }, database);
+    return { attendance, lastInboundAt: contact?.last_inbound_at ?? null };
+  }, database, { lockContact: true });
+  return notify({ municipalityId: actor.municipalityId, ...closed }, { database });
 }
 
 // A reopened attendance waits again in its sector, with nobody; the contact may have only one open attendance.

@@ -1,3 +1,5 @@
+import { AttendanceCloseNoticeReason, AttendanceCloseNoticeStatus } from "../../../shared/whatsapp-attendance-contract.js";
+
 export interface AttendanceSector {
   id: string;
   name: string;
@@ -44,6 +46,14 @@ export interface AttendanceCard {
 export interface HiddenAttendance {
   id: string;
   visible: false;
+}
+
+export interface AttendanceActionResult {
+  card: AttendanceCard | HiddenAttendance;
+  closeNotice?: {
+    status: (typeof AttendanceCloseNoticeStatus)[keyof typeof AttendanceCloseNoticeStatus];
+    reason?: (typeof AttendanceCloseNoticeReason)[keyof typeof AttendanceCloseNoticeReason];
+  };
 }
 
 export interface DeskCounts {

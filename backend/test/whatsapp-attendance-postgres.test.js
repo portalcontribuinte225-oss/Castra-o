@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { DeliveryCode, DeliveryStatus } from "../../shared/notification-contract.js";
 import { DocumentSequence } from "../../shared/document-number-contract.js";
-import { AttendancePermission as P, AttendanceStatus } from "../../shared/whatsapp-attendance-contract.js";
+import { AttendanceCloseNoticeStatus, AttendancePermission as P, AttendanceStatus } from "../../shared/whatsapp-attendance-contract.js";
 import { runMigrations } from "../src/db/migrations.js";
 import { grantDefaultGroupAttendancePermissions } from "../src/db/default-group-attendance-permissions.js";
 import { nextDocumentNumber } from "../src/repositories/document-numbers.js";
@@ -89,7 +89,7 @@ test("closing keeps the attendance; the next message opens a new one, and an old
     await receive([message("first", now(), "text", { text: { body: "Oi" } })]);
     const [old] = await attendances();
     await assignAttendance(me, old.id, quiet);
-    await closeAttendance(me, old.id, { database: db });
+    await closeAttendance(me, old.id, { database: db, notify: async () => ({ status: AttendanceCloseNoticeStatus.NOT_SENT }) });
     await receive([message("again", now() + 1, "text", { text: { body: "Voltei" } })]);
     const [closed, fresh] = await attendances();
     assert.deepEqual([closed.id, closed.status, closed.assignee_id], [old.id, AttendanceStatus.CLOSED, ME]);
@@ -97,7 +97,7 @@ test("closing keeps the attendance; the next message opens a new one, and an old
     assert.deepEqual([fresh.status, fresh.unread_count], [AttendanceStatus.WAITING, 1]);
     await assert.rejects(reopenAttendance(me, old.id, { database: db }), { status: 409 });
     await assignAttendance(me, fresh.id, quiet);
-    await closeAttendance(me, fresh.id, { database: db });
+    await closeAttendance(me, fresh.id, { database: db, notify: async () => ({ status: AttendanceCloseNoticeStatus.NOT_SENT }) });
     await reopenAttendance(me, old.id, { database: db });
     const reopened = (await attendances()).find(({ id }) => id === old.id);
     assert.deepEqual([reopened.status, reopened.assignee_id, reopened.closed_at], [AttendanceStatus.WAITING, null, null]);

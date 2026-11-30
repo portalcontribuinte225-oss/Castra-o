@@ -9,7 +9,7 @@ import type { WhatsappFlowCheck, WhatsappTemplateList } from "./features/whatsap
 import type { EmailSettings } from "./features/email/email-integration-types";
 import type { OpenStaffNotification, StaffNotificationPage } from "./features/staff-notifications/staff-notification-types";
 import type {
-  AttendanceAction, AttendanceAttachment, AttendanceCard, AttendanceDetails, AttendanceMessage, DeskPage, HiddenAttendance, MessagePage,
+  AttendanceAction, AttendanceActionResult, AttendanceAttachment, AttendanceDetails, AttendanceMessage, DeskPage, MessagePage,
 } from "./features/whatsapp-attendance/attendance-types";
 import type { ProcessHistoryEvent } from "./features/process-modal/process-history";
 import type { RequestDocumentStage } from "../shared/document-reuse-contract.js";
@@ -302,7 +302,7 @@ export const api = {
     const params = new URLSearchParams({ municipalityId, ...(before ? { before } : {}) });
     return request("GET", `${ATTENDANCES_PATH}/${encodeURIComponent(id)}/messages?${params}`, undefined, "json", options);
   },
-  runWhatsappAttendanceAction(municipalityId: string, id: string, action: AttendanceAction, body: Record<string, unknown> = {}): Promise<AttendanceCard | HiddenAttendance> {
+  runWhatsappAttendanceAction(municipalityId: string, id: string, action: AttendanceAction, body: Record<string, unknown> = {}): Promise<AttendanceActionResult> {
     return request("POST", `${ATTENDANCES_PATH}/${encodeURIComponent(id)}/${action}?municipalityId=${encodeURIComponent(municipalityId)}`, body);
   },
   sendWhatsappAttendanceMessage(municipalityId: string, id: string, body: { text: string; attachment?: AttendanceAttachment }): Promise<AttendanceMessage> {

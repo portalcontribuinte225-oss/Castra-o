@@ -88,8 +88,11 @@ const ACTIONS = Object.freeze({
 
 for (const [name, action] of Object.entries(ACTIONS)) {
   router.post(`/:id/${name}`, endpoint(async (req, res, actor) => {
-    await action(actor, req.params.id, {}, req.body || {});
-    res.json(await cardAfterAction(actor, req.params.id));
+    const result = await action(actor, req.params.id, {}, req.body || {});
+    res.json({
+      card: await cardAfterAction(actor, req.params.id),
+      ...(name === "close" ? { closeNotice: result } : {}),
+    });
   }, "Não foi possível concluir a ação."));
 }
 

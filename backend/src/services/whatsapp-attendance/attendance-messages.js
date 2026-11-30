@@ -37,7 +37,7 @@ async function replyContext(actor, attendanceId, { needsWindow }, database) {
 
 // Meta accepted the message: it keeps the Meta id and moves the attendance up the queue. A status that arrived in between is merged
 // once more if the first try met it.
-async function keepSent(database, { id, municipalityId, wamid, attendanceId }) {
+export async function keepSent(database, { id, municipalityId, wamid, attendanceId }) {
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const client = await database.connect();
     try {

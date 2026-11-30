@@ -11203,6 +11203,8 @@ main:has(> .attendance-desk) {
   --attendance-green-line: color-mix(in srgb, var(--ui-action) 26%, var(--ui-border));
   display: grid;
   flex: 1;
+  width: 100%;
+  min-width: 0;
   min-height: 0;
   grid-template-columns: clamp(16.5rem, 19.5vw, 20rem) minmax(0, 1fr);
   gap: 10px;

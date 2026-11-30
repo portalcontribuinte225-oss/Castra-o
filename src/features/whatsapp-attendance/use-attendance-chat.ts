@@ -38,7 +38,7 @@ export function useAttendanceChat(municipalityId: string, attendanceId: string, 
     if (!opened.can.reply || opened.unreadCount === 0 || marking.current) return;
     marking.current = true;
     try {
-      const card = await api.runWhatsappAttendanceAction(municipalityId, opened.id, "read");
+      const { card } = await api.runWhatsappAttendanceAction(municipalityId, opened.id, "read");
       if (current.current !== opened.id) return;
       onCardChange(card);
       setDetails((value) => (value && value.id === opened.id ? { ...value, unreadCount: 0 } : value));
