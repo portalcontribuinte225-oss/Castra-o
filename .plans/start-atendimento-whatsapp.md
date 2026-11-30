@@ -1,5 +1,7 @@
 # Plano de implementação do START do WhatsApp
 
+> Substituído em parte por `.plans/start-flow-producao.md`: não existem mais piloto com números de teste, Flow em rascunho nem conclusão simulada.
+
 ## Origem
 
 - Requisitos descritos na conversa sobre o START do WhatsApp no sistema Proteção Animal.

@@ -375,7 +375,6 @@ const SCHEMA = `
     request_id UUID REFERENCES requests(id) ON DELETE SET NULL,
     protocol TEXT,
     expires_at TIMESTAMPTZ NOT NULL,
-    created_by UUID REFERENCES users(id) ON DELETE SET NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   );

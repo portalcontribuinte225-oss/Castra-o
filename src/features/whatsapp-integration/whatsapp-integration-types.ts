@@ -29,3 +29,16 @@ export interface WhatsappTemplateList {
 }
 
 export const emptyTemplateList: WhatsappTemplateList = { syncedAt: "", templates: [], fieldSamples: {} };
+
+// One line of the Flow verification: ok, to fix (false) or not checked (null), with what to do.
+export interface WhatsappFlowCheckItem {
+  check: string;
+  ok: boolean | null;
+  message: string;
+}
+
+export interface WhatsappFlowCheck {
+  items: WhatsappFlowCheckItem[];
+  // The key the Meta keeps for the number is missing or is not the server's.
+  canRegisterKey: boolean;
+}

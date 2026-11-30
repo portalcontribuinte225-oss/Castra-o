@@ -1,7 +1,7 @@
 import { pool } from "../../db/index.js";
 import { DeliveryCode } from "../../../../shared/notification-contract.js";
 import { MessageOrigin } from "../../../../shared/whatsapp-attendance-contract.js";
-import { START_MENU_REPLY, WhatsappStartMode, WhatsappStartOption, WhatsappStartReplyState as State } from "../../../../shared/whatsapp-start-contract.js";
+import { START_MENU_REPLY, WhatsappStartOption, WhatsappStartReplyState as State } from "../../../../shared/whatsapp-start-contract.js";
 import { findOpenAttendanceId, lockConversation } from "../../repositories/whatsapp-attendances.js";
 import { deleteUnfinishedFlowSession } from "../../repositories/whatsapp-flow-sessions.js";
 import { insertPendingMessage, markMessageFailed, markMessageSent } from "../../repositories/whatsapp-messages.js";
@@ -9,11 +9,12 @@ import { findNextStartReply, getStartSender, lockPendingStartReply, markInterrup
 import { readPublicUrl } from "../public-url.js";
 import { serviceWindow } from "../whatsapp-attendance/attendance-views.js";
 import { flowMessageContent, FLOW_MESSAGE_TEXT } from "../whatsapp-flow/flow-message.js";
-import { createFlowSession, flowSessionPhone, hasActiveContactFlow, hashFlowToken } from "../whatsapp-flow/flow-session.js";
+import { createFlowSession, flowSessionPhone, hashFlowToken } from "../whatsapp-flow/flow-session.js";
 import { isWhatsappReady } from "../whatsapp-credentials.js";
 import { getRuntimeConfig, postWhatsappServiceMessage } from "../whatsapp.js";
-import { startMenuContent, startPortalText, START_MENU_TEXT } from "./start-message.js";
-import { startSettingsForContact } from "./start-settings.js";
+import { openTriageAttendance } from "../whatsapp-attendance/attendance-inbound.js";
+import { FLOW_UNAVAILABLE_TEXT, startMenuContent, startPortalText, START_MENU_TEXT } from "./start-message.js";
+import { readStartSettings } from "./start-settings.js";
 
 const SEND_RECOVERY_MS = 60_000;
 
@@ -35,10 +36,8 @@ async function withStartTransaction(database, action) {
 async function buildReply(client, job, start, sender, { now, env }) {
   if (job.kind === START_MENU_REPLY) return { content: startMenuContent(), text: START_MENU_TEXT };
   if (job.kind === WhatsappStartOption.PROCEDURES) {
-    const { token } = await createFlowSession({
-      municipalityId: job.municipality_id, phone: job.phone, simulated: job.mode === WhatsappStartMode.DRAFT, database: client, now,
-    });
-    return { content: flowMessageContent({ flowId: start.flowId, mode: job.mode, token }), text: FLOW_MESSAGE_TEXT, tokenHash: hashFlowToken(token) };
+    const { token } = await createFlowSession({ municipalityId: job.municipality_id, phone: job.phone, database: client, now });
+    return { content: flowMessageContent({ flowId: start.flowId, token }), text: FLOW_MESSAGE_TEXT, tokenHash: hashFlowToken(token) };
   }
   const text = startPortalText(job.kind, { name: sender.name, slug: sender.slug, publicUrl: readPublicUrl(env).url });
   return { content: { type: "text", text: { body: text, preview_url: false } }, text };
@@ -61,12 +60,12 @@ async function prepareReply(client, candidate, options) {
     return skipped(client, job, "window_closed");
   }
   const sender = await getStartSender(client, municipalityId);
-  const start = startSettingsForContact(sender?.value?.start, phone);
+  const start = readStartSettings(sender?.value?.start);
   const runtime = getRuntimeConfig(sender?.value, options.env);
-  if (!isWhatsappReady(runtime) || runtime.phoneNumberId !== job.phone_number_id || start?.mode !== job.mode) {
+  if (!isWhatsappReady(runtime) || runtime.phoneNumberId !== job.phone_number_id || !start) {
     return skipped(client, job, DeliveryCode.NOT_CONFIGURED);
   }
-  if (await findOpenAttendanceId(client, municipalityId, phone) || await hasActiveContactFlow(client, { municipalityId, phone, now })) {
+  if (await findOpenAttendanceId(client, municipalityId, phone)) {
     return skipped(client, job, "contact_busy");
   }
   if (job.kind === WhatsappStartOption.PROCEDURES && !flowSessionPhone(phone)) return skipped(client, job, DeliveryCode.INVALID_RECIPIENT);
@@ -112,6 +111,25 @@ async function finishDispatch(database, { job, outboundId, tokenHash }, result, 
   }
 }
 
+// The Meta refused the Flow: the citizen is told, and the conversation waits in the triage queue for a person, with the choice that
+// asked for the form. A contact already in an attendance stays in it.
+async function handOverToTriage(database, job, runtime, { fetchImpl, logger }) {
+  const { municipality_id: municipalityId, phone } = job;
+  const outboundId = await withStartTransaction(database, async (client) => {
+    await lockConversation(client, municipalityId, phone);
+    const attendanceId = await findOpenAttendanceId(client, municipalityId, phone)
+      || await openTriageAttendance(client, { municipalityId, phone, messageId: job.source_message_id, type: "interactive", occurredAt: null });
+    return insertPendingMessage(client, { municipalityId, phone, attendanceId, origin: MessageOrigin.SYSTEM, type: "text", text: FLOW_UNAVAILABLE_TEXT });
+  });
+  const result = await postWhatsappServiceMessage(runtime, phone, { type: "text", text: { body: FLOW_UNAVAILABLE_TEXT, preview_url: false } }, { fetchImpl });
+  await withStartTransaction(database, async (client) => {
+    const message = { id: outboundId, municipalityId };
+    if (result.ok && result.wamid) await markMessageSent(client, { ...message, wamid: result.wamid });
+    else await markMessageFailed(client, { ...message, code: result.transportCode || DeliveryCode.PROVIDER_REJECTED });
+  });
+  logger.warn("[WhatsApp START] Flow refused by Meta; contact sent to triage", { replyId: job.id, noticeSent: Boolean(result.ok && result.wamid) });
+}
+
 export async function processNextStartReply(database = pool, { fetchImpl, logger = console, env = process.env, now = () => new Date() } = {}) {
   const candidate = await findNextStartReply(database);
   if (!candidate) return false;
@@ -128,6 +146,7 @@ export async function processNextStartReply(database = pool, { fetchImpl, logger
   const finished = dispatchOutcome(result);
   await finishDispatch(database, prepared, result, finished);
   logDispatch(logger, job, finished, result);
+  if (finished.state === State.FAILED && job.kind === WhatsappStartOption.PROCEDURES) await handOverToTriage(database, job, runtime, { fetchImpl, logger });
   return true;
 }
 

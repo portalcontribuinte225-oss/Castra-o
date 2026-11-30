@@ -4,18 +4,36 @@ import { readServerCredential } from "../server-credentials.js";
 import { FlowHttpStatus } from "./flow-contract.js";
 
 const GCM_TAG_BYTES = 16;
-const PEM_PATTERN = /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]+-----END [A-Z ]*PRIVATE KEY-----/;
+const PRIVATE_PEM_PATTERN = /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]+-----END [A-Z ]*PRIVATE KEY-----/;
 
 const flowError = (status) => Object.assign(new Error("Requisição do Flow recusada."), { status });
+
+// The private key as a PEM kept in one line (line breaks written as \n) or encoded in Base64.
+function readFlowPrivateKey(variable, env) {
+  const stored = String(env?.[variable] ?? "").trim();
+  const pem = stored.startsWith("-----BEGIN")
+    ? stored.replace(/\\n/g, "\n")
+    : Buffer.from(stored, "base64").toString("utf8");
+  const { issue } = readServerCredential(variable, () => PRIVATE_PEM_PATTERN.test(pem), env);
+  return issue ? "" : pem;
+}
 
 // The App Secret signs every request; the private key opens them. Both live only in the server's variables.
 export function readFlowCredentials(env = process.env) {
   const appSecret = readServerCredential(ServerCredential.WHATSAPP_APP_SECRET, (value) => value.length >= 16, env).value;
-  // A PEM kept in one line of a variable has its line breaks written as \n.
-  const pem = readServerCredential(ServerCredential.WHATSAPP_FLOW_PRIVATE_KEY, (value) => PEM_PATTERN.test(value.replace(/\\n/g, "\n")), env).value
-    .replace(/\\n/g, "\n");
+  const privateKey = readFlowPrivateKey(ServerCredential.WHATSAPP_FLOW_PRIVATE_KEY, env);
   const passphrase = String(env?.[ServerCredential.WHATSAPP_FLOW_PRIVATE_KEY_PASSPHRASE] ?? "");
-  return { appSecret, privateKey: pem, passphrase };
+  return { appSecret, privateKey, passphrase };
+}
+
+// The public half of the private key, as the PEM the Meta keeps for the number. Empty when the key does not open.
+export function deriveFlowPublicKey({ privateKey, passphrase }) {
+  try {
+    const key = crypto.createPrivateKey({ key: privateKey, ...(passphrase ? { passphrase } : {}) });
+    return crypto.createPublicKey(key).export({ type: "spki", format: "pem" }).toString();
+  } catch {
+    return "";
+  }
 }
 
 // X-Hub-Signature-256: the HMAC-SHA256 of the raw body with the App Secret, compared in constant time.

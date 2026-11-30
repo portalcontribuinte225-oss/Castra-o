@@ -20,6 +20,7 @@ import auditRoutes from "./routes/audit.js";
 import whatsappRoutes from "./routes/whatsapp.js";
 import whatsappTemplateRoutes from "./routes/whatsapp-templates.js";
 import whatsappFlowRoutes from "./routes/whatsapp-flow.js";
+import { FLOW_ENDPOINT_PATH } from "./services/whatsapp-flow/flow-contract.js";
 import whatsappAttendanceRoutes from "./routes/whatsapp-attendance.js";
 import smsRoutes from "./routes/sms.js";
 import emailRoutes from "./routes/email.js";
@@ -38,7 +39,7 @@ app.use("/api/whatsapp/webhook", createWhatsappWebhookRouter());
 
 app.use(cors());
 // The WhatsApp Flow's endpoint reads its own raw body (the Meta signs it), so it comes before the JSON parser.
-app.use("/api/whatsapp/flow", whatsappFlowRoutes);
+app.use(FLOW_ENDPOINT_PATH, whatsappFlowRoutes);
 app.use(express.json({ limit: "16mb" }));
 app.use(express.urlencoded({ extended: true, limit: "16mb" }));
 app.use("/api", (_req, res, next) => { res.setHeader("Content-Type", "application/json; charset=utf-8"); next(); });

@@ -338,3 +338,14 @@ test("a sector color is saved in uppercase, the default keeps no color, and any 
   }
   assert.equal(store.get(`castragestao:teams:${MUNICIPALITY_ID}`).sectors[0].color, "#1F7A5C");
 });
+
+test("only the master verifies the WhatsApp Flow with the Meta or registers its key, before any database access", async (t) => {
+  const { request, calls } = await fixture(t);
+  const support = { id: "77777777-7777-4777-8777-777777777777", role: "suporte" };
+  for (const user of [ADMIN, { ...ADMIN, role: "analista" }, support]) {
+    assert.equal((await request(`/whatsapp/flow-check?municipalityId=${MUNICIPALITY_ID}`, { user })).status, 403);
+    assert.equal((await request("/whatsapp/flow-check/key", { user, method: "POST", body: { municipalityId: MUNICIPALITY_ID } })).status, 403);
+  }
+  assert.equal((await request(`/whatsapp/flow-check?municipalityId=${MUNICIPALITY_ID}&flowId=abc`, { user: MASTER })).status, 400);
+  assert.equal(calls.length, 0);
+});

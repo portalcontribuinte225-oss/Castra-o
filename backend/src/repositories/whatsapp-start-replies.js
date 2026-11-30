@@ -3,26 +3,26 @@ import { START_MENU_REPLY, WhatsappStartOption, WhatsappStartReplyState as State
 
 const MENU_STATES = [State.PENDING, State.SENDING, State.SENT, State.UNCERTAIN];
 const IN_FLIGHT = [State.PENDING, State.SENDING];
-const REPLY_COLUMNS = "id, municipality_id, phone, phone_number_id, kind, mode, consumed_at, created_at";
+const REPLY_COLUMNS = "id, municipality_id, phone, phone_number_id, source_message_id, kind, consumed_at, created_at";
 
-export async function enqueueStartReply(client, { municipalityId, phone, phoneNumberId, messageId, kind, mode }) {
+export async function enqueueStartReply(client, { municipalityId, phone, phoneNumberId, messageId, kind }) {
   await client.query(
-    `INSERT INTO whatsapp_start_replies (municipality_id, phone, phone_number_id, source_message_id, kind, mode, state)
-     VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (municipality_id, source_message_id) DO NOTHING`,
-    [municipalityId, phone, phoneNumberId, messageId, kind, mode, State.PENDING],
+    `INSERT INTO whatsapp_start_replies (municipality_id, phone, phone_number_id, source_message_id, kind, state)
+     VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (municipality_id, source_message_id) DO NOTHING`,
+    [municipalityId, phone, phoneNumberId, messageId, kind, State.PENDING],
   );
 }
 
-export async function findCurrentStartMenu(client, { municipalityId, phone, phoneNumberId, mode, now }) {
+export async function findCurrentStartMenu(client, { municipalityId, phone, phoneNumberId, now }) {
   const { rows } = await client.query(
     `SELECT r.id, r.state, m.wamid FROM whatsapp_start_replies r
        LEFT JOIN whatsapp_messages m ON m.id = r.outbound_message_id AND m.municipality_id = r.municipality_id
-      WHERE r.municipality_id = $1 AND r.phone = $2 AND r.phone_number_id = $3 AND r.mode = $4
-        AND r.kind = $5 AND r.state = ANY($6::text[]) AND r.consumed_at IS NULL
-        AND r.created_at > $7::timestamptz - make_interval(hours => $8::integer)
-        AND m.status IS DISTINCT FROM $9
+      WHERE r.municipality_id = $1 AND r.phone = $2 AND r.phone_number_id = $3
+        AND r.kind = $4 AND r.state = ANY($5::text[]) AND r.consumed_at IS NULL
+        AND r.created_at > $6::timestamptz - make_interval(hours => $7::integer)
+        AND m.status IS DISTINCT FROM $8
       ORDER BY r.id DESC LIMIT 1`,
-    [municipalityId, phone, phoneNumberId, mode, START_MENU_REPLY, MENU_STATES, now, SERVICE_WINDOW_HOURS, MessageDeliveryStatus.FAILED],
+    [municipalityId, phone, phoneNumberId, START_MENU_REPLY, MENU_STATES, now, SERVICE_WINDOW_HOURS, MessageDeliveryStatus.FAILED],
   );
   return rows[0] ?? null;
 }
@@ -35,11 +35,11 @@ export async function consumeStartMenus(client, { municipalityId, phone }) {
   );
 }
 
-export async function hasPendingProcedureReply(client, { municipalityId, phone, phoneNumberId, mode }) {
+export async function hasPendingProcedureReply(client, { municipalityId, phone, phoneNumberId }) {
   const { rowCount } = await client.query(
     `SELECT 1 FROM whatsapp_start_replies WHERE municipality_id = $1 AND phone = $2 AND phone_number_id = $3
-       AND mode = $4 AND kind = $5 AND state = ANY($6::text[]) LIMIT 1`,
-    [municipalityId, phone, phoneNumberId, mode, WhatsappStartOption.PROCEDURES, IN_FLIGHT],
+       AND kind = $4 AND state = ANY($5::text[]) LIMIT 1`,
+    [municipalityId, phone, phoneNumberId, WhatsappStartOption.PROCEDURES, IN_FLIGHT],
   );
   return rowCount > 0;
 }

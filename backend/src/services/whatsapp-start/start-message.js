@@ -10,6 +10,8 @@ const MENU_OPTIONS = Object.freeze([
 ]);
 
 export const START_MENU_TEXT = "Como podemos ajudar? Escolha um serviço da Proteção Animal.";
+// When the Meta refuses the Flow (blocked, unpublished or unavailable), the conversation goes on with a person.
+export const FLOW_UNAVAILABLE_TEXT = "O formulário de solicitação está indisponível no momento. Encaminhamos sua conversa para a nossa equipe, que vai continuar o atendimento por aqui.";
 
 export function startMenuContent() {
   return {

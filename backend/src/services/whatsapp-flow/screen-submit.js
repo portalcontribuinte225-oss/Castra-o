@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { declarationIntro, renderDeclaration as declarationContent, DECLARATION_TITLE, RECOMMENDATIONS_TITLE } from "../../../../shared/request-declaration-contract.js";
 import { RequestOrigin } from "../../../../shared/request-contract.js";
 import { AnimalTutorship, isAnimalTutorship } from "../../../../shared/request-tutorship-contract.js";
@@ -10,7 +9,6 @@ import { bookingStillOpen, renderSchedule } from "./screen-schedule.js";
 import { tutorIssues } from "./screen-tutor.js";
 import { contactIssues } from "./screen-contact.js";
 import { addressIssue } from "./screen-address.js";
-import { BUILDER_PREVIEW_PROTOCOL_PREFIX } from "./flow-builder-preview.js";
 
 const SUBMIT_BUTTON = "Enviar solicitação";
 const TEXT_BUTTON = "Concordo e enviar";
@@ -48,8 +46,7 @@ function renderDeclarationText(ctx, { message = "", button = TEXT_BUTTON } = {})
 }
 
 export function renderDone(protocol) {
-  const label = String(protocol).startsWith(BUILDER_PREVIEW_PROTOCOL_PREFIX) ? "Protocolo de teste" : "Protocolo oficial";
-  return screen(FlowScreen.DONE, { protocolo: protocol, protocolo_texto: `${label}: ${protocol}` });
+  return screen(FlowScreen.DONE, { protocolo: protocol, protocolo_texto: `Protocolo oficial: ${protocol}` });
 }
 
 // What the request still misses, and on which screen it is answered (the screens recheck their own fields).
@@ -69,7 +66,6 @@ function missingStep({ catalog, progress }) {
 
 // Sends the request through the site's own registration, inside the session's transaction. The same session never registers twice.
 // Answers from the screen it was sent from: a pending item reloads it (never an earlier screen), a full agenda goes to REAGENDAR.
-// A simulated session completes only its own progress after the same screen and schedule checks.
 export async function submitRequest(ctx, origin) {
   const { client, catalog, progress, session, deps } = ctx;
   if (session.requestId) return { response: renderDone(session.protocol) };
@@ -80,11 +76,6 @@ export async function submitRequest(ctx, origin) {
   if (missing) return { response: await reload({ message: `Falta completar: ${missing}. ${BACK_HINT}` }) };
   if (!(await bookingStillOpen(ctx))) {
     return { response: await renderSchedule(ctx, { screenName: FlowScreen.RESCHEDULE, button: SUBMIT_BUTTON, message: RESCHEDULE_NOTICE }) };
-  }
-  if (session.simulated) {
-    const previewProtocol = `${BUILDER_PREVIEW_PROTOCOL_PREFIX}${randomUUID()}`;
-    session.progress = { completed: true, previewProtocol };
-    return { response: renderDone(previewProtocol) };
   }
   await client.query("SAVEPOINT flow_request");
   try {

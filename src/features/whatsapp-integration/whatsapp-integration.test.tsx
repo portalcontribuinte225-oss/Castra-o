@@ -351,10 +351,11 @@ describe("integration tab", () => {
     expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
 
-  it("has only the contract switch, with its state and usage, and none of the retired pieces", () => {
+  it("has the START switch and the contract switch, each in its card, with the contract state and usage, and none of the retired pieces", () => {
     const html = tab();
-    expect(html.match(/type="checkbox"/g)).toHaveLength(1);
-    expect(html.indexOf("Contrato e cota")).toBeLessThan(html.indexOf('type="checkbox"'));
+    expect(html.match(/type="checkbox"/g)).toHaveLength(2);
+    expect(html.indexOf("START e formulário")).toBeLessThan(html.indexOf('type="checkbox"'));
+    expect(html.indexOf('type="checkbox"', html.indexOf("Contrato e cota"))).toBeGreaterThan(-1);
     expect(html).toContain("Vigente");
     expect(html).toContain("12/500");
     for (const retired of ['aria-label="Estado da integração"', "mensagens este mês", "Salvar cota", "Encerrar contrato", "Zerar cota do mês", "Token de acesso",

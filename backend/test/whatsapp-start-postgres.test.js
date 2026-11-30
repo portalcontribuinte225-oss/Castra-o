@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { AttendanceStatus } from "../../shared/whatsapp-attendance-contract.js";
-import { START_MENU_REPLY, WhatsappStartMode as Mode, WhatsappStartOption as Option, WhatsappStartReplyState as State } from "../../shared/whatsapp-start-contract.js";
+import { START_MENU_REPLY, WhatsappStartOption as Option, WhatsappStartReplyState as State } from "../../shared/whatsapp-start-contract.js";
 import { enqueueWhatsappEvent } from "../src/repositories/whatsapp-events.js";
 import { processNextStartReply, recoverInterruptedStartReplies } from "../src/services/whatsapp-start/start-dispatch.js";
+import { FLOW_UNAVAILABLE_TEXT } from "../src/services/whatsapp-start/start-message.js";
 import { flowSessionPhone, hashFlowToken } from "../src/services/whatsapp-flow/flow-session.js";
 import { processNextWhatsappEvent } from "../src/services/whatsapp-webhook/worker.js";
 import { whatsappTestDatabase } from "./fixtures/whatsapp-postgres.js";
@@ -27,8 +28,8 @@ async function fixture(t) {
   const { rows: [first, second] } = await db.query(
     "INSERT INTO municipalities (name, slug) VALUES ('First', 'first'), ('Second', 'second') RETURNING id",
   );
-  for (const [municipalityId, phoneNumberId, mode] of [[first.id, PHONE_ID, Mode.DRAFT], [second.id, SECOND_PHONE_ID, Mode.PUBLISHED]]) {
-    const value = { phoneNumberId, wabaId: "100000000000010", tokenVariable: "WHATSAPP_TOKEN_FAKE", start: { mode, flowId: FLOW_ID, testPhones: [CITIZEN] } };
+  for (const [municipalityId, phoneNumberId] of [[first.id, PHONE_ID], [second.id, SECOND_PHONE_ID]]) {
+    const value = { phoneNumberId, wabaId: "100000000000010", tokenVariable: "WHATSAPP_TOKEN_FAKE", start: { flowId: FLOW_ID } };
     await db.query("INSERT INTO config (key, municipality_id, value) VALUES ('whatsapp', $1, $2)", [municipalityId, JSON.stringify(value)]);
   }
   const env = { WHATSAPP_TOKEN_FAKE: SECRET, APP_PUBLIC_URL: PUBLIC_URL };
@@ -104,41 +105,43 @@ test("only a current selection opens one triage ticket and the next contact afte
   assert.equal(sent.length, 2);
 });
 
-test("draft and published selections create separate valid sessions and suppress menus until completion or expiry", options, async (t) => {
+test("each municipality's procedure choice opens its own session of the published Flow, and asking again replaces an unfinished form", options, async (t) => {
   const { db, first, second, receive, send, sent, replies, attendances, logs } = await fixture(t);
-  for (const [phoneId, mode, municipalityId] of [[PHONE_ID, Mode.DRAFT, first], [SECOND_PHONE_ID, Mode.PUBLISHED, second]]) {
-    await receive([greeting(`menu-${mode}`)], phoneId);
+  for (const [phoneId, label, municipalityId] of [[PHONE_ID, "first", first], [SECOND_PHONE_ID, "second", second]]) {
+    await receive([greeting(`menu-${label}`)], phoneId);
     await send();
-    await receive([choose(`flow-${mode}`, sent.at(-1).id, Option.PROCEDURES), greeting(`pending-${mode}`)], phoneId);
+    await receive([choose(`flow-${label}`, sent.at(-1).id, Option.PROCEDURES), greeting(`pending-${label}`)], phoneId);
     await send();
     const outgoing = sent.at(-1);
     assert.ok(outgoing.url.endsWith(`/${phoneId}/messages`));
     const { flow_token: token, ...parameters } = outgoing.payload.interactive.action.parameters;
     assert.match(token, /^[a-zA-Z0-9_-]{43}$/);
     assert.deepEqual(parameters, {
-      flow_message_version: "3", flow_id: FLOW_ID, flow_cta: "Iniciar solicitação", flow_action: "data_exchange", mode,
+      flow_message_version: "3", flow_id: FLOW_ID, flow_cta: "Iniciar solicitação", flow_action: "data_exchange",
     });
     const { rows: [session] } = await db.query("SELECT * FROM whatsapp_flow_sessions WHERE token_hash = $1", [hashFlowToken(token)]);
-    assert.deepEqual([session.municipality_id, session.phone, session.simulated], [municipalityId, flowSessionPhone(CITIZEN), mode === Mode.DRAFT]);
+    assert.deepEqual([session.municipality_id, session.phone], [municipalityId, flowSessionPhone(CITIZEN)]);
     assert.ok(session.expires_at.getTime() > Date.now() + 71 * 3_600_000);
     assert.equal(JSON.stringify(await replies()).includes(token), false);
     assert.equal(JSON.stringify(logs).includes(token), false);
-    await receive([greeting(`active-${mode}`)], phoneId);
-    assert.equal(await send(), false);
+    // With the form still open, a new message gets the menu again, so the person can still reach an attendant.
+    await receive([greeting(`again-${label}`)], phoneId);
+    assert.equal(await send(), true);
+    assert.equal(sent.at(-1).payload.interactive.type, "list");
+    // Asking for the form again replaces the unfinished one: only the newest token opens.
+    await receive([choose(`flow-again-${label}`, sent.at(-1).id, Option.PROCEDURES)], phoneId);
+    await send();
+    const replaced = sent.at(-1).payload.interactive.action.parameters.flow_token;
+    assert.notEqual(replaced, token);
+    const { rows } = await db.query("SELECT token_hash FROM whatsapp_flow_sessions WHERE municipality_id = $1", [municipalityId]);
+    assert.deepEqual(rows.map(({ token_hash: hash }) => hash), [hashFlowToken(replaced)]);
   }
   assert.deepEqual(await attendances(), []);
-  await db.query(`UPDATE whatsapp_flow_sessions SET progress = '{"completed":true}' WHERE municipality_id = $1`, [first]);
-  await db.query("UPDATE whatsapp_flow_sessions SET expires_at = NOW() WHERE municipality_id = $1", [second]);
-  await receive([greeting("after-completion")]);
-  await receive([greeting("after-expiry")], SECOND_PHONE_ID);
-  assert.deepEqual((await replies()).slice(-2).map(({ kind, state }) => [kind, state]), [[START_MENU_REPLY, State.PENDING], [START_MENU_REPLY, State.PENDING]]);
+  assert.equal((await replies()).filter(({ kind }) => kind === START_MENU_REPLY).every(({ state }) => state === State.SENT), true);
 });
 
-test("the draft list is limited to authorized contacts and portal choices return public navigation", options, async (t) => {
-  const { receive, send, sent, replies, attendances } = await fixture(t);
-  await receive([greeting("outside-pilot", OTHER_CITIZEN)]);
-  assert.equal((await attendances()).length, 1);
-  assert.deepEqual(await replies(), []);
+test("portal choices return public navigation without opening an attendance", options, async (t) => {
+  const { receive, send, sent, attendances } = await fixture(t);
   const links = [[Option.TRACK, `${PUBLIC_URL}/?m=first&acessar`], [Option.MICROCHIP, "Entre na sua conta"], [Option.ADOPTIONS, "selecione First"]];
   for (const [selection, expected] of links) {
     await receive([greeting(`menu-${selection}`)]);
@@ -147,7 +150,26 @@ test("the draft list is limited to authorized contacts and portal choices return
     await send();
     assert.ok(sent.at(-1).payload.text.body.includes(expected));
   }
-  assert.equal((await attendances()).length, 1);
+  assert.deepEqual(await attendances(), []);
+});
+
+test("a Flow the Meta refuses tells the citizen and sends the conversation to the triage queue", options, async (t) => {
+  const { db, receive, send, sent, replies, attendances } = await fixture(t);
+  await receive([greeting("menu-before-refusal")]);
+  await send();
+  await receive([choose("procedures-refused", sent.at(-1).id, Option.PROCEDURES)]);
+  let calls = 0;
+  await send(({ id }) => (++calls === 1
+    ? Response.json({ error: { code: 131009, message: "Private provider details" } }, { status: 400 })
+    : Response.json({ messages: [{ id }] })));
+  assert.equal((await replies()).at(-1).state, State.FAILED);
+  assert.equal(sent.at(-1).payload.text.body, FLOW_UNAVAILABLE_TEXT);
+  const [ticket] = await attendances();
+  assert.deepEqual([ticket.status, ticket.sector_id, ticket.assignee_id], [AttendanceStatus.WAITING, null, null]);
+  const { rows: sessions } = await db.query("SELECT 1 FROM whatsapp_flow_sessions WHERE request_id IS NULL");
+  assert.equal(sessions.length, 0);
+  const { rows: [notice] } = await db.query("SELECT origin, text_body, status, attendance_id FROM whatsapp_messages WHERE text_body = $1", [FLOW_UNAVAILABLE_TEXT]);
+  assert.deepEqual(notice, { origin: "system", text_body: FLOW_UNAVAILABLE_TEXT, status: "sent", attendance_id: ticket.id });
 });
 
 test("unconfirmed sends are never replayed while an explicit rejection allows a new menu", options, async (t) => {

@@ -1,3 +1,4 @@
+import { FLOW_PUBLISHED_STATUS } from "../whatsapp-flow/flow-contract.js";
 import { isWhatsappReady } from "../whatsapp-credentials.js";
 import { getRuntimeConfig, GRAPH_API_BASE } from "../whatsapp.js";
 
@@ -24,9 +25,10 @@ async function findAccountAsset({ wabaId, accessToken }, { edge, fields, id, fet
   return null;
 }
 
+// Turning the START on, or changing what it uses, needs the number and the Flow in the municipality's account and the Flow published.
 export async function verifyStartFlowBinding(config, previous, { fetchImpl = globalThis.fetch } = {}) {
   if (!config.start) return;
-  if (previous?.start?.mode === config.start.mode && previous.start.flowId === config.start.flowId
+  if (previous?.start?.flowId === config.start.flowId
     && previous.phoneNumberId === config.phoneNumberId && previous.wabaId === config.wabaId
     && previous.tokenVariable === config.tokenVariable) return;
 
@@ -44,5 +46,5 @@ export async function verifyStartFlowBinding(config, previous, { fetchImpl = glo
     throw configError("Não foi possível verificar o número e o Flow na conta da Meta.", 502);
   }
   if (!phone || !flow) throw configError("O número remetente e o Flow precisam pertencer à conta do WhatsApp Business do município.");
-  if (flow.status !== config.start.mode.toUpperCase()) throw configError("O status do Flow na Meta não corresponde ao modo escolhido para o START.");
+  if (flow.status !== FLOW_PUBLISHED_STATUS) throw configError("Publique o Flow na Meta antes de ligar o START.");
 }

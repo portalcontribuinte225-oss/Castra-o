@@ -51,7 +51,7 @@ export function prepareWhatsappCredentials(current = {}, input = {}, env = proce
   }
   const selectedStart = input.start === undefined ? current.start : input.start;
   const start = readStartSettings(selectedStart);
-  if (input.start != null && !start) throw fail("Informe o Flow, o modo e os números de teste do START quando estiver em rascunho.");
+  if (input.start != null && !start) throw fail("Informe o ID do Flow do START (somente dígitos).");
   const ready = phoneNumberId && wabaId && tokenVariable;
   if (input.start != null && !ready) throw fail("Configure o número, a conta e o token do WhatsApp para habilitar o START.");
   return { provider: "cloud_api", phoneNumberId, wabaId, tokenVariable, ...(ready && start ? { start } : {}) };

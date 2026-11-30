@@ -3,19 +3,45 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import express from "express";
 import { createFlowEndpoint } from "../src/services/whatsapp-flow/flow-endpoint.js";
-import { decryptFlowRequest, encryptFlowResponse, readFlowCredentials, verifyFlowSignature } from "../src/services/whatsapp-flow/flow-crypto.js";
+import { decryptFlowRequest, deriveFlowPublicKey, encryptFlowResponse, readFlowCredentials, verifyFlowSignature } from "../src/services/whatsapp-flow/flow-crypto.js";
 import { FlowMediaIssue, flowFileAsUpload, readFlowMedia } from "../src/services/whatsapp-flow/flow-media.js";
 import { createFlowSession, flowSessionPhone, hashFlowToken } from "../src/services/whatsapp-flow/flow-session.js";
-import flowRoutes from "../src/routes/whatsapp-flow.js";
-import { FlowHttpStatus } from "../src/services/whatsapp-flow/flow-contract.js";
+import { FlowHttpStatus, FlowRefusal } from "../src/services/whatsapp-flow/flow-contract.js";
 import { PHOTO_DEFINITION } from "../src/services/documents/document-policy.js";
 import { MUNICIPALITY_ID, PNG, SESSION_PHONE, encryptFlowMedia, fakeFetch, fakeSessionDatabase, openFlowResponse, sealFlowRequest } from "./fixtures/whatsapp-flow.js";
 
 const APP_SECRET = "flow-tests-app-secret-value";
 const { publicKey, privateKey } = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
 const PRIVATE_PEM = privateKey.export({ type: "pkcs8", format: "pem" });
+const PUBLIC_PEM = publicKey.export({ type: "spki", format: "pem" });
 const ENV = { WHATSAPP_APP_SECRET: APP_SECRET, WHATSAPP_FLOW_PRIVATE_KEY: PRIVATE_PEM.replace(/\n/g, "\\n") };
+const asBase64 = (pem) => Buffer.from(pem, "utf8").toString("base64");
 const sign = (raw, secret = APP_SECRET) => `sha256=${crypto.createHmac("sha256", secret).update(raw).digest("hex")}`;
+
+test("the private key accepts PEM with real or escaped line breaks and Base64 of a PEM file, and the public key comes from it", () => {
+  const formats = [
+    { encode: (pem) => `  ${pem}  `, expected: (pem) => pem.trim() },
+    { encode: (pem) => pem.replace(/\n/g, "\\n"), expected: (pem) => pem },
+    { encode: asBase64, expected: (pem) => pem },
+  ];
+  for (const { encode, expected } of formats) {
+    const credentials = readFlowCredentials({ ...ENV, WHATSAPP_FLOW_PRIVATE_KEY: encode(PRIVATE_PEM) });
+    assert.equal(credentials.privateKey, expected(PRIVATE_PEM));
+    assert.equal(deriveFlowPublicKey(credentials), PUBLIC_PEM);
+  }
+  assert.equal(deriveFlowPublicKey({ privateKey: "", passphrase: "" }), "");
+});
+
+test("invalid Flow keys are rejected without logging their contents", (t) => {
+  const warn = t.mock.method(console, "warn", () => {});
+  const invalid = "test-invalid-flow-key";
+  const credentials = readFlowCredentials({ ...ENV, WHATSAPP_FLOW_PRIVATE_KEY: asBase64(invalid) });
+  assert.equal(credentials.privateKey, "");
+  const warnings = JSON.stringify(warn.mock.calls.map(({ arguments: args }) => args));
+  assert.equal(warn.mock.callCount(), 1);
+  assert.ok(!warnings.includes(invalid));
+  assert.ok(!warnings.includes(asBase64(invalid)));
+});
 
 test("a Flow request opens with the private key and its answer closes with the flipped IV", () => {
   const credentials = readFlowCredentials(ENV);
@@ -71,7 +97,10 @@ async function serve(t, endpoint) {
 test("the endpoint refuses a bad signature (432), what it cannot open (421) and an unknown token (427), and answers sealed", async (t) => {
   const database = fakeSessionDatabase({ token_hash: hashFlowToken("known"), municipality_id: MUNICIPALITY_ID, phone: SESSION_PHONE, progress: {},
     screen: null, request_id: "33333333-3333-4333-8333-333333333333", protocol: "000009/2026", expires_at: new Date(Date.now() + 3600_000) });
-  const url = await serve(t, createFlowEndpoint({ database, loadCatalog: async () => { throw new Error("not reached"); } }, ENV));
+  const env = { ...ENV, WHATSAPP_FLOW_PRIVATE_KEY: asBase64(PRIVATE_PEM) };
+  const warnings = [];
+  const logger = { warn: (...args) => warnings.push(args), error: () => {} };
+  const url = await serve(t, createFlowEndpoint({ database, logger, loadCatalog: async () => { throw new Error("not reached"); } }, env));
   const post = (body, signature) => fetch(url, { method: "POST", headers: { "content-type": "application/json", "x-hub-signature-256": signature }, body });
 
   const ping = sealFlowRequest({ action: "ping", version: "3.0" }, publicKey);
@@ -84,6 +113,15 @@ test("the endpoint refuses a bad signature (432), what it cannot open (421) and 
 
   const unknown = JSON.stringify(sealFlowRequest({ action: "INIT", flow_token: "unknown", data: {} }, publicKey).body);
   assert.equal((await post(unknown, sign(unknown))).status, FlowHttpStatus.INVALID_TOKEN);
+  // Each refusal leaves only its reason and status in the log: no token, no body, nothing about the person. (The test client may send a
+  // refused request twice on a reused connection, so the reasons are compared once each.)
+  const logged = [...new Map(warnings.map(([, details]) => [details.reason, details])).values()];
+  assert.deepEqual(logged, [
+    { reason: FlowRefusal.SIGNATURE_INVALID, status: FlowHttpStatus.INVALID_SIGNATURE },
+    { reason: FlowRefusal.DECRYPTION_FAILED, status: FlowHttpStatus.DECRYPTION_FAILED },
+    { reason: FlowRefusal.TOKEN_UNKNOWN, status: FlowHttpStatus.INVALID_TOKEN },
+  ]);
+  assert.ok(warnings.every(([, details]) => Object.keys(details).sort().join() === "reason,status"));
 
   // A session that already registered its request answers its protocol again.
   const known = sealFlowRequest({ action: "INIT", flow_token: "known", data: {} }, publicKey);
@@ -91,11 +129,11 @@ test("the endpoint refuses a bad signature (432), what it cannot open (421) and 
   const done = await post(knownRaw, sign(knownRaw));
   assert.deepEqual(openFlowResponse(await done.text(), known), { screen: "CONCLUIDO", data: { protocolo: "000009/2026", protocolo_texto: "Protocolo oficial: 000009/2026" } });
 
-  const withoutKeys = await serve(t, createFlowEndpoint({ database }, {}));
+  const withoutKeys = await serve(t, createFlowEndpoint({ database, logger }, {}));
   assert.equal((await fetch(withoutKeys, { method: "POST", body: pingRaw })).status, 500);
 });
 
-test("a test session belongs to an active municipality and one valid phone, and only the hash of its token is stored", async () => {
+test("a session belongs to an active municipality and one valid phone, and only the hash of its token is stored", async () => {
   const queries = [];
   const database = { async query(sql, params) {
     queries.push({ sql: sql.trim(), params });
@@ -103,7 +141,7 @@ test("a test session belongs to an active municipality and one valid phone, and 
     return { rows: [] };
   } };
   const now = new Date("2026-12-01T12:00:00Z");
-  const { token, expiresAt } = await createFlowSession({ municipalityId: MUNICIPALITY_ID, phone: `55${SESSION_PHONE}`, createdBy: null, database, now });
+  const { token, expiresAt } = await createFlowSession({ municipalityId: MUNICIPALITY_ID, phone: `55${SESSION_PHONE}`, database, now });
   const insert = queries.find((query) => query.sql.startsWith("INSERT INTO whatsapp_flow_sessions"));
   assert.deepEqual(insert.params.slice(0, 3), [hashFlowToken(token), MUNICIPALITY_ID, SESSION_PHONE]);
   assert.ok(!JSON.stringify(insert.params).includes(token));
@@ -111,16 +149,4 @@ test("a test session belongs to an active municipality and one valid phone, and 
   assert.ok(queries.some((query) => query.sql.startsWith("DELETE FROM whatsapp_flow_sessions")));
   await assert.rejects(createFlowSession({ municipalityId: MUNICIPALITY_ID, phone: "1133334444", database, now }), /celular completo/);
   await assert.rejects(createFlowSession({ municipalityId: "22222222-2222-4222-8222-222222222222", phone: SESSION_PHONE, database, now }), /município ativo/);
-});
-
-test("only the platform's master creates test sessions of the Flow", async (t) => {
-  const app = express();
-  app.use("/api/whatsapp/flow", flowRoutes);
-  const server = app.listen(0);
-  t.after(() => server.close());
-  await new Promise((resolve) => server.once("listening", resolve));
-  const response = await fetch(`http://127.0.0.1:${server.address().port}/api/whatsapp/flow/test-sessions`, {
-    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ municipalityId: MUNICIPALITY_ID, phone: SESSION_PHONE }),
-  });
-  assert.equal(response.status, 401);
 });

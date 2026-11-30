@@ -2,9 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { handleFlowPayload } from "../src/services/whatsapp-flow/flow-handler.js";
 import { hashFlowToken } from "../src/services/whatsapp-flow/flow-session.js";
-import { BUILDER_PREVIEW_PHONE, readBuilderPreview } from "../src/services/whatsapp-flow/flow-builder-preview.js";
 import { CepLookupStatus } from "../src/services/cep-lookup.js";
-import { FlowAction, FlowHttpStatus, FlowScreen, NoticesAnswer } from "../src/services/whatsapp-flow/flow-contract.js";
+import { FlowAction, FlowHttpStatus, FlowRefusal, FlowScreen, NoticesAnswer } from "../src/services/whatsapp-flow/flow-contract.js";
 import { DocumentReviewStatus } from "../../shared/document-reuse-contract.js";
 import { RequestOrigin } from "../../shared/request-contract.js";
 import { AnimalTutorship } from "../../shared/request-tutorship-contract.js";
@@ -18,7 +17,7 @@ const sessionRow = () => ({ token_hash: hashFlowToken(TOKEN), municipality_id: M
   screen: null, request_id: null, protocol: null, expires_at: new Date("2026-12-04T12:00:00Z") });
 
 function harness({ catalog = flowCatalog(), days = () => [agendaDay("10/12/2026", 5)], analysis = { status: DocumentReviewStatus.APPROVED, aiVerdict: "approved", message: "Documento confirmado.", confidence: 0.9 }, createFailure = null,
-  token = TOKEN, row = sessionRow(), preview, fetchImpl } = {}) {
+  token = TOKEN, row = sessionRow(), fetchImpl } = {}) {
   const database = fakeSessionDatabase(row);
   const media = encryptFlowMedia(PNG);
   const calls = { created: [], notified: [], analysed: 0 };
@@ -36,7 +35,6 @@ function harness({ catalog = flowCatalog(), days = () => [agendaDay("10/12/2026"
       return { id: "33333333-3333-4333-8333-333333333333", protocol: "000001/2026" };
     },
     notifyRegistered: (request) => calls.notified.push(request.protocol),
-    preview,
   };
   const send = async (action, screen, data = {}) => {
     const previousScreen = screen || database.state.row?.screen;
@@ -444,87 +442,6 @@ test("the arrow back answers the screen before the one being left, also when the
   assert.equal(backToDocument.data.doc_id, "residence");
 });
 
-const PREVIEW_TOKEN = "flows-builder-4df5c4a7";
-const DEMO_PREVIEW = { enabled: true, municipalityId: MUNICIPALITY_ID };
-const PREVIEW_DATE = "2026-12-16";
-
-async function previewUpToDeclaration(flow, phone = BUILDER_PREVIEW_PHONE) {
-  await flow.send("INIT", "");
-  await flow.exchange(FlowScreen.START, FlowAction.START_CONTINUE, { tutorship: AnimalTutorship.WITH_TUTOR });
-  await enterTutorWithoutAddress(flow, phone);
-  await flow.exchange(FlowScreen.NOTICES, FlowAction.NOTICES_CONTINUE, { notify: NoticesAnswer.YES });
-  await flow.exchange(FlowScreen.ANIMAL, FlowAction.ANIMAL_SAVE, animal());
-  await flow.exchange(FlowScreen.ANIMAL, FlowAction.ANIMAL_LIST, { escolha: "continuar" });
-  await flow.exchange(FlowScreen.SCHEDULE, FlowAction.SCHEDULE_CONTINUE, { schedule: PREVIEW_DATE });
-  return flow.exchange(FlowScreen.PHOTO, FlowAction.PHOTO_CONTINUE, {});
-}
-
-test("an issued draft session finishes once without registering a request or notifying a citizen", async () => {
-  const catalog = flowCatalog();
-  catalog.requestTypes = catalog.requestTypes.map((type) => ({ ...type, documents: [] }));
-  catalog.settings = { ...catalog.settings, requestTypes: catalog.requestTypes, documentTypes: [] };
-  const flow = harness({ row: { ...sessionRow(), simulated: true }, catalog, days: () => [agendaDay("16/12/2026", 5)] });
-  assert.equal((await previewUpToDeclaration(flow, SESSION_PHONE)).screen, FlowScreen.DECLARATION);
-  const done = await flow.send("data_exchange", undefined, { acao: FlowAction.SUBMIT, declarationAccepted: true });
-  assert.equal(done.screen, FlowScreen.DONE);
-  assert.match(done.data.protocolo, /^TESTE-/);
-  assert.deepEqual(await flow.send("INIT", ""), done);
-  assert.deepEqual(flow.calls.created, []);
-  assert.deepEqual(flow.calls.notified, []);
-  assert.equal(flow.database.state.row.request_id, null);
-});
-
-test("the preview of the Flow Builder is refused (427) unless it is switched on, and only its own token format enters it", async () => {
-  const off = harness({ token: PREVIEW_TOKEN, row: null });
-  await assert.rejects(off.send("INIT", ""), (error) => error.status === FlowHttpStatus.INVALID_TOKEN);
-  assert.equal(off.database.state.row, null);
-  const existing = harness({ token: PREVIEW_TOKEN, row: { ...sessionRow(), token_hash: hashFlowToken(PREVIEW_TOKEN), screen: FlowScreen.DECLARATION } });
-  await assert.rejects(existing.send("data_exchange", undefined, { acao: FlowAction.SUBMIT, declarationAccepted: true }),
-    (error) => error.status === FlowHttpStatus.INVALID_TOKEN);
-  assert.deepEqual(existing.calls.created, []);
-  const wrongFormat = harness({ token: "flows-builder-4df5-c4a7", row: null, preview: DEMO_PREVIEW });
-  await assert.rejects(wrongFormat.send("INIT", ""), (error) => error.status === FlowHttpStatus.INVALID_TOKEN);
-  const unknownMunicipality = harness({ token: PREVIEW_TOKEN, row: null, preview: { enabled: true, municipalityId: "22222222-2222-4222-8222-222222222222" } });
-  await assert.rejects(unknownMunicipality.send("INIT", ""), (error) => error.status === FlowHttpStatus.INVALID_TOKEN);
-  assert.deepEqual(readBuilderPreview({ WHATSAPP_FLOW_ALLOW_BUILDER_TOKEN: "true", WHATSAPP_FLOW_BUILDER_MUNICIPALITY_ID: MUNICIPALITY_ID }), DEMO_PREVIEW);
-  assert.equal(readBuilderPreview({ WHATSAPP_FLOW_ALLOW_BUILDER_TOKEN: "1", WHATSAPP_FLOW_BUILDER_MUNICIPALITY_ID: MUNICIPALITY_ID }).enabled, false);
-  assert.equal(readBuilderPreview({ WHATSAPP_FLOW_ALLOW_BUILDER_TOKEN: "true", WHATSAPP_FLOW_BUILDER_MUNICIPALITY_ID: "demo" }).enabled, false);
-});
-
-test("the builder submits a dog and a schedule with zero documents and stores a test protocol only in the session", async () => {
-  const catalog = flowCatalog();
-  catalog.requestTypes = catalog.requestTypes.map((type) => ({ ...type, documents: [] }));
-  catalog.settings = { ...catalog.settings, requestTypes: catalog.requestTypes, documentTypes: [] };
-  const flow = harness({ token: PREVIEW_TOKEN, row: null, preview: DEMO_PREVIEW, catalog,
-    days: () => [agendaDay("16/12/2026", 5)], createFailure: new TypeError("The preview must stay out of official registration") });
-  const declaration = await previewUpToDeclaration(flow);
-  assert.equal(declaration.screen, FlowScreen.DECLARATION);
-  assert.match(declaration.data.resumo, /16\/12\/2026 às 08:00/);
-  assert.match(declaration.data.resumo, /Documentos enviados:\*\* 0/);
-  assert.equal(flow.database.state.row.phone, BUILDER_PREVIEW_PHONE);
-  assert.equal(flow.database.state.row.municipality_id, MUNICIPALITY_ID);
-  assert.equal(flow.database.state.row.token_hash, hashFlowToken(PREVIEW_TOKEN));
-
-  const submit = () => flow.send("data_exchange", undefined, { acao: FlowAction.SUBMIT, declarationAccepted: true });
-  const done = await submit();
-  assert.equal(done.screen, FlowScreen.DONE);
-  assert.match(done.data.protocolo, /^TESTE-.+/);
-  assert.equal(done.data.protocolo_texto, `Protocolo de teste: ${done.data.protocolo}`);
-  assert.deepEqual(flow.database.state.row.progress, { completed: true, previewProtocol: done.data.protocolo });
-  assert.deepEqual(flow.calls.created, []);
-  assert.equal(flow.database.state.statements.includes("SAVEPOINT"), false);
-  assert.deepEqual(flow.calls.notified, []);
-  assert.equal(flow.database.state.row.request_id, null);
-  assert.equal(flow.database.state.row.protocol, null);
-
-  assert.deepEqual(await submit(), done);
-
-  const reopened = await flow.send("INIT", "");
-  assert.equal(reopened.screen, FlowScreen.START);
-  assert.ok(!Object.hasOwn(reopened.data, "init_tutorship"));
-  assert.deepEqual(flow.database.state.row.progress, {});
-});
-
 test("a registration retry logs its cause and SQL state without the exception's private details", async (t) => {
   const privateDetail = "private-test-email@example.test";
   const failure = Object.assign(new Error(privateDetail), { status: 500, code: "23503", detail: privateDetail });
@@ -565,18 +482,9 @@ test("photo and document retries log the media provider status without the file 
   assert.ok(!JSON.stringify(entries).includes(flow.media.item.cdn_url));
 });
 
-test("an expired preview session starts again, and an inactive demonstration municipality ends the preview with its contact", async () => {
-  const expired = { ...sessionRow(), token_hash: hashFlowToken(PREVIEW_TOKEN), progress: { tutorship: AnimalTutorship.WITH_TUTOR }, expires_at: new Date("2026-11-01T00:00:00Z") };
-  const flow = harness({ token: PREVIEW_TOKEN, row: expired, preview: DEMO_PREVIEW });
-  const start = await flow.send("INIT", "");
-  assert.equal(start.screen, FlowScreen.START);
-  assert.equal(flow.database.state.row.phone, BUILDER_PREVIEW_PHONE);
-  assert.ok(new Date(flow.database.state.row.expires_at) > NOW);
-
-  const failing = harness({ token: PREVIEW_TOKEN, row: null, preview: DEMO_PREVIEW });
-  const loadCatalogFailure = Object.assign(new Error("Município indisponível para esta operação."), { status: 400 });
-  const unavailable = await handleFlowPayload({ action: "INIT", screen: "", data: {}, flow_token: PREVIEW_TOKEN },
-    { database: failing.database, now: () => NOW, preview: DEMO_PREVIEW, loadCatalog: async () => { throw loadCatalogFailure; } });
-  assert.equal(unavailable.screen, FlowScreen.UNAVAILABLE);
-  assert.match(unavailable.data.contato_texto, /\(00\) 0000-0000/);
+test("an expired session is refused with 427 and says it expired, apart from an unknown token", async () => {
+  const flow = harness({ row: { ...sessionRow(), expires_at: new Date("2026-11-01T00:00:00Z") } });
+  await assert.rejects(flow.send("INIT", ""), { status: 427, reason: FlowRefusal.TOKEN_EXPIRED });
+  const unknown = harness({ row: null });
+  await assert.rejects(unknown.send("INIT", ""), { status: 427, reason: FlowRefusal.TOKEN_UNKNOWN });
 });

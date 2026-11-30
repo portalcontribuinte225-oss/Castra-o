@@ -5,7 +5,7 @@ import type { PreviousAnimalCandidate, ReusedDocumentReference } from "./feature
 import type { AnimalDeathPayload, AnimalRecord, AnimalTransferPayload, CreatedAnimalRequest } from "./features/animal-services/animal-service-types";
 import type { AccessChannel, AccessSession, AccessStartBody, PublicRequestStatus } from "./features/request-access/access-types";
 import type { MessageQuotaInput, MessageQuotaStatus } from "./features/message-contract/message-contract-types";
-import type { WhatsappTemplateList } from "./features/whatsapp-integration/whatsapp-integration-types";
+import type { WhatsappFlowCheck, WhatsappTemplateList } from "./features/whatsapp-integration/whatsapp-integration-types";
 import type { EmailSettings } from "./features/email/email-integration-types";
 import type { OpenStaffNotification, StaffNotificationPage } from "./features/staff-notifications/staff-notification-types";
 import type {
@@ -284,6 +284,12 @@ export const api = {
   syncWhatsappTemplates: (municipalityId: string): Promise<WhatsappTemplateList> => request("POST", "/whatsapp/templates/sync", { municipalityId }),
   setWhatsappTemplateActive: (municipalityId: string, body: { name: string; language: string; active: boolean }): Promise<WhatsappTemplateList> => request("PUT", "/whatsapp/templates/active", { ...body, municipalityId }),
   setWhatsappTemplateLink: (municipalityId: string, body: { name: string; language: string; use: string; fields: string[] }): Promise<WhatsappTemplateList> => request("PUT", "/whatsapp/templates/link", { ...body, municipalityId }),
+
+  checkWhatsappFlow(municipalityId: string, flowId = ""): Promise<WhatsappFlowCheck> {
+    const params = new URLSearchParams({ municipalityId, ...(flowId ? { flowId } : {}) });
+    return request("GET", `/whatsapp/flow-check?${params}`);
+  },
+  registerWhatsappFlowKey: (municipalityId: string, flowId = ""): Promise<WhatsappFlowCheck> => request("POST", "/whatsapp/flow-check/key", { municipalityId, flowId }),
 
   listWhatsappAttendances(municipalityId: string, query: Record<string, string>, options?: AuthRequestOptions): Promise<DeskPage> {
     const params = new URLSearchParams({ ...query, municipalityId });

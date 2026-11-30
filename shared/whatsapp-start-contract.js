@@ -1,5 +1,3 @@
-export const WhatsappStartMode = Object.freeze({ DRAFT: "draft", PUBLISHED: "published" });
-
 export const WhatsappStartOption = Object.freeze({
   PROCEDURES: "request_procedures",
   TRACK: "track_request",

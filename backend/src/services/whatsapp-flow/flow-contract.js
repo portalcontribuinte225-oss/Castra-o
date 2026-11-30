@@ -58,6 +58,20 @@ export const FlowYesNo = Object.freeze({ YES: "sim", NO: "nao" });
 
 // HTTP statuses the Meta reads from the endpoint (Data API 3.0).
 export const FlowHttpStatus = Object.freeze({ DECRYPTION_FAILED: 421, INVALID_TOKEN: 427, INVALID_SIGNATURE: 432 });
+// Why the endpoint refused a request or answered late, as the log says it (never anything about the person).
+export const FlowRefusal = Object.freeze({
+  SIGNATURE_INVALID: "signature_invalid",
+  DECRYPTION_FAILED: "decryption_failed",
+  TOKEN_UNKNOWN: "token_unknown",
+  TOKEN_EXPIRED: "token_expired",
+  SLOW_RESPONSE: "slow_response",
+});
+// The Meta waits 10 seconds for an answer; past this time the log warns before it becomes a timeout.
+export const FLOW_SLOW_RESPONSE_MS = 8000;
+// Where the Flow's data endpoint answers in this system, after the public address.
+export const FLOW_ENDPOINT_PATH = "/api/whatsapp/flow";
+// The status of a Flow that may be sent to citizens.
+export const FLOW_PUBLISHED_STATUS = "PUBLISHED";
 
 export const FLOW_SESSION_HOURS = 72;
 export const isFlowId = (value) => typeof value === "string" && /^\d{5,30}$/.test(value);

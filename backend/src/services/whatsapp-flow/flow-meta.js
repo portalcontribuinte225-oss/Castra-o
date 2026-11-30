@@ -1,0 +1,52 @@
+import crypto from "node:crypto";
+import { GRAPH_API_BASE } from "../whatsapp.js";
+
+const META_TIMEOUT_MS = 5000;
+const FLOW_FIELDS = "id,status,endpoint_uri,validation_errors,health_status,application,whatsapp_business_account";
+
+// One call to the Graph API with the municipality's token. With the App Secret it also proves the secret belongs to the token's app
+// (appsecret_proof). The answer stays here: callers read only the fields they need, and nothing of it reaches a screen as it came.
+async function graph(runtime, path, { method = "GET", query = {}, form, appSecret, fetchImpl = globalThis.fetch } = {}) {
+  const params = new URLSearchParams(query);
+  if (appSecret) params.set("appsecret_proof", crypto.createHmac("sha256", appSecret).update(runtime.accessToken).digest("hex"));
+  const search = params.toString();
+  try {
+    const response = await fetchImpl(`${GRAPH_API_BASE}/${path}${search ? `?${search}` : ""}`, {
+      method,
+      headers: { Authorization: `Bearer ${runtime.accessToken}`, ...(form ? { "Content-Type": "application/x-www-form-urlencoded" } : {}) },
+      ...(form ? { body: new URLSearchParams(form).toString() } : {}),
+      signal: AbortSignal.timeout(META_TIMEOUT_MS),
+      redirect: "error",
+    });
+    const payload = await response.json().catch(() => null);
+    return { ok: response.ok, payload };
+  } catch {
+    return { ok: false, payload: null };
+  }
+}
+
+// The public key the Meta keeps for the number, which the WhatsApp app uses to close what it sends to the endpoint.
+export async function readNumberPublicKey(runtime, options) {
+  const { ok, payload } = await graph(runtime, `${encodeURIComponent(runtime.phoneNumberId)}/whatsapp_business_encryption`, options);
+  const entry = Array.isArray(payload?.data) ? payload.data[0] : null;
+  return { ok, key: typeof entry?.business_public_key === "string" ? entry.business_public_key : "" };
+}
+
+export async function saveNumberPublicKey(runtime, publicKey, options) {
+  const { ok } = await graph(runtime, `${encodeURIComponent(runtime.phoneNumberId)}/whatsapp_business_encryption`, {
+    ...options, method: "POST", form: { business_public_key: publicKey },
+  });
+  return { ok };
+}
+
+export async function readFlow(runtime, flowId, options) {
+  const { ok, payload } = await graph(runtime, encodeURIComponent(flowId), { ...options, query: { fields: FLOW_FIELDS } });
+  return { ok: ok && payload?.id === flowId, flow: ok ? payload : null };
+}
+
+// The app of the token, read with the App Secret: a secret of another app makes the Meta refuse the call.
+export async function readTokenApp(runtime, appSecret, options) {
+  if (!appSecret) return { ok: false, appId: "" };
+  const { ok, payload } = await graph(runtime, "app", { ...options, query: { fields: "id" }, appSecret });
+  return { ok: ok && typeof payload?.id === "string", appId: typeof payload?.id === "string" ? payload.id : "" };
+}

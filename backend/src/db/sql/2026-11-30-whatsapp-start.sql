@@ -1,6 +1,7 @@
 BEGIN;
 
-ALTER TABLE whatsapp_flow_sessions ADD COLUMN IF NOT EXISTS simulated BOOLEAN NOT NULL DEFAULT FALSE;
+-- Only the START creates Flow sessions: the creator column of the earlier test sessions goes away.
+ALTER TABLE whatsapp_flow_sessions DROP COLUMN IF EXISTS created_by;
 CREATE INDEX IF NOT EXISTS whatsapp_flow_sessions_contact_idx
   ON whatsapp_flow_sessions (municipality_id, phone, expires_at) WHERE request_id IS NULL;
 
@@ -12,7 +13,6 @@ CREATE TABLE IF NOT EXISTS whatsapp_start_replies (
   source_message_id UUID NOT NULL REFERENCES whatsapp_messages(id) ON DELETE CASCADE,
   outbound_message_id UUID REFERENCES whatsapp_messages(id) ON DELETE SET NULL,
   kind TEXT NOT NULL CHECK (kind IN ('menu', 'request_procedures', 'track_request', 'consult_microchip', 'see_adoptions')),
-  mode TEXT NOT NULL CHECK (mode IN ('draft', 'published')),
   state TEXT NOT NULL CHECK (state IN ('pending', 'sending', 'sent', 'failed', 'skipped', 'uncertain')),
   consumed_at TIMESTAMPTZ,
   reason TEXT,

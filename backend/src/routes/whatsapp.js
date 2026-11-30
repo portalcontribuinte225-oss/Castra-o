@@ -6,6 +6,11 @@ import { DeliveryCode, DeliveryStatus } from "../../../shared/notification-contr
 import { WHATSAPP_TEST_TEMPLATE } from "../../../shared/whatsapp-templates-contract.js";
 import { getMunicipalityWhatsappConfig, getRuntimeConfig, sendWhatsappTemplateComponents } from "../services/whatsapp.js";
 import { isWhatsappReady } from "../services/whatsapp-credentials.js";
+import { checkFlowHealth, registerFlowKey } from "../services/whatsapp-flow/flow-health.js";
+import { isFlowId } from "../services/whatsapp-flow/flow-contract.js";
+import { isUuid } from "../repositories/request-tracking.js";
+import { pool } from "../db/index.js";
+import { AUDIT_ACTIONS, auditCtx, logAudit } from "../services/audit.js";
 
 const router = Router();
 
@@ -38,6 +43,46 @@ router.post("/test", auth, requireMaster, async (req, res) => {
     });
   } catch {
     res.status(500).json({ error: "Não foi possível enviar o teste de WhatsApp." });
+  }
+});
+
+// The Flow of the START, checked with the Meta for the municipality: an integration setting, so only the master sees and fixes it.
+function flowScope(req, res) {
+  const municipalityId = pickMunicipalityId(req);
+  if (!isUuid(String(municipalityId || ""))) {
+    res.status(400).json({ error: "Município não identificado." });
+    return null;
+  }
+  return municipalityId;
+}
+
+router.get("/flow-check", auth, requireMaster, async (req, res) => {
+  const municipalityId = flowScope(req, res);
+  if (!municipalityId) return;
+  const flowId = String(req.query.flowId || "");
+  if (flowId && !isFlowId(flowId)) return res.status(400).json({ error: "O ID do Flow tem só dígitos." });
+  try {
+    res.set("Cache-Control", "no-store").json(await checkFlowHealth({ municipalityId, flowId }));
+  } catch {
+    res.status(500).json({ error: "Não foi possível verificar o Flow." });
+  }
+});
+
+// Sends the server's public key to the municipality's number and answers the verification again.
+router.post("/flow-check/key", auth, requireMaster, async (req, res) => {
+  const municipalityId = flowScope(req, res);
+  if (!municipalityId) return;
+  const flowId = String(req.body?.flowId || "");
+  if (flowId && !isFlowId(flowId)) return res.status(400).json({ error: "O ID do Flow tem só dígitos." });
+  try {
+    const { phoneNumberId } = await registerFlowKey({ municipalityId });
+    await logAudit(pool, {
+      ...auditCtx(req), municipalityId, action: AUDIT_ACTIONS.CONFIG_UPDATE, entityType: "whatsapp_flow_key", entityId: phoneNumberId,
+      changes: { key: "whatsapp_business_encryption", municipalityId },
+    });
+    res.set("Cache-Control", "no-store").json(await checkFlowHealth({ municipalityId, flowId }));
+  } catch (error) {
+    res.status(error.status || 500).json({ error: error.status ? error.message : "Não foi possível cadastrar a chave no número." });
   }
 });
 

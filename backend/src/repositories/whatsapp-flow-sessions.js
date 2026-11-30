@@ -2,16 +2,12 @@ import { pool } from "../db/index.js";
 
 // The sessions of the WhatsApp Flow: one per Flow sent, found by the hash of its token. The token itself is never stored. Two
 // requests that open the same session at once leave one row.
-export async function insertFlowSession(database = pool, { tokenHash, municipalityId, phone, createdBy, expiresAt, simulated = false }) {
+export async function insertFlowSession(database = pool, { tokenHash, municipalityId, phone, expiresAt }) {
   await database.query(
-    `INSERT INTO whatsapp_flow_sessions (token_hash, municipality_id, phone, created_by, expires_at, simulated)
-     VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (token_hash) DO NOTHING`,
-    [tokenHash, municipalityId, phone, createdBy || null, expiresAt, simulated],
+    `INSERT INTO whatsapp_flow_sessions (token_hash, municipality_id, phone, expires_at)
+     VALUES ($1, $2, $3, $4) ON CONFLICT (token_hash) DO NOTHING`,
+    [tokenHash, municipalityId, phone, expiresAt],
   );
-}
-
-export async function deleteFlowSession(client, tokenHash) {
-  await client.query("DELETE FROM whatsapp_flow_sessions WHERE token_hash = $1", [tokenHash]);
 }
 
 export async function deleteExpiredFlowSessions(database, now, municipalityId) {
@@ -26,19 +22,18 @@ export async function deleteUnfinishedFlowSession(client, { tokenHash, municipal
   );
 }
 
-export async function hasActiveFlowSession(client, { municipalityId, phone, now }) {
-  const { rowCount } = await client.query(
-    `SELECT 1 FROM whatsapp_flow_sessions WHERE municipality_id = $1 AND phone = $2
-       AND expires_at > $3 AND request_id IS NULL AND NOT (progress @> '{"completed":true}') LIMIT 1`,
-    [municipalityId, phone, now],
+export async function deleteUnfinishedContactSessions(client, { municipalityId, phone }) {
+  await client.query(
+    `DELETE FROM whatsapp_flow_sessions WHERE municipality_id = $1 AND phone = $2
+       AND request_id IS NULL AND NOT (progress @> '{"completed":true}')`,
+    [municipalityId, phone],
   );
-  return rowCount > 0;
 }
 
 // The session of a token, locked for the rest of the transaction so two taps of the same person never interleave.
 export async function lockFlowSession(client, tokenHash) {
   const { rows } = await client.query(
-    `SELECT token_hash, municipality_id, phone, progress, screen, request_id, protocol, expires_at, simulated
+    `SELECT token_hash, municipality_id, phone, progress, screen, request_id, protocol, expires_at
        FROM whatsapp_flow_sessions WHERE token_hash = $1 FOR UPDATE`,
     [tokenHash],
   );
