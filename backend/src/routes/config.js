@@ -12,6 +12,8 @@ import { normalizeDocumentReusePolicy, validateDocumentReusePolicy } from "../..
 import { lockMunicipalSchedule } from "../services/schedule/schedule-lock.js";
 import { EMAIL_SETTINGS_PERMISSION } from "../../../shared/email-contract.js";
 import { SCHEDULE_RULES_KEY } from "../../../shared/schedule-contract.js";
+import { ATTENDANCE_PERMISSION_FIELD, isAttendancePermission } from "../../../shared/whatsapp-attendance-contract.js";
+import { readSectorColor } from "../../../shared/sector-color-contract.js";
 
 const router = Router();
 const RESERVATION_CONFIG_KEYS = new Set([
@@ -91,6 +93,12 @@ function validatePermissionGroups(value) {
     for (const item of group.allowedConfigItems) {
       if (!VALID_CONFIG_ITEMS.has(item)) return `Item de config inválido: '${item}'`;
     }
+    // Groups saved before the service desk have no list of its permissions.
+    const attendanceItems = group[ATTENDANCE_PERMISSION_FIELD];
+    if (attendanceItems !== undefined && !Array.isArray(attendanceItems)) return `Grupo '${group.id}': ${ATTENDANCE_PERMISSION_FIELD} deve ser array`;
+    for (const item of attendanceItems || []) {
+      if (!isAttendancePermission(item)) return `Item da central de atendimento inválido: '${item}'`;
+    }
   }
   return null; // válido
 }
@@ -107,6 +115,7 @@ function validateTeams(value) {
   if (!Array.isArray(value.users)) return "teams.users deve ser um array";
   for (const sector of value.sectors) {
     if (!sector?.id || !sector?.name) return "Cada setor deve ter id e name";
+    if (!readSectorColor(sector.color).valid) return "A cor do setor deve estar no formato #RRGGBB.";
   }
   for (const user of value.users) {
     if (!user?.id) return "Cada usuário do time deve ter id";
@@ -328,8 +337,20 @@ function publicConfigValue(key, value = {}, viewer = null) {
   return { ...value, apiKey: "", hasApiKey: Boolean(apiKey) };
 }
 
+// The color of each sector is kept in uppercase; a sector on the neutral default keeps no color at all.
+function normalizeTeamSectorColors(value) {
+  return {
+    ...value,
+    sectors: value.sectors.map(({ color, ...sector }) => {
+      const normalized = readSectorColor(color).color;
+      return normalized ? { ...sector, color: normalized } : sector;
+    }),
+  };
+}
+
 async function prepareConfigValue(key, value = {}, municipalityId = null, client) {
   if (["castragestao:document-types", "castragestao:request-types"].includes(key)) return normalizeDocumentPolicies(key, value);
+  if (key === "castragestao:teams") return normalizeTeamSectorColors(value);
   if (!["ai", "whatsapp"].includes(key) || !value || typeof value !== "object") return value;
   const query = municipalityId
     ? { text: "SELECT value FROM config WHERE key=$1 AND municipality_id=$2", values: [key, municipalityId] }

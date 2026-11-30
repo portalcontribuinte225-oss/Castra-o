@@ -25,6 +25,8 @@ import { WorkspaceMobileNavigation } from "./components/workspace-mobile-navigat
 import { ToastContainer } from "./components/toast-container";
 import { useToastQueue } from "./features/notifications/use-toast-queue";
 import { getUserSectorIds, userBelongsToSector } from "./features/teams/user-sectors";
+import { SectorColorField } from "./features/teams/sector-color-field";
+import { readSectorColor } from "../shared/sector-color-contract.js";
 import { createRequestDocumentDataUrl } from "./features/municipal-documents/request-document-pdf";
 import { downloadAnimalRecordPdf } from "./features/municipal-documents/animal-record-pdf";
 import { loadMunicipalityRecord } from "./features/municipal-documents/document-municipality";
@@ -38,6 +40,7 @@ import { ActiveFiltersBar } from "./features/request-filters/active-filters-bar"
 import { StaffNotificationBell } from "./features/staff-notifications/staff-notification-bell";
 import { SidebarMunicipalityBrand } from "./components/sidebar-municipality-brand";
 import { REQUESTS_MENU_ITEM } from "../shared/staff-notifications-contract.js";
+import { ATTENDANCE_PERMISSIONS, ATTENDANCE_PERMISSION_FIELD, attendancePermissionLabels, toggleAttendancePermission } from "../shared/whatsapp-attendance-contract.js";
 import { ACCESS_REQUEST_SOURCE, getEmptyListMessage, isRequestFiltersEmpty } from "./features/request-filters/request-filters";
 import type { RequestListFilters } from "./features/request-filters/request-filters";
 import { RequestFiltersDrawer } from "./features/request-filters/request-filters-drawer";
@@ -1592,6 +1595,7 @@ function ConfigView({
   const [newRejectionCriterion, setNewRejectionCriterion] = useState("");
   const [newSectorName, setNewSectorName] = useState("");
   const [newSectorActive, setNewSectorActive] = useState(true);
+  const [newSectorColor, setNewSectorColor] = useState("");
   const [editingSectorId, setEditingSectorId] = useState(null);
   const [editingSectorMunicipalityId, setEditingSectorMunicipalityId] = useState("");
   const [sectorModal, setSectorModal] = useState(false);
@@ -1609,6 +1613,12 @@ function ConfigView({
       title: "Atendimento",
       tone: "blue",
       items: ["dashboard", "admin", "credenciamento", "agenda"].map((id) => ({ field: "allowedMenuItems", id, label: permissionMenuById[id]?.label || id })),
+    },
+    {
+      key: "whatsappAttendance",
+      title: "Central de atendimento",
+      tone: "teal",
+      items: ATTENDANCE_PERMISSIONS.map((id) => ({ field: ATTENDANCE_PERMISSION_FIELD, id, label: attendancePermissionLabels[id] })),
     },
     {
       key: "adoption",
@@ -2074,16 +2084,19 @@ function ConfigView({
   }
 
   function createSector() {
-    if (!newSectorName.trim()) return;
+    const { valid: sectorColorValid, color: sectorColor } = readSectorColor(newSectorColor);
+    if (!newSectorName.trim() || !sectorColorValid) return;
     const sectorMunicipalityId = editingSectorMunicipalityId || configMunicipalityScopeId;
     if (editingSectorId) {
       setTeams?.((current) => ({
         ...current,
-        sectors: (current.sectors || []).map((sector) =>
-          sector.id === editingSectorId && getItemMunicipalityId(sector) === sectorMunicipalityId
-            ? { ...sector, name: newSectorName.trim(), active: newSectorActive }
-            : sector,
-        ),
+        sectors: (current.sectors || []).map((sector) => {
+          if (sector.id !== editingSectorId || getItemMunicipalityId(sector) !== sectorMunicipalityId) return sector;
+          const edited = { ...sector, name: newSectorName.trim(), active: newSectorActive };
+          if (sectorColor) edited.color = sectorColor;
+          else delete edited.color;
+          return edited;
+        }),
         users: (current.users || []).map((u) => {
           if (sectorMunicipalityId && getItemMunicipalityId(u) !== sectorMunicipalityId) return u;
           const nextSectorIds = pendingSectorUserIds.includes(u.id)
@@ -2096,13 +2109,16 @@ function ConfigView({
       setEditingSectorMunicipalityId("");
       setNewSectorName("");
       setNewSectorActive(true);
+      setNewSectorColor("");
       setPendingSectorUserIds([]);
       return;
     }
     const newId = `setor_${Date.now()}`;
     setTeams?.((current) => ({
       ...current,
-      sectors: [...(current.sectors || []), { id: newId, name: newSectorName.trim(), active: newSectorActive, municipalityId: configMunicipalityScopeId }],
+      sectors: [...(current.sectors || []), {
+        id: newId, name: newSectorName.trim(), active: newSectorActive, municipalityId: configMunicipalityScopeId, ...(sectorColor ? { color: sectorColor } : {}),
+      }],
       users: (current.users || []).map((u) => {
         if (configMunicipalityScopeId && getItemMunicipalityId(u) !== configMunicipalityScopeId) return u;
         if (!pendingSectorUserIds.includes(u.id)) return u;
@@ -2112,6 +2128,7 @@ function ConfigView({
     }));
     setNewSectorName("");
     setNewSectorActive(true);
+    setNewSectorColor("");
     setPendingSectorUserIds([]);
   }
 
@@ -2122,6 +2139,7 @@ function ConfigView({
       setEditingSectorMunicipalityId(municipalityId);
       setNewSectorName(sector.name || "");
       setNewSectorActive(sector.active !== false);
+      setNewSectorColor(readSectorColor(sector.color).color || "");
       setPendingSectorUserIds((teams.users || [])
         .filter((u) => getItemMunicipalityId(u) === municipalityId && userBelongsToSector(u, sector.id))
         .map((u) => u.id));
@@ -2130,6 +2148,7 @@ function ConfigView({
       setEditingSectorMunicipalityId(configMunicipalityScopeId);
       setNewSectorName("");
       setNewSectorActive(true);
+      setNewSectorColor("");
       setPendingSectorUserIds([]);
     }
     setSectorModal(true);
@@ -2181,6 +2200,7 @@ function ConfigView({
   function togglePermissionList(key, value) {
     setNewPermissionGroup((current) => {
       const list = Array.isArray(current[key]) ? current[key] : [];
+      if (key === ATTENDANCE_PERMISSION_FIELD) return { ...current, [key]: toggleAttendancePermission(list, value) };
       return {
         ...current,
         [key]: list.includes(value) ? list.filter((item) => item !== value) : [...list, value],
@@ -2597,7 +2617,10 @@ function ConfigView({
             />
 
             <div className="sector-modal-body">
-              <ConfigField label="Nome do setor" value={newSectorName} placeholder="Ex: Triagem documental" onChange={setNewSectorName} />
+              <div className="tw:grid tw:items-start tw:gap-3 tw:min-[560px]:grid-cols-[minmax(0,1fr)_auto]">
+                <ConfigField label="Nome do setor" value={newSectorName} placeholder="Ex: Triagem documental" onChange={setNewSectorName} />
+                <SectorColorField value={newSectorColor} sectorName={newSectorName} onChange={setNewSectorColor} />
+              </div>
 
               <Card as="section" className="sector-links-panel">
                 <div className="sector-links-head">
@@ -2639,7 +2662,7 @@ function ConfigView({
             </div>
 
             <footer className="sector-modal-footer">
-              <Button variant="custom" className={managementSubmitStyle} type="submit" disabled={!newSectorName.trim()}>{editingSectorId ? "Salvar" : "Criar setor"}</Button>
+              <Button variant="custom" className={managementSubmitStyle} type="submit" disabled={!newSectorName.trim() || !readSectorColor(newSectorColor).valid}>{editingSectorId ? "Salvar" : "Criar setor"}</Button>
             </footer>
           </Card>
         </ConfigDialogBackdrop>

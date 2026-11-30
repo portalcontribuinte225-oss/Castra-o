@@ -753,6 +753,11 @@ button:disabled {
   background: #f7f3ff;
 }
 
+.permission-group-card--teal {
+  border-color: #99f6e4;
+  background: #effdfa;
+}
+
 .permission-group-header {
   width: 100%;
   min-height: 58px;
@@ -807,6 +812,11 @@ button:disabled {
 .permission-group-card--sky .permission-group-toggle {
   background: rgba(14, 165, 233, 0.12);
   color: #0369a1;
+}
+
+.permission-group-card--teal .permission-group-toggle {
+  background: rgba(20, 184, 166, 0.12);
+  color: #0f766e;
 }
 
 .permission-group-toggle svg {

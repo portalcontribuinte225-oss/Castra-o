@@ -308,3 +308,33 @@ test("the identification types are not a configuration any more: nobody reads or
   }
   assert.equal(calls.length, 0);
 });
+
+test("permission groups accept the service desk permissions, and groups saved before them stay valid", async (t) => {
+  const { request, store } = await fixture(t);
+  const group = { id: "desk", name: "Desk", allowedMenuItems: ["dashboard"], allowedConfigItems: [] };
+  const saved = await request("/config/permission_groups", {
+    method: "PUT", user: ADMIN, body: [group, { ...group, id: "agents", allowedAttendanceItems: ["attendance_access", "attendance_assign"] }],
+  });
+  assert.equal(saved.status, 200);
+  assert.deepEqual(store.get(`permission_groups:${MUNICIPALITY_ID}`)[1].allowedAttendanceItems, ["attendance_access", "attendance_assign"]);
+  assert.equal(Object.hasOwn(store.get(`permission_groups:${MUNICIPALITY_ID}`)[0], "allowedAttendanceItems"), false);
+  for (const allowedAttendanceItems of ["attendance_access", ["attendance_access", "config"]]) {
+    const refused = await request("/config/permission_groups", { method: "PUT", user: ADMIN, body: [{ ...group, allowedAttendanceItems }] });
+    assert.equal(refused.status, 400);
+  }
+});
+
+test("a sector color is saved in uppercase, the default keeps no color, and any other value is refused", async (t) => {
+  const { request, store } = await fixture(t);
+  const sectors = [{ id: "triage", name: "Triagem", color: "#1f7a5c" }, { id: "desk", name: "Balcão", color: "" }, { id: "agenda", name: "Agenda" }];
+  const saved = await request("/config/castragestao:teams", { method: "PUT", user: ADMIN, body: { sectors, users: [] } });
+  assert.equal(saved.status, 200);
+  assert.deepEqual(store.get(`castragestao:teams:${MUNICIPALITY_ID}`).sectors, [
+    { id: "triage", name: "Triagem", color: "#1F7A5C" }, { id: "desk", name: "Balcão" }, { id: "agenda", name: "Agenda" },
+  ]);
+  for (const color of ["#FFF", "red", "rgb(0, 0, 0)", "#1F7A5C; background: url(x)", 5]) {
+    const refused = await request("/config/castragestao:teams", { method: "PUT", user: ADMIN, body: { sectors: [{ id: "triage", name: "Triagem", color }], users: [] } });
+    assert.equal(refused.status, 400, String(color));
+  }
+  assert.equal(store.get(`castragestao:teams:${MUNICIPALITY_ID}`).sectors[0].color, "#1F7A5C");
+});

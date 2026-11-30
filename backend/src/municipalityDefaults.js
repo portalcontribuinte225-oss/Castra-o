@@ -2,6 +2,7 @@ import { DEFAULT_MINIMUM_CONFIDENCE } from "./services/documents/ai-document-pro
 import { BREEDS_CONFIG_KEY, buildDefaultBreeds } from "./services/breed-defaults.js";
 import { REQUEST_TYPES_CONFIG_KEY, buildDefaultRequestTypes } from "./services/request-type-defaults.js";
 import { IntegrationConfigItem } from "../../shared/config-permission-contract.js";
+import { ATTENDANCE_PERMISSIONS, ATTENDANCE_PERMISSION_FIELD } from "../../shared/whatsapp-attendance-contract.js";
 
 export const DEFAULT_MUNICIPALITY_SECTOR_ID = "setor_gestao_municipal";
 export const DEFAULT_MUNICIPALITY_SECTOR_NAME = "Gestão Municipal";
@@ -10,7 +11,7 @@ export const DEFAULT_PERMISSION_GROUP_ID = "grupo_acesso_total";
 /**
  * Grupo de permissão padrão — acesso total ao município.
  * Aplicado ao admin_municipal criado automaticamente.
- * Não inclui "municipalities" (gestão de outros municípios, restrito a globais).
+ * Não inclui "municipalities" (gestão de outros municípios, restrito a globais). Tem todas as permissões da central de atendimento.
  */
 export function buildDefaultPermissionGroup() {
   return {
@@ -19,6 +20,7 @@ export function buildDefaultPermissionGroup() {
     active: true,
     allowedMenuItems: ["dashboard", "admin", "credenciamento", "agenda", "adocao", "relatorios", "config"],
     allowedConfigItems: ["environment", "users", "sectors", "permissions", IntegrationConfigItem.WHATSAPP, IntegrationConfigItem.SMS, IntegrationConfigItem.EMAIL],
+    [ATTENDANCE_PERMISSION_FIELD]: [...ATTENDANCE_PERMISSIONS],
   };
 }
 
