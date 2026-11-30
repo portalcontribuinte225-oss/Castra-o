@@ -3,7 +3,7 @@ import { MultiSelectDropdown } from "../../components/multi-select-dropdown";
 import type { AttendancePerson, DeskCounts, DeskFilters } from "./attendance-types";
 
 // "Somente não lidas" lives in the situation filter but combines with the situations instead of adding to them.
-export const UNREAD_OPTION = "unread";
+const UNREAD_OPTION = "unread";
 
 const STATUS_OPTIONS = [
   { id: AttendanceStatus.WAITING, label: "Aguardando" },

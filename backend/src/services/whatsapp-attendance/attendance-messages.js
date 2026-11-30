@@ -67,7 +67,7 @@ async function finish(database, actor, { id, attendanceId }, transport) {
   return messageView(await findMessage(database, { id, municipalityId: actor.municipalityId }));
 }
 
-export function readText(value) {
+function readText(value) {
   const text = typeof value === "string" ? value.trim() : "";
   if (!text) return { error: "Escreva a mensagem." };
   if (text.length > ATTENDANCE_TEXT_MAX_LENGTH) return { error: `Escreva a mensagem com até ${ATTENDANCE_TEXT_MAX_LENGTH} caracteres.` };

@@ -29,7 +29,7 @@ export function serviceWindow(lastInboundAt, now = new Date()) {
 }
 
 // The sector of an attendance as the cards show it; null is the triage queue. A sector no longer registered keeps its place.
-export function sectorView(actor, sectorId) {
+function sectorView(actor, sectorId) {
   if (!sectorId) return null;
   const sector = actor.sectors.find((item) => item.id === sectorId);
   return sector ? { id: sector.id, name: sector.name, color: sector.color } : { id: sectorId, name: "Setor sem cadastro", color: null };

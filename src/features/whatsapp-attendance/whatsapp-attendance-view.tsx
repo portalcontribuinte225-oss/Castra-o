@@ -12,8 +12,6 @@ import { AttendancePlaceholder } from "./attendance-placeholder";
 import type { AttendanceAction, AttendanceCard, HiddenAttendance } from "./attendance-types";
 import { AttendanceWorkspace } from "./attendance-workspace";
 import { useAttendanceDesk } from "./use-attendance-desk";
-import "./attendance.css";
-import "./attendance-chat.css";
 
 // Up to this width the list and the chat take turns; from the next one the details sit beside the chat.
 const COMPACT_QUERY = "(max-width: 900px)";

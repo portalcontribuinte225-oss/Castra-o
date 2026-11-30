@@ -427,3 +427,25 @@ A implementação deve ser considerada pronta quando:
   - `emptyPermissionGroup` e a montagem do grupo **não** recebem `allowedAttendanceItems` vazio: um grupo salvo antes continua sem o campo até alguém mexer na seção, para que o SQL da rodada B possa completar o "Acesso total" dos municípios existentes.
   - Ficam para a rodada B, onde passam a ter uso: situações, ações do histórico e origem da mensagem no contrato; `attendance-access.js`; o uso "Retomar atendimento" e o campo "Nome do contato" em `whatsapp-templates-contract.js`.
   - `SectorStrip` fica em `src/features/teams/sector-strip.tsx` e será reaproveitado nos cards da rodada C (no lugar de `attendance-sector-strip.tsx`).
+
+### Rodada B — implementada em 2026-11-29 (SQL ainda não aplicado)
+
+- Banco: `backend/src/db/sql/2026-11-30-whatsapp-attendance.sql` (lido no boot depois do SQL do webhook) e `backend/src/db/default-group-attendance-permissions.js` (completa o "Acesso total" só quando o grupo ainda não tem a lista).
+- Webhook: `attendance-inbound.js` abre ou continua o atendimento; reação, mensagem de sistema e resposta do Flow não abrem atendimento. Legenda de mídia recebida passa a ir para o texto da mensagem.
+- Envio: `postWhatsappMessage` em `whatsapp.js` (o envio de modelo devolve o `wamid`), adapter `whatsapp-cloud-messages.js`, notificações gravadas por `attendance-notices.js`.
+- API em `/api/whatsapp/attendances` (`backend/src/routes/whatsapp-attendance.js`), com services em `backend/src/services/whatsapp-attendance/` (access, queries, views, actions, reading, messages, attachments, media, notices, inbound) e repositories `whatsapp-attendances.js` e `whatsapp-attendance-events.js`.
+- Ajustes em relação ao plano:
+  - O chat não tem consulta "só as novidades": a tela consulta de novo a página mais recente e junta pelo id, o que também traz os status de entrega atualizados.
+  - Reenvio só para texto e para arquivo que já chegou à Meta (o sistema não guarda o arquivo); modelo que falhou se envia de novo pelo botão do modelo.
+  - Arquivo recebido abre na página só para tipos seguros (imagem, PDF, áudio, vídeo); o resto é baixado como bytes.
+  - Ficaram para a rodada C, onde a tela usa: rótulos das situações e o texto "Triagem".
+- Testes: `whatsapp-attendance-desk.test.js` e `whatsapp-attendance-transport.test.js` rodam sempre; `whatsapp-attendance-postgres.test.js` precisa de `WHATSAPP_WEBHOOK_TEST_DATABASE_URL` (banco local, esquema temporário) e ainda não foi executado.
+
+### Rodada C — implementada em 2026-11-29
+
+- Tela em `src/features/whatsapp-attendance/`: `whatsapp-attendance-view.tsx` (fila, chat e detalhes; no celular alterna lista e chat), `attendance-list.tsx`, `attendance-filters.tsx`, `attendance-card.tsx`, `attendance-workspace.tsx`, `attendance-chat.tsx`, `attendance-messages.tsx`, `attendance-media.tsx`, `attendance-composer.tsx`, `attendance-details.tsx`, `attendance-dialogs.tsx`, `use-attendance-desk.ts`, `use-attendance-chat.ts`, `attendance-format.ts`, `attendance-types.ts`.
+- `src/App.tsx`: item "Atendimento WhatsApp" acima da linha do card do usuário (também no menu recolhido), visão `whatsapp`, título da página e abertura do processo pelo mesmo caminho dos avisos da equipe (`openWorkspaceRequest`).
+- `MultiSelectDropdown` ganhou `summary` (o campo fechado mostra só quantas opções estão marcadas), `onClear` ("Limpar") e item `divided` ("Somente não lidas" separado).
+- Detalhes ao lado do chat a partir de 1280 px; abaixo disso, em painel lateral. Lista e chat alternam até 900 px.
+- As janelas de transferir, encerrar e pré-visualizar reaproveitam `ProcessDialog`.
+- Os rótulos das situações e o texto "Triagem" ficaram em `attendance-format.ts`, que é onde a tela os usa.
