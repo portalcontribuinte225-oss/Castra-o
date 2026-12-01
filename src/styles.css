@@ -11353,8 +11353,11 @@ main:has(> .attendance-desk) {
   font-variant-numeric: tabular-nums;
 }
 
+/* The cards clip their corners (overflow: hidden), which lets auto rows squeeze them to share the height; max-content keeps
+   each card whole and the queue scrolls instead. */
 .attendance-queue {
   display: grid;
+  grid-auto-rows: max-content;
   align-content: start;
   gap: 6px;
   padding: 8px;
