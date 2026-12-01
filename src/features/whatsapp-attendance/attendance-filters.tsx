@@ -17,11 +17,14 @@ interface AttendanceFiltersProps {
   filters: DeskFilters;
   counts: DeskCounts | null;
   people: AttendancePerson[];
+  // The names of the current START options.
+  tags: string[];
   onChange: (filters: DeskFilters) => void;
 }
 
-// The two filters of the queue, side by side under the search. Nothing chosen means everything; each option counts attendances.
-export function AttendanceFilters({ filters, counts, people, onChange }: AttendanceFiltersProps) {
+// The filters of the queue under the search: situation and person side by side, the tags below them. Nothing chosen means
+// everything; each option counts attendances.
+export function AttendanceFilters({ filters, counts, people, tags, onChange }: AttendanceFiltersProps) {
   const statusItems = [
     ...STATUS_OPTIONS.map(({ id, label }) => ({ id, label, detail: String(counts?.status[id] ?? 0) })),
     { id: UNREAD_OPTION, label: "Somente não lidas", detail: String(counts?.unread ?? 0), divided: true },
@@ -32,6 +35,7 @@ export function AttendanceFilters({ filters, counts, people, onChange }: Attenda
     { id: AttendanceAssigneeFilter.NONE, label: "Sem responsável", detail: String(counts?.assignee.none ?? 0) },
     ...people.map(({ id, name }) => ({ id, label: name || "Sem nome", detail: String(counts?.assignee.people[id] ?? 0) })),
   ];
+  const tagItems = tags.map((tag) => ({ id: tag, label: tag, detail: String(counts?.tag[tag] ?? 0) }));
   return (
     <div className="attendance-filters" role="group" aria-label="Filtrar atendimentos">
       <MultiSelectDropdown
@@ -54,6 +58,18 @@ export function AttendanceFilters({ filters, counts, people, onChange }: Attenda
         onChange={(ids) => onChange({ ...filters, assignees: ids })}
         onClear={() => onChange({ ...filters, assignees: [] })}
       />
+      <div className="tw:col-span-full">
+        <MultiSelectDropdown
+          label="Etiqueta"
+          placeholder="Etiqueta"
+          summary={summary("Etiqueta", filters.tags.length)}
+          items={tagItems}
+          selectedIds={filters.tags}
+          emptyText="Nenhuma etiqueta."
+          onChange={(ids) => onChange({ ...filters, tags: ids })}
+          onClear={() => onChange({ ...filters, tags: [] })}
+        />
+      </div>
     </div>
   );
 }

@@ -3,6 +3,7 @@ import type { LucideIcon } from "lucide-react";
 import { AttendanceStatus } from "../../../shared/whatsapp-attendance-contract.js";
 import { SectorStrip } from "../teams/sector-strip";
 import { attendancePlaceLabel, attendanceStatusLabels, formatCardTime, initialsOf, previewText } from "./attendance-format";
+import { AttendanceTagList } from "./attendance-tags";
 import type { AttendanceCard as Card } from "./attendance-types";
 
 export type CardAction = "assign" | "transfer" | "preview" | "close";
@@ -34,8 +35,8 @@ interface AttendanceCardProps {
   onAction: (action: CardAction, card: Card) => void;
 }
 
-// One attendance of the queue: the sector strip on the left edge, the contact and the last message, the situation, and the four
-// actions of the card. The actions live only here, never in the chat or in the details.
+// One attendance of the queue: the sector strip on the left edge, the contact, the last message and the tags, the situation, and
+// the four actions of the card. The actions live only here, never in the chat or in the details.
 export function AttendanceCard({ card, selected, busy, onOpen, onAction }: AttendanceCardProps) {
   const name = card.contact.name || "Contato sem nome";
   const sector = attendancePlaceLabel(card);
@@ -49,7 +50,7 @@ export function AttendanceCard({ card, selected, busy, onOpen, onAction }: Atten
           type="button"
           className="attendance-card-open"
           aria-current={selected || undefined}
-          aria-label={`${name}, ${sector}, ${status}${card.unreadCount ? `, ${card.unreadCount} não lidas` : ""}`}
+          aria-label={`${name}, ${sector}, ${status}${card.unreadCount ? `, ${card.unreadCount} não lidas` : ""}${card.tags.length ? `, etiquetas: ${card.tags.join(", ")}` : ""}`}
           onClick={() => onOpen(card)}
         >
           <span className="attendance-avatar" aria-hidden="true">{initialsOf(name)}</span>
@@ -59,6 +60,7 @@ export function AttendanceCard({ card, selected, busy, onOpen, onAction }: Atten
             {card.unreadCount > 0 && <span className="attendance-unread" aria-hidden="true">{card.unreadCount}</span>}
           </span>
           <span className="attendance-card-preview" title={preview}>{preview}</span>
+          <AttendanceTagList tags={card.tags} className="tw:col-span-full" />
         </button>
         <div className="attendance-card-footer">
           <span className={`attendance-status attendance-status--${card.status}`}>{status}</span>

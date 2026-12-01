@@ -1,7 +1,8 @@
 import { pool } from "../../db/index.js";
 import { DeliveryCode } from "../../../../shared/notification-contract.js";
 import { MessageOrigin } from "../../../../shared/whatsapp-attendance-contract.js";
-import { START_MENU_REPLY, WhatsappStartNotice as Notice, WhatsappStartOption, WhatsappStartReplyState as State } from "../../../../shared/whatsapp-start-contract.js";
+import { AttendanceMenuFixedOption as Fixed } from "../../../../shared/attendance-settings-contract.js";
+import { START_MENU_REPLY, WhatsappStartNotice as Notice, WhatsappStartReplyState as State } from "../../../../shared/whatsapp-start-contract.js";
 import { findOpenAttendanceId, lockConversation } from "../../repositories/whatsapp-attendances.js";
 import { deleteUnfinishedFlowSession } from "../../repositories/whatsapp-flow-sessions.js";
 import { insertPendingMessage, markMessageFailed, markMessageSent } from "../../repositories/whatsapp-messages.js";
@@ -12,7 +13,8 @@ import { flowMessageContent, FLOW_MESSAGE_TEXT } from "../whatsapp-flow/flow-mes
 import { createFlowSession, flowSessionPhone, hashFlowToken } from "../whatsapp-flow/flow-session.js";
 import { isWhatsappReady } from "../whatsapp-credentials.js";
 import { getRuntimeConfig, postWhatsappServiceMessage } from "../whatsapp.js";
-import { openTriageAttendance } from "../whatsapp-attendance/attendance-inbound.js";
+import { openAttendance } from "../whatsapp-attendance/attendance-inbound.js";
+import { loadAttendanceMenu } from "../attendance-settings/attendance-menu.js";
 import {
   ATTENDANT_CONFIRMATION_TEXT, FLOW_UNAVAILABLE_TEXT, SERVICE_UNAVAILABLE_TEXT, startMenuContent, startMenuText, startPortalText,
 } from "./start-message.js";
@@ -41,12 +43,15 @@ async function withStartTransaction(database, action) {
 }
 
 async function buildReply(client, job, start, sender, { now, env }) {
-  if (job.kind === START_MENU_REPLY) return { content: startMenuContent(sender.name), text: startMenuText(sender.name) };
-  if (job.kind === WhatsappStartOption.PROCEDURES && start.flowId) {
+  if (job.kind === START_MENU_REPLY) {
+    const menu = await loadAttendanceMenu(job.municipality_id, client);
+    return { content: startMenuContent(sender.name, menu), text: startMenuText(sender.name) };
+  }
+  if (job.kind === Fixed.PROCEDURES && start.flowId) {
     const { token } = await createFlowSession({ municipalityId: job.municipality_id, phone: job.phone, database: client, now });
     return { content: flowMessageContent({ flowId: start.flowId, token }), text: FLOW_MESSAGE_TEXT, tokenHash: hashFlowToken(token) };
   }
-  const text = NOTICE_TEXTS[job.kind] ?? startPortalText(job.kind, { name: sender.name, slug: sender.slug, publicUrl: readPublicUrl(env).url });
+  const text = job.kind === Fixed.PROCEDURES ? startPortalText({ name: sender.name, publicUrl: readPublicUrl(env).url }) : NOTICE_TEXTS[job.kind];
   return { content: textMessageContent(text), text };
 }
 
@@ -78,7 +83,7 @@ async function prepareReply(client, candidate, options) {
   const attendanceId = await findOpenAttendanceId(client, municipalityId, phone);
   if (attendanceId && !NOTICE_TEXTS[job.kind]) return skipped(client, job, "contact_busy");
   if (!attendanceId && job.kind === Notice.ATTENDANT_CONFIRMATION) return skipped(client, job, "attendance_closed");
-  if (job.kind === WhatsappStartOption.PROCEDURES && start.flowId && !flowSessionPhone(phone)) {
+  if (job.kind === Fixed.PROCEDURES && start.flowId && !flowSessionPhone(phone)) {
     return skipped(client, job, DeliveryCode.INVALID_RECIPIENT);
   }
 
@@ -126,13 +131,14 @@ async function finishDispatch(database, { job, outboundId, tokenHash }, result, 
 }
 
 // The Meta refused the Flow (the only reply with a session token): the citizen is told, and the conversation waits in the triage
-// queue for a person, with the choice that asked for the form. A contact already in an attendance stays in it.
+// queue for a person, with the choice that asked for the form and its name as the tag. A contact already in an attendance stays in it.
 async function handOverToTriage(database, job, runtime, { fetchImpl, logger }) {
   const { municipality_id: municipalityId, phone } = job;
   const outboundId = await withStartTransaction(database, async (client) => {
     await lockConversation(client, municipalityId, phone);
-    const attendanceId = await findOpenAttendanceId(client, municipalityId, phone)
-      || await openTriageAttendance(client, { municipalityId, phone, messageId: job.source_message_id, type: "interactive", occurredAt: null });
+    const procedures = (await loadAttendanceMenu(municipalityId, client)).find(({ id }) => id === Fixed.PROCEDURES);
+    const inbound = { municipalityId, phone, messageId: job.source_message_id, type: "interactive", occurredAt: null };
+    const attendanceId = await findOpenAttendanceId(client, municipalityId, phone) || await openAttendance(client, inbound, { tags: [procedures.name] });
     return insertPendingMessage(client, { municipalityId, phone, attendanceId, origin: MessageOrigin.SYSTEM, type: "text", text: FLOW_UNAVAILABLE_TEXT });
   });
   const result = await postWhatsappServiceMessage(runtime, phone, textMessageContent(FLOW_UNAVAILABLE_TEXT), { fetchImpl });

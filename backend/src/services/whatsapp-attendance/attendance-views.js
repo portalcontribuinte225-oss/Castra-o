@@ -46,6 +46,7 @@ export function cardView(actor, row) {
     contact: { name: row.profile_name || "", phone: row.phone },
     lastMessageAt: iso(row.last_message_at),
     unreadCount: row.unread_count,
+    tags: row.tags,
     preview: row.preview_type || row.preview_text
       ? { text: row.preview_text || "", type: row.preview_type || "", direction: row.preview_direction, origin: row.preview_origin }
       : null,

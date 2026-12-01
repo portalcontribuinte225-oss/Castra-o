@@ -3,7 +3,7 @@ import { readConfigValue } from "../repositories/config-values.js";
 import { isGlobalUser, isInternalUser, isMunicipalAdmin } from "../tenant.js";
 import { REQUESTS_MENU_ITEM } from "../../../shared/staff-notifications-contract.js";
 
-const TEAMS_CONFIG_KEY = "castragestao:teams";
+export const TEAMS_CONFIG_KEY = "castragestao:teams";
 const PERMISSION_GROUPS_CONFIG_KEY = "permission_groups";
 
 export async function readMunicipalityPermissions(municipalityId, database = pool) {

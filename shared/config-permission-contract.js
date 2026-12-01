@@ -13,6 +13,9 @@ export const IntegrationConfigItem = Object.freeze({
 // municipality are edited.
 export const GENERAL_DATA_CONFIG_ITEM = "municipalities";
 
+// The item of a permission group that opens "Central de atendimento", where the START menu of the WhatsApp service desk is set up.
+export const ATTENDANCE_SETTINGS_CONFIG_ITEM = "attendance_settings";
+
 export const CHANNEL_CONFIG_ITEMS = Object.freeze({
   [NotificationChannel.WHATSAPP]: IntegrationConfigItem.WHATSAPP,
   [NotificationChannel.SMS]: IntegrationConfigItem.SMS,

@@ -1,7 +1,7 @@
 import { DEFAULT_MINIMUM_CONFIDENCE } from "./services/documents/ai-document-providers.js";
 import { BREEDS_CONFIG_KEY, buildDefaultBreeds } from "./services/breed-defaults.js";
 import { REQUEST_TYPES_CONFIG_KEY, buildDefaultRequestTypes } from "./services/request-type-defaults.js";
-import { IntegrationConfigItem } from "../../shared/config-permission-contract.js";
+import { ATTENDANCE_SETTINGS_CONFIG_ITEM, IntegrationConfigItem } from "../../shared/config-permission-contract.js";
 import { ATTENDANCE_PERMISSIONS, ATTENDANCE_PERMISSION_FIELD } from "../../shared/whatsapp-attendance-contract.js";
 
 export const DEFAULT_MUNICIPALITY_SECTOR_ID = "setor_gestao_municipal";
@@ -19,7 +19,10 @@ export function buildDefaultPermissionGroup() {
     name: "Acesso total",
     active: true,
     allowedMenuItems: ["dashboard", "admin", "credenciamento", "agenda", "adocao", "relatorios", "config"],
-    allowedConfigItems: ["environment", "users", "sectors", "permissions", IntegrationConfigItem.WHATSAPP, IntegrationConfigItem.SMS, IntegrationConfigItem.EMAIL],
+    allowedConfigItems: [
+      "environment", "users", "sectors", "permissions", IntegrationConfigItem.WHATSAPP, IntegrationConfigItem.SMS, IntegrationConfigItem.EMAIL,
+      ATTENDANCE_SETTINGS_CONFIG_ITEM,
+    ],
     [ATTENDANCE_PERMISSION_FIELD]: [...ATTENDANCE_PERMISSIONS],
   };
 }

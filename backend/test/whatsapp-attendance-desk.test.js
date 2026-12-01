@@ -46,11 +46,11 @@ test("taking an attendance needs it waiting, or the permission to manage other p
   assert.equal(attendanceAbilities(agent, attendance(AttendanceStatus.WAITING)).assign, true);
   const takenByColleague = attendance(AttendanceStatus.IN_PROGRESS, COLLEAGUE);
   assert.deepEqual(attendanceAbilities(agent, takenByColleague), {
-    assign: false, transfer: false, close: false, reopen: false, reply: false, sendTemplate: false, viewRequests: false,
+    assign: false, transfer: false, close: false, reopen: false, tag: false, reply: false, sendTemplate: false, viewRequests: false,
   });
   const manager = actorWith([...ATTENDANCE_PERMISSIONS]);
   assert.deepEqual(attendanceAbilities(manager, takenByColleague), {
-    assign: true, transfer: true, close: true, reopen: false, reply: false, sendTemplate: false, viewRequests: true,
+    assign: true, transfer: true, close: true, reopen: false, tag: true, reply: false, sendTemplate: false, viewRequests: true,
   });
   assert.equal(attendanceAbilities(actorWith([P.ACCESS]), attendance(AttendanceStatus.WAITING)).assign, false);
 });
@@ -58,7 +58,7 @@ test("taking an attendance needs it waiting, or the permission to manage other p
 test("only the person responsible answers, and the template also needs its permission", () => {
   const mine = attendance(AttendanceStatus.IN_PROGRESS, ME);
   assert.deepEqual(attendanceAbilities(actorWith([P.ACCESS, P.ASSIGN]), mine), {
-    assign: false, transfer: false, close: false, reopen: false, reply: true, sendTemplate: false, viewRequests: false,
+    assign: false, transfer: false, close: false, reopen: false, tag: true, reply: true, sendTemplate: false, viewRequests: false,
   });
   assert.equal(attendanceAbilities(actorWith([P.ACCESS, P.SEND_TEMPLATE]), mine).sendTemplate, true);
   assert.equal(attendanceAbilities(actorWith([...ATTENDANCE_PERMISSIONS]), attendance(AttendanceStatus.WAITING)).reply, false);
@@ -69,6 +69,14 @@ test("a closed attendance can only be reopened, by who may close it", () => {
   const can = attendanceAbilities(actorWith([P.ACCESS, P.ASSIGN, P.TRANSFER, P.CLOSE_REOPEN]), closed);
   assert.deepEqual([can.assign, can.transfer, can.close, can.reopen, can.reply], [false, false, false, true, false]);
   assert.equal(attendanceAbilities(actorWith([P.ACCESS, P.CLOSE_REOPEN]), attendance(AttendanceStatus.CLOSED, COLLEAGUE)).reopen, false);
+});
+
+test("the tags change only while the attendance is open, by who reaches it", () => {
+  const agent = actorWith([P.ACCESS]);
+  assert.equal(attendanceAbilities(agent, attendance(AttendanceStatus.WAITING)).tag, true);
+  assert.equal(attendanceAbilities(agent, attendance(AttendanceStatus.CLOSED, ME)).tag, false);
+  assert.equal(attendanceAbilities(agent, attendance(AttendanceStatus.IN_PROGRESS, COLLEAGUE)).tag, false);
+  assert.equal(attendanceAbilities(actorWith([P.ACCESS, P.VIEW_OTHERS, P.MANAGE_OTHERS]), attendance(AttendanceStatus.IN_PROGRESS, COLLEAGUE)).tag, true);
 });
 
 test("a transfer goes to an active sector or the triage queue, and to a person of that sector who may take attendances", () => {
@@ -92,27 +100,54 @@ test("the transfer request is read strictly and its reason has a limit", () => {
 test("the queue filters keep only known values, and other people only for who may see their attendances", () => {
   const query = { status: "waiting,closed,deleted", assignee: ["mine", "none", COLLEAGUE, "x"], unread: "1", q: `  ${"a".repeat(100)} ` };
   const limited = readDeskFilters(actorWith([P.ACCESS]), query);
-  assert.deepEqual(limited, { userId: ME, statuses: ["waiting", "closed"], mine: true, unassigned: true, assigneeIds: [], unread: true, text: "a".repeat(80) });
+  assert.deepEqual(limited, {
+    userId: ME, statuses: ["waiting", "closed"], mine: true, unassigned: true, assigneeIds: [], tags: [], unread: true, text: "a".repeat(80),
+  });
   assert.deepEqual(readDeskFilters(actorWith([P.ACCESS, P.VIEW_OTHERS]), query).assigneeIds, [COLLEAGUE]);
-  assert.deepEqual(readDeskFilters(actorWith([P.ACCESS]), {}), { userId: ME, statuses: [], mine: false, unassigned: false, assigneeIds: [], unread: false, text: "" });
+  assert.deepEqual(readDeskFilters(actorWith([P.ACCESS]), {}), {
+    userId: ME, statuses: [], mine: false, unassigned: false, assigneeIds: [], tags: [], unread: false, text: "",
+  });
+});
+
+test("the tag filter comes as a JSON list of names, which may hold commas; anything else is dropped", () => {
+  const read = (tags) => readDeskFilters(actorWith([P.ACCESS]), { tags }).tags;
+  assert.deepEqual(read(JSON.stringify([" Castração, vacina ", "Adoção", "Adoção", 5, "", "x".repeat(25)])), ["Castração, vacina", "Adoção"]);
+  assert.deepEqual(read("Castração,Adoção"), []);
+  assert.deepEqual(read(JSON.stringify({ tag: "Adoção" })), []);
+  assert.deepEqual(read(["Adoção"]), []);
 });
 
 test("each option counts attendances with the other filters applied: options of one filter add up, filters combine", () => {
   const groups = [
-    { status: "waiting", assignee_id: null, unread: true, total: 3 },
-    { status: "waiting", assignee_id: null, unread: false, total: 1 },
-    { status: "in_progress", assignee_id: ME, unread: true, total: 2 },
-    { status: "in_progress", assignee_id: COLLEAGUE, unread: false, total: 4 },
-    { status: "closed", assignee_id: ME, unread: false, total: 5 },
+    { status: "waiting", assignee_id: null, unread: true, tags: [], total: 3 },
+    { status: "waiting", assignee_id: null, unread: false, tags: [], total: 1 },
+    { status: "in_progress", assignee_id: ME, unread: true, tags: [], total: 2 },
+    { status: "in_progress", assignee_id: COLLEAGUE, unread: false, tags: [], total: 4 },
+    { status: "closed", assignee_id: ME, unread: false, tags: [], total: 5 },
   ];
   const none = readDeskFilters(actorWith([P.ACCESS, P.VIEW_OTHERS]), {});
   assert.deepEqual(countDeskOptions(groups, none), {
-    status: { waiting: 4, in_progress: 6, closed: 5 }, unread: 5, assignee: { mine: 7, none: 4, people: { [ME]: 7, [COLLEAGUE]: 4 } },
+    status: { waiting: 4, in_progress: 6, closed: 5 }, unread: 5, assignee: { mine: 7, none: 4, people: { [ME]: 7, [COLLEAGUE]: 4 } }, tag: {},
   });
   const filtered = readDeskFilters(actorWith([P.ACCESS, P.VIEW_OTHERS]), { status: "in_progress", assignee: "mine", unread: "1" });
   assert.deepEqual(countDeskOptions(groups, filtered), {
-    status: { waiting: 0, in_progress: 2, closed: 0 }, unread: 2, assignee: { mine: 2, none: 0, people: { [ME]: 2 } },
+    status: { waiting: 0, in_progress: 2, closed: 0 }, unread: 2, assignee: { mine: 2, none: 0, people: { [ME]: 2 } }, tag: {},
   });
+});
+
+test("each tag counts the attendances that carry it, and the tag filter narrows the other counts", () => {
+  const groups = [
+    { status: "waiting", assignee_id: null, unread: true, tags: ["Castração"], total: 3 },
+    { status: "waiting", assignee_id: null, unread: false, tags: ["Castração", "Adoção"], total: 1 },
+    { status: "closed", assignee_id: ME, unread: false, tags: [], total: 5 },
+  ];
+  const none = readDeskFilters(actorWith([P.ACCESS, P.VIEW_OTHERS]), {});
+  assert.deepEqual(countDeskOptions(groups, none).tag, { Castração: 4, Adoção: 1 });
+  const adoption = readDeskFilters(actorWith([P.ACCESS, P.VIEW_OTHERS]), { tags: JSON.stringify(["Adoção"]) });
+  const counts = countDeskOptions(groups, adoption);
+  assert.deepEqual(counts.status, { waiting: 1, in_progress: 0, closed: 0 });
+  assert.deepEqual(counts.tag, { Castração: 4, Adoção: 1 }, "the tags themselves add up, like the options of one filter");
+  assert.equal(counts.unread, 0);
 });
 
 test("the desk follows the account's group, the manager without a group, and the global administration", async () => {

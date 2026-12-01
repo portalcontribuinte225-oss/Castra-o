@@ -29,8 +29,9 @@ export function WhatsappStartCard({ start, ready }: { start: ReturnType<typeof u
   return (
     <IntegrationCard title="START e formulário" actions={<ConfigActiveToggle checked={enabled} onChange={setEnabled} onText="Ligado" offText="Desligado" disabled={busy} />}>
       <p className="whatsapp-note">
-        Com o START ligado, quem escreve para o número do município recebe o menu de serviços. Com o ID de um Flow publicado na Meta,
-        "Solicitar procedimentos" abre o formulário; sem ele, a pessoa recebe o link do portal para fazer a solicitação.
+        Com o START ligado, quem escreve para o número do município recebe o menu de serviços, montado em Configurações → Central de
+        atendimento. Com o ID de um Flow publicado na Meta, "Solicitar procedimento" abre o formulário; sem ele, a pessoa recebe o link
+        do portal para fazer a solicitação.
       </p>
       <div className={integrationFieldsStyle}>
         <ConfigField

@@ -1,0 +1,77 @@
+// The settings of the WhatsApp service desk of a municipality ("Central de atendimento"), kept in one config row of its own.
+export const ATTENDANCE_SETTINGS_CONFIG_KEY = "attendance_settings";
+
+// The options every START menu has: the procedure request (the form, or the portal without one) and the way to a person, which is
+// always the last one and always waits in the triage queue.
+export const AttendanceMenuFixedOption = Object.freeze({
+  PROCEDURES: "request_procedures",
+  ATTENDANT: "talk_to_attendant",
+});
+
+// Meta's limits for a list message: ten rows, each title with up to 24 characters.
+export const ATTENDANCE_MENU_MAX_OPTIONS = 10;
+export const ATTENDANCE_MENU_NAME_MAX_LENGTH = 24;
+// The tags one attendance may carry.
+export const ATTENDANCE_TAGS_MAX = 10;
+
+const OPTION_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
+const SECTOR_ID_MAX_LENGTH = 120;
+const FIXED_OPTIONS = new Set(Object.values(AttendanceMenuFixedOption));
+
+// The menu of a municipality that never changed it. Every option without a sector waits in the triage queue.
+export const DEFAULT_ATTENDANCE_MENU = Object.freeze([
+  { id: AttendanceMenuFixedOption.PROCEDURES, name: "Solicitar procedimento", sectorId: null },
+  { id: "castration", name: "Castração", sectorId: null },
+  { id: "adoption", name: "Adoção", sectorId: null },
+  { id: AttendanceMenuFixedOption.ATTENDANT, name: "Falar com atendente", sectorId: null },
+].map((option) => Object.freeze(option)));
+
+export function isFixedMenuOption(id) {
+  return FIXED_OPTIONS.has(id);
+}
+
+// Two names are the same option (and the same tag) when they differ only in case or in the spaces around them.
+export function menuNameKey(name) {
+  return String(name ?? "").trim().toLocaleLowerCase("pt-BR");
+}
+
+function readOption(option, { ids, names, activeSectorIds }) {
+  if (!option || typeof option !== "object") return { error: "Opção do menu inválida." };
+  const id = typeof option.id === "string" ? option.id : "";
+  if (!OPTION_ID_PATTERN.test(id) || ids.has(id)) return { error: "Opção do menu inválida." };
+  const name = typeof option.name === "string" ? option.name.trim() : "";
+  if (!name) return { error: "Dê um nome a cada opção do menu." };
+  if (name.length > ATTENDANCE_MENU_NAME_MAX_LENGTH) return { error: `Use até ${ATTENDANCE_MENU_NAME_MAX_LENGTH} caracteres no nome de cada opção.` };
+  if (names.has(menuNameKey(name))) return { error: `Já existe uma opção chamada "${name}".` };
+  // The fixed options never choose where they go; the others go to the triage queue (null) or to an active sector.
+  const sectorId = isFixedMenuOption(id) || option.sectorId === null || option.sectorId === undefined || option.sectorId === "" ? null : option.sectorId;
+  const knownSector = typeof sectorId === "string" && sectorId.length <= SECTOR_ID_MAX_LENGTH && (!activeSectorIds || activeSectorIds.has(sectorId));
+  if (sectorId !== null && !knownSector) return { error: `Escolha a Triagem ou um setor ativo para "${name}".` };
+  return { option: { id, name, sectorId } };
+}
+
+// The menu as it may be saved. With the active sectors of the municipality, a sector of an option must be one of them; reading a
+// stored menu skips that check, because a sector turned off later only sends its option to the triage queue.
+export function validateAttendanceMenu(value, { activeSectorIds = null } = {}) {
+  if (!Array.isArray(value) || value.length < FIXED_OPTIONS.size) return { error: "Envie as opções do menu." };
+  if (value.length > ATTENDANCE_MENU_MAX_OPTIONS) return { error: `O menu pode ter até ${ATTENDANCE_MENU_MAX_OPTIONS} opções.` };
+  const ids = new Set();
+  const names = new Set();
+  const menu = [];
+  for (const entry of value) {
+    const { option, error } = readOption(entry, { ids, names, activeSectorIds });
+    if (error) return { error };
+    ids.add(option.id);
+    names.add(menuNameKey(option.name));
+    menu.push(option);
+  }
+  if (![...FIXED_OPTIONS].every((id) => ids.has(id))) return { error: "As opções fixas do menu não podem ser apagadas." };
+  if (menu[menu.length - 1].id !== AttendanceMenuFixedOption.ATTENDANT) return { error: `"${menu.find(({ id }) => id === AttendanceMenuFixedOption.ATTENDANT).name}" fica sempre por último.` };
+  return { menu };
+}
+
+// The menu of the stored settings; settings never saved (or unreadable) give the default menu.
+export function readAttendanceMenu(settings) {
+  const stored = settings && typeof settings === "object" && !Array.isArray(settings) ? settings.menu : undefined;
+  return validateAttendanceMenu(stored).menu ?? DEFAULT_ATTENDANCE_MENU.map((option) => ({ ...option }));
+}

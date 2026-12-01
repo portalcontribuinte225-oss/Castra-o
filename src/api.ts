@@ -11,6 +11,7 @@ import type { OpenStaffNotification, StaffNotificationPage } from "./features/st
 import type {
   AttendanceAction, AttendanceActionResult, AttendanceAttachment, AttendanceDetails, AttendanceMessage, DeskPage, MessagePage,
 } from "./features/whatsapp-attendance/attendance-types";
+import type { AttendanceMenuOption, AttendanceSettings } from "./features/attendance-settings/attendance-settings-types";
 import type { ProcessHistoryEvent } from "./features/process-modal/process-history";
 import type { RequestDocumentStage } from "../shared/document-reuse-contract.js";
 import type { AnyRecord } from "./types";
@@ -290,6 +291,13 @@ export const api = {
     return request("GET", `/whatsapp/flow-check?${params}`);
   },
   registerWhatsappFlowKey: (municipalityId: string, flowId = ""): Promise<WhatsappFlowCheck> => request("POST", "/whatsapp/flow-check/key", { municipalityId, flowId }),
+
+  getAttendanceSettings(municipalityId: string): Promise<AttendanceSettings> {
+    return request("GET", `/attendance-settings?municipalityId=${encodeURIComponent(municipalityId)}`);
+  },
+  saveAttendanceMenu(municipalityId: string, menu: AttendanceMenuOption[]): Promise<AttendanceSettings> {
+    return request("PUT", `/attendance-settings/menu?municipalityId=${encodeURIComponent(municipalityId)}`, { menu });
+  },
 
   listWhatsappAttendances(municipalityId: string, query: Record<string, string>, options?: AuthRequestOptions): Promise<DeskPage> {
     const params = new URLSearchParams({ ...query, municipalityId });

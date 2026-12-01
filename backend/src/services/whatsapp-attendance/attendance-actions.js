@@ -1,16 +1,20 @@
 import { pool } from "../../db/index.js";
+import { ATTENDANCE_MENU_NAME_MAX_LENGTH, ATTENDANCE_TAGS_MAX, menuNameKey } from "../../../../shared/attendance-settings-contract.js";
 import {
   ATTENDANCE_TRANSFER_REASON_MAX_LENGTH, AttendanceEventAction, AttendancePermission, AttendanceStatus,
 } from "../../../../shared/whatsapp-attendance-contract.js";
 import { isUuid } from "../../repositories/request-tracking.js";
 import { insertAttendanceEvent } from "../../repositories/whatsapp-attendance-events.js";
-import { clearAttendanceUnread, findAttendance, isAttendanceVisible, lockConversation, updateAttendance } from "../../repositories/whatsapp-attendances.js";
+import {
+  clearAttendanceUnread, findAttendance, isAttendanceVisible, lockConversation, updateAttendance, updateAttendanceTags,
+} from "../../repositories/whatsapp-attendances.js";
 import { consumeStartMenus } from "../../repositories/whatsapp-start-replies.js";
 import { attendanceAbilities, transferTarget, visibilityScope } from "./attendance-access.js";
 import { notFound } from "./attendance-queries.js";
 import { confirmReading } from "./attendance-reading.js";
 import { sendAttendanceCloseNotice } from "./attendance-close-notice.js";
 import { httpError } from "../http-error.js";
+import { loadAttendanceMenu } from "../attendance-settings/attendance-menu.js";
 
 const UNIQUE_VIOLATION = "23505";
 
@@ -137,6 +141,32 @@ export async function reopenAttendance(actor, id, { database = pool } = {}) {
       fromAssigneeId: attendance.assignee_id,
     });
   }, database, { lockContact: true });
+}
+
+// The tags as the screen sends them: a list of names, each one at most once.
+export function readTags(body = {}) {
+  const { tags } = body;
+  if (!Array.isArray(tags) || tags.some((tag) => typeof tag !== "string")) return { error: "Escolha as etiquetas do atendimento." };
+  const names = tags.map((tag) => tag.trim()).filter(Boolean);
+  if (names.some((name) => name.length > ATTENDANCE_MENU_NAME_MAX_LENGTH)) return { error: "Escolha etiquetas entre as opções do menu." };
+  const unique = [...new Map(names.map((name) => [menuNameKey(name), name])).values()];
+  if (unique.length > ATTENDANCE_TAGS_MAX) return { error: `Escolha até ${ATTENDANCE_TAGS_MAX} etiquetas.` };
+  return { tags: unique };
+}
+
+// The tags of an open attendance: names of the current START options, plus the ones it already carries (an option renamed later
+// keeps its old name on the attendances it opened). Each name is kept as the menu or the attendance writes it.
+export async function tagAttendance(actor, id, body, { database = pool } = {}) {
+  const request = readTags(body);
+  if (request.error) throw httpError(400, request.error);
+  await withLockedAttendance(actor, id, async (client, attendance, can) => {
+    if (!can.tag) throw httpError(409, "As etiquetas deste atendimento não podem ser alteradas agora.");
+    const menu = await loadAttendanceMenu(actor.municipalityId, client);
+    const known = new Map([...attendance.tags, ...menu.map(({ name }) => name)].map((name) => [menuNameKey(name), name]));
+    if (request.tags.some((tag) => !known.has(menuNameKey(tag)))) throw httpError(400, "Escolha etiquetas entre as opções do menu.");
+    const tags = request.tags.map((tag) => known.get(menuNameKey(tag)));
+    await updateAttendanceTags(client, { id: attendance.id, municipalityId: actor.municipalityId, tags });
+  }, database);
 }
 
 // Opening one's own attendance marks it read, here and on Meta. A preview never comes here.

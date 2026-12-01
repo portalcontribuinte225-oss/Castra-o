@@ -68,12 +68,13 @@ import { RequestDoneCard } from "./features/request-requester/request-done-card"
 import { RequestRequirementDownload } from "./features/request-requester/request-requirement-download";
 import { MUNICIPALITY_OPTION } from "./features/registered-animals/use-request-options";
 import { WhatsappIntegrationTab } from "./features/whatsapp-integration/whatsapp-integration-tab";
+import { AttendanceMenuSettings } from "./features/attendance-settings/attendance-menu-settings";
 import { resolveRequestProcedures } from "../shared/request-procedure-contract.js";
 import { issuedPrescriptions } from "./features/process-report/process-report";
 import { useSession } from "./features/tutor-access/use-session";
 import { SmsSettings } from "./features/sms/sms-settings";
 import { EmailIntegrationTab } from "./features/email/email-integration-tab";
-import { IntegrationConfigItem } from "../shared/config-permission-contract.js";
+import { ATTENDANCE_SETTINGS_CONFIG_ITEM, IntegrationConfigItem } from "../shared/config-permission-contract.js";
 import { canUseIntegration, integrationTabItems } from "./features/integrations/integration-access";
 import { PasswordChangeForm } from "./features/tutor-access/password-change-form";
 import { TutorArea } from "./features/tutor-access/tutor-area";
@@ -152,6 +153,12 @@ const integrationsConfigTabs: ConfigTabItem[] = [
   { id: "ai_settings", label: "Intelig\u00eancia Artificial", aiSettingsOnly: true },
 ];
 
+// The settings of the WhatsApp service desk; the whole area opens with its permission item.
+const ATTENDANCE_MENU_TAB = "attendance_menu";
+const attendanceSettingsConfigTabs: ConfigTabItem[] = [
+  { id: ATTENDANCE_MENU_TAB, label: "Menu" },
+];
+
 const configSidebarItems: ConfigSidebarItem[] = [
   { id: "environment", label: "Configurar Ambiente", tabs: environmentConfigTabs },
   { id: "municipalities", label: "Dados Gerais" },
@@ -159,6 +166,7 @@ const configSidebarItems: ConfigSidebarItem[] = [
   { id: "sectors", label: "Criar Setores" },
   { id: "permissions", label: "Permissões" },
   { id: "integrations", label: "Integrações", tabs: integrationsConfigTabs },
+  { id: ATTENDANCE_SETTINGS_CONFIG_ITEM, label: "Central de atendimento", tabs: attendanceSettingsConfigTabs },
 ];
 
 const permissionMenuItems = menu.map(({ id, label }) => ({ id, label }));
@@ -173,6 +181,7 @@ const permissionConfigItems: ConfigTabItem[] = [
   { id: IntegrationConfigItem.EMAIL, label: "Aba E-mail" },
   { id: IntegrationConfigItem.SMS, label: "Aba SMS" },
   { id: "ai_settings", label: "Configurar IA" },
+  { id: ATTENDANCE_SETTINGS_CONFIG_ITEM, label: "Central de atendimento" },
 ];
 
 function filterVisibleConfigTabs(tabs: ConfigTabItem[] = [], currentUser: AnyRecord, canUsePermissions: boolean, currentPermissionGroup: AnyRecord): ConfigTabItem[] {
@@ -788,7 +797,7 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
                         ? visibleEnvironmentTabs
                         : subitem.id === "integrations"
                           ? visibleIntegrationsTabs
-                          : [];
+                          : subitem.tabs ?? [];
                       const hasTabs = subitemTabs.length > 0;
                       const showing = active === "config" && configArea === subitem.id;
                       const expanded = expandedConfigItem === subitem.id;
@@ -1705,6 +1714,10 @@ function ConfigView({
     }
     if (configArea === "integrations") {
       setConfigTab((current) => (integrationsTabs.some((tab) => tab.id === current) ? current : integrationsTabs[0]?.id || ""));
+      return;
+    }
+    if (configArea === ATTENDANCE_SETTINGS_CONFIG_ITEM) {
+      setConfigTab((current) => (attendanceSettingsConfigTabs.some((tab) => tab.id === current) ? current : ATTENDANCE_MENU_TAB));
       return;
     }
     setConfigTab(configArea);
@@ -2999,6 +3012,16 @@ function ConfigView({
             </div>
           </Card>
         </ConfigDialogBackdrop>
+      )}
+
+      {configArea === ATTENDANCE_SETTINGS_CONFIG_ITEM && configTab === ATTENDANCE_MENU_TAB && (
+        configMunicipalityScopeId
+          ? <AttendanceMenuSettings key={configMunicipalityScopeId} municipalityId={configMunicipalityScopeId} />
+          : (
+            <Card className="config-panel wide">
+              <EmptyState title="Selecione um município" text="Escolha o município no topo da página para configurar a central de atendimento." />
+            </Card>
+          )
       )}
 
       {configArea === "integrations" && configTab === "whatsapp" && (

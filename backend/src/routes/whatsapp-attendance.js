@@ -4,7 +4,9 @@ import { pickMunicipalityId } from "../tenant.js";
 import { isUuid } from "../repositories/request-tracking.js";
 import { canUseDesk, loadAttendanceActor } from "../services/whatsapp-attendance/attendance-access.js";
 import { getAttendanceCard, getAttendanceDetails, listAttendanceMessages, listDesk } from "../services/whatsapp-attendance/attendance-queries.js";
-import { assignAttendance, closeAttendance, markAttendanceRead, reopenAttendance, transferAttendance } from "../services/whatsapp-attendance/attendance-actions.js";
+import {
+  assignAttendance, closeAttendance, markAttendanceRead, reopenAttendance, tagAttendance, transferAttendance,
+} from "../services/whatsapp-attendance/attendance-actions.js";
 import {
   retryAttendanceMessage, sendAttendanceAttachment, sendAttendanceText, sendResumeTemplate,
 } from "../services/whatsapp-attendance/attendance-messages.js";
@@ -84,6 +86,7 @@ const ACTIONS = Object.freeze({
   close: closeAttendance,
   reopen: reopenAttendance,
   transfer: (actor, id, options, body) => transferAttendance(actor, id, body, options),
+  tags: (actor, id, options, body) => tagAttendance(actor, id, body, options),
 });
 
 for (const [name, action] of Object.entries(ACTIONS)) {

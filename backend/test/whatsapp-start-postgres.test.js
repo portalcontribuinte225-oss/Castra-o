@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { AttendanceMenuFixedOption as Option, DEFAULT_ATTENDANCE_MENU } from "../../shared/attendance-settings-contract.js";
 import { AttendanceStatus } from "../../shared/whatsapp-attendance-contract.js";
-import {
-  START_MENU_REPLY, WhatsappStartNotice as Notice, WhatsappStartOption as Option, WhatsappStartReplyState as State,
-} from "../../shared/whatsapp-start-contract.js";
+import { START_MENU_REPLY, WhatsappStartNotice as Notice, WhatsappStartReplyState as State } from "../../shared/whatsapp-start-contract.js";
 import { enqueueWhatsappEvent } from "../src/repositories/whatsapp-events.js";
 import { processNextStartReply, recoverInterruptedStartReplies } from "../src/services/whatsapp-start/start-dispatch.js";
 import { ATTENDANT_CONFIRMATION_TEXT, FLOW_UNAVAILABLE_TEXT, SERVICE_UNAVAILABLE_TEXT } from "../src/services/whatsapp-start/start-message.js";
@@ -75,9 +74,7 @@ test("concurrent greetings queue one menu and early delivery receipts attach to 
   assert.equal(interactive.type, "list");
   const greetingText = "Olá! Aqui é a Proteção Animal de First. Como podemos ajudar? Escolha uma opção em Ver serviços.";
   assert.deepEqual([interactive.body.text, interactive.action.button], [greetingText, "Ver serviços"]);
-  assert.deepEqual(interactive.action.sections[0].rows.map(({ title }) => title), [
-    "Solicitar procedimentos", "Acompanhar solicitação", "Consultar microchip", "Animais para adoção", "Falar com atendente",
-  ]);
+  assert.deepEqual(interactive.action.sections[0].rows, DEFAULT_ATTENDANCE_MENU.map(({ id, name }) => ({ id, title: name })));
   const { rows } = await db.query("SELECT municipality_id, status, text_body FROM whatsapp_messages WHERE wamid = $1", [sent[0].id]);
   assert.deepEqual(rows, [{ municipality_id: first, status: "delivered", text_body: greetingText }]);
   assert.equal((await replies())[0].state, State.SENT);
@@ -89,7 +86,7 @@ test("only a current selection opens one triage ticket, confirmed inside it, and
   await receive([greeting("one")]);
   await send();
   const menu = sent[0].id;
-  await receive([choose("stale", "wamid.stale", Option.ATTENDANT), choose("invalid", menu, "unknown"), choose("another", menu, Option.ATTENDANT, OTHER_CITIZEN)]);
+  await receive([choose("stale", "wamid.stale", Option.ATTENDANT), choose("another", menu, Option.ATTENDANT, OTHER_CITIZEN)]);
   await receive([choose("other-municipality", menu, Option.ATTENDANT)], SECOND_PHONE_ID);
   assert.deepEqual(await attendances(), []);
   await Promise.all([
@@ -100,7 +97,7 @@ test("only a current selection opens one triage ticket, confirmed inside it, and
   await receive([greeting("human-open")]);
   const [ticket] = await attendances();
   assert.equal((await attendances()).length, 1);
-  assert.equal(ticket.status, AttendanceStatus.WAITING);
+  assert.deepEqual([ticket.status, ticket.sector_id, ticket.tags], [AttendanceStatus.WAITING, null, ["Falar com atendente"]]);
   assert.ok(ticket.protocol);
   assert.deepEqual((await replies()).map(({ kind }) => kind), [START_MENU_REPLY, Notice.ATTENDANT_CONFIRMATION]);
   await send();
@@ -132,11 +129,24 @@ test("writing instead of choosing gets the menu again, and only the newest menu 
   await receive([choose("old-choice", oldMenu, Option.ATTENDANT)]);
   assert.deepEqual(await attendances(), []);
   assert.equal(await send(), false);
-  await receive([choose("new-choice", sent[1].id, Option.TRACK)]);
+  await receive([choose("new-choice", sent[1].id, "castration")]);
   await send();
-  assert.ok(sent.at(-1).payload.text.body.includes(PUBLIC_URL));
+  assert.equal(sent.at(-1).payload.text.body, ATTENDANT_CONFIRMATION_TEXT);
   assert.deepEqual((await replies()).map(({ kind, consumed_at: consumed }) => [kind, Boolean(consumed)]), [
-    [START_MENU_REPLY, true], [START_MENU_REPLY, true], [Option.TRACK, false],
+    [START_MENU_REPLY, true], [START_MENU_REPLY, true], [Notice.ATTENDANT_CONFIRMATION, false],
+  ]);
+});
+
+test("an option removed after the menu went out gets the current menu instead of an attendance", options, async (t) => {
+  const { receive, send, sent, replies, attendances } = await fixture(t);
+  await receive([greeting("menu-before-change")]);
+  await send();
+  await receive([choose("removed-option", sent[0].id, "an-option-that-left")]);
+  assert.deepEqual(await attendances(), []);
+  await send();
+  assert.equal(sent.at(-1).payload.interactive.type, "list");
+  assert.deepEqual((await replies()).map(({ kind, consumed_at: consumed }) => [kind, Boolean(consumed)]), [
+    [START_MENU_REPLY, true], [START_MENU_REPLY, false],
   ]);
 });
 
@@ -167,15 +177,16 @@ test("an inactive municipality only tells the contact, at most once a day, that 
   assert.deepEqual(await attendances(), []);
 });
 
-test("the START reply kinds can be widened again without errors", options, async (t) => {
+test("the START reply kinds are the ones in use, and running their SQL again changes nothing", options, async (t) => {
   const { db } = await fixture(t);
-  await db.query(await readFile(new URL("../src/db/sql/2026-11-30-whatsapp-start-replies-kinds.sql", import.meta.url), "utf8"));
+  for (const sql of ["2026-11-30-whatsapp-start-replies-kinds.sql", "2026-11-30-attendance-settings.sql"]) {
+    await db.query(await readFile(new URL(`../src/db/sql/${sql}`, import.meta.url), "utf8"));
+  }
   const { rows: [constraint] } = await db.query(
     "SELECT pg_get_constraintdef(oid) AS definition FROM pg_constraint WHERE conname = 'whatsapp_start_replies_kind_check'",
   );
-  for (const kind of [START_MENU_REPLY, ...Object.values(Option).filter((option) => option !== Option.ATTENDANT), ...Object.values(Notice)]) {
-    assert.ok(constraint.definition.includes(`'${kind}'`), kind);
-  }
+  for (const kind of [START_MENU_REPLY, Option.PROCEDURES, ...Object.values(Notice)]) assert.ok(constraint.definition.includes(`'${kind}'`), kind);
+  for (const kind of ["track_request", "consult_microchip", "see_adoptions"]) assert.equal(constraint.definition.includes(`'${kind}'`), false, kind);
 });
 
 test("each municipality's procedure choice opens its own session of the published Flow, and asking again replaces an unfinished form", options, async (t) => {
@@ -213,17 +224,36 @@ test("each municipality's procedure choice opens its own session of the publishe
   assert.equal((await replies()).filter(({ kind }) => kind === START_MENU_REPLY).every(({ state }) => state === State.SENT), true);
 });
 
-test("portal choices return public navigation without opening an attendance", options, async (t) => {
-  const { receive, send, sent, attendances } = await fixture(t);
-  const links = [[Option.TRACK, `${PUBLIC_URL}/?m=first&acessar`], [Option.MICROCHIP, "Entre na sua conta"], [Option.ADOPTIONS, "selecione First"]];
-  for (const [selection, expected] of links) {
-    await receive([greeting(`menu-${selection}`)]);
-    await send();
-    await receive([choose(`choose-${selection}`, sent.at(-1).id, selection)]);
-    await send();
-    assert.ok(sent.at(-1).payload.text.body.includes(expected));
-  }
-  assert.deepEqual(await attendances(), []);
+test("each option of the municipality's menu opens the attendance in its sector, tagged with its name", options, async (t) => {
+  const { db, first, receive, send, sent, attendances } = await fixture(t);
+  const menu = [
+    DEFAULT_ATTENDANCE_MENU[0], { id: "clinic", name: "Clínica", sectorId: "desk" }, { id: "closed-sector", name: "Ouvidoria", sectorId: "old" },
+    DEFAULT_ATTENDANCE_MENU.at(-1),
+  ];
+  const teams = { sectors: [{ id: "desk", name: "Balcão" }, { id: "old", name: "Antigo", active: false }], users: [] };
+  await db.query(
+    "INSERT INTO config (key, municipality_id, value) VALUES ('attendance_settings', $1, $2), ('castragestao:teams', $1, $3)",
+    [first, JSON.stringify({ menu }), JSON.stringify(teams)],
+  );
+  await receive([greeting("menu-with-sectors")]);
+  await send();
+  assert.deepEqual(sent.at(-1).payload.interactive.action.sections[0].rows.map(({ title }) => title), [
+    "Solicitar procedimento", "Clínica", "Ouvidoria", "Falar com atendente",
+  ]);
+  await receive([choose("clinic", sent.at(-1).id, "clinic")]);
+  await send();
+  assert.equal(sent.at(-1).payload.text.body, ATTENDANT_CONFIRMATION_TEXT);
+  const [clinic] = await attendances();
+  assert.deepEqual([clinic.sector_id, clinic.tags], ["desk", ["Clínica"]]);
+  const { rows: [opened] } = await db.query("SELECT action, to_sector_id FROM whatsapp_attendance_events WHERE attendance_id = $1", [clinic.id]);
+  assert.deepEqual(opened, { action: "opened", to_sector_id: "desk" });
+
+  await db.query("UPDATE whatsapp_attendances SET status = $1, closed_at = NOW() WHERE id = $2", [AttendanceStatus.CLOSED, clinic.id]);
+  await receive([greeting("menu-again")]);
+  await send();
+  await receive([choose("ombudsman", sent.at(-1).id, "closed-sector")]);
+  const ombudsman = (await attendances()).find(({ id }) => id !== clinic.id);
+  assert.deepEqual([ombudsman.sector_id, ombudsman.tags], [null, ["Ouvidoria"]], "a sector turned off sends the option to the triage queue");
 });
 
 test("without a published Flow the START still answers, and the procedure choice sends the portal instead of the form", options, async (t) => {
@@ -253,7 +283,7 @@ test("a Flow the Meta refuses tells the citizen and sends the conversation to th
   assert.equal((await replies()).at(-1).state, State.FAILED);
   assert.equal(sent.at(-1).payload.text.body, FLOW_UNAVAILABLE_TEXT);
   const [ticket] = await attendances();
-  assert.deepEqual([ticket.status, ticket.sector_id, ticket.assignee_id], [AttendanceStatus.WAITING, null, null]);
+  assert.deepEqual([ticket.status, ticket.sector_id, ticket.assignee_id, ticket.tags], [AttendanceStatus.WAITING, null, null, ["Solicitar procedimento"]]);
   const { rows: sessions } = await db.query("SELECT 1 FROM whatsapp_flow_sessions WHERE request_id IS NULL");
   assert.equal(sessions.length, 0);
   const { rows: [notice] } = await db.query("SELECT origin, text_body, status, attendance_id FROM whatsapp_messages WHERE text_body = $1", [FLOW_UNAVAILABLE_TEXT]);

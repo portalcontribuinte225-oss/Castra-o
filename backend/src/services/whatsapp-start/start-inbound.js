@@ -1,13 +1,14 @@
-import { START_MENU_REPLY, WhatsappStartNotice, WhatsappStartOption, WhatsappStartReplyState } from "../../../../shared/whatsapp-start-contract.js";
+import { AttendanceMenuFixedOption } from "../../../../shared/attendance-settings-contract.js";
+import { START_MENU_REPLY, WhatsappStartNotice, WhatsappStartReplyState } from "../../../../shared/whatsapp-start-contract.js";
 import { findOpenAttendanceId, lockConversation } from "../../repositories/whatsapp-attendances.js";
 import {
   consumeStartMenus, enqueueStartReply, findCurrentStartMenu, hasPendingProcedureReply, hasRecentStartReply,
 } from "../../repositories/whatsapp-start-replies.js";
-import { attachInboundToAttendance, openTriageAttendance, PASSIVE_MESSAGE_TYPES } from "../whatsapp-attendance/attendance-inbound.js";
+import { attachInboundToAttendance, openAttendance, PASSIVE_MESSAGE_TYPES } from "../whatsapp-attendance/attendance-inbound.js";
+import { loadAttendanceMenu, menuOptionDestination } from "../attendance-settings/attendance-menu.js";
 import { isWhatsappRecipient } from "../whatsapp-cloud-messages.js";
 import { readStartSettings } from "./start-settings.js";
 
-const START_OPTIONS = new Set(Object.values(WhatsappStartOption));
 const MENU_IN_FLIGHT = new Set([WhatsappStartReplyState.PENDING, WhatsappStartReplyState.SENDING]);
 const UNAVAILABLE_NOTICE_INTERVAL_MS = 24 * 3_600_000;
 
@@ -18,6 +19,25 @@ async function noticeUnavailableService(client, scope) {
   if (!isWhatsappRecipient(scope.phone) || await hasRecentStartReply(client, { ...scope, kind, since })) return null;
   await enqueueStartReply(client, { ...scope, kind });
   return kind;
+}
+
+// The choice of an option of the current menu. The procedure request answers with the form (or the portal); any other option opens
+// an attendance where the option sends it, tagged with its name, and confirms the handoff. An option removed after the menu went
+// out gets the current menu.
+async function answerChoice(client, inbound, scope, choice) {
+  const option = (await loadAttendanceMenu(inbound.municipalityId, client)).find(({ id }) => id === choice);
+  if (!option) {
+    await enqueueStartReply(client, { ...scope, kind: START_MENU_REPLY });
+    return START_MENU_REPLY;
+  }
+  if (option.id === AttendanceMenuFixedOption.PROCEDURES) {
+    await enqueueStartReply(client, { ...scope, kind: AttendanceMenuFixedOption.PROCEDURES });
+    return AttendanceMenuFixedOption.PROCEDURES;
+  }
+  const sectorId = await menuOptionDestination(client, inbound.municipalityId, option);
+  await openAttendance(client, inbound, { sectorId, tags: [option.name] });
+  await enqueueStartReply(client, { ...scope, kind: WhatsappStartNotice.ATTENDANT_CONFIRMATION });
+  return WhatsappStartNotice.ATTENDANT_CONFIRMATION;
 }
 
 // Called after the inbound message is persisted. The conversation lock serializes menu decisions and handoffs.
@@ -35,7 +55,7 @@ export async function routeWhatsappInboundMessage(client, inbound, { start, acti
   const listReply = type === "interactive" && message.interactive?.type === "list_reply";
   const settings = readStartSettings(start);
   if (!settings) {
-    if (!listReply) await openTriageAttendance(client, inbound);
+    if (!listReply) await openAttendance(client, inbound);
     return null;
   }
   if (!isWhatsappRecipient(phone)) return null;
@@ -45,20 +65,14 @@ export async function routeWhatsappInboundMessage(client, inbound, { start, acti
   const menu = await findCurrentStartMenu(client, scope);
 
   if (listReply) {
-    const option = message.interactive.list_reply?.id;
+    const choice = message.interactive.list_reply?.id;
     const contextId = message.context?.id;
-    if (!START_OPTIONS.has(option) || typeof contextId !== "string" || !contextId) return null;
+    if (typeof choice !== "string" || !choice || typeof contextId !== "string" || !contextId) return null;
     // Meta can deliver the selection before the send acknowledgement has been written to the menu row.
     if (menu?.state === WhatsappStartReplyState.SENDING && !menu.wamid) throw new Error("START menu acknowledgement pending");
     if (!menu?.wamid || menu.wamid !== contextId) return null;
     await consumeStartMenus(client, scope);
-    if (option === WhatsappStartOption.ATTENDANT) {
-      await openTriageAttendance(client, inbound);
-      await enqueueStartReply(client, { ...scope, kind: WhatsappStartNotice.ATTENDANT_CONFIRMATION });
-    } else {
-      await enqueueStartReply(client, { ...scope, kind: option });
-    }
-    return option;
+    return answerChoice(client, inbound, scope, choice);
   }
 
   // Writing instead of choosing gets the menu again; a menu still on its way is enough. Only the newest menu takes a choice.

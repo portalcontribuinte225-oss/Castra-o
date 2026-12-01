@@ -19,7 +19,7 @@ interface AttendanceListProps {
 // The left region: search, the two filters right under it, and the queue with its own scroll.
 export function AttendanceList({ desk, selectedId, busyId, onOpen, onAction }: AttendanceListProps) {
   const { filters, setFilters, items, meta, loading, loadingMore, error, hasMore } = desk;
-  const filtered = Boolean(filters.statuses.length || filters.unread || filters.assignees.length || filters.search.trim());
+  const filtered = Boolean(filters.statuses.length || filters.unread || filters.assignees.length || filters.tags.length || filters.search.trim());
   const disconnected = meta?.whatsappReady === false;
   return (
     <section className="attendance-region attendance-list" aria-label="Atendimentos">
@@ -42,7 +42,7 @@ export function AttendanceList({ desk, selectedId, busyId, onOpen, onAction }: A
             onChange={(event) => setFilters({ ...filters, search: event.target.value })}
           />
         </label>
-        <AttendanceFilters filters={filters} counts={meta?.counts ?? null} people={meta?.assignees ?? []} onChange={setFilters} />
+        <AttendanceFilters filters={filters} counts={meta?.counts ?? null} people={meta?.assignees ?? []} tags={meta?.tagOptions ?? []} onChange={setFilters} />
       </header>
       <div className="attendance-scroll attendance-queue" aria-busy={loading}>
         {disconnected && items.length > 0 && <p className="form-hint tw:px-3" role="status">O WhatsApp deste município ainda não está configurado.</p>}

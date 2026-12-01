@@ -5,12 +5,14 @@ import type { AttendanceCard, DeskFilters, DeskPage, HiddenAttendance } from "./
 const LIST_REFRESH_MS = 10_000;
 const SEARCH_DELAY_MS = 300;
 
-export const EMPTY_DESK_FILTERS: DeskFilters = { statuses: [], unread: false, assignees: [], search: "" };
+export const EMPTY_DESK_FILTERS: DeskFilters = { statuses: [], unread: false, assignees: [], tags: [], search: "" };
 
 export function deskQuery(filters: DeskFilters, cursor = ""): Record<string, string> {
   const query: Record<string, string> = {};
   if (filters.statuses.length) query.status = filters.statuses.join(",");
   if (filters.assignees.length) query.assignee = filters.assignees.join(",");
+  // A tag is a free name and may hold a comma, so the list goes as JSON.
+  if (filters.tags.length) query.tags = JSON.stringify(filters.tags);
   if (filters.unread) query.unread = "1";
   if (filters.search.trim()) query.q = filters.search.trim();
   if (cursor) query.cursor = cursor;
@@ -49,7 +51,7 @@ export function useAttendanceDesk(municipalityId: string) {
     return () => window.clearTimeout(timer);
   }, [filters.search]);
 
-  const activeFilters = useMemo(() => ({ ...filters, search }), [filters.statuses, filters.unread, filters.assignees, search]);
+  const activeFilters = useMemo(() => ({ ...filters, search }), [filters.statuses, filters.unread, filters.assignees, filters.tags, search]);
 
   const load = useCallback(async (replace: boolean) => {
     const requestId = ++latest.current;

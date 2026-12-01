@@ -4,6 +4,7 @@ import { AttendancePermission as P } from "../../../shared/whatsapp-attendance-c
 import { MultiSelectDropdown } from "../../components/multi-select-dropdown";
 import { AttendanceCard } from "./attendance-card";
 import { AttendanceComposer, composerLock, sendsOnEnter } from "./attendance-composer";
+import { AttendanceDetailsContent } from "./attendance-details";
 import { AttendanceFilters } from "./attendance-filters";
 import { attendancePlaceLabel, canOpenAttendanceDesk, eventText, formatPhone, initialsOf, previewText, windowRemaining } from "./attendance-format";
 import type { AttendanceCard as Card, AttendanceDetails, AttendanceMessage } from "./attendance-types";
@@ -11,12 +12,12 @@ import { EMPTY_DESK_FILTERS, deskQuery, mergeCards } from "./use-attendance-desk
 import { mergeMessages } from "./use-attendance-chat";
 
 const noop = () => undefined;
-const can = { assign: false, transfer: false, close: false, reopen: false, reply: false, sendTemplate: false, viewRequests: false };
+const can = { assign: false, transfer: false, close: false, reopen: false, tag: false, reply: false, sendTemplate: false, viewRequests: false };
 
 function card(overrides: Partial<Card> = {}): Card {
   return {
     id: "a1", protocol: "000123/2026", status: "waiting", sector: null, assignee: null, contact: { name: "Ana Souza", phone: "5548999990000" },
-    lastMessageAt: "2026-11-30T12:00:00.000Z", unreadCount: 2, preview: { text: "Oi", type: "text", direction: "inbound", origin: "citizen" },
+    lastMessageAt: "2026-11-30T12:00:00.000Z", unreadCount: 2, tags: [], preview: { text: "Oi", type: "text", direction: "inbound", origin: "citizen" },
     can, ...overrides,
   };
 }
@@ -25,7 +26,7 @@ function details(overrides: Partial<AttendanceDetails> = {}): AttendanceDetails 
   return {
     ...card({ status: "in_progress", assignee: { id: "me", name: "Eu" }, can: { ...can, reply: true } }),
     window: { expiresAt: "2999-01-01T00:00:00.000Z", open: true }, openedAt: null, closedAt: null, otherOpenAttendance: false,
-    resumeTemplateReady: false, events: [], requests: null, ...overrides,
+    resumeTemplateReady: false, tagOptions: ["Castração", "Adoção"], events: [], requests: null, ...overrides,
   };
 }
 
@@ -61,6 +62,13 @@ describe("the attendance card", () => {
     expect(html).toContain("is-selected");
   });
 
+  it("shows the tags of the attendance and reads them to screen readers", () => {
+    const html = renderToStaticMarkup(<AttendanceCard card={card({ tags: ["Castração", "Adoção"] })} selected={false} busy={false} onOpen={noop} onAction={noop} />);
+    expect(html).toContain(">Castração<");
+    expect(html).toContain(">Adoção<");
+    expect(html).toContain("etiquetas: Castração, Adoção");
+  });
+
   it("tells the last message apart: the citizen's, the team's and the automatic notices", () => {
     expect(previewText(null)).toBe("Sem mensagens ainda.");
     expect(previewText({ text: "", type: "image", direction: "inbound", origin: "citizen" })).toBe("Imagem");
@@ -71,17 +79,18 @@ describe("the attendance card", () => {
 
 describe("the queue filters", () => {
   it("show only how many options are chosen and count attendances per option", () => {
-    const counts = { status: { waiting: 4, in_progress: 1, closed: 7 }, unread: 3, assignee: { mine: 1, none: 4, people: { p1: 2 } } };
-    const html = renderToStaticMarkup(<AttendanceFilters filters={{ ...EMPTY_DESK_FILTERS, statuses: ["waiting"], unread: true }} counts={counts}
-      people={[{ id: "p1", name: "Colega" }]} onChange={noop} />);
+    const counts = { status: { waiting: 4, in_progress: 1, closed: 7 }, unread: 3, assignee: { mine: 1, none: 4, people: { p1: 2 } }, tag: { Adoção: 2 } };
+    const html = renderToStaticMarkup(<AttendanceFilters filters={{ ...EMPTY_DESK_FILTERS, statuses: ["waiting"], unread: true, tags: ["Adoção"] }} counts={counts}
+      people={[{ id: "p1", name: "Colega" }]} tags={["Castração", "Adoção"]} onChange={noop} />);
     expect(html).toContain("Situação (2)");
     expect(html).toContain(">Responsável<");
+    expect(html).toContain("Etiqueta (1)");
   });
 
   it("turn into the query of the queue, nothing chosen meaning everything", () => {
     expect(deskQuery(EMPTY_DESK_FILTERS)).toEqual({});
-    expect(deskQuery({ statuses: ["waiting", "closed"], unread: true, assignees: ["mine", "none"], search: "  ana " }, "next")).toEqual({
-      status: "waiting,closed", assignee: "mine,none", unread: "1", q: "ana", cursor: "next",
+    expect(deskQuery({ statuses: ["waiting", "closed"], unread: true, assignees: ["mine", "none"], tags: ["Castração, vacina"], search: "  ana " }, "next")).toEqual({
+      status: "waiting,closed", assignee: "mine,none", tags: JSON.stringify(["Castração, vacina"]), unread: "1", q: "ana", cursor: "next",
     });
   });
 
@@ -90,6 +99,24 @@ describe("the queue filters", () => {
       selectedIds={["a"]} emptyText="" onChange={noop} onClear={noop} />);
     expect(html).toContain("Situação (1)");
     expect(html).not.toContain(">A<");
+  });
+});
+
+describe("the tags in the details", () => {
+  const props = { busy: false, onReopen: noop, onOpenRequest: noop, onTagsChange: noop };
+
+  it("lets who may change them choose among the menu options, keeping a tag of an option that left the menu", () => {
+    const html = renderToStaticMarkup(<AttendanceDetailsContent {...props} details={details({ tags: ["Antiga"], can: { ...can, reply: true, tag: true } })} />);
+    expect(html).toContain('aria-label="Etiquetas"');
+    expect(html).toContain("Antiga");
+    expect(html).toContain("multi-select");
+  });
+
+  it("only shows them to who may not change them", () => {
+    const html = renderToStaticMarkup(<AttendanceDetailsContent {...props} details={details({ tags: ["Castração"] })} />);
+    expect(html).toContain(">Castração<");
+    expect(html).not.toContain("multi-select");
+    expect(renderToStaticMarkup(<AttendanceDetailsContent {...props} details={details()} />)).toContain("Sem etiquetas");
   });
 });
 

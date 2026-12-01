@@ -1,8 +1,10 @@
 import type { ReactNode } from "react";
 import { ExternalLink, FolderOpen, History, RotateCcw, UserRound, X } from "lucide-react";
 import { Button } from "../../components/button";
+import { MultiSelectDropdown } from "../../components/multi-select-dropdown";
 import { sectorColorTokens } from "../teams/sector-color";
 import { attendancePlaceLabel, attendanceStatusLabels, eventText, formatDateTime, formatPhone, initialsOf } from "./attendance-format";
+import { AttendanceTagList } from "./attendance-tags";
 import type { AttendanceDetails as Details } from "./attendance-types";
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
@@ -19,11 +21,31 @@ interface AttendanceDetailsProps {
   busy: boolean;
   onReopen: () => void;
   onOpenRequest: (requestId: string) => void;
+  onTagsChange: (tags: string[]) => void;
+}
+
+// The tags of the attendance. Who may change them chooses among the current START options; a tag of an option renamed or removed
+// later stays on the list until someone takes it off.
+function TagsField({ details, onTagsChange }: Pick<AttendanceDetailsProps, "details" | "onTagsChange">) {
+  if (!details.can.tag) {
+    return details.tags.length ? <AttendanceTagList tags={details.tags} /> : <span className="tw:text-sm tw:text-ui-muted">Sem etiquetas</span>;
+  }
+  const names = [...details.tagOptions, ...details.tags.filter((tag) => !details.tagOptions.includes(tag))];
+  return (
+    <MultiSelectDropdown
+      label="Etiquetas"
+      placeholder="Sem etiquetas"
+      items={names.map((name) => ({ id: name, label: name }))}
+      selectedIds={details.tags}
+      emptyText="Nenhuma opção no menu do WhatsApp."
+      onChange={onTagsChange}
+    />
+  );
 }
 
 // The details: contact, sector, person and situation, the way back for a closed attendance, the requests and animals linked
 // through WhatsApp (for who may see them) and the administrative history. The actions of the card are not repeated here.
-export function AttendanceDetailsContent({ details, busy, onReopen, onOpenRequest }: AttendanceDetailsProps) {
+export function AttendanceDetailsContent({ details, busy, onReopen, onOpenRequest, onTagsChange }: AttendanceDetailsProps) {
   const name = details.contact.name || "Contato sem nome";
   const dot = sectorColorTokens(details.sector?.color ?? null).accent;
   return (
@@ -53,6 +75,10 @@ export function AttendanceDetailsContent({ details, busy, onReopen, onOpenReques
           <Field label="Aberto em">{formatDateTime(details.openedAt)}</Field>
           {details.closedAt && <Field label="Encerrado em">{formatDateTime(details.closedAt)}</Field>}
         </dl>
+        <div className="tw:grid tw:gap-1.5" role="group" aria-label="Etiquetas">
+          <span className="tw:text-xs tw:text-ui-muted">Etiquetas</span>
+          <TagsField details={details} onTagsChange={onTagsChange} />
+        </div>
         {details.can.reopen && (
           <div className="tw:grid tw:gap-1 tw:pt-1">
             <Button variant="outline" className="tw:justify-self-start" disabled={busy || details.otherOpenAttendance} onClick={onReopen}>

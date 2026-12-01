@@ -1,5 +1,6 @@
 import { MessageDeliveryStatus, SERVICE_WINDOW_HOURS } from "../../../shared/whatsapp-attendance-contract.js";
-import { START_MENU_REPLY, WhatsappStartOption, WhatsappStartReplyState as State } from "../../../shared/whatsapp-start-contract.js";
+import { AttendanceMenuFixedOption } from "../../../shared/attendance-settings-contract.js";
+import { START_MENU_REPLY, WhatsappStartReplyState as State } from "../../../shared/whatsapp-start-contract.js";
 
 // A reply in these states went out, or may still go out.
 const LIVE_STATES = [State.PENDING, State.SENDING, State.SENT, State.UNCERTAIN];
@@ -49,7 +50,7 @@ export async function hasPendingProcedureReply(client, { municipalityId, phone, 
   const { rowCount } = await client.query(
     `SELECT 1 FROM whatsapp_start_replies WHERE municipality_id = $1 AND phone = $2 AND phone_number_id = $3
        AND kind = $4 AND state = ANY($5::text[]) LIMIT 1`,
-    [municipalityId, phone, phoneNumberId, WhatsappStartOption.PROCEDURES, IN_FLIGHT],
+    [municipalityId, phone, phoneNumberId, AttendanceMenuFixedOption.PROCEDURES, IN_FLIGHT],
   );
   return rowCount > 0;
 }
@@ -72,7 +73,7 @@ export async function lockPendingStartReply(client, { id, municipality_id: munic
 // The caller decides what an inactive municipality may still send.
 export async function getStartSender(client, municipalityId) {
   const { rows } = await client.query(
-    `SELECT c.value, m.name, m.slug, m.active FROM config c JOIN municipalities m ON m.id = c.municipality_id
+    `SELECT c.value, m.name, m.active FROM config c JOIN municipalities m ON m.id = c.municipality_id
       WHERE c.key = 'whatsapp' AND c.municipality_id = $1`, [municipalityId],
   );
   return rows[0] ?? null;

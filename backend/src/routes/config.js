@@ -12,6 +12,7 @@ import { NEIGHBORHOODS_CONFIG_KEY, buildDefaultNeighborhoods, normalizeNeighborh
 import { normalizeDocumentReusePolicy, validateDocumentReusePolicy } from "../../../shared/document-reuse-contract.js";
 import { lockMunicipalSchedule } from "../services/schedule/schedule-lock.js";
 import { EMAIL_SETTINGS_PERMISSION } from "../../../shared/email-contract.js";
+import { ATTENDANCE_SETTINGS_CONFIG_ITEM } from "../../../shared/config-permission-contract.js";
 import { SCHEDULE_RULES_KEY } from "../../../shared/schedule-contract.js";
 import { ATTENDANCE_PERMISSION_FIELD, isAttendancePermission } from "../../../shared/whatsapp-attendance-contract.js";
 import { readSectorColor } from "../../../shared/sector-color-contract.js";
@@ -81,6 +82,7 @@ function validatePermissionGroups(value) {
   ]);
   const VALID_CONFIG_ITEMS = new Set([
     "environment", "users", "sectors", "permissions", "municipalities", "whatsapp_settings", "ai_settings", "sms_settings", EMAIL_SETTINGS_PERMISSION,
+    ATTENDANCE_SETTINGS_CONFIG_ITEM,
   ]);
   for (const group of value) {
     if (!group || typeof group !== "object") return "Cada grupo deve ser um objeto";

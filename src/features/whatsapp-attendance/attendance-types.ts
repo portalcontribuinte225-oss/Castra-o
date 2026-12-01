@@ -17,6 +17,7 @@ interface AttendanceAbilities {
   transfer: boolean;
   close: boolean;
   reopen: boolean;
+  tag: boolean;
   reply: boolean;
   sendTemplate: boolean;
   viewRequests: boolean;
@@ -38,6 +39,7 @@ export interface AttendanceCard {
   contact: { name: string; phone: string };
   lastMessageAt: string | null;
   unreadCount: number;
+  tags: string[];
   preview: AttendancePreview | null;
   can: AttendanceAbilities;
 }
@@ -60,6 +62,7 @@ export interface DeskCounts {
   status: Record<string, number>;
   unread: number;
   assignee: { mine: number; none: number; people: Record<string, number> };
+  tag: Record<string, number>;
 }
 
 export interface DeskPage {
@@ -69,6 +72,8 @@ export interface DeskPage {
   assignees: AttendancePerson[];
   sectors: AttendanceSector[];
   transferAssignees: (AttendancePerson & { sectorIds: string[] })[];
+  // The names of the current START options, offered by the tag filter.
+  tagOptions: string[];
   whatsappReady: boolean;
 }
 
@@ -76,6 +81,7 @@ export interface DeskFilters {
   statuses: string[];
   unread: boolean;
   assignees: string[];
+  tags: string[];
   search: string;
 }
 
@@ -111,6 +117,8 @@ export interface AttendanceDetails extends AttendanceCard {
   closedAt: string | null;
   otherOpenAttendance: boolean;
   resumeTemplateReady: boolean;
+  // The names of the current START options, the tags the team may add.
+  tagOptions: string[];
   events: AttendanceEvent[];
   requests: LinkedRequest[] | null;
 }
@@ -146,4 +154,4 @@ export interface AttendanceAttachment {
   data: string;
 }
 
-export type AttendanceAction = "read" | "assign" | "transfer" | "close" | "reopen";
+export type AttendanceAction = "read" | "assign" | "transfer" | "close" | "reopen" | "tags";

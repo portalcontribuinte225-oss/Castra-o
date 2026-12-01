@@ -1,6 +1,6 @@
 import { AttendanceStatus } from "../../../shared/whatsapp-attendance-contract.js";
 
-const ATTENDANCE_COLUMNS = `a.id, a.municipality_id, a.phone, a.protocol, a.status, a.sector_id, a.assignee_id, a.unread_count,
+const ATTENDANCE_COLUMNS = `a.id, a.municipality_id, a.phone, a.protocol, a.status, a.sector_id, a.assignee_id, a.unread_count, a.tags,
   a.last_message_at, a.opened_at, a.closed_at, c.profile_name, c.last_inbound_at, u.name AS assignee_name`;
 const ATTENDANCE_FROM = `whatsapp_attendances a
   JOIN whatsapp_conversations c ON c.municipality_id = a.municipality_id AND c.phone = a.phone
@@ -22,12 +22,12 @@ export async function findOpenAttendanceId(database, municipalityId, phone) {
   return rows[0]?.id ?? null;
 }
 
-export async function createAttendance(client, { municipalityId, phone, protocol, openedAt }) {
+export async function createAttendance(client, { municipalityId, phone, protocol, openedAt, sectorId = null, tags = [] }) {
   const { rows } = await client.query(
-    `INSERT INTO whatsapp_attendances (municipality_id, phone, protocol, status, opened_at, last_message_at)
-     VALUES ($1, $2, $3, $4, COALESCE($5, NOW()), COALESCE($5, NOW()))
+    `INSERT INTO whatsapp_attendances (municipality_id, phone, protocol, status, opened_at, last_message_at, sector_id, tags)
+     VALUES ($1, $2, $3, $4, COALESCE($5, NOW()), COALESCE($5, NOW()), $6, $7::text[])
      RETURNING id`,
-    [municipalityId, phone, protocol, AttendanceStatus.WAITING, openedAt],
+    [municipalityId, phone, protocol, AttendanceStatus.WAITING, openedAt, sectorId, tags],
   );
   return rows[0].id;
 }
@@ -59,6 +59,13 @@ export async function updateAttendance(client, { id, municipalityId, status, sec
         SET status = $3, sector_id = $4, assignee_id = $5, unread_count = $6, closed_at = $7, updated_at = NOW()
       WHERE id = $1 AND municipality_id = $2`,
     [id, municipalityId, status, sectorId, assigneeId, unreadCount, closedAt],
+  );
+}
+
+export async function updateAttendanceTags(client, { id, municipalityId, tags }) {
+  await client.query(
+    "UPDATE whatsapp_attendances SET tags = $3::text[], updated_at = NOW() WHERE id = $1 AND municipality_id = $2",
+    [id, municipalityId, tags],
   );
 }
 
@@ -116,6 +123,10 @@ function filterClause(filters, values) {
   }
   if (people.length) parts.push(`(${people.join(" OR ")})`);
   if (filters.unread) parts.push("a.unread_count > 0");
+  if (filters.tags.length) {
+    values.push(filters.tags);
+    parts.push(`a.tags && $${values.length}::text[]`);
+  }
   return parts.length ? `AND ${parts.join(" AND ")}` : "";
 }
 
@@ -144,15 +155,15 @@ export async function listAttendances(database, { municipalityId, scope, search,
   return rows;
 }
 
-// How many visible attendances match the search, by situation, person and unread: the filters count from these groups.
+// How many visible attendances match the search, by situation, person, unread and tags: the filters count from these groups.
 export async function countAttendanceGroups(database, { municipalityId, scope, search }) {
   const values = [municipalityId];
   const where = [visibilityClause(scope, values), searchClause(search, values)];
   const { rows } = await database.query(
-    `SELECT a.status, a.assignee_id, a.unread_count > 0 AS unread, COUNT(*)::int AS total
+    `SELECT a.status, a.assignee_id, a.unread_count > 0 AS unread, a.tags, COUNT(*)::int AS total
        FROM ${ATTENDANCE_FROM}
       WHERE a.municipality_id = $1 ${where.join(" ")}
-      GROUP BY a.status, a.assignee_id, a.unread_count > 0`,
+      GROUP BY a.status, a.assignee_id, a.unread_count > 0, a.tags`,
     values,
   );
   return rows;

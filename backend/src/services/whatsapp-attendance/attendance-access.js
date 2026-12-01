@@ -60,6 +60,16 @@ export async function loadAttendanceActor(user, municipalityId, { database = poo
   };
 }
 
+// The active sectors of a municipality with how many people may take attendances in each: a START option sent to a sector that
+// nobody attends would leave its conversations waiting.
+export async function loadAttendanceSectors(municipalityId, { database = pool } = {}) {
+  const { teams, groups } = await readMunicipalityPermissions(municipalityId, database);
+  const assignees = await assigneesOf(teams, groups, municipalityId, database);
+  return sectorsOf(teams).filter(({ active }) => active).map(({ id, name, color }) => ({
+    id, name, color, attendants: assignees.filter(({ sectorIds }) => sectorIds.includes(id)).length,
+  }));
+}
+
 export const canUseDesk = (actor) => Boolean(actor?.permissions.has(AttendancePermission.ACCESS));
 
 // Which attendances the person sees: the triage queue and their sectors (or all, with the permission), the ones nobody took and
@@ -85,6 +95,7 @@ export function attendanceAbilities(actor, attendance) {
     transfer: has(AttendancePermission.TRANSFER) && open && reachable,
     close: has(AttendancePermission.CLOSE_REOPEN) && open && reachable,
     reopen: has(AttendancePermission.CLOSE_REOPEN) && !open && reachable,
+    tag: open && reachable,
     reply: inProgressMine,
     sendTemplate: inProgressMine && has(AttendancePermission.SEND_TEMPLATE),
     viewRequests: has(AttendancePermission.VIEW_REQUESTS),

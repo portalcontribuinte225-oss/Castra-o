@@ -1,5 +1,6 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { MessageDeliveryStatus } from "../../../shared/whatsapp-attendance-contract.js";
+import { api } from "../../api";
 import { SidePanel } from "../../components/side-panel";
 import type { ToastNotice } from "../../components/toast-container";
 import { AttendanceChat } from "./attendance-chat";
@@ -34,6 +35,7 @@ export function AttendanceWorkspace({
 }: AttendanceWorkspaceProps) {
   const chat = useAttendanceChat(municipalityId, attendanceId, onCardChange);
   const { details } = chat;
+  const [savingTags, setSavingTags] = useState(false);
   // Only a new token asks for the details again; the chat refreshes on its own otherwise.
   const refreshDetails = useRef(chat.refreshDetails);
   refreshDetails.current = chat.refreshDetails;
@@ -55,8 +57,23 @@ export function AttendanceWorkspace({
     }
   }
 
+  // Each change of the tags is saved at once; the card and the details then show what the server kept.
+  async function changeTags(tags: string[]) {
+    if (!details || savingTags) return;
+    setSavingTags(true);
+    try {
+      const { card } = await api.runWhatsappAttendanceAction(municipalityId, details.id, "tags", { tags });
+      onCardChange(card);
+      await chat.refreshDetails();
+    } catch (error) {
+      showToast({ title: failure(error, "Não foi possível alterar as etiquetas."), tone: "warning" });
+    } finally {
+      setSavingTags(false);
+    }
+  }
+
   const detailsProps = details && {
-    details, busy, onReopen: () => onReopen(details), onOpenRequest,
+    details, busy: busy || savingTags, onReopen: () => onReopen(details), onOpenRequest, onTagsChange: (tags: string[]) => void changeTags(tags),
   };
   return (
     <>
