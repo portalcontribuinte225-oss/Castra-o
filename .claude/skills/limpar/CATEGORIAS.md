@@ -64,16 +64,25 @@ Ver "Sem Código Morto" no `/AGENT.md`.
 
 ---
 
-## 5. Stale Comments / Outdated Annotations
+## 5. Stale Comments / Historical and Workaround Annotations
 
-Comentários descrevendo comportamento que não existe mais, ou documentando uma decisão já revertida.
+Comentários descrevendo comportamento que não existe mais, documentando uma decisão já revertida, contando a história do código ou justificando uma gambiarra. O código deve ler como se tivesse sido construído uma única vez: nada de "antes era", "mantido para", "sobrepomos aqui em vez de".
 
 ```ts
 // TODO: remover quando v2 estiver pronta (v2 está em produção há meses)
 // Antigo: usava localStorage, agora usa cookie — (código abaixo não corresponde mais)
+// Reserved for recognizing retired records already stored in the database.
 ```
 
-**Sinal forte:** comentário referencia variável, fluxo ou prop que não existe no bloco de código logo abaixo.
+```css
+/* .animal-record-panel foi removido desse grupo; sobrepomos aqui em vez de editar o grupo compartilhado */
+```
+
+**Sinais:** comentário referencia variável, fluxo ou prop que não existe no bloco abaixo; comentário fala do passado (antes, antigo, removido, mantido, legacy, retired, used to); comentário explica por que uma regra foi empilhada em vez de corrigida; comentário que só repete o que o código diz.
+
+**Fica:** comentário que explica uma regra que o código sozinho não mostra (limite de um provedor, exigência legal, decisão de negócio).
+
+**Recomendação:** apagar o comentário; se ele justifica uma gambiarra, corrigir a gambiarra (categorias 13 e 21) e apagar o comentário junto.
 
 ---
 
@@ -306,3 +315,85 @@ if (FEATURE_ENABLED) { ... }   // dead code protegido por flag
 **Verificar:** para cada ocorrência, confirmar com symbol search que o bloco/elemento não é referenciado nem ativado em nenhum outro lugar. Se o valor da flag/condição for sempre falso e não houver plano documentado de reativação, é concealed dead code — reportar como `confirmed` e recomendar deleção, não apenas "ativar depois".
 
 **Confidence level:** `confirmed` quando a condição é literalmente `false`/`null`/`0` ou a flag tem valor fixo. `suspected` quando a flag vem de config externa ou env var (pode ser `true` em outro ambiente).
+
+---
+
+## 19. Alias Chains / Dual Data Shapes
+
+O mesmo dado lido ou aceito por vários nomes, geralmente porque o servidor devolve a linha do banco (snake_case), a tela cria outro nome (camelCase) e os dois ficam vivos, ou porque um formato antigo de payload continua sendo aceito "por garantia".
+
+```ts
+// Ruim: três nomes para o tutor, dois para o workflow
+tutor: request.tutor || request.tutor_name || request.tutorName,
+const wf = req.workflowData || req.workflow_data || {};
+```
+
+```js
+// Ruim: quatro nomes para o tipo do pedido, três para o nome do tutor
+const requestType = body.request_type ?? body.requestType ?? body.requestTypeId ?? body.type;
+pick(body.tutor_name, body.tutorName, body.tutor);
+```
+
+**Sinais:** `||`/`??` encadeando o mesmo campo com grafias diferentes; funções `pick`/`first` sobre aliases; pares snake/camel do mesmo campo no mesmo arquivo; fallback para um nome que nenhum cliente envia mais (`tutor.celular`).
+
+**Verificar:** symbol search por cada grafia no repositório inteiro — quem escreve cada nome (rota, formulário, Flow, teste) e quem lê. O nome que sobra é o que o contrato de fato usa; os outros são apelidos.
+
+**Confidence level:** `confirmed` quando uma grafia não é escrita em lugar nenhum; `suspected` quando mais de um cliente ainda envia nomes diferentes (a correção é unificar o contrato num plano).
+
+---
+
+## 20. Terminology Collision
+
+A mesma palavra nomeando coisas diferentes, ou palavras diferentes para a mesma coisa — em rótulos de tela, nomes de arquivo, funções, rotas, classes CSS e documentos.
+
+```txt
+Ruim: "Prontuário" em três lugares que são três coisas:
+- Relatórios → botão "Prontuário" (PDF de eventos do animal)
+- Tutor → Minhas solicitações → modal "Prontuário · #protocolo" (detalhes de um pedido)
+- Tutor → Meus animais → "Prontuário" (linha do tempo do animal)
+```
+
+```ts
+// Ruim: dois nomes para um conceito, ou um nome para dois
+AnimalRecordView / animal-record-pdf.ts (é histórico, não prontuário clínico)
+.prontuario-modal (estiliza os detalhes de uma solicitação)
+```
+
+**Verificar:** para o conceito, listar todos os lugares onde o nome aparece e o que cada um realmente faz. Recomendar um nome por conceito, igual na tela e no código (traduzido para inglês no código).
+
+**Confidence level:** sempre `suspected` quando a correção muda texto visto pelo usuário — a escolha do nome é dele.
+
+---
+
+## 21. Compatibility Wrapper / Boxed Legacy
+
+Em vez de substituir o código antigo, a IA o "encaixota": cria um invólucro novo que converte o formato antigo, re-exporta o nome antigo com outro nome, ou escreve uma função nova que só chama a velha. Os dois caminhos continuam existindo.
+
+```ts
+// Ruim: re-export para não apagar o nome antigo
+export { downloadAnimalRecordPdf as downloadAnimalHistoryPdf };
+
+// Ruim: função nova que só embrulha a antiga
+function loadAnimalHistory(id) { return consultAnimal({ animalId: id }); }
+
+// Ruim: normalizador que aceita formato que ninguém mais envia
+function readStatus(value) { return LEGACY_STATUS_MAP[value] ?? value; }
+```
+
+**Verificar:** symbol search pelos dois nomes; se o invólucro tem um único consumidor ou o formato antigo não é escrito em lugar nenhum, recomendar substituir de vez e apagar o antigo.
+
+---
+
+## 22. Removed-Feature Residue
+
+Código que existe só para reconhecer, esconder ou proteger dados de um recurso que já saiu do sistema: valor de enum "reservado", guarda em consulta excluindo um tipo que não é mais criado, filtro em lista, arquivo de contrato de um recurso extinto, testes que só garantem que o recurso continua escondido.
+
+```js
+// Ruim: recurso removido, guarda espalhada
+export const RequestKind = Object.freeze({ PROCEDURE: "PROCEDIMENTO", COMPLAINT: "DENUNCIA" /* reserved for retired records */ });
+`... AND request_type IS DISTINCT FROM $4`, [..., RequestKind.COMPLAINT]
+```
+
+**Verificar:** confirmar com o usuário que o recurso saiu de vez. A remoção completa apaga o valor, as guardas, os filtros, os contratos e os testes; os dados antigos saem por um SQL novo que roda no boot (que o usuário confirma antes do deploy), nunca por guarda permanente no código.
+
+**Confidence level:** `confirmed` quando o recurso não é mais criado em nenhum caminho do código; `suspected` quando ainda pode haver dados no banco (a recomendação inclui o SQL de limpeza).

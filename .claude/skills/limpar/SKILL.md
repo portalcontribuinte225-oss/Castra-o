@@ -1,6 +1,6 @@
 ---
 name: limpar
-description: Analytical dead code and duplication audit for AI-generated codebases — detects dead code, code duplication, overlapping versions (v1/v2 coexistence), stale comments, obsolete props/interfaces, debug artifacts, orphaned routes, unused dependencies, misplaced code, unnecessary abstractions, forgotten feature flags, inconsistent patterns, redundant defensive guards, hardcoded values, incomplete removals masked with !important/specificity overrides, and concealed rather than removed code (display:none, if(false), commented-out blocks, disabled flags used to hide instead of delete). Covers frontend, backend, and database schema (orphaned tables/columns). Produces a findings report with file:line references; operates in report-only mode — no edits without explicit user approval. Trigger when user says "limpeza", "código sobre código", "remover duplicação", "dead code", "deixar pronto pra produção", "código bagunçado" or similar.
+description: Analytical dead code and duplication audit for AI-generated codebases — checks that the code reads as if it were built once — detects dead code, code duplication, overlapping versions (v1/v2 coexistence), alias chains (the same data read under several names, `a || a_b || aB`, old payload formats still accepted), terminology collisions (one word for different things, several words for one thing), compatibility wrappers that box the old code instead of replacing it, residue of removed features, historical/workaround annotations, stale comments, obsolete props/interfaces, debug artifacts, orphaned routes, unused dependencies, misplaced code, unnecessary abstractions, forgotten feature flags, inconsistent patterns, redundant defensive guards, hardcoded values, incomplete removals masked with !important/specificity overrides, and concealed rather than removed code (display:none, if(false), commented-out blocks, disabled flags used to hide instead of delete). Covers frontend, backend, and database schema (orphaned tables/columns). Produces a findings report with file:line references; operates in report-only mode — no edits without explicit user approval. Trigger when user says "limpeza", "código sobre código", "remover duplicação", "dead code", "deixar pronto pra produção", "código bagunçado" or similar.
 ---
 
 # Objetivo
@@ -8,6 +8,13 @@ description: Analytical dead code and duplication audit for AI-generated codebas
 Após múltiplas iterações de IA sobre o mesmo código, é comum acumular: function nova ao lado da antiga (que nunca foi removida), estilo CSS duplicado em `styles.css`, stale comment descrevendo comportamento que não existe mais, obsolete prop herdada de uma versão anterior do componente, `console.log` esquecido, feature flag cujo rollout já terminou.
 
 Esta skill executa um dead code and duplication audit sobre o código e retorna um **findings report**. Ela opera em **report-only mode** — nenhuma edição é feita sem aprovação explícita do usuário.
+
+**Critério central: o código tem que parecer construído uma única vez.** Cada coisa tem um nome só, um formato só e um caminho só. Não pode sobrar:
+- o mesmo dado lido por vários nomes (`request.tutor || request.tutor_name || request.tutorName`, `pick(body.tutor_name, body.tutorName, body.tutor)`, `body.request_type ?? body.requestType ?? body.type`) — categoria 19;
+- a mesma palavra para coisas diferentes, ou palavras diferentes para a mesma coisa, no código ou na tela — categoria 20;
+- o antigo "encaixotado" num invólucro novo em vez de substituído (adaptador de formato antigo, re-export com outro nome, função nova que só chama a velha) — categoria 21;
+- código que existe só para tratar ou esconder dados de um recurso que já saiu do sistema — categoria 22;
+- anotações que contam a história do código ou justificam gambiarra — categoria 5.
 
 Diferença em relação a outras skills:
 - `/code-review` → foca em bugs e correctness
@@ -28,6 +35,8 @@ git diff main...HEAD
 ```
 
 Se o usuário indicar um arquivo ou pasta explicitamente (ex.: `/limpar src/components/Agenda`), auditar tudo ali independente de mudanças recentes — útil para limpeza geral de módulo legado.
+
+Se o usuário pedir o sistema inteiro (ex.: `/limpar tudo`, "limpeza geral", "o código todo"), auditar `src/`, `backend/src/`, `shared/` e `src/styles.css` por completo, agrupando o findings report por área (pedidos, animais, agenda, adoção, atendimento WhatsApp, configurações, CSS) para que cada área possa virar um plano próprio.
 
 Ao revisar o diff, **ler o arquivo inteiro**, não só o hunk. Code duplication e version coexistence só aparecem com visão completa do arquivo — o hunk mostra a função nova, mas a antiga (dead code) fica fora do diff.
 
@@ -70,7 +79,21 @@ Antes de marcar qualquer símbolo como dead code ou duplicate:
 
 ## Incomplete Removal Masked com `!important`
 
-Alto valor neste projeto (`styles.css` ~26k linhas, forte duplicação entre módulos `ag-`, `cr-`, `reports-`): executar `grep` por `!important` no diff/scope e, para cada ocorrência, verificar se o comentário adjacente menciona "sobrepor", "vencer" ou "fora de escopo" uma regra específica. Se a regra "vencida" pertence ao mesmo módulo sendo auditado, isso é **incomplete removal** (categoria 13 em CATEGORIAS.md) — a correção correta é remover a classe do combined selector compartilhado, não manter duas regras em conflito com specificity override.
+Alto valor neste projeto (`styles.css` grande, com duplicação entre módulos `ag-`, `cr-`, `reports-`): executar `grep` por `!important` no diff/scope e, para cada ocorrência, verificar se o comentário adjacente menciona "sobrepor", "vencer" ou "fora de escopo" uma regra específica. Se a regra "vencida" pertence ao mesmo módulo sendo auditado, isso é **incomplete removal** (categoria 13 em CATEGORIAS.md) — a correção correta é remover a classe do combined selector compartilhado, não manter duas regras em conflito com specificity override.
+
+---
+
+# Construído uma Única Vez — Como Procurar
+
+Executar em todo o scope, além das outras categorias:
+
+- **Alias chains (categoria 19):** grep por `|| x.y_z`, cadeias de `??` sobre o mesmo objeto, `pick(` e pares snake_case/camelCase do mesmo campo (`tutor_name`/`tutorName`, `workflow_data`/`workflowData`). Para cada campo, descobrir o formato que o servidor de fato envia e o nome que a tela de fato lê; o resto é apelido.
+- **Terminology collisions (categoria 20):** para cada conceito do domínio (prontuário, histórico, relatório, processo, solicitação, pedido, atendimento...), listar rótulos de tela, nomes de arquivo, função, rota e classe CSS, e apontar onde a mesma palavra nomeia coisas diferentes ou duas palavras nomeiam a mesma coisa.
+- **Compatibility wrappers (categoria 21):** grep por `legacy`, `compat`, `old`, `antigo`, `V2`, `export { x as y }`, e funções `normalize*`/`read*` que aceitam formatos que nenhum cliente envia mais.
+- **Removed-feature residue (categoria 22):** grep por `retired`, `aposentad`, `reserved`, valores fixos em guardas (`IS DISTINCT FROM`, `!==`) e filtros que excluem um tipo que não é mais criado.
+- **Annotations (categoria 5):** grep por comentários com `antes`, `antigo`, `mantido`, `por enquanto`, `em vez de`, `sobrep`, `legacy`, `kept`, `retired`, `used to`, `instead of`.
+
+Achados de formato de dado entre servidor e tela (19) ou de nomes vistos pelo usuário (20) são `suspected` quando a correção muda um contrato frontend/backend — nesses casos a recomendação é um plano com o formato único escolhido pelo usuário, não a edição direta.
 
 ---
 
