@@ -1,5 +1,4 @@
 import { MAX_REQUEST_TYPES_PER_ANIMAL, animalRequestTypeIds, deriveRequestTypeFields } from "../../../shared/request-types-contract.js";
-import { RequestKind } from "../../../shared/request-contract.js";
 
 function invalid(message) {
   throw Object.assign(new Error(message), { status: 400 });
@@ -29,7 +28,6 @@ export function prepareRequestProcedures({ animals, municipalityId, settings }) 
     for (const id of ids) {
       const type = candidates.find((item) => item.id === id);
       if (!type) invalid("Tipo de solicitação inválido para o município.");
-      if (String(type.name || "").trim() === RequestKind.COMPLAINT) invalid("Tipo de solicitação indisponível.");
       if (!chosen.includes(type)) chosen.push(type);
     }
     return { ...animal, requestTypeIds: ids };

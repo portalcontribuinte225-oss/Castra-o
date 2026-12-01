@@ -4,7 +4,7 @@ import { prepareRequestSubmission, mergeProtectedWorkflow } from "../src/service
 import { loadRequestSettings } from "../src/repositories/request-settings.js";
 import { canReachByPhone } from "../src/services/follow-up-phone.js";
 import { AnimalTutorship } from "../../shared/request-tutorship-contract.js";
-import { REQUEST_CONTACT_CPF_KEY, RequestKind } from "../../shared/request-contract.js";
+import { REQUEST_CONTACT_CPF_KEY } from "../../shared/request-contract.js";
 
 const cpf = "52998224725";
 const phone = "(48) 99999-1234";
@@ -130,19 +130,12 @@ test("staff cannot use an unknown answer, nor mix it with the animals' answer, t
   const user = { role: "analista" };
   assert.throws(() => prepare({ user, body: { animals: surgery() }, workflow: { tutorship: "unknown" } }), /resposta sobre o tutor/i);
   assert.throws(() => prepare({ user, body: { animals: [{ ...surgery()[0], tutorship: AnimalTutorship.WITH_TUTOR }] }, workflow: { tutorship: AnimalTutorship.WITHOUT_TUTOR } }), /não corresponde/);
-  assert.throws(() => prepare({ user, body: { type: "DENUNCIA", tutor_name: "Cidadão", phone: "48999991234" }, workflow: { tutorship: AnimalTutorship.WITHOUT_TUTOR } }));
 });
 
 test("internal submissions preserve their contract and cannot omit CPF", () => {
   const user = { role: "analista" };
   assert.equal(prepare({ user, workflow: {} }).internal, true);
   assert.throws(() => prepare({ user, body: { animals: surgery() }, workflow: {} }), /CPF/);
-});
-
-test("retired request type aliases are rejected before validating the procedure fields", () => {
-  for (const key of ["request_type", "requestType", "requestTypeId", "type"]) {
-    assert.throws(() => prepare({ body: { [key]: RequestKind.COMPLAINT } }), { status: 400, message: "Tipo de solicitação indisponível." });
-  }
 });
 
 test("PATCH preserves consent, recipients, delivery metadata and the contact's CPF", () => {
@@ -268,11 +261,6 @@ test("staff also get the derived type, and still need a CPF unless they say that
   assert.deepEqual([withCpf.internal, withCpf.requestType, withCpf.tutorRequired], [true, "Microchipagem, Castração", true]);
   const stray = prepare({ body: { animals }, user: staff, settings: procedureSettings(), workflow: { tutorship: AnimalTutorship.WITHOUT_TUTOR } });
   assert.deepEqual([stray.cpf, stray.tutorRequired, stray.requestType], [null, false, "Microchipagem, Castração"]);
-});
-
-test("a configured procedure cannot derive a request with the retired kind", () => {
-  const settings = { ...defaults.settings, requestTypes: [{ id: "surgery", name: RequestKind.COMPLAINT }] };
-  assert.throws(() => prepare({ settings }), { status: 400, message: "Tipo de solicitação indisponível." });
 });
 
 test("PATCH cannot overwrite the derived procedures, which only the server recomputes", () => {

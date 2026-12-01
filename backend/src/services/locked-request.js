@@ -1,4 +1,3 @@
-import { isRetiredRequest } from "../../../shared/request-contract.js";
 import { isGlobalUser } from "../tenant.js";
 import { lockMunicipalSchedule } from "./schedule/schedule-lock.js";
 
@@ -14,5 +13,5 @@ export async function lockRequestForUpdate(client, { id, user }) {
     `SELECT * FROM requests WHERE id = $1${global ? "" : " AND municipality_id = $2"} FOR UPDATE`,
     global ? [id] : [id, user.municipalityId],
   );
-  return isRetiredRequest(rows[0]) ? null : rows[0] || null;
+  return rows[0] || null;
 }

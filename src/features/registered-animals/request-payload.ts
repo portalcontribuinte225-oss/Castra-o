@@ -8,7 +8,6 @@ export function buildRequestPayload(payload: Record<string, unknown>, user?: { n
     municipality: payload.municipality, notes: payload.notes,
     tutor_name: payload.tutor ?? payload.tutor_name ?? user?.name ?? "",
     tutor_email: payload.email ?? payload.tutor_email ?? user?.email ?? "",
-    ...(typeof payload.is_confidential === "boolean" ? { is_confidential: payload.is_confidential } : {}),
     cpf: payload.cpf || "", phone: payload.phone || "", cep: payload.cep || "",
     address: payload.address || "", neighborhood: payload.neighborhood || "", city: payload.city || "", state: payload.state || "",
     preferredSchedule: payload.preferredSchedule || "",

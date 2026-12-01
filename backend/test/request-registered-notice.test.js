@@ -54,9 +54,7 @@ test("a public notice link needs an eligible protocol and municipality, even for
     return { rows: values[0] === MUNICIPALITY ? [{ slug: "test-town" }] : [] };
   } };
   const https = env("https://castracao.example.com");
-  for (const request of [registeredRequest({ is_confidential: true }), registeredRequest({ request_type: "DENUNCIA" }), registeredRequest({ protocol: null })]) {
-    assert.equal(await loadAccessLink(request, database, https), null);
-  }
+  assert.equal(await loadAccessLink(registeredRequest({ protocol: null }), database, https), null);
   assert.equal(calls.length, 0);
   assert.equal(await loadAccessLink(registeredRequest(), database, env("")), null);
   assert.equal(await loadAccessLink(registeredRequest(), database, env("http://castracao.example.com")), null, "a published address is always https");

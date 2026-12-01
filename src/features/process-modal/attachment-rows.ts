@@ -1,4 +1,3 @@
-import { isComplaintPhotoId } from "../../../shared/complaint-photo-contract.js";
 import { DocumentReviewStatus, isComplementaryDocument } from "../../../shared/document-reuse-contract.js";
 import type { AnyRecord } from "../../types";
 
@@ -51,12 +50,11 @@ function fileRow(document: AnyRecord, id: string, title: string, required: boole
 
 // The documents of a request in the order the staff reviews them: the request document, the animal photo, the documents its procedures
 // ask for (sent or not) and anything else attached.
-export function buildAttachmentRows({ uploads: documents, documentTypes, requestDocument }: {
+export function buildAttachmentRows({ uploads, documentTypes, requestDocument }: {
   uploads: AnyRecord[];
   documentTypes: AnyRecord[];
   requestDocument: { label: string; protocol: string; fileName: string };
 }): AttachmentRow[] {
-  const uploads = documents.filter((document) => !isComplaintPhotoId(document.documentId));
   const system: AttachmentRow = { id: `requerimento-${requestDocument.protocol || "processo"}`, kind: AttachmentKind.REQUEST_DOCUMENT, title: requestDocument.label,
     fileName: requestDocument.fileName, state: AttachmentState.SYSTEM, required: false, available: true };
   const photos: AttachmentRow[] = uploads.filter(isAnimalPhoto).map((photo, index) => ({

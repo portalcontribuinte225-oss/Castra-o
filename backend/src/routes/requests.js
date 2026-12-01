@@ -15,7 +15,6 @@ import { appendRequestHistory } from "../repositories/request-history.js";
 import { isUuid } from "../repositories/request-tracking.js";
 import { getRequestHistory } from "../services/request-history.js";
 import { handleProcedureAction } from "../services/procedure-actions/procedure-action-handler.js";
-import { isRetiredRequest } from "../../../shared/request-contract.js";
 
 const router = Router();
 
@@ -24,7 +23,7 @@ router.get("/", auth, async (req, res) => {
   if (summary && !isInternalUser(req.user)) return res.status(403).json({ error: "Consulta restrita à equipe de atendimento." });
   try {
     const rows = await listRequestRows(pool, req.user, { summary });
-    const visible = rows.filter((row) => !isRetiredRequest(row)).map((row) => visibleRequest(row, req.user));
+    const visible = rows.map((row) => visibleRequest(row, req.user));
     const catalogs = await loadDocumentReviewSettings(visible.filter(needsDocumentReviewSettings).map((row) => row.municipality_id));
     res.set("Cache-Control", "no-store").json(visible.map((request) => {
       const result = withDocumentReviewState(request, catalogs.get(request.municipality_id), { verifyContent: !summary });
@@ -47,7 +46,7 @@ router.get("/:id", auth, requireInternalUser, async (req, res) => {
     const { rows } = await pool.query(
       `SELECT * FROM requests WHERE id = $1${scope.length ? " AND municipality_id = $2" : ""}`, [id, ...scope],
     );
-    if (!rows[0] || isRetiredRequest(rows[0])) return res.status(404).json({ error: "Processo não encontrado." });
+    if (!rows[0]) return res.status(404).json({ error: "Processo não encontrado." });
     const request = visibleRequest(rows[0], req.user);
     const catalogs = await loadDocumentReviewSettings(needsDocumentReviewSettings(request) ? [request.municipality_id] : []);
     res.set("Cache-Control", "no-store").json(withDocumentReviewState(request, catalogs.get(request.municipality_id)));

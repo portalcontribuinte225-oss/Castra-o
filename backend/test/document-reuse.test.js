@@ -1,9 +1,7 @@
 import test, { before, after } from "node:test";
 import assert from "node:assert/strict";
-import { COMPLAINT_PHOTO_IDS } from "../../shared/complaint-photo-contract.js";
 import { COMPLEMENTARY_DOCUMENT_NAME, DocumentReuseScope, MAX_REQUEST_JSON_BYTES, MAX_DOCUMENT_REUSE_VALIDITY_DAYS,
   normalizeDocumentReusePolicy, validateDocumentReusePolicy } from "../../shared/document-reuse-contract.js";
-import { RequestKind } from "../../shared/request-contract.js";
 import { NotificationEvent } from "../../shared/notification-contract.js";
 import { assertMaterializedRequestSize, decodeDocumentContent } from "../src/services/documents/document-content.js";
 import { canonicalDocumentDefinition, documentCriteriaFingerprint, PHOTO_DEFINITION } from "../src/services/documents/document-policy.js";
@@ -47,9 +45,8 @@ function clientFor(sources) {
     assert.match(sql, /r\.municipality_id = \$\d/);
     if (sql.includes("LIMIT 80")) {
       assert.match(sql, /- 'dataUrl'/);
-      assert.match(sql, /r\.request_type IS DISTINCT FROM \$4/);
       const matches = sources.filter((source) => source.tutor_id === values[0] && source.municipality_id === values[1]
-        && values[2].includes(source.document.documentId) && source.request_type !== values[3]);
+        && values[2].includes(source.document.documentId));
       return { rows: matches.map((source) => {
         const { dataUrl, data_url, content, previewUrl, url, ...document } = source.document;
         return { ...source, document };
@@ -147,27 +144,6 @@ test("the procedures of the animals decide the required documents, whatever type
     await assert.doesNotReject(() => prepareRequestDocuments(clientFor([]), { ...args,
       body: { ...args.body, documents: [{ documentId: "identity", dataUrl: PDF }] } }));
   }
-});
-
-test("reserved photo identifiers cannot be uploaded even when a procedure configures one", async () => {
-  const [documentId] = COMPLAINT_PHOTO_IDS;
-  const settings = settingsFor([definition({ id: documentId })]);
-  await assert.rejects(() => prepareRequestDocuments(clientFor([]), submission({
-    settings, body: { request_type: "procedure", animals: PROCEDURE_ANIMALS, declarationAccepted: true,
-      documents: [{ documentId, dataUrl: PNG }] },
-  })), { status: 400, message: "Tipo de documento não permitido para este pedido." });
-});
-
-test("a valid attachment from a retired request cannot be listed, read or reused", async () => {
-  const source = row(received(), { request_type: RequestKind.COMPLAINT });
-  const ref = reference(source);
-  const settings = settingsFor();
-  const catalogContext = { userId: OWNER, municipalityId: MUNICIPALITY, animalId: ANIMAL, requestTypeId: "procedure", settings };
-  assert.deepEqual(await catalogReusableDocuments(clientFor([source]), catalogContext), []);
-  await assert.rejects(() => readReusableDocument(clientFor([source]), { ...catalogContext, ...ref }), { status: 404 });
-  await assert.rejects(() => prepareRequestDocuments(clientFor([source]), submission({
-    settings, body: { request_type: "procedure", animals: PROCEDURE_ANIMALS, declarationAccepted: true, reusedDocuments: [ref] },
-  })), { status: 404 });
 });
 
 test("reuse resolves persisted bytes and immutable origin under shared row lock", async () => {

@@ -1,4 +1,3 @@
-import { isComplaintPhotoId } from "../../../../shared/complaint-photo-contract.js";
 import { COMPLEMENTARY_DOCUMENT_NAME, DocumentReviewStatus, MAX_DOCUMENT_REVIEW_NOTE, MAX_REQUEST_DOCUMENTS } from "../../../../shared/document-reuse-contract.js";
 import { isClosedRequest } from "../../../../shared/request-procedure-contract.js";
 import { isInternalUser } from "../../tenant.js";
@@ -60,7 +59,6 @@ export function applyRequestDocumentChanges({ previous, patch, user, municipalit
   }
   const definitions = definitionsForRequest(settings, previous);
   const normalizedOld = oldDocuments.map((document) => {
-    if (isComplaintPhotoId(document?.documentId)) return document;
     if (isExcludedDocument(document)) return { ...document, internalEvidence: true };
     try { return normalizeExisting(previous, document, reviewDocumentDefinition(document, definitions)); }
     catch { return { ...document, status: DocumentReviewStatus.ATTACHED, review: undefined, receipt: undefined }; }
@@ -71,9 +69,6 @@ export function applyRequestDocumentChanges({ previous, patch, user, municipalit
     const existing = normalizedOld.find((item) => upload.attachmentId && item.attachmentId === upload.attachmentId)
       || (patch.documents === undefined ? normalizedOld[index] : normalizedOld.find((item) => item.documentId === upload.documentId && item.dataUrl === upload.dataUrl));
     if (existing && existing.dataUrl === upload.dataUrl && existing.documentId === upload.documentId) return existing;
-    if (isComplaintPhotoId(upload.documentId) || isComplaintPhotoId(existing?.documentId)) {
-      throw documentError("Este anexo pertence a um registro histórico.");
-    }
     const evidence = /^evidencia-/i.test(upload.documentId || "");
     const definition = definitions.find((item) => item.id === upload.documentId)
       || (evidence ? canonicalDocumentDefinition({ id: upload.documentId, name: COMPLEMENTARY_DOCUMENT_NAME, required: false }) : null);

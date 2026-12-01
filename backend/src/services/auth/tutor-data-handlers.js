@@ -11,7 +11,7 @@ import { normalizeAuthEmail, normalizeAuthPhone } from "./auth-contacts.js";
 import { deliverAuthMessage } from "./auth-message-delivery.js";
 import { AuthPurpose } from "../../../../shared/auth-contract.js";
 import { MOBILE_PHONE_MESSAGE, isMobilePhone } from "../../../../shared/phone-contract.js";
-import { isRetiredRequest, REQUEST_CONTACT_CPF_KEY, RequestKind } from "../../../../shared/request-contract.js";
+import { REQUEST_CONTACT_CPF_KEY } from "../../../../shared/request-contract.js";
 import { tutorAddressOf } from "../../../../shared/tutor-address.js";
 import { readTutorDetails, TUTOR_EDITABLE_FIELDS } from "./tutor-input.js";
 
@@ -26,10 +26,10 @@ const isRequestContactOnly = (request) => !request.tutor_id && !request.cpf;
 
 // The request and its tutor: the account linked to it or, for a request sent before the account existed, the one with the same CPF.
 async function findRequestTutor(client, { requestId, municipalityId, lock = false }) {
-  const { rows: requests } = await client.query(`SELECT id, tutor_id, cpf, tutor_name, tutor_email, phone, address, neighborhood, city, state, cep, workflow_data, request_type
+  const { rows: requests } = await client.query(`SELECT id, tutor_id, cpf, tutor_name, tutor_email, phone, address, neighborhood, city, state, cep, workflow_data
     FROM requests WHERE id = $1 AND municipality_id = $2`, [requestId, municipalityId]);
   const request = requests[0];
-  if (!request || isRetiredRequest(request)) throw authError(404, "Solicitação não encontrada.");
+  if (!request) throw authError(404, "Solicitação não encontrada.");
   if (isRequestContactOnly(request)) return { request, tutor: null };
   const { rows } = await client.query(`SELECT u.id, u.name, u.active, p.cpf, p.email, p.phone, p.email_verified_at, p.phone_verified_at,
       p.address, p.neighborhood, p.city, p.state, p.cep, p.version
@@ -81,17 +81,16 @@ function readTutorInput(body = {}) {
 async function propagate(client, { tutorId, cpf, requestId, input, municipalityId }) {
   await client.query(`UPDATE requests SET tutor_name = $3, tutor_email = $4, phone = $5, address = $6, neighborhood = $7, city = $8,
       state = $9, cep = $10, workflow_data = COALESCE(workflow_data, '{}'::jsonb) - 'number', updated_at = NOW()
-    WHERE municipality_id = $1 AND request_type IS DISTINCT FROM $13
+    WHERE municipality_id = $1
       AND ((signed_at IS NULL AND status IN ('NOVA', 'AGENDADA') AND (tutor_id = $2 OR cpf = $11))
       OR ($12::uuid IS NOT NULL AND id = $12))`,
   [municipalityId, tutorId, input.name, input.email || null, input.phone || null, input.address || null, input.neighborhood || null,
-    input.city || null, input.state || null, input.cep || null, cpf, tutorId ? null : requestId, RequestKind.COMPLAINT]);
+    input.city || null, input.state || null, input.cep || null, cpf, tutorId ? null : requestId]);
   for (const [column, value] of [["email", input.email], ["phone", input.phone]]) {
     if (!value) continue;
     await client.query(`UPDATE requests SET workflow_data = jsonb_set(workflow_data, '{followUp,${column}}', to_jsonb($3::text), true), updated_at = NOW()
       WHERE municipality_id = $1 AND (tutor_id = $2 OR cpf = $4) AND status IN ('NOVA', 'AGENDADA')
-        AND workflow_data->'followUp'->>'enabled' = 'true'
-        AND request_type IS DISTINCT FROM $5`, [municipalityId, tutorId, value, cpf, RequestKind.COMPLAINT]);
+        AND workflow_data->'followUp'->>'enabled' = 'true'`, [municipalityId, tutorId, value, cpf]);
   }
   if (!tutorId) return;
   await client.query(`UPDATE animal_tutors SET tutor_name = $2, tutor_email = $3, phone = $4, address = $5, neighborhood = $6, city = $7,

@@ -5,7 +5,7 @@ const summaryColumns = `id, municipality_id, protocol, request_type, status, ori
   tutor_id, tutor_name, tutor_email, cpf, phone, address, neighborhood, city, state, cep,
   animal_id, animal_microchip, animal_name, species, size, animals, municipality,
   assigned_sector, responsible_unit, schedule_date, schedule_location_name, schedule_address,
-  schedule_address_url, schedule_municipality, signed_at, is_confidential, notes, workflow_data, history,
+  schedule_address_url, schedule_municipality, signed_at, notes, workflow_data, history,
   created_at, updated_at,
   (SELECT jsonb_agg(item - ARRAY['dataUrl', 'data_url', 'content'] ORDER BY position)
    FROM jsonb_array_elements(CASE WHEN jsonb_typeof(documents) = 'array' THEN documents ELSE '[]'::jsonb END)

@@ -100,7 +100,7 @@ function searchClause(search, values) {
   }
   if (search.requests) {
     parts.push(`EXISTS (SELECT 1 FROM whatsapp_messages rm JOIN requests r ON r.id = rm.request_id AND r.municipality_id = rm.municipality_id
-      WHERE rm.municipality_id = a.municipality_id AND rm.phone = a.phone AND r.is_confidential IS NOT TRUE AND r.protocol ILIKE ${pattern})`);
+      WHERE rm.municipality_id = a.municipality_id AND rm.phone = a.phone AND r.protocol ILIKE ${pattern})`);
   }
   return `AND (${parts.join(" OR ")})`;
 }
@@ -194,7 +194,7 @@ export async function listLinkedRequests(database, { municipalityId, phone }) {
     `SELECT DISTINCT ON (r.id) r.id, r.protocol, r.status, r.request_type, r.animals, r.animal_name, r.species, r.created_at
        FROM whatsapp_messages m
        JOIN requests r ON r.id = m.request_id AND r.municipality_id = m.municipality_id
-      WHERE m.municipality_id = $1 AND m.phone = $2 AND m.request_id IS NOT NULL AND r.is_confidential IS NOT TRUE
+      WHERE m.municipality_id = $1 AND m.phone = $2 AND m.request_id IS NOT NULL
       ORDER BY r.id`,
     [municipalityId, phone],
   );

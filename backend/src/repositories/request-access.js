@@ -12,7 +12,7 @@ export async function findPublicRequestStatus(municipalityId, protocol, database
   const { rows } = await database.query(
     `SELECT r.protocol, r.status, r.created_at, r.request_type, r.history, r.workflow_data->>'cancelReason' AS cancel_reason
      FROM requests r JOIN municipalities m ON m.id = r.municipality_id
-     WHERE r.municipality_id = $1 AND r.protocol = $2 AND m.active = TRUE AND r.is_confidential IS NOT TRUE`,
+     WHERE r.municipality_id = $1 AND r.protocol = $2 AND m.active = TRUE`,
     [municipalityId, protocol],
   );
   return rows[0];

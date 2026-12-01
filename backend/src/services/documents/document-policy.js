@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import { isComplaintPhotoId } from "../../../../shared/complaint-photo-contract.js";
 import { DocumentReuseScope, isComplementaryDocument, normalizeDocumentReusePolicy } from "../../../../shared/document-reuse-contract.js";
 import { isProcedureRequest } from "../../../../shared/request-contract.js";
 import { resolveRequestProcedures } from "../../../../shared/request-procedure-contract.js";
@@ -32,7 +31,7 @@ export function requestDocumentDefinitions(settings, input) {
     for (const reference of Array.isArray(type.documents) ? type.documents : []) {
       const configured = (settings.documentTypes || []).find((item) => item.id === reference.id);
       const definition = canonicalDocumentDefinition({ ...reference, ...(configured || {}) });
-      if (!definition.active || typeof definition.id !== "string" || isComplaintPhotoId(definition.id)) continue;
+      if (!definition.active || typeof definition.id !== "string") continue;
       const known = definitions.get(definition.id);
       definitions.set(definition.id, known ? { ...known, required: known.required || definition.required } : definition);
     }
@@ -59,7 +58,7 @@ export function isExcludedDocument(document) {
 }
 
 export function isReviewableRequestDocument(document) {
-  return !isExcludedDocument(document) && !isComplaintPhotoId(document.documentId);
+  return !isExcludedDocument(document);
 }
 
 export function documentsVisibleToUser(documents, user) {

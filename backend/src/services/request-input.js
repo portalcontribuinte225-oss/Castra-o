@@ -1,4 +1,4 @@
-import { RequestKind, RequestStatus, RequestTag } from "../../../shared/request-contract.js";
+import { RequestStatus, RequestTag } from "../../../shared/request-contract.js";
 
 const requestStatuses = new Set(Object.values(RequestStatus));
 const requestTags = new Set(Object.values(RequestTag));
@@ -71,9 +71,6 @@ function invalidRequestUpdate(message) {
 }
 
 export function parseRequestUpdate(patch) {
-  if (typeof patch.request_type === "string" && patch.request_type.trim() === RequestKind.COMPLAINT) {
-    throw invalidRequestUpdate("Tipo de solicitação indisponível.");
-  }
   if (patch.status !== undefined && !requestStatuses.has(patch.status)) {
     throw invalidRequestUpdate("Status invalido para solicitacao.");
   }

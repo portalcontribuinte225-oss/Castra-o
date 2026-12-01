@@ -98,9 +98,9 @@ async function fixture(t, { rows = [accessRow()], profiles = [], channels = ALL_
       return { rows: row && row.municipality_id === values[1] && row.municipality_active ? [project(row, sql)] : [] };
     }
     if (sql.includes("r.protocol = $2")) {
-      assert.match(sql, /r\.municipality_id = \$1.*m\.active = TRUE.*r\.is_confidential IS NOT TRUE/);
+      assert.match(sql, /r\.municipality_id = \$1.*m\.active = TRUE/);
       const row = [...requests.values()].find((item) => item.municipality_id === values[0] && item.protocol === values[1]
-        && item.municipality_active && !item.is_confidential);
+        && item.municipality_active);
       return { rows: row ? [project(row, sql)] : [] };
     }
     if (sql.startsWith("UPDATE request_tracking_challenges SET consumed_at = $1 WHERE request_id")) {
@@ -235,10 +235,9 @@ test("document movements expose only the current stage and dates", async (t) => 
   assert.doesNotMatch(JSON.stringify(body), /PRIVATE/);
 });
 
-test("public status treats confidential, unsupported, inactive and missing requests alike", async (t) => {
+test("public status treats unsupported, inactive and missing requests alike", async (t) => {
   const base = [
-    { request_type: RequestKind.COMPLAINT }, { request_type: RequestKind.TRANSFER }, { request_type: RequestKind.DEATH },
-    { is_confidential: true }, { municipality_active: false }, { municipality_id: OTHER_MUNICIPALITY },
+    { request_type: RequestKind.TRANSFER }, { request_type: RequestKind.DEATH }, { municipality_active: false }, { municipality_id: OTHER_MUNICIPALITY },
   ];
   const rows = base.map((overrides, index) => accessRow({ ...overrides, id: randomUUID(), protocol: `00012${index}/2026` }));
   const f = await fixture(t, { rows });
@@ -286,7 +285,6 @@ test("only a CPF with a procedure request that has a contact of the chosen kind 
     accessRow(),
     accessRow({ id: randomUUID(), protocol: "000124/2026", cpf: OTHER_CPF, tutor_email: "" }),
     accessRow({ id: randomUUID(), protocol: "000126/2026", municipality_id: OTHER_MUNICIPALITY, municipality_active: false }),
-    accessRow({ id: randomUUID(), protocol: "000128/2026", cpf: "111.444.777-35", request_type: "DENUNCIA" }),
   ];
   const f = await fixture(t, { rows });
   const bodies = [START, { ...START, cpf: OTHER_CPF }, { ...START, cpf: "11144477735" }, { ...START, cpf: "39053344705" }, { ...START, municipalityId: OTHER_MUNICIPALITY }];

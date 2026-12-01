@@ -1,7 +1,7 @@
 import { authError } from "../services/auth/auth-security.js";
 import { normalizeAnimalData, animalFingerprint, validUuid } from "../services/registered-animals/animal-data.js";
 import { AnimalTutorship } from "../../../shared/request-tutorship-contract.js";
-import { isRetiredRequest, NON_PROCEDURE_REQUEST_KINDS } from "../../../shared/request-contract.js";
+import { NON_PROCEDURE_REQUEST_KINDS } from "../../../shared/request-contract.js";
 import { getTutorProfile, tutorProfileAddress } from "./tutor-profiles.js";
 
 // The registered animals with their tutors and records. Every identity lookup keeps the municipality in its predicates.
@@ -43,7 +43,7 @@ export async function sourceRequest(client, { requestId, userId, municipalityId,
   if (!validUuid(requestId)) throw authError(400, "Referência de solicitação inválida.");
   const { rows } = await client.query(`SELECT * FROM requests WHERE id=$1 AND tutor_id=$2 AND municipality_id=$3 ${lock ? "FOR UPDATE" : ""}`,
     [requestId, userId, municipalityId]);
-  if (!rows[0] || isRetiredRequest(rows[0])) throw authError(404, "Origem indisponível para esta conta.");
+  if (!rows[0]) throw authError(404, "Origem indisponível para esta conta.");
   return rows[0];
 }
 

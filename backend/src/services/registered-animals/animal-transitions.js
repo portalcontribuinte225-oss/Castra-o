@@ -86,7 +86,6 @@ export async function applyProcedureAttendance(client, { request, user, animalId
 
 export async function applyAnimalRequestTransition(client, { previous, request, user }) {
   if (request.status !== RequestStatus.COMPLETED || previous.status === RequestStatus.COMPLETED) return;
-  if (request.request_type === RequestKind.COMPLAINT) return;
   if (!isInternalUser(user)) throw authError(403, "Operação restrita à equipe de atendimento.");
   const ids = [...new Set([request.animal_id, ...(Array.isArray(request.animals) ? request.animals.map((animal) => animal?.id) : [])].filter(Boolean))].sort();
   for (const id of ids) {

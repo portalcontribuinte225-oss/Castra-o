@@ -1,5 +1,4 @@
 import type { AnyRecord } from "./types";
-import { maskCpf, maskName } from "./utils";
 import { normalizeDocumentReusePolicy, RequestDocumentStageLabel } from "../shared/document-reuse-contract.js";
 import { RequestKind, RequestOrigin, RequestStatus, RequestTag, requestStatusOf } from "../shared/request-contract.js";
 import { ProcedureStatus, isAwaitingProcedureClosure, requestAnimals } from "../shared/request-procedure-contract.js";
@@ -300,12 +299,9 @@ export function normalizeRequest(request: AnyRecord = {}): AnyRecord {
     rescheduleCount,
     protocol: request.protocol || String(request.id || "").slice(0, 8).toUpperCase() || "SEM-ID",
     signedAt: request.signedAt || request.signed_at || "",
-    isConfidential: Boolean(request.isConfidential || request.is_confidential),
-    tutor: (request.isConfidential || request.is_confidential)
-      ? maskName(request.tutor || request.tutor_name || request.tutorName)
-      : (request.tutor || request.tutor_name || request.tutorName || "Tutor não informado"),
+    tutor: request.tutor || request.tutor_name || request.tutorName || "Tutor não informado",
     email: request.email || request.tutor_email || request.tutorEmail || "",
-    cpf: (request.isConfidential || request.is_confidential) ? maskCpf(request.cpf) : (request.cpf || ""),
+    cpf: request.cpf || "",
     phone: request.phone || "",
     cep: request.cep || "",
     address: request.address || "",

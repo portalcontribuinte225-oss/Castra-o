@@ -49,7 +49,7 @@ O código de confirmação de telefone e o aviso de contato alterado tentam What
 
 A consulta é pública. Informe o número do protocolo no município selecionado. A página abre pelo menu, pelo comprovante com protocolo preenchido ou pelo link do aviso de solicitação registrada (`/?m=<slug do município>&acessar`). O link seleciona o município pelo slug.
 
-`GET /api/request-access/status?municipalityId=<id>&protocol=<protocolo>` retorna `protocol`, `status` e `events` com o tipo e o dia de cada movimentação pública. A busca exige município ativo e protocolo correspondente. Atende pedidos de procedimento, com ou sem tutor, inclusive do balcão. Trocas de tutor, óbitos, registros sigilosos e denúncias históricas ficam fora da consulta. A resposta usa `Cache-Control: no-store` e o endpoint limita tentativas por origem.
+`GET /api/request-access/status?municipalityId=<id>&protocol=<protocolo>` retorna `protocol`, `status` e `events` com o tipo e o dia de cada movimentação pública. A busca exige município ativo e protocolo correspondente. Atende pedidos de procedimento, com ou sem tutor, inclusive do balcão. Trocas de tutor e óbitos ficam fora da consulta. A resposta usa `Cache-Control: no-store` e o endpoint limita tentativas por origem.
 
 ## Minha área e primeiro acesso
 

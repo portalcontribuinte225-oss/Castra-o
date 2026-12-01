@@ -10,7 +10,6 @@ import { NO_SHOW_CANCEL_REASON } from "../../shared/notification-contract.js";
 import { REQUEST_CONTACT_CPF_KEY, RequestOrigin, RequestStatus } from "../../shared/request-contract.js";
 import { RequestHistoryEvent } from "../../shared/request-history-contract.js";
 import { DocumentReviewStatus, RequestDocumentStage } from "../../shared/document-reuse-contract.js";
-import { COMPLAINT_PHOTO_IDS } from "../../shared/complaint-photo-contract.js";
 import { decorateRequestDocuments } from "../src/services/documents/document-reviews.js";
 import { canonicalDocumentDefinition } from "../src/services/documents/document-policy.js";
 import { createReceivedDocument } from "../src/services/documents/request-documents.js";
@@ -387,23 +386,6 @@ test("document confirmation waits for the new approved version and requires a re
   assert.equal(approval.status, 200);
   assert.equal(approval.body.documentStage, RequestDocumentStage.APPROVED);
   assert.equal((await call(confirm)).status, 200);
-});
-
-test("a complaint photo cannot satisfy a mandatory document even when their names match", async (t) => {
-  const existing = twoAnimalRequest({ origin: RequestOrigin.PUBLIC, documents: [{
-    documentId: COMPLAINT_PHOTO_IDS[0], documentName: "Documento de identidade", status: DocumentReviewStatus.APPROVED,
-  }] });
-  Object.assign(existing.workflow_data, { assignedSectorId: "clinic", assignedUserId: STAFF.id });
-  const { call, row } = await fixture(t, existing, { requiredDocument: true });
-  const before = clone(row());
-
-  const action = await call(confirm);
-  const edit = await call({ status: RequestStatus.SCHEDULED }, patch);
-  assert.equal(action.status, 409);
-  assert.equal(edit.status, 409);
-  assert.match(action.body.error, /Resolva os documentos obrigatórios.*Documento de identidade/);
-  assert.equal(edit.body.error, action.body.error);
-  assert.deepEqual(row(), before);
 });
 
 test("a mixed review is atomic and records all decisions in one movement", async (t) => {

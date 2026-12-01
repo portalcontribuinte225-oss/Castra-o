@@ -8,7 +8,6 @@ import { canReachByPhone } from "../follow-up-phone.js";
 import { breedOptionsForAnimal } from "../../../../shared/breed-options-contract.js";
 import { sizeWeightLabel } from "../../../../shared/animal-size-contract.js";
 import { isRequestTypeCharged } from "../../../../shared/request-types-contract.js";
-import { RequestKind } from "../../../../shared/request-contract.js";
 import { MAX_FLOW_CHOICES, MAX_FLOW_DROPDOWN_OPTIONS, MAX_OPTION_TITLE } from "./flow-contract.js";
 
 const SPECIES_CONFIG_KEY = "castragestao:species";
@@ -32,10 +31,9 @@ export async function loadFlowCatalog(client, municipalityId) {
   const sizes = list(await readConfigValue(SIZES_CONFIG_KEY, municipalityId, client));
   const breeds = list(await readConfigValue(BREEDS_CONFIG_KEY, municipalityId, client));
   const identity = await loadMunicipalityIdentity(municipalityId, client);
-  // The procedures the public form offers: active, of the municipality, named, never the retired complaint, each name once.
+  // The procedures the public form offers: active, of the municipality, named, each name once.
   const requestTypes = settings.requestTypes
-    .filter((type) => activeInMunicipality(type, municipalityId) && typeof type.id === "string" && String(type.name || "").trim()
-      && String(type.name).trim() !== RequestKind.COMPLAINT)
+    .filter((type) => activeInMunicipality(type, municipalityId) && typeof type.id === "string" && String(type.name || "").trim())
     .filter((type, index, items) => items.findIndex((item) => item.name === type.name) === index)
     .slice(0, MAX_FLOW_CHOICES);
   const activeSpecies = species.filter((item) => item?.active !== false && String(item?.name || "").trim());

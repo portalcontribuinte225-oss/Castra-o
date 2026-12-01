@@ -3,9 +3,8 @@ import assert from "node:assert/strict";
 import express from "express";
 import animalRoutes from "../src/routes/animals.js";
 import { pool } from "../src/db/index.js";
-import { COMPLAINT_PHOTO_IDS } from "../../shared/complaint-photo-contract.js";
 import { DocumentSequence } from "../../shared/document-number-contract.js";
-import { LEGACY_REJECTION_CANCEL_REASON, RequestKind, RequestStatus } from "../../shared/request-contract.js";
+import { LEGACY_REJECTION_CANCEL_REASON, RequestStatus } from "../../shared/request-contract.js";
 import { StaffNotificationType } from "../../shared/staff-notifications-contract.js";
 import { registerTestSession, resolveTestSession } from "./fixtures/session-user.js";
 import { assertInsertShape } from "./fixtures/insert-shape.js";
@@ -102,19 +101,6 @@ test("authenticated animal owner and history are scoped by persisted municipalit
   const historyQueries = calls.filter(({ sql }) => sql.includes("ORDER BY occurred_at") || sql.includes(REQUEST_HISTORY_COLUMNS));
   assert.ok(historyQueries.length >= 2);
   assert.ok(historyQueries.every(({ values }) => values.includes(MUNICIPALITY) && values.includes(OWNER_ID)));
-});
-
-test("animal history omits retired records for both the owner and staff", async (t) => {
-  const photo = { documentId: COMPLAINT_PHOTO_IDS[0], dataUrl: "case-photo" };
-  const otherDocument = { documentId: "identity" };
-  const { request } = await fixture(t, { requestHistory: [{ request_type: RequestKind.COMPLAINT, documents: [photo, otherDocument] }] });
-  const consult = (user) => request("/consult", { animalId: ANIMAL_ID }, user);
-  const tutor = await consult(TUTOR);
-  assert.equal(tutor.status, 200);
-  assert.deepEqual(tutor.body.history, []);
-  const staff = await consult(STAFF);
-  assert.equal(staff.status, 200);
-  assert.deepEqual(staff.body.history, []);
 });
 
 test("animal history presents a stored legacy rejection as rejected in the entry and registration", async (t) => {

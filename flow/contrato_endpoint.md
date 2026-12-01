@@ -137,7 +137,7 @@ Legenda: **→** tela devolvida em caso de sucesso; **↺** mesma tela recarrega
 - **Recebe:** `action: "INIT"`, `flow_token`.
 - **Lógica:**
   1. Token inválido ou expirado → HTTP 427.
-  2. Município inativo ou sem procedimentos ativos (sem denúncia) → **INDISPONIVEL**.
+  2. Município inativo ou sem procedimentos ativos → **INDISPONIVEL**.
   3. Há progresso salvo → devolver **a última tela** com todos os `init_*` preenchidos. *Retomar numa tela que não é a de entrada ainda não foi testado. Se a Meta recusar, devolver INICIO com `aviso` "Continuando de onde você parou."*
   4. Senão → **INICIO**.
 - **INICIO.data:** `intro` (string, com o nome do município), `init_tutorship` (string), `aviso`, `aviso_visivel`, `botao` = "Continuar".
@@ -184,7 +184,7 @@ Legenda: **→** tela devolvida em caso de sucesso; **↺** mesma tela recarrega
 | `aviso`, `aviso_visivel`, `botao` | string/bool/string | `botao`: "Salvar este animal" (formulário) ou "Confirmar" (lista) |
 | `modo_form` | bool | true = formulário de um animal; false = lista + ações |
 | `titulo_animal` | string | "Animal 2", "Editando animal 1"… |
-| `procedimentos` | array {id,title,description} | só os ativos do município, sem denúncia. `description` = "Gratuito" ou "Com taxa municipal". Até 20 itens (limite da Meta). |
+| `procedimentos` | array {id,title,description} | só os ativos do município. `description` = "Gratuito" ou "Com taxa municipal". Até 20 itens (limite da Meta). |
 | `especies`, `racas`, `portes`, `bairros` | array {id,title,description} | `portes.description` = faixa de peso. Raças: ligadas aos procedimentos escolhidos e filtradas pela espécie; sem ligação, vale o catálogo da espécie. |
 | `raca_visivel` | bool | true quando `breedType` = Definida. O próprio Flow alterna isso no clique (update_data). |
 | `raca_lista_visivel` / `raca_texto_visivel` | bool | lista ou texto livre de raça |

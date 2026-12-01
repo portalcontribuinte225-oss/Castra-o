@@ -13,7 +13,7 @@ export function normalizeRequestProtocol(value) {
 }
 
 export function isPubliclyTrackableRequest(request) {
-  return Boolean(request && !request.is_confidential && typeof request.request_type === "string"
+  return Boolean(request && typeof request.request_type === "string"
     && request.request_type.trim() && isProcedureRequest(request.request_type.trim().toUpperCase()));
 }
 

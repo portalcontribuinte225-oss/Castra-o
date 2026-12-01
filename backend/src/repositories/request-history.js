@@ -1,4 +1,3 @@
-import { isRetiredRequest } from "../../../shared/request-contract.js";
 import { pool } from "../db/index.js";
 
 // The notices sent about a request are kept in its history, after the request itself was saved.
@@ -29,7 +28,7 @@ export async function findRequestHistory(database, { id, municipalityId, tutorAu
      WHERE r.id = $1 AND ($2::uuid IS NULL OR r.municipality_id = $2)`,
     [id, municipalityId, tutorAuditAction],
   );
-  return isRetiredRequest(rows[0]) ? null : rows[0] || null;
+  return rows[0] || null;
 }
 
 export async function findRequestHistoryActors(database, { ids, municipalityId, globalRoles }) {

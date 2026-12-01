@@ -1,6 +1,5 @@
 import { pool } from "../db/index.js";
 import { ContactKind } from "../../../shared/auth-contract.js";
-import { RequestKind } from "../../../shared/request-contract.js";
 import { TUTOR_ADDRESS_FIELDS, tutorAddressOf } from "../../../shared/tutor-address.js";
 
 export async function getTutorProfile(userId, municipalityId, database = pool) {
@@ -13,8 +12,8 @@ export async function tutorProfileAddress(database, profile) {
   // NULL marks a profile without a saved address. Empty strings are an explicit edit.
   if (TUTOR_ADDRESS_FIELDS.some((field) => profile[field] != null)) return tutorAddressOf(profile);
   const { rows } = await database.query(`SELECT address,neighborhood,city,state,cep,workflow_data FROM requests
-    WHERE tutor_id=$1 AND municipality_id=$2 AND request_type IS DISTINCT FROM $3
-    ORDER BY created_at DESC LIMIT 1`, [profile.user_id, profile.municipality_id, RequestKind.COMPLAINT]);
+    WHERE tutor_id=$1 AND municipality_id=$2
+    ORDER BY created_at DESC LIMIT 1`, [profile.user_id, profile.municipality_id]);
   return tutorAddressOf(rows[0]);
 }
 
@@ -50,8 +49,7 @@ export async function updateTutorDetails(database, { userId, municipalityId, ver
 async function updateFollowUpContact(database, { userId, municipalityId, column, value }) {
   await database.query(`UPDATE requests SET workflow_data = jsonb_set(workflow_data, '{followUp,${column}}', to_jsonb($3::text), true), updated_at = NOW()
     WHERE tutor_id = $1 AND municipality_id = $2 AND status IN ('NOVA', 'AGENDADA')
-      AND workflow_data->'followUp'->>'enabled' = 'true'
-      AND request_type IS DISTINCT FROM $4`, [userId, municipalityId, value, RequestKind.COMPLAINT]);
+      AND workflow_data->'followUp'->>'enabled' = 'true'`, [userId, municipalityId, value]);
 }
 
 export async function saveVerifiedContact(database, { userId, municipalityId, kind, value }) {

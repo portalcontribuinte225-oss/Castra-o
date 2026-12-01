@@ -9,7 +9,7 @@ import { lockMunicipalSchedule } from "../services/schedule/schedule-lock.js";
 import { insertRequestCreatedNotification } from "../repositories/staff-notifications.js";
 import { nextDocumentNumber } from "../repositories/document-numbers.js";
 import { DocumentSequence } from "../../../shared/document-number-contract.js";
-import { isRetiredRequest, RequestTag } from "../../../shared/request-contract.js";
+import { RequestTag } from "../../../shared/request-contract.js";
 
 const router = Router();
 router.get("/mine", auth, animalEndpoint(mine));
@@ -161,7 +161,7 @@ async function buildAnimalHistory(client, animal, req) {
     occurred_at: record.occurred_at || record.created_at,
   }));
 
-  const requestEntries = requests.filter((request) => !isRetiredRequest(request)).map((storedRequest) => {
+  const requestEntries = requests.map((storedRequest) => {
     const request = visibleRequest(storedRequest, req.user);
     const workflow = request.workflow_data || {};
     return {

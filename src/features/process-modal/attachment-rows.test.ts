@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { COMPLAINT_PHOTO_IDS } from "../../../shared/complaint-photo-contract.js";
 import { DocumentReviewStatus } from "../../../shared/document-reuse-contract.js";
 import { AttachmentKind, AttachmentState, attachmentDescription, buildAttachmentRows, canReviewAttachment, isBlockingAttachment } from "./attachment-rows";
 
@@ -65,20 +64,4 @@ describe("buildAttachmentRows", () => {
     expect(rows.some(isBlockingAttachment)).toBe(false);
   });
 
-  it("omits retired attachments from the active process", () => {
-    const photo = {
-      documentId: COMPLAINT_PHOTO_IDS[0],
-      attachmentId: "photo-upload",
-      documentName: "Foto da ocorrência 1",
-      fileName: "ocorrencia.jpg",
-      status: DocumentReviewStatus.ATTACHED,
-    };
-    const rows = buildAttachmentRows({
-      requestDocument,
-      documentTypes: [],
-      uploads: [photo],
-    });
-
-    expect(rows.map(({ kind }) => kind)).toEqual([AttachmentKind.REQUEST_DOCUMENT]);
-  });
 });

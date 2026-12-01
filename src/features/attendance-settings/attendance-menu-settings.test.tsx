@@ -14,8 +14,8 @@ const draftProps = { number: 1, sectors, saving: false, error: "", onChange: noo
 describe("the option being written", () => {
   it("keeps the position of an option and puts a new one right before the way to a person", () => {
     expect(menuWithDraft(menu, { index: 1, name: "  Clínica ", sectorId: "desk" })[1]).toEqual({ id: "castration", name: "Clínica", sectorId: "desk" });
-    const added = menuWithDraft(menu, { index: null, name: "Denúncia", sectorId: null });
-    expect(added.map(({ name }) => name)).toEqual(["Solicitar procedimento", "Castração", "Adoção", "Denúncia", "Falar com atendente"]);
+    const added = menuWithDraft(menu, { index: null, name: "Vacinação", sectorId: null });
+    expect(added.map(({ name }) => name)).toEqual(["Solicitar procedimento", "Castração", "Adoção", "Vacinação", "Falar com atendente"]);
     expect(added[3].id).toBe("");
   });
 

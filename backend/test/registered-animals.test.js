@@ -157,7 +157,7 @@ test("an animal whose answer about the tutor is not one of the two needs the sta
   assert.equal(prepared.workflow_data.tutorship, AnimalTutorship.WITHOUT_TUTOR);
 });
 
-test("death applies to all UUIDs once and complaints never write surgical records", async () => {
+test("death applies to all UUIDs once", async () => {
   const db = registeredAnimalDatabase(); const request = await seed(db, 2);
   Object.assign(request, { status: "REALIZADA", request_type: "ANIMAL_OBITO" });
   await applyAnimalRequestTransition(db, { previous: { status: "NOVA" }, request, user: staff });
@@ -165,7 +165,4 @@ test("death applies to all UUIDs once and complaints never write surgical record
   const updates = db.calls.filter(({ sql }) => sql.startsWith("UPDATE animals SET status")).length;
   await applyAnimalRequestTransition(db, { previous: { status: "NOVA" }, request, user: staff });
   assert.equal(db.calls.filter(({ sql }) => sql.startsWith("UPDATE animals SET status")).length, updates);
-  request.request_type = "DENUNCIA";
-  await applyAnimalRequestTransition(db, { previous: { status: "NOVA" }, request, user: staff });
-  assert.equal(db.records.some((row) => row.type === "CIRURGIA_REALIZADA"), false);
 });

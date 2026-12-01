@@ -86,7 +86,7 @@ test("the last place is reserved once under the municipal transaction lock", asy
 });
 test("a request that is not a procedure clears forged booking data, and restoration rechecks capacity", async () => {
   const reserved = await reserveRequestSchedule({ query() { throw new Error("No booking read expected"); } }, {
-    body: { ...body(), type: "DENUNCIA", requestTypeId: "" }, municipalityId: MUNICIPALITY, now,
+    body: { ...body(), type: "ANIMAL_OBITO", requestTypeId: "" }, municipalityId: MUNICIPALITY, now,
   });
   assert.equal(reserved.schedule_date, null); assert.equal(reserved.workflow_data.scheduleOccurrenceKey, undefined);
   assert.equal(bookingChanged({ ...reserved, status: "CANCELADA" }, { ...reserved, status: "NOVA" }), true);

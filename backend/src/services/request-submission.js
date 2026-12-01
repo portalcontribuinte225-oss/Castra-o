@@ -2,7 +2,7 @@ import { followUpContacts, normalizeFollowUp } from "../../../shared/notificatio
 import { AuthAudience } from "../../../shared/auth-contract.js";
 import { AnimalTutorship, isAnimalTutorship, tutorshipRequiresTutor } from "../../../shared/request-tutorship-contract.js";
 import { MOBILE_PHONE_MESSAGE, isMobilePhone } from "../../../shared/phone-contract.js";
-import { REQUEST_CONTACT_CPF_KEY, RequestKind } from "../../../shared/request-contract.js";
+import { REQUEST_CONTACT_CPF_KEY } from "../../../shared/request-contract.js";
 import { REQUESTED_SCHEDULE_KEY } from "../../../shared/request-procedure-contract.js";
 import { isInternalUser } from "../tenant.js";
 import { normalizeCpf, isValidCpf } from "../utils.js";
@@ -17,7 +17,6 @@ function invalid(message) {
 // Only the answer to "does the animal have a tutor?" may dispense the tutor's identity; origin, skipTutor and stepTutor sent by the client cannot.
 export function prepareRequestSubmission({ body, user, municipalityId, workflow, settings, env = process.env }) {
   const requestType = body.request_type ?? body.requestType ?? body.requestTypeId ?? body.type;
-  if (requestType === RequestKind.COMPLAINT) invalid("Tipo de solicitação indisponível.");
   const internal = Boolean(user && isInternalUser(user));
   const suppliedCpf = body.cpf ?? body.tutor_cpf;
   const cleanCpf = normalizeCpf(suppliedCpf);

@@ -4,11 +4,10 @@ import assert from "node:assert/strict";
 import express from "express";
 import requestsRouter from "../src/routes/requests.js";
 import { pool } from "../src/db/index.js";
-import { COMPLAINT_PHOTO_IDS } from "../../shared/complaint-photo-contract.js";
 import { DocumentSequence, documentNumberYear } from "../../shared/document-number-contract.js";
 import { DocumentReviewStatus, RequestDocumentStage } from "../../shared/document-reuse-contract.js";
 import { NotificationEvent } from "../../shared/notification-contract.js";
-import { LEGACY_REJECTION_CANCEL_REASON, REQUEST_CONTACT_CPF_KEY, RequestKind, RequestOrigin, RequestStatus } from "../../shared/request-contract.js";
+import { LEGACY_REJECTION_CANCEL_REASON, REQUEST_CONTACT_CPF_KEY, RequestOrigin, RequestStatus } from "../../shared/request-contract.js";
 import { ProcedureAction } from "../../shared/request-procedure-contract.js";
 import { AnimalTutorship } from "../../shared/request-tutorship-contract.js";
 import { EMAIL_ACTIVE_USES_CONFIG_KEY } from "../../shared/email-contract.js";
@@ -137,11 +136,11 @@ async function fixture(t, { existing, failHistory = false, failChannelLookup = f
           if (failRequestInsert) throw new Error("Simulated request write failure");
           assertInsertShape(sql, values);
           requestRow = {
-            id: values[36] || REQUEST_ID, tutor_id: values[0], protocol: values[1],
+            id: values[35] || REQUEST_ID, tutor_id: values[0], protocol: values[1],
             tutor_name: values[2], tutor_email: values[3], cpf: values[4], phone: values[5], address: values[6],
             animals: JSON.parse(values[16]), request_type: values[17], municipality_id: values[19],
             schedule_date: values[21], signed_at: values[28], documents: JSON.parse(values[29]), tags: JSON.parse(values[30]),
-            workflow_data: JSON.parse(values[31]), origin: values[34], is_confidential: values[35], status: "NOVA", history: [],
+            workflow_data: JSON.parse(values[31]), origin: values[34], status: "NOVA", history: [],
           };
           return { rows: [clone(requestRow)] };
         }
@@ -353,39 +352,6 @@ test("a tutor's new request and its accepted details use the current municipal p
   assert.deepEqual(row().workflow_data.followUp, { enabled: true, email: "tutor@example.test", phone: "" });
 });
 
-test("new requests cannot use the retired kind, even if the old form still submits it", async (t) => {
-  const { request, row, stats } = await fixture(t);
-  const body = { ...procedureBody(), request_type: RequestKind.COMPLAINT,
-    documents: [{ documentId: COMPLAINT_PHOTO_IDS[0], dataUrl: PNG }] };
-  for (const user of [undefined, ADMIN]) {
-    const response = await request({ body, user });
-    assert.equal(response.status, 400);
-    assert.equal(response.body.error, "Tipo de solicitação indisponível.");
-  }
-  assert.equal(row(), null);
-  assert.deepEqual(stats.counters, []);
-  assert.deepEqual(stats.staffNotifications, []);
-  assert.equal(stats.calls.some(({ sql }) => sql.includes("INSERT INTO requests") || sql === "COMMIT"), false);
-});
-
-test("retired requests leave active lists and cannot be opened, changed or deleted", async (t) => {
-  const existing = { ...pendingRequest(), tutor_id: ADMIN.id, request_type: RequestKind.COMPLAINT, is_confidential: true,
-    documents: [{ documentId: COMPLAINT_PHOTO_IDS[0], dataUrl: PNG }] };
-  const { request, row, stats } = await fixture(t, { existing });
-  const path = `/requests/${REQUEST_ID}`;
-  for (const role of ["admin_municipal", "tutor", "ong"]) {
-    const listed = await request({ method: "GET", user: { ...ADMIN, role } });
-    assert.equal(listed.status, 200);
-    assert.deepEqual(listed.body, []);
-  }
-  assert.equal((await request({ method: "GET", path, user: ADMIN })).status, 404);
-  assert.equal((await request({ method: "GET", path: `${path}/history`, user: ADMIN })).status, 404);
-  assert.equal((await request({ method: "PATCH", path, user: ADMIN, body: { status: RequestStatus.COMPLETED } })).status, 404);
-  assert.equal((await request({ method: "DELETE", path, user: ADMIN })).status, 204);
-  assert.equal(stats.calls.some(({ sql }) => /^(UPDATE|DELETE FROM) requests/.test(sql)), false);
-  assert.deepEqual(row(), existing);
-});
-
 test("the request API returns the effective status of legacy rejections and ordinary cancellations", async (t) => {
   const existing = { ...pendingRequest(), tutor_id: ADMIN.id, status: RequestStatus.CANCELLED };
   existing.workflow_data.cancelReason = LEGACY_REJECTION_CANCEL_REASON;
@@ -418,7 +384,6 @@ test("the tutor and accredited partners receive request documents without intern
     { documentId: "older-evidence", documentName: "Evidência da apuração" },
     { documentId: "requerimento-municipal" },
     { documentId: "older-form", documentName: "Requerimento municipal" },
-    { documentId: COMPLAINT_PHOTO_IDS[0] },
   ];
   const existing = { ...pendingRequest(), tutor_id: ADMIN.id, documents };
   const { request } = await fixture(t, { existing });
@@ -454,15 +419,6 @@ test("municipal request summaries omit files and still show a missing obligatory
   assert.deepEqual(detail.body.documents, []);
   assert.deepEqual((await request({ method: "GET", path, user: { ...ADMIN, municipalityId: OTHER_MUNICIPALITY_ID } })).body, []);
   assert.equal((await request({ method: "GET", path, user: { ...ADMIN, role: "tutor" } })).status, 403);
-});
-
-test("a legacy photo identifier cannot be uploaded to an ordinary request", async (t) => {
-  const { request, stats } = await fixture(t);
-  const response = await request({ body: procedureBody({ documents: [{ documentId: COMPLAINT_PHOTO_IDS[0], dataUrl: PNG }] }) });
-  assert.equal(response.status, 400);
-  assert.equal(response.body.error, "Tipo de documento não permitido para este pedido.");
-  assert.equal(stats.calls.some(({ sql }) => sql.startsWith("UPDATE requests SET documents") || sql === "COMMIT"), false);
-  assert.equal(stats.calls.at(-1).sql, "ROLLBACK");
 });
 
 test("the registered notice goes after the answer to whoever accepted the notices, and is kept in the history", async (t) => {
