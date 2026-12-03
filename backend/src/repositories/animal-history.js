@@ -73,6 +73,22 @@ export async function historyEntries(client, { id, municipalityId, userId, befor
   return { events: rows.slice(0, limit), next: rows.length > limit ? rows[limit - 1] : null };
 }
 
+export async function historyMedications(client, { id, municipalityId }) {
+  const { rows } = await client.query(`SELECT a.id::text || ':' || medication.position::text AS id,
+      COALESCE(a.occurred_at,a.created_at) AS "occurredAt",
+      medication.item->>'name' AS name, COALESCE(medication.item->>'dose', '') AS dose,
+      COALESCE(medication.item->>'route', '') AS route, COALESCE(medication.item->>'interval', '') AS interval,
+      COALESCE(medication.item->>'duration', '') AS duration
+    FROM animal_records a
+    CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(a.data->'medications')='array'
+      THEN a.data->'medications' ELSE '[]'::jsonb END) WITH ORDINALITY AS medication(item,position)
+    WHERE a.animal_id=$1 AND a.municipality_id=$2 AND a.record_type=$3
+      AND nullif(medication.item->>'name','') IS NOT NULL
+    ORDER BY COALESCE(a.occurred_at,a.created_at) DESC NULLS LAST,a.id DESC,medication.position`,
+  [id, municipalityId, AnimalRecordType.CLINICAL_VISIT]);
+  return rows;
+}
+
 export async function historyDocument(client, { id, municipalityId, userId, requestId, attachmentId }) {
   const { rows } = await client.query(`SELECT d.item AS document FROM requests r
     CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(r.documents)='array' THEN r.documents ELSE '[]'::jsonb END) d(item)

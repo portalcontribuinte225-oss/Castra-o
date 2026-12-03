@@ -1,7 +1,7 @@
 import { RequestKind, RequestStatus } from "../../../shared/request-contract.js";
 import { AnimalRecordType } from "../../../shared/animal-history-contract.js";
 import { displayScheduleDate } from "../../../shared/schedule-contract.js";
-import type { AnimalHistoryItem, AnimalProcedure, ClinicalVisit } from "./animal-service-types";
+import type { AnimalHistoryItem, AnimalProcedure, ClinicalMedication, ClinicalVisit } from "./animal-service-types";
 
 export enum AnimalHistoryTone { DANGER = "danger", TRANSFER = "transfer", SUCCESS = "success", SCHEDULED = "scheduled", NEUTRAL = "neutral" }
 
@@ -28,15 +28,22 @@ export function animalScheduleLabel(item: AnimalProcedure | null) {
   return [displayScheduleDate(schedule.date), schedule.slotTime, schedule.locationName].filter(Boolean).join(" · ");
 }
 
+export function medicationDetails(medication: ClinicalMedication): string[] {
+  return [
+    medication.dose && `Dose: ${medication.dose}`,
+    medication.route && `Via: ${medication.route}`,
+    medication.interval && `Intervalo: ${medication.interval}`,
+    medication.duration && `Duração: ${medication.duration}`,
+  ].filter(Boolean);
+}
+
 export function clinicalVisitLines(visit: ClinicalVisit): string[] {
   return [
     [visit.professionalName, visit.professionalRegistry].filter(Boolean).join(" · "),
     visit.weightKg != null && "Peso: " + visit.weightKg.toLocaleString("pt-BR") + " kg",
     visit.anamnesis && "Anamnese: " + visit.anamnesis, visit.exam && "Exame: " + visit.exam,
     visit.anesthesia && "Anestesia: " + visit.anesthesia,
-    ...visit.medications.map((medication) => ["Medicamento: " + medication.name, medication.dose && "Dose: " + medication.dose,
-      medication.route && "Via: " + medication.route, medication.interval && "Intervalo: " + medication.interval,
-      medication.duration && "Duração: " + medication.duration].filter(Boolean).join(" · ")),
+    ...visit.medications.map((medication) => [`Medicamento: ${medication.name}`, ...medicationDetails(medication)].join(" · ")),
     ...visit.vaccines.map((vaccine) => ["Vacina: " + vaccine.name, vaccine.lot && "Lote: " + vaccine.lot,
       vaccine.manufacturer && "Fabricante: " + vaccine.manufacturer, vaccine.nextDose && "Próxima dose: " + vaccine.nextDose].filter(Boolean).join(" · ")),
   ].filter((line): line is string => Boolean(line));

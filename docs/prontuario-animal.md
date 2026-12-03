@@ -13,7 +13,7 @@ A pesquisa da equipe usa o menu Prontuário e o campo de busca do topo. A consul
 | Método | Caminho | Uso |
 |---|---|---|
 | POST | `/api/animals/search` | Equipe. Corpo com município selecionado, busca, filtro `confirmed` ou `unconfirmed` e cursor. CPF completo aparece nesta resposta autorizada. |
-| GET | `/api/animals/:id/history` | Projeção de equipe ou tutor. A primeira página inclui o resumo e as referências de documentos. O cursor continua apenas os eventos do mesmo animal. |
+| GET | `/api/animals/:id/history` | Projeção de equipe ou tutor. A primeira página inclui o resumo e as referências de documentos. A equipe recebe também os medicamentos registrados em atendimentos do município, inclusive de páginas anteriores da linha do tempo. O cursor continua apenas os eventos do mesmo animal. |
 | GET | `/api/animals/:id/history/documents/:requestId/:attachmentId` | Download autorizado de um documento de solicitação vinculada ao animal. |
 | POST | `/api/animals/:id/clinical-visits` | Equipe com permissão de escrita e CRMV. O cliente fornece um UUID de atendimento para permitir nova tentativa sem gerar eventos duplicados. Autor e CRMV vêm do servidor. |
 | GET | `/api/auth/users/:id/professional-registry` | Leitura do CRMV por quem pode editar o cadastro do usuário. A gravação usa o cadastro existente de usuários. |

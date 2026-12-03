@@ -96,6 +96,7 @@ test("history and attachments require ownership and clinical data never enter th
       return { rows: [{ id: "record:" + EVENT, type: "CIRURGIA_REALIZADA", title: "Atendimento", occurred_at: "2026-12-01T10:00Z" }] };
     }
     if (sql.includes("FROM animal_tutors")) return { rows: [{ id: EVENT, tutor_name: "Tutora", cpf: "12345678900", active: true }] };
+    assert.ok(!sql.includes("WITH ORDINALITY AS medication"), "tutor history must not read clinical medications");
     return { rows: [] };
   });
   const req = { user: { ...staff, role: "tutor" }, query: { municipalityId: OTHER }, params: { id: SECOND, requestId: EVENT, attachmentId: "attachment-a" } };
@@ -104,9 +105,30 @@ test("history and attachments require ownership and clinical data never enter th
   assert.equal(res.value.tutor.cpf, undefined);
   assert.equal(res.value.tutor.cpfEnding, "00");
   assert.equal(res.value.history[0].clinical, undefined);
+  assert.deepEqual(res.value.medications, []);
   matchesOwner = false;
   await assert.rejects(animalHistory(req, res), { status: 404 });
   await assert.rejects(downloadHistoryDocument(req, res), { status: 404 });
+});
+
+test("staff history exposes medications from visits outside the visible timeline page", async (t) => {
+  const medication = { id: EVENT + ":1", name: "Medicamento de teste", dose: "Dose cadastrada", occurredAt: "2026-11-01T10:00:00Z" };
+  mockPool(t, async (sql, values) => {
+    if (sql.includes("FROM config") && sql.includes("WHERE key=$1")) {
+      return { rows: [{ value: permissionValue(values[0]) }] };
+    }
+    if (sql.includes("SELECT a.* FROM animals a WHERE")) return { rows: [{ id: ANIMAL }] };
+    if (sql.includes("WITH ORDINALITY AS medication")) {
+      assert.match(sql, /a\.animal_id=\$1 AND a\.municipality_id=\$2 AND a\.record_type=\$3/);
+      assert.deepEqual(values, [ANIMAL, CITY, AnimalRecordType.CLINICAL_VISIT]);
+      return { rows: [medication] };
+    }
+    return { rows: [] };
+  });
+  const res = response();
+  await animalHistory({ user: staff, query: { municipalityId: OTHER }, params: { id: ANIMAL } }, res);
+  assert.deepEqual(res.value.history, []);
+  assert.deepEqual(res.value.medications, [medication]);
 });
 
 test("records clinical authorship from the authenticated account and rejects missing CRMV", async (t) => {

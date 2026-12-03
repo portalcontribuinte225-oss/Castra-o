@@ -6,6 +6,7 @@ import type { AnyRecord } from "../../types";
 import { formatDateTime } from "../../utils";
 import { downloadAnimalHistoryPdf } from "../municipal-documents/animal-history-pdf";
 import { AnimalHistoryEvents, AnimalHistoryIdentity } from "../animal-services/animal-history-content";
+import { medicationDetails } from "../animal-services/animal-history";
 import type { AnimalHistoryDocument } from "../animal-services/animal-service-types";
 import { useAnimalHistory } from "../animal-services/use-animal-history";
 import { ClinicalVisitForm } from "./clinical-visit-form";
@@ -73,6 +74,15 @@ export function ClinicalRecordDetail({ animalId, municipalityId, municipality, p
         {record.procedures.map((procedure, index) => <p key={index}>
           {[procedure.name, procedure.status, procedure.protocol && "#" + procedure.protocol].filter(Boolean).join(" · ")}
         </p>)}
+        <h4>Medicamentos</h4>
+        {!record.medications?.length && <p>Nenhum medicamento registrado.</p>}
+        {record.medications?.map((medication) => <div key={medication.id}>
+          <strong>{medication.name}</strong>
+          <p>{[
+            ...medicationDetails(medication),
+            medication.occurredAt && formatDateTime(medication.occurredAt),
+          ].filter(Boolean).join(" · ")}</p>
+        </div>)}
         <h4>Receitas</h4>
         {!record.receipts.length && <p>Nenhuma receita emitida.</p>}
         {record.receipts.map((receipt, index) => <div key={index}>

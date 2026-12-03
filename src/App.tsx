@@ -47,6 +47,7 @@ import { ACCESS_REQUEST_SOURCE, getEmptyListMessage, isRequestFiltersEmpty } fro
 import type { RequestListFilters } from "./features/request-filters/request-filters";
 import { RequestFiltersDrawer } from "./features/request-filters/request-filters-drawer";
 import { RequestFiltersToolbar } from "./features/request-filters/request-filters-toolbar";
+import { ListItemCard, listItemCardsStyle } from "./components/list-item-card";
 import {
   buildRequestFilterResults,
   requestFiltersReducer,
@@ -1350,7 +1351,7 @@ function AdminDashboard({
         onClearDimension={requestFilterActions.clearDimension}
         onClearAll={requestFilterActions.clearAll}
       />
-      <div className="tw:grid tw:min-w-0 tw:gap-2.5">
+      <div className={listItemCardsStyle}>
         {activeRequests.length === 0 && (
           <Card className="tw:grid tw:min-h-[86px] tw:content-center tw:justify-items-start tw:gap-2 tw:px-5 tw:py-4">
             <strong className="tw:text-base tw:font-semibold tw:text-ui-ink">{emptyMessage.title}</strong>
@@ -1369,7 +1370,7 @@ function AdminDashboard({
           // Each municipality counts its own protocols: when the list mixes municipalities, the protocol says which one it is.
           const protocol = mixedMunicipalities && !isAccessRequest ? `#${request.protocol} · ${getMunicipalityLabel(request.municipalityId, municipalities)}` : `#${request.protocol}`;
           const fields = [
-            { label: "Protocolo", value: protocol },
+            { label: "Protocolo", value: protocol, emphasis: true },
             { label: "Tutor", value: displayText(request.tutor) },
             { label: "Animal", value: request.animals.map((animal) => displayText(animal.name)).join(", ") || "Animal não informado" },
             { label: "Tipo", value: isAccessRequest ? "Credenciamento" : requestTypeLabel(request) },
@@ -1377,24 +1378,13 @@ function AdminDashboard({
             { label: "Agenda", value: request.preferredSchedule || request.appointment || "-" },
           ];
           return (
-            <Card
-              as="button"
+            <ListItemCard
               key={request.id}
-              aria-label={`Abrir solicitação #${request.protocol}`}
-              onClick={openCard}
-              className="tw:grid tw:min-h-[76px] tw:min-w-0 tw:w-full tw:items-center tw:gap-3 tw:px-4 tw:py-3.5 tw:text-left tw:touch-manipulation tw:hover:border-ui-accent tw:hover:bg-card-page tw:focus-visible:outline-2 tw:focus-visible:outline-offset-2 tw:focus-visible:outline-ui-accent tw:min-[761px]:grid-cols-2 tw:min-[1101px]:items-start tw:min-[1101px]:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)_minmax(0,0.9fr)_minmax(0,0.85fr)_minmax(0,1fr)_minmax(0,0.75fr)_8rem]"
+              label={`Abrir solicitação #${request.protocol}`}
+              onOpen={openCard}
+              fields={fields}
+              desktopColumns="tw:min-[1101px]:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)_minmax(0,0.9fr)_minmax(0,0.85fr)_minmax(0,1fr)_minmax(0,0.75fr)_8rem]"
             >
-              {fields.map(({ label, value }) => (
-                <span key={label} className="tw:grid tw:min-w-0 tw:gap-1">
-                  <span className="tw:text-xs tw:font-medium tw:text-ui-muted">{label}</span>
-                  <span className={label === "Protocolo"
-                    ? "tw:wrap-anywhere tw:text-sm tw:font-semibold tw:text-ui-accent-strong"
-                    : "tw:wrap-anywhere tw:text-sm tw:text-ui-ink"}
-                  >
-                    {value}
-                  </span>
-                </span>
-              ))}
               <span className="tw:flex tw:min-w-0 tw:flex-col tw:items-start tw:gap-1.5 tw:min-[1101px]:items-end">
                 {([RequestStatus.COMPLETED, RequestStatus.CANCELLED, RequestStatus.REJECTED].includes(request.status)) ? (
                   <span className={`tc-result-badge tc-result-badge--${request.status === RequestStatus.COMPLETED ? "success" : "canceled"}`}>
@@ -1409,7 +1399,7 @@ function AdminDashboard({
                   </span>
                 )}
               </span>
-            </Card>
+            </ListItemCard>
           );
         })}
       </div>

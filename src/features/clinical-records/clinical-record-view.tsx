@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api, apiErrorMessage } from "../../api";
 import { Button } from "../../components/button";
 import { Card } from "../../components/card";
+import { ListItemCard, listItemCardsStyle } from "../../components/list-item-card";
 import { ConfigSelectField, EmptyState } from "../../components/ui";
 import type { AnyRecord } from "../../types";
 import type { ClinicalAnimalList } from "../animal-services/animal-service-types";
@@ -36,34 +37,37 @@ function ClinicalAnimalGrid({ query, municipalityId, onOpen }: {
 
   const current = result?.key === searchKey ? result : null;
   const next = current?.data?.nextCursor;
-  return <Card as="section" className="tw:grid tw:gap-3 tw:p-4" aria-busy={!current}>
+  return <section className="tw:grid tw:min-w-0 tw:gap-3.5" aria-busy={!current}>
     <div className="tw:max-w-xs">
       <ConfigSelectField label="Microchip" value={chipFilter} options={filters} onChange={setChipFilter} />
     </div>
     {!current && <p role="status">Carregando animais...</p>}
-    {current?.error && <div className="tw:grid tw:gap-2">
+    {current?.error && <Card className="tw:grid tw:justify-items-start tw:gap-2 tw:p-4">
       <p role="alert" className="form-error">{current.error}</p>
       <Button onClick={() => setAttempt((i) => i + 1)}>Tentar novamente</Button>
-    </div>}
-    {current?.data && !current.data.animals.length && <EmptyState title="Nenhum animal encontrado" text="Revise a busca ou o filtro de microchip." />}
-    {current?.data && current.data.animals.length > 0 && <div className="tw:overflow-x-auto">
-      <table className="tw:w-full tw:text-left">
-        <thead><tr>{["Animal", "Espécie", "Microchip", "Tutor atual", "CPF"].map((label) =>
-          <th key={label} scope="col" className="tw:border-b tw:p-2">{label}</th>)}</tr></thead>
-        <tbody>{current.data.animals.map((animal) => <tr key={animal.id} className="tw:border-b">
-          <td className="tw:p-2"><Button variant="outline" onClick={() => onOpen(animal.id)}>{animal.name || "Animal sem nome"}</Button></td>
-          <td className="tw:p-2">{animal.species || "—"}</td>
-          <td className="tw:p-2">{animal.confirmedMicrochip || (animal.declaredMicrochip ? animal.declaredMicrochip + " · Declarado" : "Sem microchip")}</td>
-          <td className="tw:p-2">{animal.tutorName || "Sem tutor informado"}</td>
-          <td className="tw:p-2">{animal.cpf || "—"}</td>
-        </tr>)}</tbody>
-      </table>
+    </Card>}
+    {current?.data && <div className={listItemCardsStyle}>
+      {!current.data.animals.length && <EmptyState title="Nenhum animal encontrado" text="Revise a busca ou o filtro de microchip." />}
+      {current.data.animals.map((animal) => {
+        const name = animal.name || "Animal sem nome";
+        const microchip = animal.confirmedMicrochip || (animal.declaredMicrochip ? animal.declaredMicrochip + " · Declarado" : "Sem microchip");
+        return <ListItemCard key={animal.id} label={`Abrir prontuário de ${name}`} onOpen={() => onOpen(animal.id)}
+          desktopColumns="tw:min-[1101px]:grid-cols-[minmax(0,1.1fr)_minmax(0,0.7fr)_minmax(0,1.1fr)_minmax(0,1.2fr)_minmax(0,0.9fr)]"
+          fields={[
+            { label: "Animal", value: name, emphasis: true },
+            { label: "Espécie", value: animal.species || "—" },
+            { label: "Microchip", value: microchip },
+            { label: "Tutor atual", value: animal.tutorName || "Sem tutor informado" },
+            { label: "CPF", value: animal.cpf || "—" },
+          ]}
+        />;
+      })}
     </div>}
     {(next || cursors.length > 1) && <nav className="tw:flex tw:gap-2" aria-label="Páginas de animais">
       <Button variant="outline" disabled={!current || cursors.length === 1} onClick={() => setPage({ key: filterKey, cursors: cursors.slice(0, -1) })}>Anterior</Button>
       <Button variant="outline" disabled={!next} onClick={() => { if (next) setPage({ key: filterKey, cursors: [...cursors, next] }); }}>Próxima</Button>
     </nav>}
-  </Card>;
+  </section>;
 }
 
 export function ClinicalRecordView({ globalSearch = "", selectedMunicipalityId = "", municipalities = [], currentUser }: {

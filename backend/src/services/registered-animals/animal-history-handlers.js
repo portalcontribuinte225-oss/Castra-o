@@ -2,7 +2,7 @@ import { pool } from "../../db/index.js";
 import { withAuthTransaction } from "../../repositories/auth-users.js";
 import { findOwnedAnimal } from "../../repositories/registered-animals.js";
 import { loadDocumentReviewSettings } from "../../repositories/request-settings.js";
-import { historyDocument, historyEntries, historyRequests, historyTutors, listMunicipalAnimals } from "../../repositories/animal-history.js";
+import { historyDocument, historyEntries, historyMedications, historyRequests, historyTutors, listMunicipalAnimals } from "../../repositories/animal-history.js";
 import { isInternalUser, pickMunicipalityId } from "../../tenant.js";
 import { clinicalRecordAccess } from "../config-permission.js";
 import { AuthAudience } from "../../../../shared/auth-contract.js";
@@ -84,14 +84,15 @@ export async function animalHistory(req, res) {
   }));
   res.set("Cache-Control", "no-store");
   if (before) return res.json({ history, nextCursor });
-  const [tutors, requests, settings] = await Promise.all([
+  const [tutors, requests, settings, medications] = await Promise.all([
     historyTutors(pool, scope), historyRequests(pool, scope), loadDocumentReviewSettings([audience.municipalityId]),
+    audience.internal ? historyMedications(pool, scope) : [],
   ]);
   const facts = animalRequestFacts(requests, id, req.user, new Date(), settings.get(audience.municipalityId)?.requestTypes);
   res.json({
     animal: animalView(row), tutor: tutorOf(tutors.find((tutor) => tutor.active)),
     formerTutors: audience.internal ? tutors.filter((tutor) => !tutor.active).map(tutorOf) : [],
-    ...facts, history, nextCursor, canWrite: Boolean(audience.canWrite),
+    ...facts, medications, history, nextCursor, canWrite: Boolean(audience.canWrite),
   });
 }
 

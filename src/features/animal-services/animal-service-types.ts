@@ -13,6 +13,7 @@ export interface AnimalSummary {
 }
 
 export type ClinicalMedication = { name: string; dose: string; route: string; interval: string; duration: string };
+export type RecordedClinicalMedication = ClinicalMedication & { id: string; occurredAt: string | null };
 export type ClinicalVaccine = { name: string; lot: string; manufacturer: string; nextDose: string };
 
 export interface ClinicalVisitInput {
@@ -86,6 +87,7 @@ export interface AnimalHistory extends AnimalHistoryPage {
   latestProcedure: AnimalProcedure | null;
   formerTutors: AnimalTutorSnapshot[];
   procedures: AnimalProcedure[];
+  medications?: RecordedClinicalMedication[];
   receipts: { number?: string; protocol?: string; issuedAt?: string; professionalName?: string; professionalRegistry?: string; text?: string; archived?: boolean }[];
   documents: AnimalHistoryDocument[];
   canWrite: boolean;
