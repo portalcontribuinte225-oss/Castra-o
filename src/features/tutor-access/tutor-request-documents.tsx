@@ -44,8 +44,8 @@ export function TutorRequestDocuments({ requestId, documents, canReplace, onRepl
   const reviewable = documents.filter((document) => document?.attachmentId
     && Object.prototype.hasOwnProperty.call(documentLabels, document.status));
   if (!reviewable.length) return null;
-  return <div className="prontuario-section">
-    <span className="prontuario-section-label">Documentos</span>
+  return <div className="request-details-section">
+    <span className="request-details-section-label">Documentos</span>
     {sent && <p className="form-success-msg" role="status">Documento enviado para análise.</p>}
     <ul className="tw:m-0 tw:grid tw:list-none tw:gap-2 tw:p-0">
       {reviewable.map((document) => <li key={document.attachmentId} className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2">

@@ -19,6 +19,7 @@ export interface SessionUser extends Partial<Omit<TutorDetails, "name">> {
   municipalityId?: string;
   municipalityName?: string;
   municipalityState?: string;
+  professionalRegistry?: string;
   cpf?: string;
   mustChangePassword: boolean;
   profileComplete?: boolean;

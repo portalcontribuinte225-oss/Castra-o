@@ -64,7 +64,11 @@ export async function handleProcedureAction(req, res) {
   if (!isInternalUser(req.user)) return res.status(403).json({ error: "Operação restrita à equipe de atendimento." });
   if (!isUuid(req.params.id)) return res.status(400).json({ error: "Identificador do processo inválido." });
   let input;
-  try { input = parseProcedureActionInput(req.body); } catch (err) { return res.status(400).json({ error: err.message }); }
+  try {
+    input = parseProcedureActionInput(req.body, { name: req.authUser?.name, registry: req.authUser?.professional_registry });
+  } catch (err) {
+    return res.status(400).json({ error: err.message });
+  }
   let client;
   let committed = false;
   let saved;

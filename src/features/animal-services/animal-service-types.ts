@@ -12,41 +12,88 @@ export interface AnimalSummary {
   status?: string;
 }
 
-export interface AnimalHistoryRegistration {
-  municipality?: string;
-  schedule_municipality?: string;
-  schedule_date?: string;
+export type ClinicalMedication = { name: string; dose: string; route: string; interval: string; duration: string };
+export type ClinicalVaccine = { name: string; lot: string; manufacturer: string; nextDose: string };
+
+export interface ClinicalVisitInput {
+  weight: string;
+  anamnesis: string;
+  exam: string;
+  anesthesia: string;
+  medications: ClinicalMedication[];
+  vaccines: ClinicalVaccine[];
+}
+
+export interface ClinicalVisit extends Omit<ClinicalVisitInput, "weight"> {
+  weightKg: number | null;
+  professionalName: string;
+  professionalRegistry: string;
 }
 
 export interface AnimalHistoryItem {
-  source?: string;
+  id: string;
   type?: string;
   title?: string;
   status?: string;
   notes?: string;
   protocol?: string;
   request_id?: string;
-  id?: string;
+  adoption_id?: string;
   occurred_at?: string;
-  data?: { registration?: AnimalHistoryRegistration };
+  author?: string;
+  clinical?: ClinicalVisit;
 }
 
 export interface AnimalTutorSnapshot {
-  tutor_name?: string;
+  id: string;
   name?: string;
-  cpf?: string;
+  cpfEnding?: string;
   phone?: string;
-  tutor_email?: string;
+  email?: string;
   address?: string;
   neighborhood?: string;
   city?: string;
   state?: string;
+  active?: boolean;
+  startedAt?: string;
+  endedAt?: string;
 }
 
-export interface AnimalRecord {
+export interface AnimalProcedure {
+  name: string;
+  status: string;
+  protocol?: string;
+  at?: string;
+  schedule?: { date: string; slotTime?: string; locationName?: string };
+}
+
+export interface AnimalHistoryDocument {
+  id: string;
+  requestId: string;
+  protocol?: string;
+  name: string;
+}
+
+export interface AnimalHistoryPage {
+  history: AnimalHistoryItem[];
+  nextCursor: string | null;
+}
+
+export interface AnimalHistory extends AnimalHistoryPage {
   animal: AnimalSummary;
   tutor: AnimalTutorSnapshot | null;
-  history: AnimalHistoryItem[];
+  nextSchedule: AnimalProcedure | null;
+  latestProcedure: AnimalProcedure | null;
+  formerTutors: AnimalTutorSnapshot[];
+  procedures: AnimalProcedure[];
+  receipts: { number?: string; protocol?: string; issuedAt?: string; professionalName?: string; professionalRegistry?: string; text?: string; archived?: boolean }[];
+  documents: AnimalHistoryDocument[];
+  canWrite: boolean;
+}
+
+export interface ClinicalAnimalList {
+  animals: (AnimalSummary & { tutorName: string; cpf: string })[];
+  nextCursor: string | null;
 }
 
 export interface AnimalDeathPayload {

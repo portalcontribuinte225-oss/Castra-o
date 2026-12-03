@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { RequestKind } from "../../../shared/request-contract.js";
 import { animalAgeLabel, animalWeightLabel, documentCpf } from "./document-fields";
 import { stateHeading } from "./brazilian-states";
-import { createAnimalRecordPdf } from "./animal-record-pdf";
+import { createAnimalHistoryPdf } from "./animal-history-pdf";
 import { documentFileName, municipalDocumentStamp } from "./municipal-pdf";
 import { dataUrlBytes, pdfPagesText } from "./municipal-pdf-test-text";
 import { createRequestDocumentPdf } from "./request-document-pdf";
@@ -36,18 +36,37 @@ describe("the documents the municipality issues for each request", () => {
 describe("the record of an animal", () => {
   it("shows the animal, its tutor and its history under the municipal header", async () => {
     const history = {
-      animal: { name: "Mel", species: "Felina", sex: "Fêmea", microchip: "900100000000002", status: "ativo" },
-      tutor: { tutor_name: "Tutora Exemplo", cpf: "01234567890", phone: "48999990000" },
-      history: [{ type: "CIRURGIA_REALIZADA", protocol: "000002/2026", status: "REALIZADA", occurred_at: "2026-11-10T12:00:00Z", notes: "Sem intercorrências" }],
+      animal: { id: "animal-a", name: "Mel", species: "Felina", sex: "Fêmea", microchip: "900100000000002", status: "ativo" },
+      tutor: { id: "tutor-a", name: "Tutora Exemplo", cpfEnding: "90", phone: "48999990000" },
+      formerTutors: [], receipts: [], procedures: [], documents: [], canWrite: false, latestProcedure: null, nextSchedule: null, nextCursor: null,
+      history: [{ id: "event-1", type: "CIRURGIA_REALIZADA", protocol: "000002/2026", status: "REALIZADA", occurred_at: "2026-11-10T12:00:00Z", notes: "Sem intercorrências" }],
     };
-    const { dataUrl, fileName } = await createAnimalRecordPdf({ history, municipality });
-    expect(fileName).toBe("Prontuário Mel 900100000000002.pdf");
+    const { dataUrl, fileName } = await createAnimalHistoryPdf({ record: history, municipality });
+    expect(fileName).toBe("Histórico Mel 900100000000002.pdf");
     const [page] = await pagesOf(dataUrlBytes(dataUrl));
-    for (const line of ["PREFEITURA MUNICIPAL DE MUNICÍPIO EXEMPLO", "ANIMAL\nMel", "MICROCHIP\n900100000000002", "PRONTUÁRIO DO ANIMAL", "TUTOR ATUAL",
+    for (const line of ["PREFEITURA MUNICIPAL DE MUNICÍPIO EXEMPLO", "ANIMAL\nMel", "MICROCHIP\n900100000000002", "HISTÓRICO DO ANIMAL", "TUTOR ATUAL",
       "NOME\nTutora Exemplo", "HISTÓRICO DO ANIMAL", "10/11/2026 · Cirurgia realizada", "Protocolo: 000002/2026", "Sem intercorrências"]) {
       expect(page).toContain(line);
     }
     expect(page).not.toContain("Histórico parcial");
+  });
+
+  it("prints the saved professional and the clinical fields in the clinical PDF", async () => {
+    const record = {
+      animal: { id: "animal-a", name: "Mel" }, tutor: null, nextCursor: null, formerTutors: [],
+      documents: [], procedures: [], receipts: [], canWrite: true, latestProcedure: null, nextSchedule: null,
+      history: [{
+        id: "event-1", occurred_at: "2026-12-02T10:00:00Z", title: "Atendimento clínico",
+        clinical: { professionalName: "Ana Silva", professionalRegistry: "CRMV-SC 123", weightKg: 9.8,
+          anamnesis: "", exam: "Exame registrado", anesthesia: "", medications: [], vaccines: [] },
+      }],
+    };
+    const { dataUrl, fileName } = await createAnimalHistoryPdf({ record, municipality, clinical: true });
+    const text = (await pagesOf(dataUrlBytes(dataUrl))).join("\n");
+    expect(fileName).toContain("Prontuário Mel");
+    expect(text).toContain("PRONTUÁRIO DO ANIMAL");
+    expect(text).toContain("CRMV-SC 123");
+    expect(text).toContain("Peso: 9,8 kg");
   });
 });
 

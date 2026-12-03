@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Download, FileText } from "lucide-react";
+import { Download } from "lucide-react";
 import { Button } from "../../components/button";
 import { Card } from "../../components/card";
 import { EmptyState } from "../../components/ui";
@@ -22,13 +22,6 @@ import { buildReportPrintHtml } from "./report-print";
 
 const REPORT_PAGE_SIZE = 50;
 
-function detectSearchType(search: string): "microchip" | "cpf" | null {
-  const digits = search.replace(/\D/g, "");
-  if (digits.length === 11) return "cpf";
-  if (digits.length >= 13 && digits.length <= 15) return "microchip";
-  return null;
-}
-
 export function ReportsView({
   requests = [],
   teams = initialTeams,
@@ -36,14 +29,10 @@ export function ReportsView({
   scheduleRules = [],
   neighborhoods = [],
   globalSearch = "",
-  onConsultAnimal,
-  onGenerateProntuario,
 }: AnyRecord) {
   const [applied, setApplied] = useState<ReportQuery | null>(null);
   const [draft, setDraft] = useState<ReportQuery | null>(null);
   const [page, setPage] = useState(1);
-  const [prmLoading, setPrmLoading] = useState(false);
-  const [prmError, setPrmError] = useState("");
 
   const today = formatScheduleDate(new Date());
   const search = globalSearch.trim();
@@ -68,12 +57,10 @@ export function ReportsView({
   const currentPage = Math.min(page, pageCount);
   const firstIndex = (currentPage - 1) * REPORT_PAGE_SIZE;
   const pageRows = report.rows.slice(firstIndex, firstIndex + REPORT_PAGE_SIZE);
-  const searchType = detectSearchType(search);
 
   function apply(query: ReportQuery) {
     setApplied({ ...query, today });
     setPage(1);
-    setPrmError("");
   }
 
   function editDraft(action: RequestFiltersAction) {
@@ -85,21 +72,6 @@ export function ReportsView({
     printHtmlViaIframe(buildReportPrintHtml(report, activeQuery, filters, new Date()));
   }
 
-  async function handleProntuario() {
-    if (!searchType || prmLoading) return;
-    const query = searchType === "cpf" ? { cpf: search.replace(/\D/g, "") } : { microchip: search };
-    setPrmLoading(true);
-    setPrmError("");
-    try {
-      const result = await onConsultAnimal(query);
-      await onGenerateProntuario(result);
-    } catch {
-      setPrmError("Animal não encontrado. Verifique o microchip ou CPF informado.");
-    } finally {
-      setPrmLoading(false);
-    }
-  }
-
   return (
     <section className="tw:grid tw:min-w-0 tw:gap-4">
       <Card className="tw:grid tw:min-w-0 tw:gap-3 tw:p-4">
@@ -108,16 +80,6 @@ export function ReportsView({
             <Button variant="outline" onClick={exportPdf} disabled={!applied} title={applied ? "Exportar relatório operacional" : "Ative os filtros primeiro"}>
               <Download size={15} aria-hidden="true" />
               Exportar
-            </Button>
-            <Button
-              variant="outline"
-              onClick={handleProntuario}
-              disabled={!searchType || prmLoading}
-              aria-busy={prmLoading}
-              title={searchType ? "Gerar prontuário completo do animal" : "Informe um microchip ou CPF na busca para gerar o prontuário"}
-            >
-              <FileText size={15} aria-hidden="true" />
-              {prmLoading ? "Gerando..." : "Prontuário"}
             </Button>
           </div>
           <RequestFiltersToolbar
@@ -136,12 +98,8 @@ export function ReportsView({
             onClearAll={() => {
               setApplied(null);
               setPage(1);
-              setPrmError("");
             }}
           />
-        )}
-        {prmError && (
-          <p className="tw:m-0 tw:rounded-[var(--ui-radius-md)] tw:border tw:border-solid tw:border-ui-danger tw:bg-ui-danger-soft tw:px-3 tw:py-2 tw:text-sm tw:text-ui-danger" role="alert">{prmError}</p>
         )}
       </Card>
       <section className="tw:grid tw:min-w-0 tw:gap-4" aria-label="Resumo e resultados da busca">

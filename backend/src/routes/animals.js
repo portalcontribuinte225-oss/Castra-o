@@ -12,9 +12,15 @@ import { insertRequestCreatedNotification } from "../repositories/staff-notifica
 import { nextDocumentNumber } from "../repositories/document-numbers.js";
 import { DocumentSequence } from "../../../shared/document-number-contract.js";
 import { RequestTag } from "../../../shared/request-contract.js";
+import { animalHistory, downloadHistoryDocument, recordClinicalVisit, searchClinicalAnimals } from "../services/registered-animals/animal-history-handlers.js";
+import { AnimalRecordType } from "../../../shared/animal-history-contract.js";
 
 const router = Router();
 router.get("/mine", auth, animalEndpoint(mine));
+router.post("/search", auth, animalEndpoint(searchClinicalAnimals));
+router.get("/:id/history", auth, animalEndpoint(animalHistory));
+router.get("/:id/history/documents/:requestId/:attachmentId", auth, animalEndpoint(downloadHistoryDocument));
+router.post("/:id/clinical-visits", auth, animalEndpoint(recordClinicalVisit));
 router.post("/from-request", auth, animalEndpoint(fromRequest));
 router.get("/:id/request-context", auth, animalEndpoint(requestContext));
 router.get("/:id/documents/:sourceRequestId/:attachmentId", auth, animalEndpoint(documentContent));
@@ -98,16 +104,9 @@ async function isUserAuthorizedForAnimal(client, user, animal, municipalityId) {
 async function fetchActiveTutor(client, animalId, req) {
   const owner = isInternalUser(req.user) ? { sql: "", values: [] } : { sql: " AND at.user_id = $3", values: [req.user.id] };
   const { rows } = await client.query(
-    `SELECT at.*
-     FROM animal_tutors at
-     WHERE at.animal_id = $1 AND at.active = TRUE${owner.sql}
-       AND (EXISTS (SELECT 1 FROM animal_records ar JOIN requests r ON r.id = ar.request_id
-         WHERE ar.animal_id = $1 AND ar.municipality_id = $2
-           AND regexp_replace(COALESCE(r.cpf, ''), '\\D', '', 'g') = regexp_replace(COALESCE(at.cpf, ''), '\\D', '', 'g'))
-       OR EXISTS (SELECT 1 FROM animal_records scoped WHERE scoped.animal_id=at.animal_id
-         AND scoped.municipality_id=$2 AND scoped.data->>'tutorRelationshipId'=at.id::text))
-     ORDER BY at.started_at DESC, at.created_at DESC
-     LIMIT 1`,
+    `SELECT at.* FROM animal_tutors at
+     WHERE at.animal_id=$1 AND at.municipality_id=$2 AND at.active=TRUE${owner.sql}
+     ORDER BY at.started_at DESC NULLS LAST,at.created_at DESC NULLS LAST,at.id DESC LIMIT 1`,
     [animalId, pickMunicipalityId(req), ...owner.values],
   );
   return rows[0] || null;
@@ -118,10 +117,10 @@ async function buildAnimalHistory(client, animal, req) {
   const { rows: records } = await client.query(
     `SELECT id, request_id, record_type, title, notes, data, occurred_at, created_at
      FROM animal_records ar
-     WHERE animal_id = $1 AND municipality_id = $2
+     WHERE animal_id = $1 AND municipality_id = $2 AND record_type <> $${3 + recordOwner.values.length}
        ${recordOwner.sql ? `AND EXISTS (SELECT 1 FROM requests r WHERE r.id = ar.request_id${recordOwner.sql})` : ""}
      ORDER BY occurred_at DESC, created_at DESC`,
-    [animal.id, pickMunicipalityId(req), ...recordOwner.values],
+    [animal.id, pickMunicipalityId(req), ...recordOwner.values, AnimalRecordType.CLINICAL_VISIT],
   );
 
   const requestOwner = requestOwnerScope(req, "r", 4);

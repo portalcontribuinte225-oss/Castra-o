@@ -4,7 +4,7 @@ import { login, me, changePassword } from "../services/auth/session-handlers.js"
 import { recoveryOptions, forgotPassword, resetPassword } from "../services/auth/recovery-handlers.js";
 import { profile, updateProfile, requestContactChallenge, confirmContactChallenge } from "../services/auth/profile-handlers.js";
 import { getRequestTutor, updateRequestTutor } from "../services/auth/tutor-data-handlers.js";
-import { upsertInternalUser } from "../services/auth/internal-user-handlers.js";
+import { internalUserRegistry, upsertInternalUser } from "../services/auth/internal-user-handlers.js";
 
 const router = Router();
 const endpoint = (handler) => (req, res, next) => Promise.resolve(handler(req, res)).catch(next);
@@ -15,6 +15,7 @@ router.post("/forgot-password", endpoint(forgotPassword));
 router.post("/recovery-options", endpoint(recoveryOptions));
 router.post("/reset-password", endpoint(resetPassword));
 router.put("/users", auth, endpoint(upsertInternalUser));
+router.get("/users/:id/professional-registry", auth, endpoint(internalUserRegistry));
 router.get("/tutor/profile", auth, endpoint(profile));
 router.patch("/tutor/profile", auth, endpoint(updateProfile));
 router.post("/tutor/contact-challenges", auth, endpoint(requestContactChallenge));

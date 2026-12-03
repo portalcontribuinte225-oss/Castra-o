@@ -53,6 +53,7 @@ interface ProcessModalProps {
   municipalities?: AnyRecord[];
   currentUserId?: string;
   currentUserName?: string;
+  currentProfessionalRegistry?: string;
   returnFocus?: HTMLElement | null;
   onClose: () => void;
   onTutorSaved?: (request: AnyRecord) => void | Promise<void>;
@@ -96,7 +97,7 @@ function AppointmentSummary({ requested, current, status, tone }: { requested: A
 }
 
 export function ProcessModal({ request, readOnly = true, neighborhoods = [], requestTypes = [], documentTypes = [], sectors = [], users = [], municipalities = [],
-  currentUserId = "", currentUserName = "", returnFocus, onClose, onTutorSaved, onAssign, onRejectProcess, onConfirmSpecial,
+  currentUserId = "", currentUserName = "", currentProfessionalRegistry = "", returnFocus, onClose, onTutorSaved, onAssign, onRejectProcess, onConfirmSpecial,
   onProcedureAction, onUpdateDocuments }: ProcessModalProps) {
   const workflow = request.workflow_data || request.workflowData || {};
   const municipality = municipalities.find((item) => item.id === request.municipalityId) || null;
@@ -330,7 +331,7 @@ export function ProcessModal({ request, readOnly = true, neighborhoods = [], req
         onClose={closeDialog} onConfirm={(reason) => act({ action: ProcedureAction.REMOVE, data: { target: dialog.target, reason } }, "Procedimento removido")} />}
       {dialog?.kind === DialogKind.FINISH && <FinishAttendanceDialog animals={animals} marked={marked} title={anyDone ? POSITIVE_CLOSURE : CLOSED_WITHOUT_ATTENDANCE}
         busy={pending} onClose={closeDialog} onConfirm={() => act({ action: ProcedureAction.CLOSE, data: batch }, "Atendimento encerrado")} />}
-      {dialog?.kind === DialogKind.PRESCRIPTION && <PrescriptionDialog request={request} animals={animals} municipality={municipality} defaultProfessionalName={currentUserName}
+      {dialog?.kind === DialogKind.PRESCRIPTION && <PrescriptionDialog request={request} animals={animals} municipality={municipality} defaultProfessionalName={currentUserName} defaultProfessionalRegistry={currentProfessionalRegistry}
         readOnly={!editable} busy={pending} onClose={closeDialog}
         onSave={(prescriptions) => act({ action: ProcedureAction.PRESCRIPTION, data: { prescriptions } }, "Receitas atualizadas")} />}
       {dialog?.kind === DialogKind.SPECIAL_REJECT && <RejectDialog title="Indeferir solicitação" subject="" busy={pending} onClose={closeDialog}

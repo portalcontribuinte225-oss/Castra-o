@@ -6,11 +6,12 @@ import { auth, optionalAuth, requireRole } from "../middleware/auth.js";
 import { findAdoption } from "../repositories/adoptions.js";
 import { isUuid } from "../repositories/request-tracking.js";
 import { normalizeCpf, isValidCpf, isValidPhone } from "../utils.js";
-import { isGlobalUser, pickMunicipalityId, requireMunicipality } from "../tenant.js";
+import { isGlobalUser, isInternalUser, pickMunicipalityId, requireMunicipality } from "../tenant.js";
 import { addAdoptionInterest, listAdoptionInterests, removeAdoptionInterest } from "../services/adoption-interests.js";
 import { ADOPTION_OPERATOR_ROLES, canManageAdoptions, publicAdoption } from "../services/adoption-public-view.js";
-import { MAX_ADOPTION_PHOTO_BYTES } from "../../../shared/adoption-contract.js";
-import { addressWithNumber } from "../../../shared/tutor-address.js";
+import { AdoptionStatus, MAX_ADOPTION_PHOTO_BYTES } from "../../../shared/adoption-contract.js";
+import { completeAdoptionAnimal, registerAdoptionAnimal, updateAdoptionAnimalProfile } from "../services/registered-animals/adoption-animal.js";
+import { withAuthTransaction } from "../repositories/auth-users.js";
 
 const router = Router();
 const requireAdoptionOperator = requireRole(...ADOPTION_OPERATOR_ROLES);
@@ -72,87 +73,6 @@ function normalizeTutorPayload(value = {}) {
   };
 }
 
-async function ensureAdoptedAnimal(client, adoption, microchip, tutor, notes, adoptedAt, userId) {
-  const normalizedMicrochip = normalizeChip(microchip);
-  if (!normalizedMicrochip) return null;
-  if (normalizedMicrochip.length < 4 || normalizedMicrochip.length > 32) {
-    const error = new Error("Microchip deve ter entre 4 e 32 caracteres.");
-    error.status = 400;
-    throw error;
-  }
-
-  const { rows } = await client.query(
-    `INSERT INTO animals (microchip, name, species, sex, metadata)
-     VALUES ($1, $2, $3, $4, $5::jsonb)
-     ON CONFLICT (microchip)
-     DO UPDATE SET
-       name = COALESCE(NULLIF(animals.name, ''), EXCLUDED.name),
-       species = COALESCE(NULLIF(animals.species, ''), EXCLUDED.species),
-       sex = COALESCE(NULLIF(animals.sex, ''), EXCLUDED.sex),
-       metadata = COALESCE(animals.metadata, '{}'::jsonb) || EXCLUDED.metadata,
-       updated_at = NOW()
-     RETURNING *`,
-    [
-      normalizedMicrochip,
-      adoption.animal_name || "",
-      adoption.species || "",
-      adoption.sex || "",
-      JSON.stringify({ source: "adoption", adoption_id: adoption.id }),
-    ],
-  );
-  const animal = rows[0];
-
-  await client.query("UPDATE animal_tutors SET active = FALSE, ended_at = NOW() WHERE animal_id = $1 AND active = TRUE", [animal.id]);
-  await client.query(
-    `INSERT INTO animal_tutors (
-      animal_id, tutor_name, tutor_email, cpf, phone, address,
-      neighborhood, city, state, cep, active, started_at
-    )
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, TRUE, COALESCE($11, NOW()))`,
-    [
-      animal.id,
-      tutor.tutor || null,
-      tutor.email || null,
-      tutor.cpf || null,
-      tutor.phone || null,
-      addressWithNumber(tutor.address, tutor.number) || null,
-      tutor.neighborhood || null,
-      tutor.city || null,
-      tutor.state || null,
-      tutor.cep || null,
-      adoptedAt || null,
-    ],
-  );
-
-  await client.query(
-    `INSERT INTO animal_records (animal_id, municipality_id, record_type, title, notes, data, occurred_at, created_by)
-     SELECT $1, $2, 'ADOCAO', $3, $4, $5::jsonb, COALESCE($6, NOW()), $7
-     WHERE NOT EXISTS (
-       SELECT 1 FROM animal_records
-       WHERE animal_id = $1
-         AND record_type = 'ADOCAO'
-         AND data->>'adoption_id' = $8
-     )`,
-    [
-      animal.id,
-      adoption.municipality_id || null,
-      `Adoção confirmada — ${adoption.animal_name || animal.microchip}`,
-      notes || null,
-      JSON.stringify({
-        adoption_id: adoption.id,
-        animal_name: adoption.animal_name,
-        microchip: normalizedMicrochip,
-        tutor,
-      }),
-      adoptedAt || null,
-      userId || null,
-      adoption.id,
-    ],
-  );
-
-  return animal;
-}
-
 router.get("/", optionalAuth, async (req, res) => {
   try {
     const municipalityId = pickMunicipalityId(req);
@@ -180,6 +100,9 @@ router.post("/", auth, requireAdoptionOperator, async (req, res) => {
   const { animal_name, species, sex, age, description, health, photo_url, photos, main_photo_index } = req.body;
   const municipalityId = requireMunicipality(req, res);
   if (!municipalityId) return;
+  if (req.body.animal_id && !isInternalUser(req.user)) {
+    return res.status(403).json({ error: "A vinculação de um animal já cadastrado é restrita à equipe." });
+  }
   try {
     const safePhotos = Array.isArray(photos) ? photos.filter(Boolean) : [];
     const photosValidation = validatePhotos(safePhotos);
@@ -187,16 +110,19 @@ router.post("/", auth, requireAdoptionOperator, async (req, res) => {
 
     const safeMainPhotoIndex = Number.isInteger(main_photo_index) ? main_photo_index : 0;
     const selectedPhoto = safePhotos[safeMainPhotoIndex] || safePhotos[0] || photo_url || "";
-    const { rows } = await pool.query(
-      `INSERT INTO adoptions (animal_name, species, sex, age, description, health, photo_url, photos, main_photo_index, municipality_id, created_by)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
-       RETURNING *`,
-      [animal_name, species, sex, age, description, JSON.stringify(health || []), selectedPhoto, JSON.stringify(safePhotos), safeMainPhotoIndex, municipalityId, req.user.id],
-    );
-    const adoption = await findAdoption({ adoptionId: rows[0].id, municipalityId });
-    res.status(201).json(adoption ?? rows[0]);
+    const adoption = await withAuthTransaction(async (client) => {
+      const { rows } = await client.query(
+        `INSERT INTO adoptions (animal_name, species, sex, age, description, health, photo_url, photos, main_photo_index, municipality_id, created_by)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
+        [animal_name, species, sex, age, description, JSON.stringify(health || []), selectedPhoto, JSON.stringify(safePhotos), safeMainPhotoIndex, municipalityId, req.user.id],
+      );
+      const animal = await registerAdoptionAnimal(client, { adoption: rows[0], existingAnimalId: req.body.animal_id, userId: req.user.id });
+      await client.query("UPDATE adoptions SET animal_id=$1 WHERE id=$2 AND municipality_id=$3", [animal.id, rows[0].id, municipalityId]);
+      return (await findAdoption({ adoptionId: rows[0].id, municipalityId }, client)) ?? { ...rows[0], animal_id: animal.id };
+    });
+    res.status(201).json(adoption);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(err.status || 500).json({ error: err.status ? err.message : "Não foi possível cadastrar o animal para adoção." });
   }
 });
 
@@ -270,7 +196,7 @@ router.patch("/:id", auth, requireAdoptionOperator, async (req, res) => {
   try {
     await client.query("BEGIN");
     const { rows: existingRows } = await client.query(
-      `SELECT * FROM adoptions WHERE id=$1${isGlobalUser(req.user) ? "" : " AND municipality_id = $2"}`,
+      `SELECT * FROM adoptions WHERE id=$1${isGlobalUser(req.user) ? "" : " AND municipality_id = $2"} FOR UPDATE`,
       isGlobalUser(req.user) ? [req.params.id] : [req.params.id, req.user.municipalityId],
     );
     if (!existingRows[0]) {
@@ -280,7 +206,8 @@ router.patch("/:id", auth, requireAdoptionOperator, async (req, res) => {
 
     const fields = [...entries];
     const microchip = normalizeChip(firstNonEmptyValue(req.body.animal_microchip, existingRows[0].animal_microchip));
-    const isAdoptionConfirm = req.body.status === "adotado" || (existingRows[0].status !== "adotado" && entries.some(([key]) => key === "adopted_at"));
+    const wasAdopted = existingRows[0].status === AdoptionStatus.ADOPTED;
+    const isAdoptionConfirm = req.body.status === AdoptionStatus.ADOPTED || (!wasAdopted && entries.some(([key]) => key === "adopted_at"));
 
     if (isAdoptionConfirm && !microchip) {
       await client.query("ROLLBACK");
@@ -292,11 +219,8 @@ router.patch("/:id", auth, requireAdoptionOperator, async (req, res) => {
       const tutor = normalizeTutorPayload(firstNonEmptyValue(req.body.adoption_tutor, existingRows[0].adoption_tutor, {}));
       const notes = firstNonEmptyValue(req.body.adoption_notes, existingRows[0].adoption_notes, "");
       const adoptionSnapshot = { ...existingRows[0], ...Object.fromEntries(entries) };
-      const animal = await ensureAdoptedAnimal(client, adoptionSnapshot, microchip, tutor, notes, adoptedAt, req.user.id);
-      if (animal) {
-        fields.push(["animal_id", animal.id]);
-        if (!fields.some(([key]) => key === "animal_microchip")) fields.push(["animal_microchip", animal.microchip]);
-      }
+      const animal = await completeAdoptionAnimal(client, { adoption: adoptionSnapshot, microchip, tutor, notes, adoptedAt, userId: req.user.id, wasAdopted });
+      if (!fields.some(([key]) => key === "animal_microchip")) fields.push(["animal_microchip", animal.microchip]);
     }
 
     const set = fields.map(([k], i) => `${k}=$${i + 1}`).join(", ");
@@ -307,6 +231,9 @@ router.patch("/:id", auth, requireAdoptionOperator, async (req, res) => {
       `UPDATE adoptions SET ${set} WHERE id=$${fields.length + 1}${scope} RETURNING *`,
       scopedVals,
     );
+    if (entries.some(([key]) => ["animal_name", "species", "sex", "age"].includes(key))) {
+      await updateAdoptionAnimalProfile(client, rows[0]);
+    }
     const adoption = await findAdoption({ adoptionId: rows[0].id, municipalityId: rows[0].municipality_id ?? undefined }, client);
     await client.query("COMMIT");
     res.json(adoption ?? rows[0]);

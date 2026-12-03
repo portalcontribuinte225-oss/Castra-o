@@ -21,7 +21,7 @@ const MUNICIPALITY_ID = "11111111-1111-4111-8111-111111111111";
 const OTHER_MUNICIPALITY_ID = "22222222-2222-4222-8222-222222222222";
 const REQUEST_ID = "33333333-3333-4333-8333-333333333333";
 const DAY_ID = "77777777-7777-4777-8777-777777777777";
-const STAFF = { id: "44444444-4444-4444-8444-444444444444", role: "admin_municipal", municipalityId: MUNICIPALITY_ID };
+const STAFF = { id: "44444444-4444-4444-8444-444444444444", role: "admin_municipal", municipalityId: MUNICIPALITY_ID, name: "Veterinária", professionalRegistry: "CRMV 1234" };
 const TUTOR = { id: "55555555-5555-4555-8555-555555555555", role: "tutor", municipalityId: MUNICIPALITY_ID };
 const FUTURE_DATE = `01/01/${new Date().getFullYear() + 1}`;
 const LATER_DATE = `02/01/${new Date().getFullYear() + 1}`;
@@ -485,12 +485,14 @@ test("a process without a municipality requires a municipal link before a global
 test("unified recipes support general prescriptions, archive revisions and block repeated issuance", async (t) => {
   const { call, row } = await fixture(t, twoAnimalRequest({ status: "AGENDADA" }));
   const draft = { animalIndex: 1, requestTypeId: "", text: "Repouso conforme orientação.",
-    professionalName: "Veterinária", professionalRegistry: "CRMV 1234" };
+    professionalName: "Outro profissional", professionalRegistry: "CRMV 5678" };
   const save = (values) => call({ action: ProcedureAction.PRESCRIPTION, data: { prescriptions: [values] } });
   const issued = await save(draft);
   assert.equal(issued.status, 200);
   assert.equal(issued.body.animals[1].prescriptions[0].number, `000001/${documentNumberYear()}`);
   assert.equal(issued.body.animals[1].prescriptions[0].requestTypeId, "");
+  assert.equal(issued.body.animals[1].prescriptions[0].professionalName, STAFF.name);
+  assert.equal(issued.body.animals[1].prescriptions[0].professionalRegistry, STAFF.professionalRegistry);
   assert.equal((await save(draft)).status, 409);
   assert.equal((await save({ ...draft, text: "Revisão do repouso", requestTypeId: "castration" })).status, 200);
   assert.deepEqual(row().animals[1].prescriptions.map(({ number, archived, requestTypeId }) => [number, Boolean(archived), requestTypeId]), [

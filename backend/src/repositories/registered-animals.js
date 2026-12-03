@@ -26,9 +26,9 @@ export async function insertCanonicalAnimal(client, { data, request, index, tuto
     normalized.breedDescription || null, normalized.coat || null, normalized.birthDate || null, JSON.stringify(metadata)]);
   const animal = rows[0];
   if (tutorId) await client.query(`INSERT INTO animal_tutors
-    (animal_id,user_id,tutor_name,tutor_email,cpf,phone,address,neighborhood,city,state,cep)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, [animal.id, tutorId, request.tutor_name, request.tutor_email,
-    request.cpf, request.phone, request.address, request.neighborhood, request.city, request.state, request.cep]);
+    (animal_id,user_id,tutor_name,tutor_email,cpf,phone,address,neighborhood,city,state,cep,municipality_id)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`, [animal.id, tutorId, request.tutor_name, request.tutor_email,
+    request.cpf, request.phone, request.address, request.neighborhood, request.city, request.state, request.cep, request.municipality_id]);
   return animal;
 }
 

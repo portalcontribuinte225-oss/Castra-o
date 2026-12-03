@@ -4,7 +4,7 @@ import { issueSession } from "../../src/services/auth/auth-session.js";
 export function sessionUser(claims = {}) {
   const municipalityId = claims.municipalityId ?? claims.municipality_id ?? null;
   return {
-    id: claims.id || "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", name: "Test User",
+    id: claims.id || "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", name: claims.name || "Test User", professional_registry: claims.professionalRegistry || null,
     email: claims.role === "tutor" ? null : "staff@example.test", password: "test-only-credential-fingerprint",
     role: claims.role, municipality_id: municipalityId, municipality_active: true,
     active: true, must_change_password: false, session_version: 0,

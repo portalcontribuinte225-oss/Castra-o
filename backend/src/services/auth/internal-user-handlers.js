@@ -34,6 +34,11 @@ export async function upsertInternalUser(req, res) {
   const editing = Object.hasOwn(req.body ?? {}, "id");
   const userId = req.body?.id;
   if (editing && !isUuid(userId)) throw authError(404, "Usuário não encontrado para edição.");
+  const rawRegistry = req.body?.professionalRegistry;
+  if (rawRegistry !== undefined && (typeof rawRegistry !== "string" || rawRegistry.trim().length > 40
+    || (rawRegistry.trim() && !/^(?:CRMV(?:[- ]+[A-Z]{2})?\s+)?\d{1,10}(?:[-/][A-Z0-9]{1,4})?$/i.test(rawRegistry.trim())))) {
+    throw authError(400, "Informe um CRMV válido, por exemplo CRMV-SC 12345.");
+  }
   const team = readTeamDetails(req.body?.team);
   const saved = await withAuthTransaction(async (client) => {
     const existing = editing ? await findAuthUser(userId.toLowerCase(), client, true, globalManager ? undefined : municipalityId) : null;
@@ -63,6 +68,12 @@ export async function upsertInternalUser(req, res) {
         VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id,name,email,role,municipality_id,active`, [name, email, hash, role, municipalityId, req.user.id, active]);
     }
     const user = result.rows[0];
+    if (rawRegistry !== undefined) {
+      user.professional_registry = rawRegistry.trim().toUpperCase() || null;
+      await client.query("UPDATE users SET professional_registry=$2 WHERE id=$1", [user.id, user.professional_registry]);
+    } else if (existing?.professional_registry) {
+      user.professional_registry = existing.professional_registry;
+    }
     const teamUser = await saveTeamUser(client, user, team);
     await strictAuthAudit(client, { actorId: req.user.id, userId: user.id, municipalityId,
       action: existing ? AUDIT_ACTIONS.USER_UPDATE : AUDIT_ACTIONS.USER_CREATE, changes: { role, active } });
@@ -73,4 +84,11 @@ export async function upsertInternalUser(req, res) {
     return { ...response, session: rotateSession ? issueSession(current) : { user: publicAuthUser(current) } };
   });
   res.set("Cache-Control", "no-store").json(saved);
+}
+
+export async function internalUserRegistry(req, res) {
+  if ((!isGlobalUser(req.user) && !isMunicipalAdmin(req.user)) || !isUuid(req.params.id)) throw authError(403, "Acesso não autorizado.");
+  const user = await findAuthUser(req.params.id, undefined, false, isGlobalUser(req.user) ? undefined : req.user.municipalityId);
+  if (!user || user.role === "tutor" || !canManageUser(req.user, user)) throw authError(404, "Usuário não encontrado.");
+  res.set("Cache-Control", "no-store").json({ professionalRegistry: user.professional_registry || "" });
 }

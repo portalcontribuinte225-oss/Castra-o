@@ -1,0 +1,15 @@
+export const AnimalRecordType = Object.freeze({
+  DEATH_REQUEST: "SOLICITACAO_OBITO",
+  TRANSFER_REQUEST: "SOLICITACAO_TROCA_TUTOR",
+  PROCEDURE_REQUEST: "SOLICITACAO_PROCEDIMENTO",
+  SURGERY_DONE: "CIRURGIA_REALIZADA",
+  REQUEST: "SOLICITACAO",
+  ADOPTION_REGISTRATION: "CADASTRO_ADOCAO",
+  ADOPTED: "ADOCAO",
+  CLINICAL_VISIT: "ATENDIMENTO_CLINICO",
+});
+
+export const ClinicalRecordPermission = Object.freeze({
+  READ: "prontuario",
+  WRITE: "prontuario_editar",
+});

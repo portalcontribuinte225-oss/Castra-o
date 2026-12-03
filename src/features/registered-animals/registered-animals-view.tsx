@@ -26,7 +26,7 @@ export function RegisteredAnimalsView({ onSelect, onNew, onService }: { onSelect
           <p className="tw:m-0">{animal.confirmedMicrochip ? `Microchip confirmado: ${animal.confirmedMicrochip}` : animal.declaredMicrochip ? `Microchip informado: ${animal.declaredMicrochip}` : "Sem microchip"}</p>
           <Button onClick={() => onSelect(animal.id)}>Nova solicitação</Button>
           <div className="tw:flex tw:flex-wrap tw:gap-2">
-            <Button variant="outline" onClick={() => onService(animal, AnimalService.RECORD)}>Prontuário</Button>
+            <Button variant="outline" onClick={() => onService(animal, AnimalService.RECORD)}>Histórico</Button>
             <Button variant="outline" onClick={() => onService(animal, AnimalService.TRANSFER)}>Trocar tutor</Button>
             <Button variant="danger" onClick={() => onService(animal, AnimalService.DEATH)}>Registrar óbito</Button>
           </div>

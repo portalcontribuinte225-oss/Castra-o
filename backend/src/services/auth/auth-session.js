@@ -19,6 +19,7 @@ export function publicAuthUser(user) {
     email: tutor ? user.profile_email || "" : user.email || "", phone: user.profile_phone || "", cpf: user.cpf || "",
     ...(tutor ? tutorAddressOf({ address: user.profile_address, neighborhood: user.profile_neighborhood,
       city: user.profile_city, state: user.profile_state, cep: user.profile_cep }) : {}),
+    ...(!tutor && user.professional_registry ? { professionalRegistry: user.professional_registry } : {}),
     municipalityId: user.municipality_id || null, municipalityName: user.municipality_name || "", municipalityState: user.municipality_state || "",
     mustChangePassword: Boolean(user.must_change_password), profileComplete: tutor && Boolean(user.cpf && user.name),
   };

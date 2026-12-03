@@ -2,6 +2,7 @@ import { pool } from "../db/index.js";
 import { readConfigValue } from "../repositories/config-values.js";
 import { isGlobalUser, isInternalUser, isMunicipalAdmin } from "../tenant.js";
 import { REQUESTS_MENU_ITEM } from "../../../shared/staff-notifications-contract.js";
+import { ClinicalRecordPermission } from "../../../shared/animal-history-contract.js";
 
 export const TEAMS_CONFIG_KEY = "castragestao:teams";
 const PERMISSION_GROUPS_CONFIG_KEY = "permission_groups";
@@ -49,4 +50,15 @@ export async function userHasConfigItem(user, item, { database = pool } = {}) {
   const group = activePermissionGroup(teamUserOf(user, teams), groups);
   if (group) return Array.isArray(group.allowedConfigItems) && group.allowedConfigItems.includes(item);
   return isMunicipalAdmin(user);
+}
+
+export async function clinicalRecordAccess(user, municipalityId, database = pool) {
+  if (!user || !municipalityId || !isInternalUser(user)) return { read: false, write: false };
+  if (isGlobalUser(user)) return { read: true, write: false };
+  if ((user.municipalityId || user.municipality_id) !== municipalityId) return { read: false, write: false };
+  const { group } = findUserPermissionGroup(user, await readMunicipalityPermissions(municipalityId, database));
+  const read = group
+    ? Array.isArray(group.allowedMenuItems) && group.allowedMenuItems.includes(ClinicalRecordPermission.READ)
+    : isMunicipalAdmin(user);
+  return { read, write: read && Array.isArray(group?.allowedConfigItems) && group.allowedConfigItems.includes(ClinicalRecordPermission.WRITE) };
 }

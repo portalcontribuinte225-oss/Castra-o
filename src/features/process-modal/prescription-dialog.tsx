@@ -11,23 +11,27 @@ import { createPrescriptionPdfDocument } from "./prescription-pdf";
 import { processAnimalLabel } from "./procedures-tab";
 import type { PrescriptionDraft, ProcessAnimal } from "./process-types";
 
+type PrescriptionFields = PrescriptionDraft & { professionalName: string; professionalRegistry: string };
+
 interface PrescriptionDialogProps {
   request: AnyRecord;
   animals: ProcessAnimal[];
   municipality: AnyRecord | null;
   defaultProfessionalName: string;
+  defaultProfessionalRegistry?: string;
   readOnly: boolean;
   busy: boolean;
   onSave: (prescriptions: PrescriptionDraft[]) => void;
   onClose: () => void;
 }
 
-export function PrescriptionDialog({ request, animals, municipality, defaultProfessionalName, readOnly, busy, onSave, onClose }: PrescriptionDialogProps) {
+export function PrescriptionDialog({ request, animals, municipality, defaultProfessionalName, defaultProfessionalRegistry = "", readOnly, busy, onSave, onClose }: PrescriptionDialogProps) {
   const animalHeadingId = useId();
-  const [initial] = useState(() => animals.map((animal, animalIndex): PrescriptionDraft => {
+  const [initial] = useState(() => animals.map((animal, animalIndex): PrescriptionFields => {
     const active = animalPrescriptionRecords(animal).findLast((record) => !record.archived);
     return { animalIndex, requestTypeId: active?.requestTypeId || "", text: active?.text || "",
-      professionalName: active?.professionalName || defaultProfessionalName, professionalRegistry: active?.professionalRegistry || "" };
+      professionalName: readOnly ? active?.professionalName || "" : defaultProfessionalName,
+      professionalRegistry: readOnly ? active?.professionalRegistry || "" : defaultProfessionalRegistry };
   }));
   const [drafts, setDrafts] = useState(initial);
   const [exporting, setExporting] = useState(false);
@@ -38,7 +42,7 @@ export function PrescriptionDialog({ request, animals, municipality, defaultProf
   const valid = changed.length > 0 && changed.every((draft) => !draft.text || Boolean(draft.professionalName && draft.professionalRegistry));
   const disabled = busy || exporting;
 
-  function change(index: number, patch: Partial<PrescriptionDraft>) {
+  function change(index: number, patch: Partial<PrescriptionFields>) {
     setDrafts((current) => current.map((item, position) => position === index ? { ...item, ...patch } : item));
   }
 
@@ -57,7 +61,10 @@ export function PrescriptionDialog({ request, animals, municipality, defaultProf
 
   return (
     <ProcessDialog title="Receita unificada" busy={disabled} onClose={onClose}
-      actions={!readOnly && <Button disabled={disabled || !valid} onClick={() => onSave(changed)}>{busy ? "Salvando..." : "Salvar receitas"}</Button>}>
+      actions={!readOnly && <Button disabled={disabled || !valid}
+        onClick={() => onSave(changed.map(({ animalIndex, requestTypeId, text }) => ({ animalIndex, requestTypeId, text })))}>
+        {busy ? "Salvando..." : "Salvar receitas"}
+      </Button>}>
       {!readOnly && <p className="prm-dialog-description">Edite as orientações de cada animal em uma única janela.</p>}
       {animals.map((animal, index) => {
         const draft = drafts[index];
@@ -79,10 +86,8 @@ export function PrescriptionDialog({ request, animals, municipality, defaultProf
                 maxLength={MAX_PRESCRIPTION_TEXT} rows={2} placeholder="Preencha quando houver receita para este animal" onChange={(event) => change(index, { text: event.target.value })} />
             </label>
             {(draft.text || initial[index].text) && <div className="two-column-fields">
-              <ConfigField className="prm-field" label="Profissional responsável" value={draft.professionalName} maxLength={MAX_PROFESSIONAL_TEXT} readOnly={readOnly}
-                onChange={(value) => change(index, { professionalName: value })} />
-              <ConfigField className="prm-field" label="Registro profissional" value={draft.professionalRegistry} maxLength={MAX_PROFESSIONAL_TEXT} readOnly={readOnly}
-                onChange={(value) => change(index, { professionalRegistry: value })} />
+              <ConfigField className="prm-field" label="Profissional responsável" value={draft.professionalName} maxLength={MAX_PROFESSIONAL_TEXT} readOnly />
+              <ConfigField className="prm-field" label="Registro profissional" value={draft.professionalRegistry} maxLength={MAX_PROFESSIONAL_TEXT} readOnly />
             </div>}
           </fieldset>
         );
@@ -98,6 +103,7 @@ export function PrescriptionDialog({ request, animals, municipality, defaultProf
           </ul>
         </div>
       )}
+      {!readOnly && !defaultProfessionalRegistry && <p className="helper-text">Cadastre seu CRMV para emitir receitas.</p>}
       {error && <p role="alert" className="form-error">{error}</p>}
     </ProcessDialog>
   );

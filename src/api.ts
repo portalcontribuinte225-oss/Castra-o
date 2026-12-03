@@ -2,7 +2,7 @@ import { AuthAudience, AuthErrorCode } from "../shared/auth-contract.js";
 import { readSubmittedRequest } from "./features/tutor-access/submission-envelope";
 import type { AuthChallenge, AuthRequestOptions, RecoveryContext, SessionUser, TutorProfile, TutorProfileChanges } from "./features/tutor-access/auth-types";
 import type { PreviousAnimalCandidate, ReusedDocumentReference } from "./features/registered-animals/registered-animal-types";
-import type { AnimalDeathPayload, AnimalRecord, AnimalTransferPayload, CreatedAnimalRequest } from "./features/animal-services/animal-service-types";
+import type { AnimalDeathPayload, AnimalHistory, AnimalHistoryPage, AnimalTransferPayload, ClinicalAnimalList, ClinicalVisitInput, CreatedAnimalRequest } from "./features/animal-services/animal-service-types";
 import type { AccessChannel, AccessSession, AccessStartBody, PublicRequestStatus } from "./features/request-access/access-types";
 import type { MessageQuotaInput, MessageQuotaStatus } from "./features/message-contract/message-contract-types";
 import type { WhatsappFlowCheck, WhatsappTemplateList } from "./features/whatsapp-integration/whatsapp-integration-types";
@@ -126,6 +126,10 @@ async function requestAccountUpdate(method: "PUT" | "PATCH", path: string, body:
   }
 }
 
+function animalHistoryPath(id: string, municipalityId: string, cursor = "") {
+  return "/animals/" + encodeURIComponent(id) + "/history?" + new URLSearchParams({ municipalityId, cursor });
+}
+
 export const api = {
   async login(identifier: string, password: string, audience: string = AuthAudience.STAFF, municipalityId = "", options?: AuthRequestOptions) {
     const version = ++sessionMutationVersion;
@@ -174,6 +178,8 @@ export const api = {
   getRequestTutor: (requestId: string, municipalityId = "") => request("GET", `/auth/request-tutor/${encodeURIComponent(requestId)}${municipalityId ? `?municipalityId=${encodeURIComponent(municipalityId)}` : ""}`),
   updateRequestTutor: (requestId: string, body: Record<string, string | number>, municipalityId = "") => request("PUT", `/auth/request-tutor/${encodeURIComponent(requestId)}`, municipalityId ? { ...body, municipalityId } : body),
   upsertAuthUser: (body, ownAccount = false) => requestAccountUpdate("PUT", "/auth/users", body, ownAccount),
+  getAuthUserRegistry: (id: string, signal?: AbortSignal): Promise<{ professionalRegistry: string }> =>
+    request("GET", "/auth/users/" + encodeURIComponent(id) + "/professional-registry", undefined, "json", { signal }),
   logout() {
     sessionMutationVersion += 1;
     localStorage.removeItem("castragestao:token");
@@ -209,8 +215,17 @@ export const api = {
   resolvePreviousAnimal: (reference: PreviousAnimalCandidate) => request("POST", "/animals/from-request", { sourceRequestId: reference.sourceRequestId, animalIndex: reference.animalIndex, fingerprint: reference.fingerprint }),
   getAnimalRequestContext: (id: string, requestTypeId = "") => request("GET", `/animals/${encodeURIComponent(id)}/request-context${requestTypeId ? `?requestTypeId=${encodeURIComponent(requestTypeId)}` : ""}`),
   getReusedDocumentContent: (animalId: string, reference: ReusedDocumentReference) => request("GET", `/animals/${encodeURIComponent(animalId)}/documents/${encodeURIComponent(reference.sourceRequestId)}/${encodeURIComponent(reference.attachmentId)}?hash=${encodeURIComponent(reference.hash)}`, undefined, "blob"),
-  consultAnimalByMicrochip: (body) => request("POST", "/animals/consult", body),
-  consultAnimalById: (animalId: string): Promise<AnimalRecord> => request("POST", "/animals/consult", { animalId }),
+  searchClinicalAnimals: (body: { municipalityId: string; query: string; microchip: string; cursor: string }, signal?: AbortSignal): Promise<ClinicalAnimalList> =>
+    request("POST", "/animals/search", body, "json", { signal }),
+  getAnimalHistory: (id: string, municipalityId = "", signal?: AbortSignal): Promise<AnimalHistory> =>
+    request("GET", animalHistoryPath(id, municipalityId), undefined, "json", { signal }),
+  getAnimalHistoryPage: (id: string, cursor: string, municipalityId = ""): Promise<AnimalHistoryPage> =>
+    request("GET", animalHistoryPath(id, municipalityId, cursor)),
+  getAnimalHistoryDocument: (id: string, requestId: string, attachmentId: string, municipalityId = ""): Promise<Blob> =>
+    request("GET", "/animals/" + encodeURIComponent(id) + "/history/documents/" + encodeURIComponent(requestId) + "/" + encodeURIComponent(attachmentId)
+      + "?" + new URLSearchParams({ municipalityId }), undefined, "blob"),
+  recordClinicalVisit: (id: string, visit: ClinicalVisitInput & { municipalityId: string; visitId: string }): Promise<{ id: string }> =>
+    request("POST", "/animals/" + encodeURIComponent(id) + "/clinical-visits", visit),
   createAnimalDeathRequest: (animalId: string, body: AnimalDeathPayload): Promise<CreatedAnimalRequest> => request("POST", `/animals/${encodeURIComponent(animalId)}/death`, body),
   createAnimalTransferRequest: (animalId: string, body: AnimalTransferPayload): Promise<CreatedAnimalRequest> => request("POST", `/animals/${encodeURIComponent(animalId)}/transfer`, body),
 

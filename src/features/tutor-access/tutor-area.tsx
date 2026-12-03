@@ -14,7 +14,7 @@ import type { TutorRequestFormInput } from "../registered-animals/registered-req
 import type { ProcedureIntent } from "../registered-animals/procedure-intent";
 import { AnimalServiceWorkspace } from "../animal-services/animal-service-workspace";
 import type { AnimalServiceSelection } from "../animal-services/animal-service-workspace";
-import type { AnimalRecord, AnimalService, AnimalSummary } from "../animal-services/animal-service-types";
+import type { AnimalHistory, AnimalService, AnimalSummary } from "../animal-services/animal-service-types";
 
 enum TutorAreaTab { REQUESTS = "requests", ANIMALS = "animals", FORM = "form", SERVICE = "service" }
 
@@ -41,7 +41,7 @@ function useTutorRequests(enabled: boolean) {
   return { requests, loading, error, retry: () => setAttempt((current) => current + 1), replaceDocument };
 }
 
-export function TutorArea({ user, intent, onIntentConsumed, onSession, onLogout, renderRequests, renderForm, downloadRecordPdf, createRequirement }: { user: SessionUser; intent?: ProcedureIntent | null; onIntentConsumed: () => void; onSession: (user: SessionUser) => void; onLogout: () => void; renderRequests: (requests: AnyRecord[], replaceDocument: (requestId: string, attachmentId: string, result: DocumentReplacementResult) => void) => React.ReactNode; renderForm: (input: TutorRequestFormInput) => React.ReactNode; downloadRecordPdf: (record: AnimalRecord) => Promise<void>; createRequirement: RequirementBuilder }) {
+export function TutorArea({ user, intent, onIntentConsumed, onSession, onLogout, renderRequests, renderForm, downloadRecordPdf, createRequirement }: { user: SessionUser; intent?: ProcedureIntent | null; onIntentConsumed: () => void; onSession: (user: SessionUser) => void; onLogout: () => void; renderRequests: (requests: AnyRecord[], replaceDocument: (requestId: string, attachmentId: string, result: DocumentReplacementResult) => void) => React.ReactNode; renderForm: (input: TutorRequestFormInput) => React.ReactNode; downloadRecordPdf: (record: AnimalHistory) => Promise<void>; createRequirement: RequirementBuilder }) {
   const [tab, setTab] = useState(intent ? TutorAreaTab.ANIMALS : TutorAreaTab.REQUESTS);
   const [animalId, setAnimalId] = useState<string | undefined>();
   const [serviceSelection, setServiceSelection] = useState<AnimalServiceSelection | null>(null);

@@ -1,7 +1,7 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api";
 import {
-  Activity, BarChart3, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Download, HeartHandshake,
+  Activity, BarChart3, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, HeartHandshake,
   KeyRound, LayoutDashboard, ListChecks, LogOut, MapPin, Menu, MessageCircle, Plus, ClipboardList, Search, Settings, ShieldCheck, X,
 } from "lucide-react";
 import "./styles.css";
@@ -28,7 +28,8 @@ import { getUserSectorIds, userBelongsToSector } from "./features/teams/user-sec
 import { SectorColorField } from "./features/teams/sector-color-field";
 import { readSectorColor } from "../shared/sector-color-contract.js";
 import { createRequestDocumentDataUrl } from "./features/municipal-documents/request-document-pdf";
-import { downloadAnimalRecordPdf } from "./features/municipal-documents/animal-record-pdf";
+import { downloadAnimalHistoryPdf } from "./features/municipal-documents/animal-history-pdf";
+import { ClinicalRecordPermission } from "../shared/animal-history-contract.js";
 import { loadMunicipalityRecord } from "./features/municipal-documents/document-municipality";
 import { formatDateTime, formatPhone, isGlobalRole, isMasterRole, maskCpf, normalizeSearchKey, normalizeText } from "./utils";
 import { AccessRequestsView } from "./features/access-requests/access-requests-view";
@@ -101,6 +102,7 @@ const AdoptionView = lazy(() => import("./features/adoption/adoption-view")
 const WhatsappAttendanceView = lazy(() => import("./features/whatsapp-attendance/whatsapp-attendance-view")
   .then(({ WhatsappAttendanceView }) => ({ default: WhatsappAttendanceView })));
 // The dashboard and its chart library load only when someone opens it, so the public form does not carry them.
+const ClinicalRecordView = lazy(() => import("./features/clinical-records/clinical-record-view").then((module) => ({ default: module.ClinicalRecordView })));
 const DashboardView = lazy(() => import("./features/dashboard/dashboard-view").then((module) => ({ default: module.DashboardView })));
 
 type ConfigTabItem = {
@@ -120,6 +122,7 @@ const menu = [
   { id: "credenciamento", label: "Credenciamentos", icon: ClipboardList },
   { id: "agenda", label: "Agenda", icon: CalendarDays },
   { id: "adocao", label: "Adoção", icon: HeartHandshake },
+  { id: ClinicalRecordPermission.READ, label: "Prontuário", icon: ClipboardList },
   { id: "relatorios", label: "Relatórios", icon: Activity },
   { id: "config", label: "Configurações", icon: Settings },
 ];
@@ -260,7 +263,7 @@ export default function App() {
   const logout = useCallback(() => { setProcedureIntent(null); session.logout(); }, [session.logout]);
   useEffect(() => { if (session.ready && !session.user) setProcedureIntent((current) => current?.ownerId ? null : current); }, [session.ready, session.user]);
   return <SessionBoundary session={{ ...session, accept, logout }}
-    renderTutor={(user) => <TutorArea key={user.id} user={user} intent={procedureIntent} onIntentConsumed={() => setProcedureIntent(null)} onSession={accept} onLogout={logout} downloadRecordPdf={async (record) => downloadAnimalRecordPdf({ history: record, municipality: await loadMunicipalityRecord(user.municipalityId || "") })} createRequirement={createRequestDocumentDataUrl} renderRequests={(rows, replaceDocument) => <TutorDashboard requests={rows} currentUser={user} replaceDocument={replaceDocument} />}
+    renderTutor={(user) => <TutorArea key={user.id} user={user} intent={procedureIntent} onIntentConsumed={() => setProcedureIntent(null)} onSession={accept} onLogout={logout} downloadRecordPdf={async (record) => downloadAnimalHistoryPdf(record, await loadMunicipalityRecord(user.municipalityId || ""))} createRequirement={createRequestDocumentDataUrl} renderRequests={(rows, replaceDocument) => <TutorDashboard requests={rows} currentUser={user} replaceDocument={replaceDocument} />}
       renderForm={(input) => {
         const options = (key: string) => {
           const value = input.options[key];
@@ -642,9 +645,11 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
   const currentTeamUser = (teams.users || []).find((user) => currentUser?.id && user.id === currentUser.id);
   const currentPermissionGroup = permissionGroups.find((group) => group.id === currentTeamUser?.permissionGroupId && group.active !== false);
   const canUsePermissions = Boolean(currentPermissionGroup && !isGlobalRole(currentUser?.role));
-  const visibleMenu = canUsePermissions
-    ? menu.filter((item) => currentPermissionGroup.allowedMenuItems?.includes(item.id))
-    : menu;
+  const canReadClinicalRecord = canEditRequests(currentUser?.role) && (isGlobalRole(currentUser?.role)
+    || (canUsePermissions ? currentPermissionGroup.allowedMenuItems?.includes(ClinicalRecordPermission.READ)
+      : currentUser?.role === "admin_municipal"));
+  const visibleMenu = menu.filter((item) => item.id === ClinicalRecordPermission.READ ? canReadClinicalRecord
+    : !canUsePermissions || currentPermissionGroup.allowedMenuItems?.includes(item.id));
   const canUseAttendanceDesk = canOpenAttendanceDesk(currentUser, currentPermissionGroup || null);
   const visibleEnvironmentTabs = filterVisibleConfigTabs(environmentConfigTabs, currentUser, canUsePermissions, currentPermissionGroup);
   const visibleIntegrationsTabs = filterVisibleConfigTabs(integrationsConfigTabs, currentUser, canUsePermissions, currentPermissionGroup);
@@ -683,11 +688,13 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
     credenciamento: AccessRequestsView,
     dashboard: DashboardView,
     relatorios: ReportsView,
+    [ClinicalRecordPermission.READ]: canReadClinicalRecord ? ClinicalRecordView : undefined,
     config: ConfigView,
     [ATTENDANCE_DESK_VIEW]: WhatsappAttendanceView,
   }[active];
 
   const pageHeadings: Record<string, { title: string; subtitle: string }> = {
+    [ClinicalRecordPermission.READ]: { title: "Prontuário", subtitle: "Consulte os animais do município e seus atendimentos." },
     [ATTENDANCE_DESK_VIEW]: {
       title: "Atendimento WhatsApp",
       subtitle: "Converse com os cidadãos e organize a fila de atendimento.",
@@ -714,7 +721,7 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
     },
     relatorios: {
       title: "Relat\u00f3rios",
-      subtitle: "Consulte solicita\u00e7\u00f5es, filtros e prontu\u00e1rios por per\u00edodo.",
+      subtitle: "Consulte solicita\u00e7\u00f5es, e indicadores por per\u00edodo.",
     },
     config: {
       title: "Configura\u00e7\u00f5es",
@@ -996,8 +1003,6 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
             globalSearch={globalSearch}
             selectedMunicipalityId={activeMunicipalityId}
             openRequest={openWorkspaceRequest}
-            onConsultAnimal={(query: AnyRecord) => api.consultAnimalByMicrochip(query)}
-            onGenerateProntuario={(history: AnyRecord) => downloadAnimalRecordPdf({ history, municipality: municipalities.find((item) => item.id === (history?.animal?.municipality_id || activeMunicipalityId)) || null })}
           />
         </Suspense>
       </main>
@@ -1101,7 +1106,6 @@ function TutorDashboard({ requests, currentUser, replaceDocument }: AnyRecord) {
   const safeRequests = useMemo(() => (Array.isArray(requests) ? requests : []).map(normalizeRequest), [requests]);
   const [detailsId, setDetailsId] = useState<string | null>(null);
   const detailsRequest = safeRequests.find((request) => request.id === detailsId);
-  const [downloadingId, setDownloadingId] = useState<string | null>(null);
 
   return (
     <>
@@ -1139,43 +1143,22 @@ function TutorDashboard({ requests, currentUser, replaceDocument }: AnyRecord) {
         const outcomeReason = rejected ? req.rejectionReason : wf.cancelReason || "";
         return (
           <div className="modal-backdrop" data-managed-dialog="">
-            <div className="public-request-details-modal prontuario-modal" role="dialog" aria-modal="true" aria-label={`Prontuário · #${req.protocol}`}>
-              <div className="prontuario-modal-header">
-                <div className="prontuario-modal-title">
-                  <span className="prontuario-modal-eyebrow">Prontuário · #{req.protocol}</span>
+            <div className="public-request-details-modal request-details" role="dialog" aria-modal="true" aria-label={`Solicitação · #${req.protocol}`}>
+              <div className="request-details-header">
+                <div className="request-details-title">
+                  <span className="request-details-eyebrow">Solicitação · #{req.protocol}</span>
                   <h2>{animal.name || "Animal não informado"}</h2>
                   <StatusBadge status={req.status} label={requestResultLabel(req)} />
                 </div>
-                <div className="prontuario-modal-actions">
-                  <Button
-                    variant="outline"
-                    title="Baixar prontuário do animal"
-                    aria-label="Baixar prontuário do animal"
-                    disabled={downloadingId === req.id}
-                    onClick={async () => {
-                      setDownloadingId(req.id);
-                      try {
-                        const chip = (animal.microchip || req.animalMicrochip || "").trim();
-                        const municipalityId = currentUser?.municipalityId || req.municipalityId || req.municipality_id || "";
-                        const history = animal.id
-                          ? await api.consultAnimalById(animal.id).catch(() => null)
-                          : chip ? await api.consultAnimalByMicrochip({ microchip: chip, municipalityId }).catch(() => null) : null;
-                        await downloadAnimalRecordPdf({ request: req, history, municipality: await loadMunicipalityRecord(municipalityId) });
-                      } finally { setDownloadingId(null); }
-                    }}
-                  >
-                    <Download size={16} aria-hidden="true" />
-                  </Button>
-                  <CloseButton onClick={() => setDetailsId(null)} aria-label="Fechar prontuário" />
-                </div>
+                <CloseButton onClick={() => setDetailsId(null)} aria-label="Fechar detalhes da solicitação" />
               </div>
 
-              <div className="prontuario-modal-body">
+              <div className="request-details-body">
                 {isProcedureRequest(req.request_type || req.type) && <RequestRequirementDownload key={req.id} protocol={req.protocol}
                   createRequirement={async () => createRequestDocumentDataUrl(req, await loadMunicipalityRecord(currentUser.municipalityId || ""))} />}
-                <div className="prontuario-section">
-                  <span className="prontuario-section-label">Animal</span>
-                  <div className="prontuario-grid">
+                <div className="request-details-section">
+                  <span className="request-details-section-label">Animal</span>
+                  <div className="request-details-grid">
                     <InfoTile label="Nome" value={animal.name || "—"} />
                     <InfoTile label="Espécie" value={animal.species || "—"} />
                     <InfoTile label="Sexo" value={animal.sex || "—"} />
@@ -1189,9 +1172,9 @@ function TutorDashboard({ requests, currentUser, replaceDocument }: AnyRecord) {
                   </div>
                 </div>
 
-                <div className="prontuario-section">
-                  <span className="prontuario-section-label">Tutor</span>
-                  <div className="prontuario-grid">
+                <div className="request-details-section">
+                  <span className="request-details-section-label">Tutor</span>
+                  <div className="request-details-grid">
                     <InfoTile label="Nome" value={req.tutor || currentUser?.name || "—"} />
                     <InfoTile label="CPF" value={maskCpf(req.cpf || currentUser?.cpf || "")} />
                     <InfoTile label="Telefone" value={req.phone || "—"} />
@@ -1199,9 +1182,9 @@ function TutorDashboard({ requests, currentUser, replaceDocument }: AnyRecord) {
                   </div>
                 </div>
 
-                <div className="prontuario-section">
-                  <span className="prontuario-section-label">Solicitação</span>
-                  <div className="prontuario-grid">
+                <div className="request-details-section">
+                  <span className="request-details-section-label">Solicitação</span>
+                  <div className="request-details-grid">
                     <InfoTile label="Protocolo" value={`#${req.protocol}`} />
                     <InfoTile label="Tipo" value={requestTypeLabel(req)} />
                     <InfoTile label="Aberta em" value={req.createdAt ? formatDateTime(req.createdAt) : "—"} />
@@ -1215,9 +1198,9 @@ function TutorDashboard({ requests, currentUser, replaceDocument }: AnyRecord) {
                   onReplaced={(attachmentId, result) => replaceDocument(req.id, attachmentId, result)} />
 
                 {(performed || prescriptions.length > 0 || outcomeReason) && (
-                  <div className="prontuario-section">
-                    <span className="prontuario-section-label">Atendimento</span>
-                    <div className="prontuario-grid">
+                  <div className="request-details-section">
+                    <span className="request-details-section-label">Atendimento</span>
+                    <div className="request-details-grid">
                       {performed && <InfoTile label="Procedimento realizado" value={performed} />}
                       {wf.attendanceMicrochip && <InfoTile label="Microchip aplicado" value={wf.attendanceMicrochip} />}
                       {prescriptions.map(({ id, subtitle, prescription }) => (
@@ -1463,6 +1446,7 @@ function AdminDashboard({
           users={activeUsers}
           municipalities={municipalities}
           currentUserName={currentUser?.name || ""}
+          currentProfessionalRegistry={currentUser?.professionalRegistry || ""}
           currentUserId={currentUser?.id || ""}
           onClose={closeRequestPreview}
           onRejectProcess={rejectRequestFromProcess}
@@ -1678,6 +1662,14 @@ function ConfigView({
       items: [{ field: "allowedMenuItems", id: "relatorios", label: permissionMenuById.relatorios?.label || "Relatórios" }],
     },
     {
+      title: "Prontuário",
+      tone: "sky",
+      items: [
+        { field: "allowedMenuItems", id: ClinicalRecordPermission.READ, label: "Consultar prontuários" },
+        { field: "allowedConfigItems", id: ClinicalRecordPermission.WRITE, label: "Registrar atendimento clínico" },
+      ],
+    },
+    {
       key: "settings",
       title: "Configurações",
       tone: "violet",
@@ -1687,7 +1679,7 @@ function ConfigView({
       ],
     },
   ].map((section) => ({ ...section, items: section.items.filter((item) => item.label) }));
-  const emptyTeamUser = { name: "", email: "", sectorIds: [], municipalityId: "", role: "analista", matricula: "", cargo: "", senha: "", active: true, permissionGroupId: "" };
+  const emptyTeamUser = { name: "", email: "", sectorIds: [], municipalityId: "", role: "analista", matricula: "", cargo: "", professionalRegistry: "" as string | undefined, senha: "", active: true, permissionGroupId: "" };
   const [newTeamUser, setNewTeamUser] = useState(emptyTeamUser);
   const [newMunicipality, setNewMunicipality] = useState<MunicipalityForm>(emptyMunicipalityForm);
   const [editingMunicipalityId, setEditingMunicipalityId] = useState(null);
@@ -1696,6 +1688,17 @@ function ConfigView({
   const [editingTeamUserId, setEditingTeamUserId] = useState(null);
   const [savingTeamUser, setSavingTeamUser] = useState(false);
   const [userModal, setUserModal] = useState(false);
+  const [registryLoadError, setRegistryLoadError] = useState("");
+  useEffect(() => {
+    if (!userModal || !editingTeamUserId) return;
+    const controller = new AbortController();
+    api.getAuthUserRegistry(editingTeamUserId, controller.signal).then(({ professionalRegistry }) => {
+      if (!controller.signal.aborted) setNewTeamUser((current) => ({ ...current, professionalRegistry }));
+    }).catch(() => {
+      if (!controller.signal.aborted) setRegistryLoadError("Não foi possível carregar o CRMV cadastrado.");
+    });
+    return () => controller.abort();
+  }, [userModal, editingTeamUserId]);
   const teamRoleOptions = Object.keys(userRoleLabels).filter((role) => role !== "tutor" && (isGlobalRole(currentUser?.role) || !isGlobalRole(role)));
   const [sectorPickerOpen, setSectorPickerOpen] = useState(false);
   const [municipalityStateFilter, setMunicipalityStateFilter] = useState("");
@@ -2273,6 +2276,7 @@ function ConfigView({
         name: newTeamUser.name.trim(),
         email: newTeamUser.email.trim(),
         password: newTeamUser.senha,
+        professionalRegistry: newTeamUser.professionalRegistry,
         role: newTeamUser.role,
         municipalityId,
         team: {
@@ -2307,6 +2311,7 @@ function ConfigView({
   }
 
   function openTeamUserModal(user = null) {
+    setRegistryLoadError("");
     const getMunState = (munId) => municipalities.find((m) => m.id === munId)?.state || "";
     const defaultMunId = isGlobalRole(currentUser?.role)
       ? (user?.municipalityId || selectedMunicipalityId || currentUser?.municipalityId || municipalities[0]?.id || "")
@@ -2322,6 +2327,7 @@ function ConfigView({
         role: ownAccount?.role || normalizeText(user.role || "") || emptyTeamUser.role,
         matricula: user.matricula || "",
         cargo: user.cargo || "",
+        professionalRegistry: undefined,
         senha: "",
         active: user.active !== false,
         permissionGroupId: user.permissionGroupId || "",
@@ -2948,6 +2954,10 @@ function ConfigView({
                 </div>
               </div>
               <ConfigField label="N° Matrícula" value={newTeamUser.matricula} placeholder="Ex: 00123" onChange={(value) => setNewTeamUser((c) => ({ ...c, matricula: value }))} />
+              <ConfigField label="CRMV" value={newTeamUser.professionalRegistry ?? ""} placeholder="Ex: CRMV-SC 12345"
+                maxLength={40} disabled={newTeamUser.professionalRegistry === undefined}
+                onChange={(professionalRegistry) => setNewTeamUser((current) => ({ ...current, professionalRegistry }))} />
+              {registryLoadError && <p role="alert" className="form-error">{registryLoadError}</p>}
               <ConfigField label="Cargo" value={newTeamUser.cargo} placeholder="Ex: Veterinário, Coordenador..." onChange={(value) => setNewTeamUser((c) => ({ ...c, cargo: value }))} />
               <label className="field">
                 <span>Perfil de acesso</span>

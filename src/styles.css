@@ -5455,13 +5455,13 @@ body * {
   box-shadow: 0 8px 32px rgba(15, 23, 42, 0.14);
 }
 
-.prontuario-modal {
+.request-details {
   padding: 0;
   display: flex;
   flex-direction: column;
 }
 
-.prontuario-modal-header {
+.request-details-header {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -5474,13 +5474,13 @@ body * {
   z-index: 2;
 }
 
-.prontuario-modal-title {
+.request-details-title {
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
 
-.prontuario-modal-eyebrow {
+.request-details-eyebrow {
   font-size: 0.75rem;
   font-weight: 500;
   color: #9ca3af;
@@ -5488,7 +5488,7 @@ body * {
   letter-spacing: 0.04em;
 }
 
-.prontuario-modal-title h2 {
+.request-details-title h2 {
   margin: 0;
   font-size: 1.2rem;
   font-weight: 700;
@@ -5496,14 +5496,7 @@ body * {
   line-height: 1.2;
 }
 
-.prontuario-modal-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-}
-
-.prontuario-modal-body {
+.request-details-body {
   display: flex;
   flex-direction: column;
   gap: 0;
@@ -5511,16 +5504,16 @@ body * {
   overflow-y: auto;
 }
 
-.prontuario-section {
+.request-details-section {
   padding: 14px 24px;
   border-bottom: 1px solid #f1f5f9;
 }
 
-.prontuario-section:last-child {
+.request-details-section:last-child {
   border-bottom: none;
 }
 
-.prontuario-section-label {
+.request-details-section-label {
   display: block;
   font-size: 0.72rem;
   font-weight: 700;
@@ -5530,103 +5523,16 @@ body * {
   margin-bottom: 10px;
 }
 
-.prontuario-grid {
+.request-details-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px 16px;
 }
 
 @media (max-width: 480px) {
-  .prontuario-grid {
+  .request-details-grid {
     grid-template-columns: 1fr;
   }
-}
-
-
-.animal-record-identity {
-  display: flex;
-  align-items: flex-start;
-  gap: 14px;
-}
-
-
-.animal-record-avatar {
-  width: 46px;
-  height: 46px;
-  flex: 0 0 46px;
-  display: grid;
-  place-items: center;
-  border-radius: 10px;
-  background: #0f172a;
-  color: #ffffff;
-}
-
-
-.animal-record-meta span {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  border: none;
-  background: transparent;
-  padding: 0;
-  color: #64748b;
-}
-
-
-.animal-record-meta,
-.animal-record-header-tools {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-
-.animal-record-meta {
-  flex-wrap: wrap;
-  margin-top: 10px;
-}
-
-
-.animal-record-header-tools {
-  flex-shrink: 0;
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 8px;
-}
-
-
-.animal-record-summary {
-  display: grid;
-  grid-template-columns: 1.05fr 1.35fr 1fr;
-  gap: 12px;
-}
-
-
-.animal-record-grid {
-  display: grid;
-  gap: 10px;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-}
-
-
-.animal-record-grid .info-tile {
-  padding: 12px;
-}
-
-
-.animal-record-grid .info-tile span {
-  font-size: 0.68rem;
-  font-weight: 800;
-  text-transform: uppercase;
-  color: #64748b;
-}
-
-
-.animal-record-grid .info-tile strong {
-  margin-top: 6px;
-  color: #0f172a;
-  font-size: 0.9rem;
 }
 
 
@@ -5647,17 +5553,6 @@ body * {
 }
 
 
-@media (max-width: 1080px) {
-
-
-  .animal-record-summary,
-  .animal-record-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-}
-
-
 @media (max-width: 720px) {
 
 
@@ -5666,17 +5561,6 @@ body * {
     max-height: calc(100dvh - 20px);
     border-radius: 20px;
     padding: 12px;
-  }
-
-
-  .animal-record-identity {
-    flex-direction: column;
-  }
-
-
-  .animal-record-summary,
-  .animal-record-grid {
-    grid-template-columns: 1fr;
   }
 
 }
@@ -5721,8 +5605,7 @@ main {
 
 .panel,
 .workflow-modal,
-.empty-state,
-.animal-record-grid .info-tile {
+.empty-state {
   border: 1px solid var(--ui-border);
   border-radius: 18px;
   background: var(--ui-card);
@@ -7690,8 +7573,7 @@ main {
 .panel,
 .workflow-modal,
 .config-modal,
-.empty-state,
-.animal-record-grid .info-tile {
+.empty-state {
   border: 1px solid var(--ui-border);
   border-radius: var(--ui-radius-xl);
   background: #ffffff;
@@ -8179,21 +8061,6 @@ form textarea:where(:not([data-ui-input])):focus,
 .nr-shell--public .cep-status {
   color: #1f8a5f;
 }
-
-
-/* Tela "Prontuário" (AnimalRecordView, uso exclusivo):
-   .animal-record-summary-card/.animal-record-grid .info-tile também aparecem num
-   seletor agrupado do design system do staff (".summary-card, .report-card, ...
-   { border: var(--ui-border) ... }"), então sobrepomos aqui em vez de editar
-   aquele grupo compartilhado. .animal-record-panel foi removido desse grupo
-   (não deve ter fundo/borda de card — o conteúdo fica solto na tela). */
-.animal-record-grid .info-tile {
-  border-color: #dbe5f1;
-  box-shadow: none;
-}
-
-/* .icon-btn-flat é compartilhado com o admin — só o hover, escopado às duas áreas
-   exclusivas desta tela, migra do azul genérico para o verde v4. */
 @media (max-width: 760px) {
   .config-modal.document-analysis-modal {
     width: min(100% - 16px, 100%);

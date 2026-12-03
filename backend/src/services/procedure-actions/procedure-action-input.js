@@ -58,19 +58,19 @@ function readSchedule(data) {
     time: schedule.time, reason: text(data.reason, MAX_PROCEDURE_NOTE, "Motivo") || "" };
 }
 
-function prescription(value) {
+function prescription(value, professional) {
   if (!object(value)) invalid("Receita inválida.");
   const index = animalIndex(value.animalIndex);
   const content = text(value.text, MAX_PRESCRIPTION_TEXT, "A prescrição") || "";
   if (!content) return { animalIndex: index, text: "" };
   return {
     animalIndex: index, text: content, requestTypeId: text(value.requestTypeId, 200, "Procedimento") || "",
-    professionalName: text(value.professionalName, MAX_PROFESSIONAL_TEXT, "O nome do profissional", true),
-    professionalRegistry: text(value.professionalRegistry, MAX_PROFESSIONAL_TEXT, "O registro profissional", true),
+    professionalName: text(professional?.name, MAX_PROFESSIONAL_TEXT, "O nome do profissional cadastrado", true),
+    professionalRegistry: text(professional?.registry, MAX_PROFESSIONAL_TEXT, "O CRMV cadastrado", true),
   };
 }
 
-export function parseProcedureActionInput(body) {
+export function parseProcedureActionInput(body, professional) {
   if (!object(body) || !Object.values(ProcedureAction).includes(body.action)) invalid("Ação inválida.");
   const { action, expectedUpdatedAt } = body;
   if (typeof expectedUpdatedAt !== "string" || (expectedUpdatedAt && !Number.isFinite(Date.parse(expectedUpdatedAt)))) {
@@ -87,7 +87,7 @@ export function parseProcedureActionInput(body) {
   if (action === ProcedureAction.RESCHEDULE) return { ...operation, schedule: readSchedule(data) };
   if (action === ProcedureAction.REMOVE) return { ...operation, target: target(data.target), reason: text(data.reason, MAX_PROCEDURE_NOTE, "O motivo da remoção", true) };
   if (action === ProcedureAction.PRESCRIPTION) {
-    const prescriptions = list(data.prescriptions, prescription, (row) => row.animalIndex);
+    const prescriptions = list(data.prescriptions, (value) => prescription(value, professional), (row) => row.animalIndex);
     if (!prescriptions.length) invalid("Informe as receitas que deseja salvar.");
     return { ...operation, prescriptions };
   }

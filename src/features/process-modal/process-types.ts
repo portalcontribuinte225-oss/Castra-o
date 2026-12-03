@@ -46,8 +46,6 @@ export interface ScheduleSelection {
 export interface PrescriptionDraft {
   animalIndex: number;
   requestTypeId: string;
-  professionalName: string;
-  professionalRegistry: string;
   text: string;
 }
 

@@ -54,11 +54,11 @@ async function transferAnimal(client, { animal, request, user }) {
   if (relationships.length) await client.query("UPDATE animal_tutors SET active=FALSE,ended_at=NOW() WHERE id=ANY($1::uuid[]) AND animal_id=$2", [relationships.map((row) => row.id), animal.id]);
   const owner = target[0];
   const { rows: added } = await client.query(`INSERT INTO animal_tutors
-    (animal_id,user_id,tutor_name,tutor_email,cpf,phone,address,neighborhood,city,state,cep)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`, [animal.id, owner?.id || null,
+    (animal_id,user_id,tutor_name,tutor_email,cpf,phone,address,neighborhood,city,state,cep,municipality_id)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`, [animal.id, owner?.id || null,
     owner?.name || request.target_tutor_name, owner?.email || request.target_tutor_email, targetCpf,
     owner?.phone || request.target_tutor_phone, request.target_tutor_address, request.target_tutor_neighborhood,
-    request.target_tutor_city, request.target_tutor_state, request.target_tutor_cep]);
+    request.target_tutor_city, request.target_tutor_state, request.target_tutor_cep, municipalityId]);
   await client.query(`INSERT INTO animal_records (animal_id,request_id,municipality_id,record_type,title,data,created_by)
     SELECT $1,$2,$3,'TROCA_TUTOR_EFETIVADA','Troca de tutor efetivada',$4::jsonb,$5
     WHERE NOT EXISTS (SELECT 1 FROM animal_records WHERE animal_id=$1 AND request_id=$2 AND record_type='TROCA_TUTOR_EFETIVADA')`,

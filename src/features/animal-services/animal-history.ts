@@ -1,14 +1,7 @@
 import { RequestKind, RequestStatus } from "../../../shared/request-contract.js";
-import type { AnimalHistoryItem, AnimalHistoryRegistration } from "./animal-service-types";
-
-// Record types stored by the backend in animal_records that this history names or colors.
-export enum AnimalRecordType {
-  DEATH_REQUEST = "SOLICITACAO_OBITO",
-  TRANSFER_REQUEST = "SOLICITACAO_TROCA_TUTOR",
-  PROCEDURE_REQUEST = "SOLICITACAO_PROCEDIMENTO",
-  SURGERY_DONE = "CIRURGIA_REALIZADA",
-  REQUEST = "SOLICITACAO",
-}
+import { AnimalRecordType } from "../../../shared/animal-history-contract.js";
+import { displayScheduleDate } from "../../../shared/schedule-contract.js";
+import type { AnimalHistoryItem, AnimalProcedure, ClinicalVisit } from "./animal-service-types";
 
 export enum AnimalHistoryTone { DANGER = "danger", TRANSFER = "transfer", SUCCESS = "success", SCHEDULED = "scheduled", NEUTRAL = "neutral" }
 
@@ -25,31 +18,34 @@ const historyTitles: Record<string, string> = {
   [AnimalRecordType.REQUEST]: "Solicitação",
 };
 
-export function animalHistoryTitle(item: AnimalHistoryItem = {}): string {
+export function animalHistoryTitle(item: Partial<AnimalHistoryItem> = {}): string {
   return historyTitles[item.type || ""] || item.title || item.type || "Evento";
 }
 
-export function getAnimalHistoryRegistration(item: AnimalHistoryItem = {}): AnimalHistoryRegistration {
-  return item.data?.registration || {};
+export function animalScheduleLabel(item: AnimalProcedure | null) {
+  const schedule = item?.schedule;
+  if (!schedule) return "";
+  return [displayScheduleDate(schedule.date), schedule.slotTime, schedule.locationName].filter(Boolean).join(" · ");
 }
 
-export function getAnimalHistoryMunicipality(item: AnimalHistoryItem = {}): string {
-  const registration = getAnimalHistoryRegistration(item);
-  return registration.municipality || registration.schedule_municipality || "";
+export function clinicalVisitLines(visit: ClinicalVisit): string[] {
+  return [
+    [visit.professionalName, visit.professionalRegistry].filter(Boolean).join(" · "),
+    visit.weightKg != null && "Peso: " + visit.weightKg.toLocaleString("pt-BR") + " kg",
+    visit.anamnesis && "Anamnese: " + visit.anamnesis, visit.exam && "Exame: " + visit.exam,
+    visit.anesthesia && "Anestesia: " + visit.anesthesia,
+    ...visit.medications.map((medication) => ["Medicamento: " + medication.name, medication.dose && "Dose: " + medication.dose,
+      medication.route && "Via: " + medication.route, medication.interval && "Intervalo: " + medication.interval,
+      medication.duration && "Duração: " + medication.duration].filter(Boolean).join(" · ")),
+    ...visit.vaccines.map((vaccine) => ["Vacina: " + vaccine.name, vaccine.lot && "Lote: " + vaccine.lot,
+      vaccine.manufacturer && "Fabricante: " + vaccine.manufacturer, vaccine.nextDose && "Próxima dose: " + vaccine.nextDose].filter(Boolean).join(" · ")),
+  ].filter((line): line is string => Boolean(line));
 }
 
-export function getAnimalHistorySchedule(item: AnimalHistoryItem = {}): string {
-  return getAnimalHistoryRegistration(item).schedule_date || "";
-}
-
-export function isScheduledHistoryItem(item: AnimalHistoryItem = {}): boolean {
-  return item.status === RequestStatus.SCHEDULED;
-}
-
-export function animalHistoryTone(item: AnimalHistoryItem = {}): AnimalHistoryTone {
+export function animalHistoryTone(item: Partial<AnimalHistoryItem> = {}): AnimalHistoryTone {
   if (deathTypes.includes(item.type)) return AnimalHistoryTone.DANGER;
   if (transferTypes.includes(item.type)) return AnimalHistoryTone.TRANSFER;
   if (item.type === AnimalRecordType.SURGERY_DONE) return AnimalHistoryTone.SUCCESS;
-  if (isScheduledHistoryItem(item)) return AnimalHistoryTone.SCHEDULED;
+  if (item.status === RequestStatus.SCHEDULED) return AnimalHistoryTone.SCHEDULED;
   return AnimalHistoryTone.NEUTRAL;
 }
