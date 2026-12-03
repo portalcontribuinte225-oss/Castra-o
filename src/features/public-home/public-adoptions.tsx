@@ -10,7 +10,7 @@ import { CloseButton } from "../../components/close-button";
 import { Input } from "../../components/input";
 import { formatPhone, isValidPhone, normalizeText } from "../../utils";
 import { AdoptionAnimalCard } from "../adoption/adoption-animal-card";
-import { ADOPTION_STATUS_ADOPTED } from "../adoption/adoption-status";
+import { AdoptionStatus } from "../../../shared/adoption-contract.js";
 import { AdoptionPhotoCarousel, AdoptionPhotoThumb, MAX_ADOPTION_PHOTOS, carouselStartIndex } from "../adoption/adoption-photo-carousel";
 import { SharedAdoptionState } from "../adoption-share/use-shared-adoption";
 import type { SharedAdoption } from "../adoption-share/use-shared-adoption";
@@ -26,7 +26,7 @@ interface PublicAdoptionsProps {
 
 export function PublicAdoptions({ municipalityId, limit = 24, sharedAdoption = null }: PublicAdoptionsProps) {
   const { animals, loading, failed, updateAnimal } = usePublicAdoptions(municipalityId);
-  const availableAnimals = sortAdoptionsForHighlight(animals.filter((animal) => animal.status !== ADOPTION_STATUS_ADOPTED));
+  const availableAnimals = sortAdoptionsForHighlight(animals.filter((animal) => animal.status !== AdoptionStatus.ADOPTED));
   const [speciesFilter, setSpeciesFilter] = useState("");
   const [selectedAnimal, setSelectedAnimal] = useState(null);
   const [photoIndex, setPhotoIndex] = useState(0);

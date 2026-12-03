@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { NO_SHOW_CANCEL_REASON } from "../../../shared/notification-contract.js";
-import { ADOPTION_STATUS_ADOPTED, ADOPTION_STATUS_AVAILABLE } from "../adoption/adoption-status";
+import { AdoptionStatus } from "../../../shared/adoption-contract.js";
 import type { DashboardData } from "./dashboard-data";
 import { DashboardPeriod, periodRange, previousPeriodRange, seriesGrouping } from "./dashboard-period";
 import { TEST_NOW, testRequest } from "./dashboard-test-requests";
@@ -46,8 +46,8 @@ const filled = dashboardData({
     { id: "test-day-2", date: "20/11/2026", slots: [{ time: "08:00", vacancies: 2 }], locationName: "Clínica Teste" },
   ],
   adoptionAnimals: [
-    { status: ADOPTION_STATUS_ADOPTED, createdAt: "2026-11-01T10:00:00", adopted_at: "2026-11-11T10:00:00" },
-    { status: ADOPTION_STATUS_AVAILABLE, interest_count: 2 },
+    { status: AdoptionStatus.ADOPTED, createdAt: "2026-11-01T10:00:00", adopted_at: "2026-11-11T10:00:00" },
+    { status: AdoptionStatus.AVAILABLE, interest_count: 2 },
   ],
   neighborhoods: [{ id: "n1", name: "Centro", active: true }, { id: "n2", name: "Vila Nova", active: true }],
 });

@@ -1142,8 +1142,7 @@ button:disabled {
 }
 
 
-.adoption-animal-photo img,
-.animal-detail-grid img {
+.adoption-animal-photo img {
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -1753,17 +1752,6 @@ button:disabled {
   display: flex;
   align-items: center;
   gap: 12px;
-}
-
-
-.modal-header-icon {
-  width: 40px;
-  height: 40px;
-  border-radius: 10px;
-  background: #eff6ff;
-  color: #2563eb;
-  place-items: center;
-  flex: 0 0 auto;
 }
 
 
@@ -3527,7 +3515,6 @@ main {
 
 
   .adoption-animal-grid,
-  .animal-detail-grid,
   .animal-photo-picker {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -3581,7 +3568,6 @@ main {
 
 
   .adoption-animal-grid,
-  .animal-detail-grid,
   .animal-photo-picker,
   .two-column-fields,
   .address-lookup-grid,
@@ -5588,8 +5574,7 @@ body * {
 
 
 .animal-record-meta,
-.animal-record-header-tools,
-.animal-record-secondary-actions {
+.animal-record-header-tools {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -5608,11 +5593,6 @@ body * {
   flex-direction: row;
   align-items: center;
   gap: 8px;
-}
-
-
-.animal-export-action {
-  min-height: 36px;
 }
 
 
@@ -5647,35 +5627,6 @@ body * {
   margin-top: 6px;
   color: #0f172a;
   font-size: 0.9rem;
-}
-
-
-.animal-record-actions {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  align-items: center;
-  border: 1px solid #dbe5f1;
-  border-radius: 12px;
-  background: #ffffff;
-  padding: 12px;
-}
-
-.animal-record-actions > div:first-child {
-  display: grid;
-  gap: 2px;
-}
-
-
-.animal-record-actions > div:first-child strong {
-  color: #0f172a;
-  font-size: 0.92rem;
-}
-
-
-.animal-record-actions > div:first-child span {
-  color: #64748b;
-  font-size: 0.8rem;
 }
 
 
@@ -5715,11 +5666,6 @@ body * {
     max-height: calc(100dvh - 20px);
     border-radius: 20px;
     padding: 12px;
-  }
-
-
-  .animal-record-actions {
-    padding: 14px;
   }
 
 
@@ -6019,14 +5965,6 @@ form textarea:where(:not([data-ui-input])):focus,
 }
 
 
-.nr-shell .two-column-fields,
-.nr-shell .address-lookup-grid,
-.nr-shell .address-city-grid,
-.nr-shell .internal-microchip-row {
-  gap: 10px;
-}
-
-
 .nr-shell .internal-chip-check {
   border: 1px solid #dbe4ef;
   background: #ffffff;
@@ -6214,11 +6152,6 @@ form textarea:where(:not([data-ui-input])):focus,
   padding: 16px 24px;
   border-bottom: 1px solid var(--ui-border);
 }
-
-.modal-header-icon {
-  display: none;
-}
-
 
 .modal-header-text h2,
 .config-modal > .panel-header h2 {
@@ -9360,25 +9293,6 @@ main,
   --selected-marker: #111827;
 }
 
-.primary-action,
-.panel-header > .primary-action {
-  min-height: 40px !important;
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  gap: 8px !important;
-  padding: 0 16px !important;
-  border: 1px solid #17744f !important;
-  border-radius: 999px !important;
-  background: #1f8a5f !important;
-  color: #ffffff !important;
-  box-shadow: 0 8px 18px rgba(31, 138, 95, 0.16) !important;
-  font-weight: var(--type-weight-button, 600) !important;
-  letter-spacing: 0 !important;
-  line-height: 1 !important;
-  white-space: nowrap !important;
-}
-
 .primary-action:hover:not(:disabled),
 .panel-header > .primary-action:hover:not(:disabled) {
   border-color: #156b48 !important;
@@ -9478,8 +9392,7 @@ main,
 }
 
 .modal-backdrop .adoption-form-modal > .modal-header h2,
-.modal-backdrop .adoption-form-modal > .modal-header h3,
-.modal-backdrop .adoption-form-modal .animal-photo-column > small {
+.modal-backdrop .adoption-form-modal > .modal-header h3 {
   color: #334155 !important;
   letter-spacing: 0 !important;
 }
@@ -9568,8 +9481,7 @@ textarea::placeholder,
 .field > span,
 .field label,
 .panel-header p,
-.document-button-field > span,
-.modal-backdrop .adoption-form-modal .animal-photo-column > small {
+.document-button-field > span {
   font-weight: var(--type-weight-label) !important;
   letter-spacing: 0 !important;
   text-transform: none !important;

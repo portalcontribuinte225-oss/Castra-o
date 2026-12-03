@@ -1,4 +1,6 @@
 import { Router } from "express";
+import { firstNonEmptyValue } from "../first-non-empty-value.js";
+import { normalizeChip } from "../services/registered-animals/animal-data.js";
 import { pool } from "../db/index.js";
 import { auth } from "../middleware/auth.js";
 import { normalizeCpf, isValidCpf } from "../utils.js";
@@ -23,14 +25,6 @@ const ANIMAL_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9
 function requireAnimalContext(req, res, next) {
   if (!pickMunicipalityId(req)) return res.status(400).json({ error: "Município obrigatório para esta operação." });
   next();
-}
-
-function pick(...values) {
-  return values.find((value) => value !== undefined && value !== null && value !== "");
-}
-
-function normalizeMicrochip(value = "") {
-  return String(value || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
 }
 
 function publicAnimal(row) {
@@ -75,7 +69,7 @@ function readAnimalSelector(body = {}) {
   if (body.animalId !== undefined) {
     return ANIMAL_ID_PATTERN.test(String(body.animalId)) ? { animalId: String(body.animalId) } : { error: "Animal invalido." };
   }
-  const microchip = normalizeMicrochip(body.microchip);
+  const microchip = normalizeChip(body.microchip);
   return microchip.length >= 4 && microchip.length <= 32 ? { microchip } : { error: "Microchip invalido." };
 }
 
@@ -229,7 +223,7 @@ async function buildAnimalHistory(client, animal, req) {
 }
 
 router.post("/lookup", auth, requireAnimalContext, async (req, res) => {
-  const microchip = normalizeMicrochip(req.body?.microchip);
+  const microchip = normalizeChip(req.body?.microchip);
   if (microchip.length < 4 || microchip.length > 32) {
     return res.status(400).json({ error: "Microchip invalido." });
   }
@@ -294,9 +288,9 @@ router.post("/:id/death", auth, requireAnimalContext, async (req, res) => {
     }
 
     const tutor = await fetchActiveTutor(client, animal.id, req);
-    const cpf = pick(tutor?.cpf, req.user?.cpf);
-    const deathDate = pick(req.body?.death_date, req.body?.deathDate);
-    const deathCause = pick(req.body?.death_cause, req.body?.deathCause);
+    const cpf = firstNonEmptyValue(tutor?.cpf, req.user?.cpf);
+    const deathDate = firstNonEmptyValue(req.body?.death_date, req.body?.deathDate);
+    const deathCause = firstNonEmptyValue(req.body?.death_cause, req.body?.deathCause);
     if (!deathDate || !String(deathCause || "").trim()) {
       await client.query("ROLLBACK");
       return res.status(400).json({ error: "Data e causa do obito sao obrigatorias." });
@@ -331,15 +325,15 @@ router.post("/:id/death", auth, requireAnimalContext, async (req, res) => {
       [
         req.user && !isInternalUser(req.user) ? req.user.id : tutor?.user_id || null,
         protocol,
-        pick(req.body?.tutor_name, req.body?.tutorName, tutor?.tutor_name),
-        pick(req.body?.tutor_email, req.body?.tutorEmail, tutor?.tutor_email),
+        firstNonEmptyValue(req.body?.tutor_name, req.body?.tutorName, tutor?.tutor_name),
+        firstNonEmptyValue(req.body?.tutor_email, req.body?.tutorEmail, tutor?.tutor_email),
         cpf,
-        pick(req.body?.phone, tutor?.phone),
-        pick(req.body?.address, tutor?.address),
-        pick(req.body?.neighborhood, tutor?.neighborhood),
-        pick(req.body?.city, tutor?.city),
-        pick(req.body?.state, tutor?.state),
-        pick(req.body?.cep, tutor?.cep),
+        firstNonEmptyValue(req.body?.phone, tutor?.phone),
+        firstNonEmptyValue(req.body?.address, tutor?.address),
+        firstNonEmptyValue(req.body?.neighborhood, tutor?.neighborhood),
+        firstNonEmptyValue(req.body?.city, tutor?.city),
+        firstNonEmptyValue(req.body?.state, tutor?.state),
+        firstNonEmptyValue(req.body?.cep, tutor?.cep),
         animal.id,
         animal.microchip,
         animal.name,
@@ -397,25 +391,25 @@ router.post("/:id/transfer", auth, requireAnimalContext, async (req, res) => {
     }
 
     const tutor = await fetchActiveTutor(client, animal.id, req);
-    const targetCpf = normalizeCpf(pick(req.body?.target_tutor_cpf, req.body?.targetTutorCpf, req.body?.newTutorCpf));
-    const targetName = pick(req.body?.target_tutor_name, req.body?.targetTutorName, req.body?.newTutorName);
+    const targetCpf = normalizeCpf(firstNonEmptyValue(req.body?.target_tutor_cpf, req.body?.targetTutorCpf, req.body?.newTutorCpf));
+    const targetName = firstNonEmptyValue(req.body?.target_tutor_name, req.body?.targetTutorName, req.body?.newTutorName);
     if (!targetName || !isValidCpf(targetCpf)) {
       await client.query("ROLLBACK");
       return res.status(400).json({ error: "Nome e CPF do novo tutor sao obrigatorios." });
     }
 
-    const cpf = pick(tutor?.cpf, req.user?.cpf);
+    const cpf = firstNonEmptyValue(tutor?.cpf, req.user?.cpf);
     const notes = req.body?.notes || null;
     const target = {
       name: targetName,
-      email: pick(req.body?.target_tutor_email, req.body?.targetTutorEmail, req.body?.newTutorEmail),
+      email: firstNonEmptyValue(req.body?.target_tutor_email, req.body?.targetTutorEmail, req.body?.newTutorEmail),
       cpf: targetCpf,
-      phone: pick(req.body?.target_tutor_phone, req.body?.targetTutorPhone, req.body?.newTutorPhone),
-      address: pick(req.body?.target_tutor_address, req.body?.targetTutorAddress, req.body?.newTutorAddress),
-      neighborhood: pick(req.body?.target_tutor_neighborhood, req.body?.targetTutorNeighborhood, req.body?.newTutorNeighborhood),
-      city: pick(req.body?.target_tutor_city, req.body?.targetTutorCity, req.body?.newTutorCity),
-      state: pick(req.body?.target_tutor_state, req.body?.targetTutorState, req.body?.newTutorState),
-      cep: pick(req.body?.target_tutor_cep, req.body?.targetTutorCep, req.body?.newTutorCep),
+      phone: firstNonEmptyValue(req.body?.target_tutor_phone, req.body?.targetTutorPhone, req.body?.newTutorPhone),
+      address: firstNonEmptyValue(req.body?.target_tutor_address, req.body?.targetTutorAddress, req.body?.newTutorAddress),
+      neighborhood: firstNonEmptyValue(req.body?.target_tutor_neighborhood, req.body?.targetTutorNeighborhood, req.body?.newTutorNeighborhood),
+      city: firstNonEmptyValue(req.body?.target_tutor_city, req.body?.targetTutorCity, req.body?.newTutorCity),
+      state: firstNonEmptyValue(req.body?.target_tutor_state, req.body?.targetTutorState, req.body?.newTutorState),
+      cep: firstNonEmptyValue(req.body?.target_tutor_cep, req.body?.targetTutorCep, req.body?.newTutorCep),
     };
     const workflowData = { animal_request_type: "transfer", target_tutor: target };
     const municipalityId = pickMunicipalityId(req);
@@ -444,15 +438,15 @@ router.post("/:id/transfer", auth, requireAnimalContext, async (req, res) => {
       [
         req.user && !isInternalUser(req.user) ? req.user.id : tutor?.user_id || null,
         protocol,
-        pick(req.body?.tutor_name, req.body?.tutorName, tutor?.tutor_name),
-        pick(req.body?.tutor_email, req.body?.tutorEmail, tutor?.tutor_email),
+        firstNonEmptyValue(req.body?.tutor_name, req.body?.tutorName, tutor?.tutor_name),
+        firstNonEmptyValue(req.body?.tutor_email, req.body?.tutorEmail, tutor?.tutor_email),
         cpf,
-        pick(req.body?.phone, tutor?.phone),
-        pick(req.body?.address, tutor?.address),
-        pick(req.body?.neighborhood, tutor?.neighborhood),
-        pick(req.body?.city, tutor?.city),
-        pick(req.body?.state, tutor?.state),
-        pick(req.body?.cep, tutor?.cep),
+        firstNonEmptyValue(req.body?.phone, tutor?.phone),
+        firstNonEmptyValue(req.body?.address, tutor?.address),
+        firstNonEmptyValue(req.body?.neighborhood, tutor?.neighborhood),
+        firstNonEmptyValue(req.body?.city, tutor?.city),
+        firstNonEmptyValue(req.body?.state, tutor?.state),
+        firstNonEmptyValue(req.body?.cep, tutor?.cep),
         animal.id,
         animal.microchip,
         animal.name,

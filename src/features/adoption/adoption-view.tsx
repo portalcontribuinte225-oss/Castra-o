@@ -19,7 +19,7 @@ import {
   adoptionAnimalKey, getAdoptionDaysInProgram, getAdoptionStatusView, getAnimalGradient, getAnimalMainPhoto,
   normalizeAdoptionAnimal, sortAdoptionsForHighlight,
 } from "./adoption-model";
-import { ADOPTION_STATUS_ADOPTED, ADOPTION_STATUS_AVAILABLE, ADOPTION_STATUS_IN_PROGRESS } from "./adoption-status";
+import { AdoptionStatus } from "../../../shared/adoption-contract.js";
 
 const adoptionBlueButtonStyle = "tw:border-[color:var(--teal)] tw:bg-[var(--teal)] tw:text-white tw:enabled:hover:brightness-95";
 
@@ -32,7 +32,7 @@ export function AdoptionView({
 }) {
   const activeSpecies = speciesOptions.filter((item) => item.active !== false).map((item) => item.name);
   const [editor, setEditor] = useState<{ animal: AnyRecord | null; trigger: HTMLButtonElement } | null>(null);
-  const [adoptionStatusFilter, setAdoptionStatusFilter] = useState(ADOPTION_STATUS_AVAILABLE);
+  const [adoptionStatusFilter, setAdoptionStatusFilter] = useState<string>(AdoptionStatus.AVAILABLE);
   const [adoptionFilters, setAdoptionFilters] = useState({ species: "", sex: "" });
   const [adoptionViewMode, setAdoptionViewMode] = useState("grid");
   const [selectedAdoptionAnimal, setSelectedAdoptionAnimal] = useState<AnyRecord | null>(null);
@@ -47,26 +47,26 @@ export function AdoptionView({
   const drawerTrigger = useRef<HTMLButtonElement | null>(null);
   useModalFocus(drawerLayer, Boolean(selectedAdoptionAnimal), drawerTrigger.current);
   useEffect(() => () => interestsRequest.current?.controller.abort(), []);
-  const availableAnimals = adoptionAnimals.filter((animal) => !animal.status || animal.status === ADOPTION_STATUS_AVAILABLE);
-  const inProgressAnimals = adoptionAnimals.filter((animal) => animal.status === ADOPTION_STATUS_IN_PROGRESS);
-  const adoptedAnimals = adoptionAnimals.filter((animal) => animal.status === ADOPTION_STATUS_ADOPTED);
+  const availableAnimals = adoptionAnimals.filter((animal) => !animal.status || animal.status === AdoptionStatus.AVAILABLE);
+  const inProgressAnimals = adoptionAnimals.filter((animal) => animal.status === AdoptionStatus.IN_PROGRESS);
+  const adoptedAnimals = adoptionAnimals.filter((animal) => animal.status === AdoptionStatus.ADOPTED);
   const speciesFilterOptions = [...new Set(["Felino", "Canino", ...adoptionAnimals.map((animal) => animal.species).filter(Boolean)])];
   const sexFilterOptions = [...new Set(["Femea", "Macho", ...adoptionAnimals.map((animal) => animal.sex).filter(Boolean)])];
   const displayedAnimals = sortAdoptionsForHighlight(adoptionAnimals)
     .filter((animal) => {
-      if (adoptionStatusFilter === ADOPTION_STATUS_AVAILABLE) return !animal.status || animal.status === ADOPTION_STATUS_AVAILABLE;
+      if (adoptionStatusFilter === AdoptionStatus.AVAILABLE) return !animal.status || animal.status === AdoptionStatus.AVAILABLE;
       return animal.status === adoptionStatusFilter;
     })
     .filter((animal) => !adoptionFilters.species || animal.species === adoptionFilters.species)
     .filter((animal) => !adoptionFilters.sex || animal.sex === adoptionFilters.sex);
   const activeFilterCount =
-    Number(adoptionStatusFilter !== ADOPTION_STATUS_AVAILABLE) +
+    Number(adoptionStatusFilter !== AdoptionStatus.AVAILABLE) +
     Number(Boolean(adoptionFilters.species)) +
     Number(Boolean(adoptionFilters.sex));
   const statusQuickFilters = [
-    { value: ADOPTION_STATUS_AVAILABLE, label: `Disponíveis (${availableAnimals.length})`, icon: HeartHandshake },
-    { value: ADOPTION_STATUS_IN_PROGRESS, label: `Triagem (${inProgressAnimals.length})`, icon: Clock },
-    { value: ADOPTION_STATUS_ADOPTED, label: `Adotados (${adoptedAnimals.length})`, icon: CheckCircle2 },
+    { value: AdoptionStatus.AVAILABLE, label: `Disponíveis (${availableAnimals.length})`, icon: HeartHandshake },
+    { value: AdoptionStatus.IN_PROGRESS, label: `Triagem (${inProgressAnimals.length})`, icon: Clock },
+    { value: AdoptionStatus.ADOPTED, label: `Adotados (${adoptedAnimals.length})`, icon: CheckCircle2 },
   ];
   const speciesQuickFilters = [
     { value: "", label: "Todas", icon: PawPrint },
@@ -212,7 +212,7 @@ export function AdoptionView({
               <AdoptionChoiceGroup label="Filtrar por espécie" choices={speciesQuickFilters} value={adoptionFilters.species} onChange={(species) => setAdoptionFilters((current) => ({ ...current, species }))} />
               <AdoptionChoiceGroup label="Filtrar por sexo" choices={sexQuickFilters} value={adoptionFilters.sex} onChange={(sex) => setAdoptionFilters((current) => ({ ...current, sex }))} />
               {activeFilterCount > 0 && (
-                <Button variant="outline" onClick={() => { setAdoptionStatusFilter(ADOPTION_STATUS_AVAILABLE); setAdoptionFilters({ species: "", sex: "" }); }}>
+                <Button variant="outline" onClick={() => { setAdoptionStatusFilter(AdoptionStatus.AVAILABLE); setAdoptionFilters({ species: "", sex: "" }); }}>
                   Limpar filtros
                 </Button>
               )}
@@ -241,7 +241,7 @@ export function AdoptionView({
           <div className="adoption-results-panel">
             {displayedAnimals.length === 0 && (
               <EmptyState
-                title={adoptionStatusFilter === ADOPTION_STATUS_ADOPTED ? "Nenhum animal adotado" : "Nenhum animal encontrado"}
+                title={adoptionStatusFilter === AdoptionStatus.ADOPTED ? "Nenhum animal adotado" : "Nenhum animal encontrado"}
                 text={activeFilterCount > 0 ? "Ajuste ou limpe os filtros para ver os animais do programa." : "Cadastre o primeiro animal para liberar a galeria publica."}
               />
             )}
@@ -250,7 +250,7 @@ export function AdoptionView({
               <div className="adoption-animal-grid">
                 {displayedAnimals.map((animal) => {
                   const displayName = animal.name || animal.animal_name || "Animal";
-                  const adopted = animal.status === ADOPTION_STATUS_ADOPTED;
+                  const adopted = animal.status === AdoptionStatus.ADOPTED;
                   return (
                     <AdoptionAnimalCard
                       key={animal.id || animal.name}
@@ -264,7 +264,7 @@ export function AdoptionView({
                       {canManageAdoptions && (
                         <div className="tw:flex tw:items-center tw:justify-end tw:gap-1.5">
                           {adopted ? (
-                            <Button className={adoptionIconButtonStyle} onClick={() => updateAnimalStatus(animal, ADOPTION_STATUS_AVAILABLE)} title="Reativar" aria-label={`Reativar ${displayName}`}>
+                            <Button className={adoptionIconButtonStyle} onClick={() => updateAnimalStatus(animal, AdoptionStatus.AVAILABLE)} title="Reativar" aria-label={`Reativar ${displayName}`}>
                               <RefreshCw size={15} aria-hidden="true" />
                             </Button>
                           ) : (
@@ -315,8 +315,8 @@ export function AdoptionView({
                         <div className="adoption-list-actions">
                           <Button variant="outline" className={adoptionIconButtonStyle} onClick={(event) => showAdoptionDrawer(animal, event.currentTarget)} title="Ver ficha" aria-label={`Ver ficha de ${displayName}`}><Eye size={15} aria-hidden="true" /></Button>
                           <Button variant="outline" className={adoptionIconButtonStyle} onClick={(event) => editAnimal(animal, event.currentTarget)} title="Editar" aria-label={`Editar ${displayName}`}><Edit3 size={15} aria-hidden="true" /></Button>
-                          {animal.status === ADOPTION_STATUS_ADOPTED ? (
-                            <Button variant="custom" className={`${adoptionIconButtonStyle} ${adoptionBlueButtonStyle}`} onClick={() => updateAnimalStatus(animal, ADOPTION_STATUS_AVAILABLE)} title="Reativar" aria-label={`Reativar ${displayName}`}><RefreshCw size={15} aria-hidden="true" /></Button>
+                          {animal.status === AdoptionStatus.ADOPTED ? (
+                            <Button variant="custom" className={`${adoptionIconButtonStyle} ${adoptionBlueButtonStyle}`} onClick={() => updateAnimalStatus(animal, AdoptionStatus.AVAILABLE)} title="Reativar" aria-label={`Reativar ${displayName}`}><RefreshCw size={15} aria-hidden="true" /></Button>
                           ) : (
                             <Button variant="custom" className={`${adoptionIconButtonStyle} ${adoptionBlueButtonStyle}`} onClick={(event) => openAdoptionConfirmModal(animal, event.currentTarget)} title="Concluir adoção" aria-label={`Concluir adoção de ${displayName}`}><CheckCircle2 size={15} aria-hidden="true" /></Button>
                           )}

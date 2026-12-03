@@ -1,5 +1,6 @@
 import { getItemMunicipalityId, normalizeScheduleDateText, requestResultLabel, requestTypeLabel, requestTypeLabels, statusLabels } from "../../domain";
 import type { AnyRecord } from "../../types";
+import { groupBy } from "../../group-by";
 import { RequestStatus, RequestTag, isProcedureRequest, requestStatusOf } from "../../../shared/request-contract.js";
 import { ProcedureStatus, deriveRequestStatus, hasStoredProcedures, scheduleFromRequest } from "../../../shared/request-procedure-contract.js";
 import { allocateScheduleBookings, buildScheduleOccurrences, requestScheduleBookings, scheduleDate, scheduleSlotTime } from "../../../shared/schedule-contract.js";
@@ -32,17 +33,6 @@ export type AgendaDay = {
 export type GetAgendaDay = (date: string) => AgendaDay;
 export type OpenAgendaDay = (date: string, trigger: HTMLButtonElement) => void;
 export type OpenAgendaProcess = (request: AnyRecord, trigger: HTMLButtonElement) => void;
-
-function groupBy<T>(items: T[], keyOf: (item: T) => string) {
-  const groups = new Map<string, T[]>();
-  for (const item of items) {
-    const key = keyOf(item);
-    const group = groups.get(key);
-    if (group) group.push(item);
-    else groups.set(key, [item]);
-  }
-  return groups;
-}
 
 const isProcedure = (request: AnyRecord) => isProcedureRequest(request.request_type ?? request.type);
 const scopedKey = (municipality: string, key: string) => JSON.stringify([municipality, key]);

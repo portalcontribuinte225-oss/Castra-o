@@ -2,7 +2,7 @@ import type { AnyRecord } from "../../types";
 import { parseAnyDate } from "../../analytics";
 import { normalizeText } from "../../utils";
 import { RequestOrigin } from "../../../shared/request-contract.js";
-import { ADOPTION_STATUS_ADOPTED } from "../adoption/adoption-status";
+import { AdoptionStatus } from "../../../shared/adoption-contract.js";
 import { getAdoptionInterestCount } from "../adoption/adoption-interest-count";
 import { NOT_INFORMED_LABEL, type ChartItem } from "./dashboard-data";
 import { daysBetween, isInRange, type PeriodRange, type SeriesGrouping } from "./dashboard-period";
@@ -80,7 +80,7 @@ export function requestOrigins(requests: AnyRecord[], range: PeriodRange): Chart
 }
 
 function isAdopted(animal: AnyRecord): boolean {
-  return animal.status === ADOPTION_STATUS_ADOPTED;
+  return animal.status === AdoptionStatus.ADOPTED;
 }
 
 function adoptedDateOf(animal: AnyRecord): Date | null {

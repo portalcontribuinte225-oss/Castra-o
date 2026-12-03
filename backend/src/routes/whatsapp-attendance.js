@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { sendFailure } from "./route-failure.js";
 import { auth, requireInternalUser } from "../middleware/auth.js";
 import { pickMunicipalityId } from "../tenant.js";
 import { isUuid } from "../repositories/request-tracking.js";
@@ -14,11 +15,6 @@ import { loadAttendanceMedia } from "../services/whatsapp-attendance/attendance-
 
 const router = Router();
 router.use(auth, requireInternalUser);
-
-// Unexpected failures never echo provider or database messages to the client.
-function sendFailure(res, error, fallback) {
-  res.status(error?.status || 500).json({ error: error?.status ? error.message : fallback });
-}
 
 // The desk of the municipality of the operation (the user's own; the global administration chooses it), for who may use it.
 router.use(async (req, res, next) => {

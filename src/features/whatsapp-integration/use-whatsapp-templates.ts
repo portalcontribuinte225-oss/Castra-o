@@ -1,13 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, ApiError } from "../../api";
+import { api, apiErrorMessage } from "../../api";
 import { emptyTemplateList } from "./whatsapp-integration-types";
 import type { WhatsappTemplateList, WhatsappTemplateRow } from "./whatsapp-integration-types";
 import { needsAutoSync } from "./whatsapp-template-display";
-
-// Only messages the server wrote are shown; anything else (network, malformed response) gets the fallback.
-function messageOf(error: unknown, fallback: string) {
-  return error instanceof ApiError && error.message ? error.message : fallback;
-}
 
 export function useWhatsappTemplates(municipalityId: string, canSync: boolean) {
   const [attempt, setAttempt] = useState(0);
@@ -37,7 +32,7 @@ export function useWhatsappTemplates(municipalityId: string, canSync: boolean) {
       setList(loaded);
       setLoadedId(municipalityId);
     }).catch((failure) => {
-      if (!cancelled) setError(messageOf(failure, "Não foi possível carregar os templates do WhatsApp."));
+      if (!cancelled) setError(apiErrorMessage(failure, "Não foi possível carregar os templates do WhatsApp."));
     }).finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [municipalityId, attempt]);
@@ -53,7 +48,7 @@ export function useWhatsappTemplates(municipalityId: string, canSync: boolean) {
       setList(synced);
       if (!silent) setNotice(`${synced.templates.length} template(s) sincronizado(s).`);
     } catch (failure) {
-      if (!silent && activeId.current === syncedId) setError(messageOf(failure, "Não foi possível sincronizar os templates."));
+      if (!silent && activeId.current === syncedId) setError(apiErrorMessage(failure, "Não foi possível sincronizar os templates."));
     } finally { setSyncing(false); }
   }
 
@@ -74,7 +69,7 @@ export function useWhatsappTemplates(municipalityId: string, canSync: boolean) {
       const updated = await api.setWhatsappTemplateActive(changedId, { name: row.name, language: row.language, active: !row.active });
       if (activeId.current === changedId) setList(updated);
     } catch (failure) {
-      if (activeId.current === changedId) setError(messageOf(failure, "Não foi possível alterar o template."));
+      if (activeId.current === changedId) setError(apiErrorMessage(failure, "Não foi possível alterar o template."));
     } finally { setSaving(false); }
   }
 
@@ -87,7 +82,7 @@ export function useWhatsappTemplates(municipalityId: string, canSync: boolean) {
       if (activeId.current === changedId) setList(updated);
       return "";
     } catch (failure) {
-      return messageOf(failure, "Não foi possível salvar a configuração do template.");
+      return apiErrorMessage(failure, "Não foi possível salvar a configuração do template.");
     }
   }
 

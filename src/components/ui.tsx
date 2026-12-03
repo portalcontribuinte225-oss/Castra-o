@@ -120,14 +120,9 @@ export function PanelHeader({ title, action, onAction, aside, actionClassName = 
   );
 }
 
-export function ModalHeader({ title, subtitle, onClose, actions, icon: Icon, appearance }: AnyRecord) {
+export function ModalHeader({ title, subtitle, onClose, actions, appearance }: AnyRecord) {
   return (
     <div className="modal-header">
-      {Icon && (
-        <div className="modal-header-icon">
-          <Icon size={18} />
-        </div>
-      )}
       <div className="modal-header-text">
         {title && <h2>{title}</h2>}
         {subtitle && <p className="modal-header-sub">{subtitle}</p>}

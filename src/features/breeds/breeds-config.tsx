@@ -4,6 +4,7 @@ import { Card } from "../../components/card";
 import { ConfigRow, ConfigSectionHeader, ConfigStatusFilter, EmptyState } from "../../components/ui";
 import { filterByMunicipalityScope, getItemMunicipalityId } from "../../domain";
 import type { AnyRecord } from "../../types";
+import { matchesConfigStatus } from "../../config-status-filter";
 import { BreedFormModal } from "./breed-form-modal";
 import type { BreedFormErrors, BreedFormValues } from "./breed-form-modal";
 import { hasDuplicateBreedName } from "./breeds";
@@ -20,11 +21,6 @@ const noErrors: BreedFormErrors = { name: "", speciesId: "" };
 
 function isSameItem(left: AnyRecord, right: AnyRecord) {
   return left.id === right.id && getItemMunicipalityId(left) === getItemMunicipalityId(right);
-}
-
-function matchesStatusFilter(item: AnyRecord, filter: string) {
-  if (filter === "all") return true;
-  return filter === "active" ? item.active !== false : item.active === false;
 }
 
 function compareText(left: string, right: string) {
@@ -60,7 +56,7 @@ export function BreedsConfig({ items, onSave, municipalityScopeId, speciesOption
   }
 
   const visibleItems = items
-    .filter((item) => matchesStatusFilter(item, statusFilter))
+    .filter((item) => matchesConfigStatus(item, statusFilter))
     .map((item) => ({ item, speciesName: getSpeciesName(item) }))
     .sort((left, right) => compareText(left.speciesName, right.speciesName) || compareText(left.item.name || "", right.item.name || ""));
 

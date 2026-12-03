@@ -1,11 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, ApiError } from "../../api";
+import { api, apiErrorMessage } from "../../api";
 import type { EmailSettings, EmailUseRow } from "./email-integration-types";
-
-// Only messages the server wrote are shown; anything else (network, malformed response) gets the fallback.
-function messageOf(error: unknown, fallback: string) {
-  return error instanceof ApiError && error.message ? error.message : fallback;
-}
 
 // The e-mail screen of one scope: the municipality when there is one, the platform alone for the master without it.
 export function useEmailSettings(municipalityId: string, master: boolean, enabled: boolean) {
@@ -32,7 +27,7 @@ export function useEmailSettings(municipalityId: string, master: boolean, enable
     api.getEmailSettings(municipalityId).then((loaded) => {
       if (!cancelled) setSettings(loaded);
     }).catch((failure) => {
-      if (!cancelled) setError(messageOf(failure, "Não foi possível carregar a integração de e-mail."));
+      if (!cancelled) setError(apiErrorMessage(failure, "Não foi possível carregar a integração de e-mail."));
     }).finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [municipalityId, reachable, attempt]);
@@ -61,7 +56,7 @@ export function useEmailSettings(municipalityId: string, master: boolean, enable
       const next = await api.saveEmailTemplates(changedIds, scope);
       if (activeId.current === scope) { apply(next); setDrafts({}); setNotice("Templates salvos. Valem para todos os municípios."); }
     } catch (failure) {
-      if (activeId.current === scope) setError(messageOf(failure, "Não foi possível salvar os templates."));
+      if (activeId.current === scope) setError(apiErrorMessage(failure, "Não foi possível salvar os templates."));
     } finally { setSaving(false); }
   }
 
@@ -76,7 +71,7 @@ export function useEmailSettings(municipalityId: string, master: boolean, enable
       const next = await api.setEmailUseActive(scope, row.key, turnOn);
       if (activeId.current === scope) apply(next);
     } catch (failure) {
-      if (activeId.current === scope) setError(messageOf(failure, "Não foi possível alterar a mensagem."));
+      if (activeId.current === scope) setError(apiErrorMessage(failure, "Não foi possível alterar a mensagem."));
     } finally { setSaving(false); }
   }
 

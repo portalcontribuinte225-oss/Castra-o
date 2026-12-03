@@ -1,5 +1,5 @@
 import type { AnyRecord } from "../../types";
-import { ADOPTION_STATUS_ADOPTED, ADOPTION_STATUS_IN_PROGRESS } from "./adoption-status";
+import { AdoptionStatus } from "../../../shared/adoption-contract.js";
 
 export function getAnimalGradient(animal: AnyRecord = {}) {
   if (animal.gradient) return animal.gradient;
@@ -51,7 +51,7 @@ export function getAdoptionDaysInProgram(animal: AnyRecord = {}) {
 
 export function isAdoptionHighlighted(animal: AnyRecord = {}) {
   const days = getAdoptionDaysInProgram(animal);
-  return animal.status !== ADOPTION_STATUS_ADOPTED && days !== null && days >= ADOPTION_HIGHLIGHT_DAYS;
+  return animal.status !== AdoptionStatus.ADOPTED && days !== null && days >= ADOPTION_HIGHLIGHT_DAYS;
 }
 
 export function sortAdoptionsForHighlight(animals: AnyRecord[] = []) {
@@ -64,10 +64,10 @@ export function sortAdoptionsForHighlight(animals: AnyRecord[] = []) {
 }
 
 export function getAdoptionStatusView(animal: AnyRecord = {}) {
-  if (animal.status === ADOPTION_STATUS_ADOPTED) {
+  if (animal.status === AdoptionStatus.ADOPTED) {
     return { label: "Adotado", className: "is-adopted" };
   }
-  if (animal.status === ADOPTION_STATUS_IN_PROGRESS) {
+  if (animal.status === AdoptionStatus.IN_PROGRESS) {
     return { label: "Em triagem", className: "is-progress" };
   }
   return { label: "Disponivel", className: "is-available" };

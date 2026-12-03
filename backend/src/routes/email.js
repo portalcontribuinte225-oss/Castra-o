@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { sendFailure } from "./route-failure.js";
 import { auth, requireConfigItem, requireMaster } from "../middleware/auth.js";
 import { isUuid } from "../repositories/request-tracking.js";
 import { auditCtx } from "../services/audit.js";
@@ -10,11 +11,6 @@ import { IntegrationConfigItem } from "../../../shared/config-permission-contrac
 const router = Router();
 router.use(auth);
 const requireEmailItem = requireConfigItem(IntegrationConfigItem.EMAIL);
-
-// Unexpected failures never echo provider or database messages to the client.
-function sendFailure(res, error, fallback) {
-  res.status(error?.status || 500).json({ error: error?.status ? error.message : fallback });
-}
 
 function badRequest(message) {
   return Object.assign(new Error(message), { status: 400 });

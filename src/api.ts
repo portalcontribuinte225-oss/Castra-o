@@ -48,6 +48,10 @@ export class ApiError extends Error {
   }
 }
 
+export function apiErrorMessage(error: unknown, fallback: string) {
+  return error instanceof ApiError && error.message ? error.message : fallback;
+}
+
 export function isInvalidSession(error: unknown) {
   return error instanceof ApiError && error.status === 401 && (error.code === AuthErrorCode.SESSION_INVALID
     // Accept the backend's previous responses while the two builds are being updated.

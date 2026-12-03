@@ -6,7 +6,7 @@ import { CloseButton } from "../../components/close-button";
 import type { AnyRecord } from "../../types";
 import { adoptionPrimaryButtonStyle } from "./adoption-controls";
 import { formatAdoptionDate, getAdoptionDaysInProgram, getAdoptionInterestList, getAdoptionStatusView, getAnimalGradient, getAnimalMainPhoto } from "./adoption-model";
-import { ADOPTION_STATUS_ADOPTED, ADOPTION_STATUS_AVAILABLE } from "./adoption-status";
+import { AdoptionStatus } from "../../../shared/adoption-contract.js";
 
 interface AdoptionDetailsDrawerProps {
   animal: AnyRecord;
@@ -85,8 +85,8 @@ export function AdoptionDetailsDrawer({
         {canManageAdoptions && (
           <div className="adoption-drawer-actions tw:flex-wrap">
             <Button variant="outline" className="tw:flex-1" onClick={(event) => onEdit(animal, event.currentTarget)}><Edit3 size={15} aria-hidden="true" /> Editar ficha</Button>
-            {animal.status === ADOPTION_STATUS_ADOPTED ? (
-              <Button variant="outline" className="tw:flex-1" onClick={() => onStatusChange(animal, ADOPTION_STATUS_AVAILABLE)}><RefreshCw size={15} aria-hidden="true" /> Reativar</Button>
+            {animal.status === AdoptionStatus.ADOPTED ? (
+              <Button variant="outline" className="tw:flex-1" onClick={() => onStatusChange(animal, AdoptionStatus.AVAILABLE)}><RefreshCw size={15} aria-hidden="true" /> Reativar</Button>
             ) : (
               <Button variant="custom" className={`${adoptionPrimaryButtonStyle} tw:flex-1`} onClick={(event) => onConfirm(animal, event.currentTarget)}><CheckCircle2 size={15} aria-hidden="true" /> Concluir adoção</Button>
             )}

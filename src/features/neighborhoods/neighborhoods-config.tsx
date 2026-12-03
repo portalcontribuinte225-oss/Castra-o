@@ -4,6 +4,7 @@ import { Card } from "../../components/card";
 import { ConfigRow, ConfigSectionHeader, ConfigStatusFilter, EmptyState } from "../../components/ui";
 import { getItemMunicipalityId } from "../../domain";
 import type { AnyRecord } from "../../types";
+import { matchesConfigStatus } from "../../config-status-filter";
 import { NeighborhoodFormModal } from "./neighborhood-form-modal";
 import type { NeighborhoodFormValues } from "./neighborhood-form-modal";
 import { MAX_NEIGHBORHOOD_LENGTH, hasDuplicateNeighborhoodName, newNeighborhoods, parseNeighborhoodLines } from "./neighborhoods";
@@ -16,11 +17,6 @@ interface NeighborhoodsConfigProps {
 
 const emptyForm: NeighborhoodFormValues = { name: "", names: "", active: true };
 
-function matchesStatusFilter(item: AnyRecord, filter: string) {
-  if (filter === "all") return true;
-  return filter === "active" ? item.active !== false : item.active === false;
-}
-
 export function NeighborhoodsConfig({ items, onSave, municipalityScopeId }: NeighborhoodsConfigProps) {
   const [statusFilter, setStatusFilter] = useState("active");
   const [modalOpen, setModalOpen] = useState(false);
@@ -30,7 +26,7 @@ export function NeighborhoodsConfig({ items, onSave, municipalityScopeId }: Neig
   const [saving, setSaving] = useState(false);
 
   const visibleItems = items
-    .filter((item) => matchesStatusFilter(item, statusFilter))
+    .filter((item) => matchesConfigStatus(item, statusFilter))
     .sort((left, right) => (left.name || "").localeCompare(right.name || "", "pt-BR", { sensitivity: "base" }));
 
   function openModal(item: AnyRecord | null = null) {

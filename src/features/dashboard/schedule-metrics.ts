@@ -1,4 +1,5 @@
 import type { AnyRecord } from "../../types";
+import { groupBy } from "../../group-by";
 import { parseAnyDate } from "../../analytics";
 import { getItemMunicipalityId } from "../../domain";
 import { allocateScheduleBookings, buildScheduleOccurrences, requestScheduleBookings, scheduleDate } from "../../../shared/schedule-contract.js";
@@ -37,17 +38,6 @@ const NO_LOCATION_LABEL = "Local não informado";
 // Monday first, as the agenda shows the week.
 const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
 const HOUR_BAND = 2;
-
-function groupBy<T>(items: T[], keyOf: (item: T) => string): Map<string, T[]> {
-  const groups = new Map<string, T[]>();
-  for (const item of items) {
-    const key = keyOf(item);
-    const group = groups.get(key);
-    if (group) group.push(item);
-    else groups.set(key, [item]);
-  }
-  return groups;
-}
 
 export function dayUsages(days: AnyRecord[], requests: AnyRecord[], rules: AnyRecord[] = [], now = new Date()): DayUsage[] {
   const daysByMunicipality = groupBy(days, getItemMunicipalityId);

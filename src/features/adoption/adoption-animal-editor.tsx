@@ -112,7 +112,7 @@ export function AdoptionAnimalEditor({
 
   function removeAnimalPhoto(indexToRemove) {
     setAnimalForm((current) => {
-      const photos = current.photos.filter((photo, index) => index !== indexToRemove);
+      const photos = current.photos.filter((_, index) => index !== indexToRemove);
       let mainPhotoIndex = current.mainPhotoIndex;
 
       if (indexToRemove === current.mainPhotoIndex) {

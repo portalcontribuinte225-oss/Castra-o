@@ -30,8 +30,6 @@ export function useProcedureRequestDraft({
   currentUser,
   internalSimple = false,
   selectedMunicipalityId = "",
-  onBack,
-  backLabel = "Voltar ao início",
   onDone,
   registeredContext,
   contextLoading = false,

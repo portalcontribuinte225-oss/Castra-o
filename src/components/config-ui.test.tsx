@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { IntegrationStatusBadge } from "./integration-card";
 import { ConfigField, ConfigRow, ConfigSelectField, ConfigStatusFilter, ModalHeader, PanelHeader } from "./ui";
+import { matchesConfigStatus } from "../config-status-filter";
 
 describe("configuration controls", () => {
   it("uses the same field component for the default type and for e-mail", () => {
@@ -45,6 +46,13 @@ describe("configuration controls", () => {
     const html = renderToStaticMarkup(<ConfigStatusFilter value="inactive" onChange={() => {}} inactiveCount={3} />);
     expect(html.match(/aria-pressed="true"/g)).toHaveLength(1);
     expect(html).toMatch(/aria-pressed="true"[^>]*>Inativos \(3\)<\/button>/);
+  });
+
+  it("treats entries with no active field as active in configuration filters", () => {
+    const entries = [{ active: true }, { active: false }, {}];
+    expect(entries.filter((item) => matchesConfigStatus(item, "active"))).toEqual([entries[0], entries[2]]);
+    expect(entries.filter((item) => matchesConfigStatus(item, "inactive"))).toEqual([entries[1]]);
+    expect(entries.filter((item) => matchesConfigStatus(item, "all"))).toEqual(entries);
   });
 
   it("uses the shared close button only for configuration headers", () => {

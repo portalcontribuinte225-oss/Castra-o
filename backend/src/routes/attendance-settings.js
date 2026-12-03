@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { sendFailure } from "./route-failure.js";
 import { auth, requireConfigItem } from "../middleware/auth.js";
 import { pickMunicipalityId } from "../tenant.js";
 import { isUuid } from "../repositories/request-tracking.js";
@@ -9,11 +10,6 @@ import { ATTENDANCE_SETTINGS_CONFIG_ITEM } from "../../../shared/config-permissi
 
 const router = Router();
 router.use(auth, requireConfigItem(ATTENDANCE_SETTINGS_CONFIG_ITEM));
-
-// Unexpected failures never echo database messages to the client.
-function sendFailure(res, error, fallback) {
-  res.status(error?.status || 500).json({ error: error?.status ? error.message : fallback });
-}
 
 // The municipality of the operation: the user's own; the global administration chooses it.
 router.use((req, res, next) => {

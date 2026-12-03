@@ -1,4 +1,6 @@
 import { Router } from "express";
+import { firstNonEmptyValue } from "../first-non-empty-value.js";
+import { normalizeChip } from "../services/registered-animals/animal-data.js";
 import { pool } from "../db/index.js";
 import { auth, optionalAuth, requireRole } from "../middleware/auth.js";
 import { findAdoption } from "../repositories/adoptions.js";
@@ -54,14 +56,6 @@ function validatePhotos(photos = []) {
   return { ok: true };
 }
 
-function pick(...values) {
-  return values.find((value) => value !== undefined && value !== null && value !== "");
-}
-
-function normalizeMicrochip(value = "") {
-  return String(value || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
-}
-
 function normalizeTutorPayload(value = {}) {
   if (!value || typeof value !== "object") return {};
   return {
@@ -79,7 +73,7 @@ function normalizeTutorPayload(value = {}) {
 }
 
 async function ensureAdoptedAnimal(client, adoption, microchip, tutor, notes, adoptedAt, userId) {
-  const normalizedMicrochip = normalizeMicrochip(microchip);
+  const normalizedMicrochip = normalizeChip(microchip);
   if (!normalizedMicrochip) return null;
   if (normalizedMicrochip.length < 4 || normalizedMicrochip.length > 32) {
     const error = new Error("Microchip deve ter entre 4 e 32 caracteres.");
@@ -268,7 +262,7 @@ router.patch("/:id", auth, requireAdoptionOperator, async (req, res) => {
   const entries = incomingEntries.map(([k, v]) => {
     if (k === "health" || k === "photos") return [k, JSON.stringify(v || [])];
     if (k === "adoption_tutor") return [k, JSON.stringify(normalizeTutorPayload(v))];
-    if (k === "animal_microchip") return [k, normalizeMicrochip(v) || null];
+    if (k === "animal_microchip") return [k, normalizeChip(v) || null];
     return [k, v];
   });
 
@@ -285,7 +279,7 @@ router.patch("/:id", auth, requireAdoptionOperator, async (req, res) => {
     }
 
     const fields = [...entries];
-    const microchip = normalizeMicrochip(pick(req.body.animal_microchip, existingRows[0].animal_microchip));
+    const microchip = normalizeChip(firstNonEmptyValue(req.body.animal_microchip, existingRows[0].animal_microchip));
     const isAdoptionConfirm = req.body.status === "adotado" || (existingRows[0].status !== "adotado" && entries.some(([key]) => key === "adopted_at"));
 
     if (isAdoptionConfirm && !microchip) {
@@ -295,8 +289,8 @@ router.patch("/:id", auth, requireAdoptionOperator, async (req, res) => {
 
     if (isAdoptionConfirm && microchip) {
       const adoptedAt = req.body.adopted_at ? new Date(req.body.adopted_at) : new Date();
-      const tutor = normalizeTutorPayload(pick(req.body.adoption_tutor, existingRows[0].adoption_tutor, {}));
-      const notes = pick(req.body.adoption_notes, existingRows[0].adoption_notes, "");
+      const tutor = normalizeTutorPayload(firstNonEmptyValue(req.body.adoption_tutor, existingRows[0].adoption_tutor, {}));
+      const notes = firstNonEmptyValue(req.body.adoption_notes, existingRows[0].adoption_notes, "");
       const adoptionSnapshot = { ...existingRows[0], ...Object.fromEntries(entries) };
       const animal = await ensureAdoptedAnimal(client, adoptionSnapshot, microchip, tutor, notes, adoptedAt, req.user.id);
       if (animal) {

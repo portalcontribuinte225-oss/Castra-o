@@ -4,7 +4,7 @@ import express from "express";
 import messageQuotaRoutes from "../src/routes/message-quota.js";
 import { pool } from "../src/db/index.js";
 import { NotificationChannel } from "../../shared/notification-contract.js";
-import { ContractState, messageQuotaKey } from "../../shared/message-quota-contract.js";
+import { ContractState, messageQuotaDates, messageQuotaKey } from "../../shared/message-quota-contract.js";
 import { registerTestSession, resolveTestSession } from "./fixtures/session-user.js";
 import { quotaDatabase, QUOTA_TEST_MUNICIPALITY as MUNICIPALITY, QUOTA_TEST_OTHER as OTHER } from "./fixtures/message-quota-db.js";
 import { isPermissionRead, permissionConfigs, permissionGroup } from "./fixtures/permission-groups.js";
@@ -119,7 +119,8 @@ test("a contract is validated, and it needs an active municipality and a known c
 });
 
 test("the master switches a contract off and on by saving it, for any channel, keeping the month's usage, and the counter reads its state", async (t) => {
-  const { request, db } = await fixture(t, { configs: { [`whatsapp_quota:${OTHER}`]: { plan: 50, currentPeriodStart: "2026-11", currentPeriodUsed: 7 } } });
+  const { period } = messageQuotaDates();
+  const { request, db } = await fixture(t, { configs: { [`whatsapp_quota:${OTHER}`]: { plan: 50, currentPeriodStart: period, currentPeriodUsed: 7 } } });
   const save = (body) => request(`/${WHATSAPP}?municipalityId=${OTHER}`, { user: MASTER, method: "PUT", body });
   const off = await save({ plan: 50, enabled: false });
   assert.equal(off.status, 200); assert.deepEqual([off.body.state, off.body.used], [ContractState.OFF, 7]);

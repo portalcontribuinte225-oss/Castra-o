@@ -10,7 +10,7 @@ import type { AnyRecord } from "../../types";
 import { tutorFieldValues } from "../tutor-data/tutor-data";
 import { TutorFields } from "../tutor-data/tutor-fields";
 import { adoptionPrimaryButtonStyle } from "./adoption-controls";
-import { ADOPTION_STATUS_ADOPTED } from "./adoption-status";
+import { AdoptionStatus } from "../../../shared/adoption-contract.js";
 
 interface AdoptionConfirmationProps {
   animal: AnyRecord;
@@ -52,7 +52,7 @@ export function AdoptionConfirmation({ animal, returnFocus, onClose, onSaved }: 
     setIsSavingAdoption(true);
     try {
       const patch = {
-        status: ADOPTION_STATUS_ADOPTED,
+        status: AdoptionStatus.ADOPTED,
         adopted_at: adoptionModalForm.adopted_at ? new Date(adoptionModalForm.adopted_at + "T12:00:00").toISOString() : new Date().toISOString(),
         adoption_tutor: {
           tutor: adoptionModalForm.name,
