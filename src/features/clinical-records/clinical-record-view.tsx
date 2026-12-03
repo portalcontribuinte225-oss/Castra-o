@@ -70,16 +70,15 @@ function ClinicalAnimalGrid({ query, municipalityId, onOpen }: {
   </section>;
 }
 
-export function ClinicalRecordView({ globalSearch = "", selectedMunicipalityId = "", municipalities = [], currentUser }: {
+export function ClinicalRecordView({ globalSearch = "", selectedMunicipalityId = "", municipalities = [], currentUser, selectedAnimalId, onSelectAnimal }: {
   globalSearch?: string; selectedMunicipalityId?: string; municipalities?: AnyRecord[]; currentUser?: { professionalRegistry?: string };
+  selectedAnimalId: string; onSelectAnimal: (id: string) => void;
 }) {
-  const [selection, setSelection] = useState({ municipalityId: "", animalId: "" });
-  useEffect(() => { setSelection({ municipalityId: selectedMunicipalityId, animalId: "" }); }, [selectedMunicipalityId]);
   if (!selectedMunicipalityId) return <EmptyState title="Selecione um município" text="Escolha a prefeitura no filtro do topo." />;
   const municipality = municipalities.find((row) => row.id === selectedMunicipalityId) || null;
-  if (selection.animalId && selection.municipalityId === selectedMunicipalityId) return <ClinicalRecordDetail
-    key={selection.animalId} animalId={selection.animalId} municipalityId={selectedMunicipalityId} municipality={municipality}
-    professionalRegistry={currentUser?.professionalRegistry} onBack={() => setSelection({ municipalityId: "", animalId: "" })} />;
+  if (selectedAnimalId) return <ClinicalRecordDetail
+    key={selectedAnimalId} animalId={selectedAnimalId} municipalityId={selectedMunicipalityId} municipality={municipality}
+    professionalRegistry={currentUser?.professionalRegistry} onBack={() => onSelectAnimal("")} />;
   return <ClinicalAnimalGrid key={selectedMunicipalityId} query={globalSearch} municipalityId={selectedMunicipalityId}
-    onOpen={(animalId) => setSelection({ municipalityId: selectedMunicipalityId, animalId })} />;
+    onOpen={onSelectAnimal} />;
 }

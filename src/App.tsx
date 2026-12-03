@@ -74,6 +74,7 @@ import { AttendanceMenuSettings } from "./features/attendance-settings/attendanc
 import { resolveRequestProcedures } from "../shared/request-procedure-contract.js";
 import { issuedPrescriptions } from "./features/process-report/process-report";
 import { useSession } from "./features/tutor-access/use-session";
+import { readWorkspaceLocation, resolveWorkspaceView, saveWorkspaceLocation, selectedClinicalAnimal } from "./features/workspace/workspace-navigation";
 import { SmsSettings } from "./features/sms/sms-settings";
 import { EmailIntegrationTab } from "./features/email/email-integration-tab";
 import { ATTENDANCE_SETTINGS_CONFIG_ITEM, IntegrationConfigItem } from "../shared/config-permission-contract.js";
@@ -302,9 +303,8 @@ export default function App() {
 }
 
 function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }: AnyRecord) {
-  const [active, setActive] = useState("admin");
-  const [configArea, setConfigArea] = useState("");
-  const [configTab, setConfigTab] = useState("agenda");
+  const userId: string | undefined = currentUser?.id;
+  const [location, setLocation] = useState(() => readWorkspaceLocation(userId));
   const [requests, setRequests] = useState([]);
   const [adoptionAnimals, setAdoptionAnimals] = useState([]);
   const [requestTypes, setRequestTypes] = useState([]);
@@ -339,15 +339,19 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
   const activeMunicipalityId = isGlobalRole(currentUser?.role) ? globalMunicipalityFilterId : currentUser?.municipalityId || "";
   const { toasts, showToast, dismissToast } = useToastQueue(JSON.stringify([currentUser?.id, activeMunicipalityId]));
   const [globalSearch, setGlobalSearch] = useState("");
-  const [configMenuOpen, setConfigMenuOpen] = useState(false);
+  const [configMenuOpen, setConfigMenuOpen] = useState(() => location.view === "config");
   // The settings item whose tabs are listed open in the sidebar (Ambiente or Integrações); opening it does not change the screen.
-  const [expandedConfigItem, setExpandedConfigItem] = useState("");
+  const [expandedConfigItem, setExpandedConfigItem] = useState(() => location.configArea || "");
   const [tenantConfigReady, setTenantConfigReady] = useState(false);
   const [loadedConfigKeys, setLoadedConfigKeys] = useState({});
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => localStorage.getItem("sidebar-collapsed") === "true");
   const [sidebarResetOpen, setSidebarResetOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const mobileDialogOpen = Boolean(currentUser && usesMobileMenu && mobileOpen);
+
+  useEffect(() => {
+    if (userId) saveWorkspaceLocation(userId, location);
+  }, [userId, location]);
 
   // Leaving the phone layout closes its menu.
   useEffect(() => {
@@ -587,7 +591,7 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
 
   function registerCreatedRequest(newRequest, options: AnyRecord = {}) {
     const normalized = recordWorkspaceRequest(newRequest);
-    if (options.openAdmin && canManagePublicAnimalFlows(currentUser?.role)) setActive("admin");
+    if (options.openAdmin && canManagePublicAnimalFlows(currentUser?.role)) navigateWorkspace(REQUESTS_MENU_ITEM);
     return normalized;
   }
 
@@ -605,8 +609,12 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
 
   function navigateWorkspace(id: string) {
     setConfigMenuOpen(false);
-    setConfigArea("");
-    setActive(id);
+    setLocation((current) => current.view === id && id !== "config" ? current : { view: id });
+    setMobileOpen(false);
+  }
+
+  function navigateConfig(configArea: string, configTab?: string) {
+    setLocation({ view: "config", configArea, configTab });
     setMobileOpen(false);
   }
 
@@ -618,6 +626,8 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
 
   function handleGlobalMunicipalityFilter(id) {
     setGlobalMunicipalityFilterId(id);
+    setLocation((current) => current.clinicalRecord && current.clinicalRecord.municipalityId !== id
+      ? { ...current, clinicalRecord: undefined } : current);
     if (id) {
       localStorage.setItem(GLOBAL_MUNICIPALITY_FILTER_KEY, id);
     } else {
@@ -649,9 +659,13 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
   const canReadClinicalRecord = canEditRequests(currentUser?.role) && (isGlobalRole(currentUser?.role)
     || (canUsePermissions ? currentPermissionGroup.allowedMenuItems?.includes(ClinicalRecordPermission.READ)
       : currentUser?.role === "admin_municipal"));
-  const visibleMenu = menu.filter((item) => item.id === ClinicalRecordPermission.READ ? canReadClinicalRecord
-    : !canUsePermissions || currentPermissionGroup.allowedMenuItems?.includes(item.id));
-  const canUseAttendanceDesk = canOpenAttendanceDesk(currentUser, currentPermissionGroup || null);
+  const workspaceReady = isGlobalRole(currentUser.role) || tenantConfigReady;
+  const visibleMenu = workspaceReady ? menu.filter((item) => item.id === ClinicalRecordPermission.READ ? canReadClinicalRecord
+    : !canUsePermissions || currentPermissionGroup.allowedMenuItems?.includes(item.id)) : [];
+  const canUseAttendanceDesk = workspaceReady && canOpenAttendanceDesk(currentUser, currentPermissionGroup || null);
+  const allowedViews = visibleMenu.map(({ id }) => id);
+  if (canUseAttendanceDesk) allowedViews.push(ATTENDANCE_DESK_VIEW);
+  const active = resolveWorkspaceView(location.view, allowedViews);
   const visibleEnvironmentTabs = filterVisibleConfigTabs(environmentConfigTabs, currentUser, canUsePermissions, currentPermissionGroup);
   const visibleIntegrationsTabs = filterVisibleConfigTabs(integrationsConfigTabs, currentUser, canUsePermissions, currentPermissionGroup);
   const visibleConfigSidebarItems = configSidebarItems
@@ -661,6 +675,15 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
       if (item.id === "integrations") return visibleIntegrationsTabs.length > 0;
       return currentPermissionGroup.allowedConfigItems?.includes(item.id);
     });
+  function getConfigTabs(item: ConfigSidebarItem) {
+    if (item.id === "environment") return visibleEnvironmentTabs;
+    if (item.id === "integrations") return visibleIntegrationsTabs;
+    return item.tabs ?? [];
+  }
+  const selectedConfig = active === "config" ? visibleConfigSidebarItems.find(({ id }) => id === location.configArea) : undefined;
+  const configArea = selectedConfig?.id || "";
+  const configTabs = selectedConfig ? getConfigTabs(selectedConfig) : [];
+  const configTab = configTabs.find(({ id }) => id === location.configTab)?.id || configTabs[0]?.id || configArea;
   const sidebarMunicipality = municipalities.find((municipality) => municipality.id === activeMunicipalityId);
   const scopedMunicipalityId = activeMunicipalityId;
   const scopedRequests = filterByMunicipalityScope(requests, scopedMunicipalityId);
@@ -801,11 +824,7 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
                 {settingsExpanded && (
                   <div className="sidebar-subnav" id="settings-navigation" role="group" aria-label="Subabas de configurações">
                     {visibleConfigSidebarItems.map((subitem) => {
-                      const subitemTabs = subitem.id === "environment"
-                        ? visibleEnvironmentTabs
-                        : subitem.id === "integrations"
-                          ? visibleIntegrationsTabs
-                          : subitem.tabs ?? [];
+                      const subitemTabs = getConfigTabs(subitem);
                       const hasTabs = subitemTabs.length > 0;
                       const showing = active === "config" && configArea === subitem.id;
                       const expanded = expandedConfigItem === subitem.id;
@@ -822,9 +841,7 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
                                 setExpandedConfigItem(expanded ? "" : subitem.id);
                                 return;
                               }
-                              setActive("config");
-                              setConfigArea(subitem.id);
-                              setMobileOpen(false);
+                              navigateConfig(subitem.id);
                             }}
                           >
                             <span className={settingsNavLabelClassName}>{subitem.label}</span>
@@ -840,7 +857,7 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
                                   variant="custom"
                                   className={settingsNavButtonClassName}
                                   aria-current={showing && configTab === tab.id ? "page" : undefined}
-                                  onClick={() => { setActive("config"); setConfigArea(subitem.id); setConfigTab(tab.id); setMobileOpen(false); }}
+                                  onClick={() => navigateConfig(subitem.id, tab.id)}
                                 >
                                   <span className={settingsNavLabelClassName}>{tab.label}</span>
                                 </Button>
@@ -954,7 +971,7 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
         </header>
 
         <Suspense fallback={<p className="dash-empty">Carregando o painel...</p>}>
-          <ActiveView
+          {ActiveView ? <ActiveView
             requests={scopedRequests}
             notificationRequest={notificationRequest}
             setNotificationRequest={setNotificationRequest}
@@ -995,16 +1012,19 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
             onUserSession={setCurrentUser}
             accessRequests={accessRequests}
             reviewAccessRequest={reviewAccessRequest}
-            setActive={setActive}
+            setActive={navigateWorkspace}
             configArea={configArea}
             configTab={configTab}
-            setConfigTab={setConfigTab}
-            environmentTabs={visibleEnvironmentTabs}
             integrationsTabs={visibleIntegrationsTabs}
             globalSearch={globalSearch}
             selectedMunicipalityId={activeMunicipalityId}
+            selectedAnimalId={selectedClinicalAnimal(location, activeMunicipalityId)}
+            onSelectAnimal={(animalId: string) => setLocation({ view: ClinicalRecordPermission.READ,
+              clinicalRecord: animalId ? { municipalityId: activeMunicipalityId, animalId } : undefined })}
             openRequest={openWorkspaceRequest}
-          />
+          /> : workspaceReady
+            ? <EmptyState title="Nenhuma área disponível" text="Sua conta não tem acesso às áreas do painel." />
+            : <p className="dash-empty" role="status">Carregando o painel...</p>}
         </Suspense>
       </main>
 
@@ -1576,8 +1596,6 @@ function ConfigView({
   currentUser = null,
   configArea = "environment",
   configTab = "agenda",
-  setConfigTab = (_value: string | ((current: string) => string)) => {},
-  environmentTabs = environmentConfigTabs,
   integrationsTabs = integrationsConfigTabs,
   selectedMunicipalityId = "",
   aiSettings = initialAiSettings,
@@ -1699,22 +1717,6 @@ function ConfigView({
     group.id === configCurrentTeamUser?.permissionGroupId && group.active !== false
   );
   const canUseConfigPermissions = configCurrentPermissionGroup && !isGlobalRole(currentUser?.role);
-
-  useEffect(() => {
-    if (configArea === "environment") {
-      setConfigTab((current) => (environmentTabs.some((tab) => tab.id === current) ? current : "agenda"));
-      return;
-    }
-    if (configArea === "integrations") {
-      setConfigTab((current) => (integrationsTabs.some((tab) => tab.id === current) ? current : integrationsTabs[0]?.id || ""));
-      return;
-    }
-    if (configArea === ATTENDANCE_SETTINGS_CONFIG_ITEM) {
-      setConfigTab((current) => (attendanceSettingsConfigTabs.some((tab) => tab.id === current) ? current : ATTENDANCE_MENU_TAB));
-      return;
-    }
-    setConfigTab(configArea);
-  }, [configArea, integrationsTabs.map((tab) => tab.id).join("|")]);
 
   const configMunicipalityScopeId = selectedMunicipalityId || currentUser?.municipalityId || "";
 

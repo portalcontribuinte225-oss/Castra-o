@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, isInvalidSession, SESSION_INVALID_EVENT } from "../../api";
 import { GLOBAL_MUNICIPALITY_FILTER_KEY } from "../../domain";
+import { clearWorkspaceLocation } from "../workspace/workspace-navigation";
 import type { SessionUser } from "./auth-types";
 
 const MAX_RETRY_DELAY = 30_000;
@@ -36,11 +37,11 @@ export async function restoreBrowserSession(signal: AbortSignal, onRetry: () => 
   return api.getSession({ signal });
 }
 
-// What the browser keeps of a session besides the token: the old cached user and the global administration's municipality choice.
 export function forgetBrowserSession() {
   api.logout();
   localStorage.removeItem("castragestao:user");
   localStorage.removeItem(GLOBAL_MUNICIPALITY_FILTER_KEY);
+  clearWorkspaceLocation();
 }
 
 export function useSession() {
