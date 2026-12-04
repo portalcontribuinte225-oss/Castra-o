@@ -33,6 +33,13 @@ describe("MultiSelectDropdown", () => {
     expect(dropdown({ errorText: "Escolha ao menos um" })).not.toContain("Escolha ao menos um");
     expect(dropdown({ items: [] })).toContain("Nada cadastrado.");
   });
+
+  it("can keep a disabled field in the layout when there are no choices", () => {
+    const html = dropdown({ items: [], disableWhenEmpty: true, placeholder: "Sem opções" });
+    expect(html).toMatch(/aria-label="Procedimentos: Nada cadastrado\." disabled=""/);
+    expect(html).toContain("Sem opções");
+    expect(html).not.toContain("multi-select-panel");
+  });
 });
 
 describe("MultiSelectPanel", () => {

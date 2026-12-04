@@ -1,5 +1,6 @@
 import { ProcedureAction } from "../../../shared/request-procedure-contract.js";
 import type { AnyRecord } from "../../types";
+import type { QuickVisit } from "../quick-attendance/quick-attendance-model";
 
 export enum ProcessPreviewStatus {
   LOADING = "loading",
@@ -50,6 +51,7 @@ export interface PrescriptionDraft {
 }
 
 export type ProcedureOperation =
+  | { action: typeof ProcedureAction.QUICK_ATTENDANCE; data: { visits: QuickVisit[] } }
   | { action: typeof ProcedureAction.SAVE | typeof ProcedureAction.CLOSE; data: ClinicalBatch }
   | { action: typeof ProcedureAction.NO_SHOW; data: { results: ProcedureTarget[] } }
   | { action: typeof ProcedureAction.CONFIRM_SCHEDULE }

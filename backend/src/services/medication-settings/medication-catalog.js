@@ -2,18 +2,20 @@ import { pool } from "../../db/index.js";
 import { isUuid } from "../../repositories/request-tracking.js";
 import { readConfigValue, updateConfigValue } from "../../repositories/config-values.js";
 import { BREEDS_CONFIG_KEY } from "../breed-defaults.js";
+import { REQUEST_TYPES_CONFIG_KEY } from "../request-type-defaults.js";
 import { AUDIT_ACTIONS } from "../audit.js";
 import { clinicalRecordAccess } from "../config-permission.js";
 import { httpError } from "../http-error.js";
 import { activeInMunicipality } from "../request-procedures.js";
 import { SPECIES_CONFIG_KEY, compareByName } from "../../../../shared/breed-options-contract.js";
-import { MAX_MEDICATION_RULES, MEDICATION_SETTINGS_CONFIG_KEY } from "../../../../shared/medication-settings-contract.js";
+import { DosageMethod, MAX_MEDICATION_RULES, MEDICATION_SETTINGS_CONFIG_KEY } from "../../../../shared/medication-settings-contract.js";
 import { validateMedication } from "./medication-validation.js";
 
-async function loadOptions(municipalityId, database) {
-  const [speciesValue, breedValue] = await Promise.all([
+export async function loadMedicationOptions(municipalityId, database) {
+  const [speciesValue, breedValue, proceduresValue] = await Promise.all([
     readConfigValue(SPECIES_CONFIG_KEY, municipalityId, database),
     readConfigValue(BREEDS_CONFIG_KEY, municipalityId, database),
+    readConfigValue(REQUEST_TYPES_CONFIG_KEY, municipalityId, database),
   ]);
   const active = (value) => (Array.isArray(value) ? value : []).filter((item) =>
     activeInMunicipality(item, municipalityId) && typeof item.id === "string" && item.id && typeof item.name === "string" && item.name.trim(),
@@ -22,7 +24,8 @@ async function loadOptions(municipalityId, database) {
   const speciesIds = new Set(species.map(({ id }) => id));
   const breeds = active(breedValue).filter(({ speciesId }) => speciesIds.has(speciesId))
     .map(({ id, name, speciesId }) => ({ id, name, speciesId })).sort(compareByName);
-  return { species, breeds };
+  const procedures = active(proceduresValue).map(({ id, name }) => ({ id, name })).sort(compareByName);
+  return { species, breeds, procedures };
 }
 
 async function approverRegistry(municipalityId, { user, registry }, database) {
@@ -35,7 +38,7 @@ async function approverRegistry(municipalityId, { user, registry }, database) {
 export async function loadMedicationCatalog(municipalityId, professional, database = pool) {
   const [medications, options, registry] = await Promise.all([
     readConfigValue(MEDICATION_SETTINGS_CONFIG_KEY, municipalityId, database),
-    loadOptions(municipalityId, database),
+    loadMedicationOptions(municipalityId, database),
     approverRegistry(municipalityId, professional, database),
   ]);
   return { medications: medications ?? [], ...options, canApprove: Boolean(registry) };
@@ -63,18 +66,20 @@ async function updateMedication(municipalityId, id, version, update, { database,
 }
 
 export async function saveMedication(municipalityId, id, input, { audit, database = pool }) {
-  const next = validateMedication(input, await loadOptions(municipalityId, database));
+  const next = validateMedication(input, await loadMedicationOptions(municipalityId, database));
   return updateMedication(municipalityId, id, input.version, (previous) => {
     const parametersChanged = previous?.concentration !== next.concentration
       || previous?.limits.minimum !== next.limits.minimum
       || previous?.limits.maximum !== next.limits.maximum
-      || previous?.limits.unit !== next.limits.unit;
+      || previous?.limits.unit !== next.limits.unit
+      || !sameSelection(previous?.procedureIds ?? [], next.procedureIds);
     const previousRules = new Map(previous?.rules.map((rule) => [rule.id, rule]));
     const rules = next.rules.map((rule) => {
       const stored = previousRules.get(rule.id);
       const unchanged = !parametersChanged && stored
         && stored.referenceQuantity === rule.referenceQuantity
         && stored.referenceWeightKg === rule.referenceWeightKg && stored.unit === rule.unit
+        && (stored.method ?? DosageMethod.PROPORTIONAL) === rule.method
         && sameSelection(stored.speciesIds, rule.speciesIds) && sameSelection(stored.breedIds, rule.breedIds)
         && sameSelection(stored.sexes, rule.sexes);
       return { ...rule, approval: unchanged ? stored.approval : null };
@@ -96,7 +101,7 @@ export async function approveMedicationRules(municipalityId, id, input, professi
     throw httpError(400, "Selecione as regras salvas que deseja aprovar.");
   }
   const selected = new Set(ruleIds);
-  const options = await loadOptions(municipalityId, database);
+  const options = await loadMedicationOptions(municipalityId, database);
   return updateMedication(municipalityId, id, input.version, (previous) => {
     validateMedication(previous, options);
     const draftIds = new Set(previous.rules.filter(({ approval }) => !approval).map(({ id: ruleId }) => ruleId));

@@ -14,6 +14,7 @@ interface MultiSelectDropdownProps {
   invalid?: boolean;
   errorText?: string;
   emptyText: string;
+  disableWhenEmpty?: boolean;
   // What the closed field shows instead of the chosen labels, such as "Situação (2)".
   summary?: string;
   // Offers "Limpar" at the top of the open list while something is chosen.
@@ -23,7 +24,10 @@ interface MultiSelectDropdownProps {
 // A field that shows what was chosen, separated by commas, and opens a list floating over what comes below: one checkbox per item
 // with its detail on the right, and a search field when the list is long. Escape, a click outside or the field itself closes it.
 // The ids come back in the order they were chosen.
-export function MultiSelectDropdown({ label, placeholder, items, selectedIds, onChange, invalid = false, errorText = "", emptyText, summary, onClear }: MultiSelectDropdownProps) {
+export function MultiSelectDropdown({
+  label, placeholder, items, selectedIds, onChange, invalid = false, errorText = "", emptyText,
+  disableWhenEmpty = false, summary, onClear,
+}: MultiSelectDropdownProps) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -50,7 +54,8 @@ export function MultiSelectDropdown({ label, placeholder, items, selectedIds, on
     };
   }, [open]);
 
-  if (items.length === 0) return <p className="scroll-checklist-empty" role="status">{emptyText}</p>;
+  const empty = items.length === 0;
+  if (empty && !disableWhenEmpty) return <p className="scroll-checklist-empty" role="status">{emptyText}</p>;
   const chosen = summary ?? selectedIds.map((id) => items.find((item) => item.id === id)?.label).filter(Boolean).join(", ");
 
   return (
@@ -60,15 +65,16 @@ export function MultiSelectDropdown({ label, placeholder, items, selectedIds, on
           ref={triggerRef}
           type="button"
           className="multi-select-trigger"
-          aria-label={`${label}: ${chosen || placeholder}`}
-          aria-expanded={open}
+          aria-label={`${label}: ${empty ? emptyText : chosen || placeholder}`}
+          disabled={empty}
+          aria-expanded={open && !empty}
           aria-controls={panelId}
           onClick={() => setOpen(!open)}
         >
           <span className={chosen ? "multi-select-value" : "multi-select-value is-placeholder"}>{chosen || placeholder}</span>
           <ChevronDown size={16} aria-hidden="true" className={open ? "is-open" : ""} />
         </button>
-        {open && <MultiSelectPanel id={panelId} label={label} items={items} selectedIds={selectedIds} onChange={onChange} onClear={onClear} />}
+        {open && !empty && <MultiSelectPanel id={panelId} label={label} items={items} selectedIds={selectedIds} onChange={onChange} onClear={onClear} />}
       </div>
       {invalid && errorText && <small className="field-error-message">{errorText}</small>}
     </div>

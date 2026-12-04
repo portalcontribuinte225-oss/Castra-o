@@ -1,5 +1,5 @@
 import { pool } from "../../db/index.js";
-import { isInternalUser } from "../../tenant.js";
+import { isInternalUser, pickMunicipalityId } from "../../tenant.js";
 import {
   ProcedureAction, ProcedureActionErrorCode, REQUESTED_SCHEDULE_KEY, isClosedRequest, resolveRequestProcedures, scheduleFromRequest,
 } from "../../../../shared/request-procedure-contract.js";
@@ -16,6 +16,7 @@ import { withDocumentReviewState } from "../documents/document-review-state.js";
 import { parseProcedureActionInput } from "./procedure-action-input.js";
 import { applyProcedureAction } from "./procedure-action-apply.js";
 import { deriveProcedureRequestState, storeResolvedProcedures } from "./procedure-request-state.js";
+import { assertQuickAttendanceAccess, prepareQuickAttendance, quickAttendanceOptions, saveQuickAttendanceVisits } from "./quick-attendance.js";
 
 function fail(message, status = 409) {
   throw Object.assign(new Error(message), { status });
@@ -25,10 +26,11 @@ function timestamp(value) {
   return value ? new Date(value).toISOString() : "";
 }
 
-async function saveProcedureAction(client, { request, input, user, settings }) {
+async function saveProcedureAction(client, { request, input, user, settings, professional }) {
   const animals = resolveRequestProcedures(request, settings.requestTypes);
-  const { events, outcomes, previousSchedule } = await applyProcedureAction(client, { request, animals, input, user, settings });
-  const close = input.action === ProcedureAction.CLOSE;
+  const quick = input.action === ProcedureAction.QUICK_ATTENDANCE;
+  const visits = quick ? await prepareQuickAttendance(client, { request, animals, visits: input.visits, user, professional }) : [];
+  const { events, outcomes, previousSchedule, closed: close } = await applyProcedureAction(client, { request, animals, input, user, settings });
   const state = deriveProcedureRequestState(request, animals, { close });
   if (!Object.hasOwn(state.workflow, REQUESTED_SCHEDULE_KEY)) state.workflow[REQUESTED_SCHEDULE_KEY] = scheduleFromRequest(request);
   let tags = request.tags || [];
@@ -50,13 +52,27 @@ async function saveProcedureAction(client, { request, input, user, settings }) {
   );
   const saved = rows[0];
   assertMaterializedRequestSize(saved);
-  if (input.action === ProcedureAction.SAVE || close) {
+  if (input.action === ProcedureAction.SAVE || close || quick) {
     for (const { animal, animalIndex, procedure, chip } of outcomes) {
       const animalId = animal.id || (animalIndex === 0 ? request.animal_id : "");
       if (animalId) await applyProcedureAttendance(client, { request: saved, user, animalId, animalIndex, procedure, chip });
     }
   }
-  return { request: saved, outcomes };
+  if (quick) await saveQuickAttendanceVisits(client, visits);
+  return { request: saved, outcomes, closed: close };
+}
+
+const professionalOf = (req) => ({ name: req.authUser?.name, registry: req.authUser?.professional_registry });
+
+export async function getQuickAttendanceOptions(req, res) {
+  const municipalityId = pickMunicipalityId(req);
+  if (!isUuid(municipalityId)) return res.status(400).json({ error: "Selecione um município." });
+  try {
+    await assertQuickAttendanceAccess(req.user, municipalityId, professionalOf(req), pool);
+    res.set("Cache-Control", "no-store").json(await quickAttendanceOptions(municipalityId, pool));
+  } catch (error) {
+    res.status(error.status || 500).json({ error: error.status ? error.message : "Não foi possível carregar os medicamentos." });
+  }
 }
 
 // POST /requests/:id/procedures/action applies one operation to the current process version.
@@ -64,8 +80,9 @@ export async function handleProcedureAction(req, res) {
   if (!isInternalUser(req.user)) return res.status(403).json({ error: "Operação restrita à equipe de atendimento." });
   if (!isUuid(req.params.id)) return res.status(400).json({ error: "Identificador do processo inválido." });
   let input;
+  const professional = professionalOf(req);
   try {
-    input = parseProcedureActionInput(req.body, { name: req.authUser?.name, registry: req.authUser?.professional_registry });
+    input = parseProcedureActionInput(req.body, professional);
   } catch (err) {
     return res.status(400).json({ error: err.message });
   }
@@ -83,14 +100,15 @@ export async function handleProcedureAction(req, res) {
     if (timestamp(input.expectedUpdatedAt) !== timestamp(request.updated_at)) fail("O processo foi atualizado. Reabra para conferir a situação atual.");
     if (isClosedRequest(request)) fail("Este atendimento já foi encerrado.");
     settings = await loadRequestSettings(request.municipality_id, client);
-    const result = await saveProcedureAction(client, { request, input, user: req.user, settings });
+    const result = await saveProcedureAction(client, { request, input, user: req.user, settings, professional });
     saved = result.request;
     await client.query("COMMIT");
     committed = true;
     client.release();
     client = null;
     const notificationFeedback = await notifyRequestChanges(request, saved, {
-      appendHistory: appendRequestHistory, procedureAction: input.action, outcomes: result.outcomes,
+      appendHistory: appendRequestHistory, procedureAction: input.action === ProcedureAction.QUICK_ATTENDANCE
+        ? (result.closed ? ProcedureAction.CLOSE : ProcedureAction.SAVE) : input.action, outcomes: result.outcomes,
     });
     res.json(withDocumentReviewState({ ...visibleRequest(saved, req.user), ...notificationFeedback }, settings));
   } catch (err) {

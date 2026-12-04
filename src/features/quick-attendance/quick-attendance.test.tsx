@@ -1,0 +1,80 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { expect, it } from "vitest";
+import { DoseUnit, DosageMethod } from "../../../shared/medication-settings-contract.js";
+import { AttendanceDoseSource, suggestAttendanceDose } from "../../../shared/quick-attendance-contract.js";
+import { changeQuickWeight, initialQuickDraft, quickMedications, quickRows, quickVisit } from "./quick-attendance-model";
+import type { QuickOptions } from "./quick-attendance-model";
+import { QuickAttendanceRow } from "./quick-attendance-row";
+
+const types = [{ id: "clinic", name: "Castração" }, { id: "chip", name: "Microchipagem" }];
+const rule = { id: "rule", speciesIds: ["dog"], breedIds: [], sexes: [],
+  referenceQuantity: "1", referenceWeightKg: "10", unit: DoseUnit.MASS };
+const medication = {
+  id: "medication", name: "Amostra de teste", version: 2, procedureIds: ["clinic"],
+  limits: { minimum: "", maximum: "", unit: DoseUnit.MASS }, concentration: "", rules: [rule],
+};
+const options: QuickOptions = { species: [{ id: "dog", name: "Canino" }], breeds: [{ id: "poodle", name: "Poodle", speciesId: "dog" }],
+  sexes: ["Macho", "Fêmea"], medications: [medication] };
+const request = { id: "process", request_type: "Castração, Microchipagem", origin: "INTERNA", status: "AGENDADA",
+  schedule_date: "2026-12-05", updated_at: "version", protocol: "12", animals: [
+    { id: "animal-a", name: "Lua", species: "Canino", sex: "Fêmea", requestTypeIds: ["clinic"] },
+    { id: "animal-b", name: "Pingo", species: "Canino", requestTypeIds: ["chip"] },
+  ] };
+const [row, chip] = quickRows([request], types, "05/12/2026");
+const noop = () => {};
+
+it("turns a linked, approved medication into a reviewed draft with just the measured weight", () => {
+  expect(quickRows([request], types, "06/12/2026")).toHaveLength(0);
+  expect(row.key).not.toBe(chip.key);
+  const initial = initialQuickDraft(row);
+  expect(quickVisit(row, initial, options)).toBeNull();
+  const renderRow = (draft: ReturnType<typeof initialQuickDraft>) => renderToStaticMarkup(<QuickAttendanceRow row={row}
+    draft={draft} options={options} selected={false} busy={false} onChange={noop} onOpen={noop} onSelect={noop} />);
+  expect(renderRow(initial)).toContain("1 medicamento de rotina após a pesagem");
+  expect(renderRow(initial)).not.toContain("Dose sugerida");
+  expect(quickMedications(chip, initialQuickDraft(chip), options)).toHaveLength(0);
+  const draft = changeQuickWeight(initial, "8,5");
+  expect(renderRow(draft)).toContain("Dose sugerida");
+  expect(renderRow(draft)).toContain('value="0,85"');
+  expect(quickVisit(row, draft, options)?.medications).toEqual([{
+    medicationId: medication.id, version: medication.version, quantity: "0.85", unit: DoseUnit.MASS, source: AttendanceDoseSource.SUGGESTED,
+  }]);
+  expect(quickVisit(row, { ...draft, dismissed: [medication.id] }, options)?.medications).toEqual([]);
+  expect(quickVisit(row, { ...draft, requestVersion: "old" }, options)).toBeNull();
+});
+
+it("does not preselect procedures scheduled for a different day", () => {
+  const [animal] = request.animals;
+  const [group] = quickRows([{ ...request, animals: [{ ...animal, requestTypeIds: ["clinic", "chip"], procedures: [
+    { requestTypeId: "chip", status: "AGENDADO", schedule: { date: "2026-12-06", slotTime: "09:00" } },
+    { requestTypeId: "clinic", status: "AGENDADO", schedule: { date: "2026-12-05", slotTime: "10:00" } },
+  ] }] }], types);
+  expect(initialQuickDraft(group).requestTypeIds).toEqual(["clinic"]);
+});
+
+it("requires explicit review of a manual dose after changing weight and a chip only when applicable", () => {
+  const draft = changeQuickWeight(initialQuickDraft(row), "8,5");
+  const [routine] = quickMedications(row, draft, options);
+  const manual = { ...draft, medications: [{ ...routine, manual: true, quantity: "1", unit: DoseUnit.MASS }] };
+  expect(quickVisit(row, manual, options)?.medications[0].source).toBe(AttendanceDoseSource.MANUAL);
+  expect(quickVisit(row, changeQuickWeight(manual, "9"), options)).toBeNull();
+  const draftChip = changeQuickWeight(initialQuickDraft(chip), "8");
+  expect(quickVisit(chip, draftChip, options)).toBeNull();
+  expect(quickVisit(chip, { ...draftChip, microchip: "abc123" }, options)?.microchip).toBe("ABC123");
+
+  const html = renderToStaticMarkup(<QuickAttendanceRow row={chip} draft={draftChip} options={options}
+    selected={false} busy={false} onChange={noop} onOpen={noop} onSelect={noop} />);
+  expect(html).toContain("Número do microchip");
+  expect(html).toMatch(/disabled="" aria-label="Selecionar Pingo para finalizar"/);
+});
+
+it("uses approved fixed quantities and suppresses ambiguous, invalid, out-of-bounds and rounded suggestions", () => {
+  const fixed = { ...rule, method: DosageMethod.FIXED, referenceWeightKg: "", referenceQuantity: "0,25" };
+  expect(suggestAttendanceDose({ ...medication, rules: [fixed] }, row.animal, "12", options)).toEqual({ quantity: "0.25", unit: "mg" });
+  expect(suggestAttendanceDose({ ...medication, limits: { minimum: "", maximum: "0.1", unit: DoseUnit.MASS }, rules: [fixed] }, row.animal, "12", options)).toBeNull();
+  expect(suggestAttendanceDose({ ...medication, limits: { minimum: "", maximum: "0.3", unit: DoseUnit.VOLUME },
+    concentration: "2", rules: [fixed] }, row.animal, "12", options)?.quantity).toBe("0.25");
+  expect(suggestAttendanceDose({ ...medication, rules: [{ ...rule, referenceWeightKg: "3" }] }, row.animal, "1", options)).toBeNull();
+  expect(suggestAttendanceDose({ ...medication, rules: [rule, { ...rule, id: "another" }] }, row.animal, "12", options)).toBeNull();
+  expect(suggestAttendanceDose({ ...medication, rules: [rule, { ...rule, breedIds: ["poodle"] }] }, row.animal, "12", options)).toBeNull();
+});

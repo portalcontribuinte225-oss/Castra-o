@@ -2,6 +2,7 @@ import {
   MAX_HEALTH_TEXT, MAX_PRESCRIPTION_TEXT, MAX_PROCEDURE_BATCH, MAX_PROCEDURE_NOTE, MAX_PROFESSIONAL_TEXT, ProcedureAction,
 } from "../../../../shared/request-procedure-contract.js";
 import { scheduleDate } from "../../../../shared/schedule-contract.js";
+import { parseQuickAttendance } from "./quick-attendance.js";
 
 function invalid(message) {
   throw Object.assign(new Error(message), { status: 400 });
@@ -84,6 +85,12 @@ export function parseProcedureActionInput(body, professional) {
     return operation;
   }
   const data = object(body.data) ? body.data : {};
+  if (action === ProcedureAction.QUICK_ATTENDANCE) {
+    const visits = parseQuickAttendance(data);
+    return { ...operation, visits,
+      results: visits.flatMap(({ animalIndex, requestTypeIds }) => requestTypeIds.map((requestTypeId) => ({ animalIndex, requestTypeId }))),
+      health: visits.filter(({ microchip }) => microchip).map(({ animalIndex, microchip }) => ({ animalIndex, microchip })) };
+  }
   if (action === ProcedureAction.RESCHEDULE) return { ...operation, schedule: readSchedule(data) };
   if (action === ProcedureAction.REMOVE) return { ...operation, target: target(data.target), reason: text(data.reason, MAX_PROCEDURE_NOTE, "O motivo da remoção", true) };
   if (action === ProcedureAction.PRESCRIPTION) {

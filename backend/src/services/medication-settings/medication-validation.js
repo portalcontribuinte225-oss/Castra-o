@@ -1,21 +1,9 @@
 import { ANIMAL_SEX_OPTIONS } from "../../../../shared/animal-contract.js";
 import {
-  DOSE_UNITS, DoseUnit, MAX_MEDICATION_RULES, MEDICATION_DECIMAL_MAX_LENGTH, MEDICATION_NAME_MAX_LENGTH,
+  DOSE_UNITS, DoseUnit, DosageMethod, MAX_MEDICATION_RULES, MEDICATION_NAME_MAX_LENGTH, positiveMedicationDecimal,
 } from "../../../../shared/medication-settings-contract.js";
 import { isUuid } from "../../repositories/request-tracking.js";
 import { httpError } from "../http-error.js";
-
-// Keep decimal strings exact, including when two technicians enter the same value in different formats.
-function positiveDecimal(value) {
-  if (typeof value !== "string") return null;
-  const text = value.trim();
-  if (text.length > MEDICATION_DECIMAL_MAX_LENGTH || !/^\d+(?:[.,]\d+)?$/.test(text)) return null;
-  const [whole, fraction = ""] = text.split(/[.,]/);
-  const integer = whole.replace(/^0+(?=\d)/, "");
-  const decimals = fraction.replace(/0+$/, "");
-  if (integer === "0" && !decimals) return null;
-  return decimals ? `${integer}.${decimals}` : integer;
-}
 
 function greaterThan(left, right) {
   const [leftInteger] = left.split(".");
@@ -24,7 +12,7 @@ function greaterThan(left, right) {
 }
 
 function optionalDecimal(value) {
-  return value == null || (typeof value === "string" && !value.trim()) ? "" : positiveDecimal(value);
+  return value == null || (typeof value === "string" && !value.trim()) ? "" : positiveMedicationDecimal(value) || null;
 }
 
 function readSelection(value, available) {
@@ -41,12 +29,14 @@ function readRule(input, speciesIds, breedsById) {
   }
   const sexes = readSelection(input.sexes, new Set(ANIMAL_SEX_OPTIONS));
   if (!sexes) return { error: "Revise os sexos selecionados." };
-  const referenceQuantity = positiveDecimal(input.referenceQuantity);
-  if (!referenceQuantity) return { error: "Informe uma quantidade de referência decimal maior que zero." };
-  const referenceWeightKg = positiveDecimal(input.referenceWeightKg);
-  if (!referenceWeightKg) return { error: "Informe um peso de referência decimal maior que zero." };
+  const referenceQuantity = positiveMedicationDecimal(input.referenceQuantity);
+  if (!referenceQuantity) return { error: "Informe uma quantidade decimal maior que zero." };
+  const method = input.method ?? DosageMethod.PROPORTIONAL;
+  if (!Object.values(DosageMethod).includes(method)) return { error: "Escolha um método de dosagem válido." };
+  const referenceWeightKg = method === DosageMethod.FIXED ? "" : positiveMedicationDecimal(input.referenceWeightKg);
+  if (method === DosageMethod.PROPORTIONAL && !referenceWeightKg) return { error: "Informe um peso de referência decimal maior que zero." };
   if (!DOSE_UNITS.includes(input.unit)) return { error: "Selecione uma unidade de dosagem válida." };
-  return { rule: { id: input.id, speciesIds: species, breedIds: breeds, sexes, referenceQuantity, unit: input.unit, referenceWeightKg } };
+  return { rule: { id: input.id, speciesIds: species, breedIds: breeds, sexes, method, referenceQuantity, unit: input.unit, referenceWeightKg } };
 }
 
 const intersects = (left, right) => left.some((item) => right.includes(item));
@@ -74,9 +64,11 @@ function recordConflicts(rules, breedsById, errors) {
   }
 }
 
-export function validateMedication(input, { species, breeds }) {
+export function validateMedication(input, { species, breeds, procedures = [] }) {
   const name = typeof input?.name === "string" ? input.name.trim() : "";
   const fields = {};
+  const procedureIds = readSelection(input?.procedureIds ?? [], new Set(procedures.map(({ id }) => id)));
+  if (!procedureIds) fields.procedureIds = "Selecione procedimentos ativos deste município.";
   if (!name || name.length > MEDICATION_NAME_MAX_LENGTH) {
     fields.name = `Informe o nome, com até ${MEDICATION_NAME_MAX_LENGTH} caracteres.`;
   }
@@ -117,5 +109,5 @@ export function validateMedication(input, { species, breeds }) {
     throw Object.assign(httpError(400, "Revise os campos de dosagem indicados."), { details: { fields, rules: errors } });
   }
   const limits = { minimum, maximum, unit: minimum || maximum ? limitUnit : DoseUnit.MASS };
-  return { name, concentration, limits, rules };
+  return { name, concentration, limits, procedureIds, rules };
 }

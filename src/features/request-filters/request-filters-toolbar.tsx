@@ -13,6 +13,7 @@ interface TodayFilterToggle {
 interface RequestFiltersToolbarProps {
   sectionLabel?: string;
   today?: TodayFilterToggle;
+  procedures?: { active: boolean; onToggle: () => void };
   activePillCount: number;
   drawerOpen: boolean;
   onOpenDrawer: () => void;
@@ -21,6 +22,7 @@ interface RequestFiltersToolbarProps {
 export function RequestFiltersToolbar({
   sectionLabel = "Solicitações",
   today,
+  procedures,
   activePillCount,
   drawerOpen,
   onOpenDrawer,
@@ -32,6 +34,11 @@ export function RequestFiltersToolbar({
           <CalendarDays size={14} aria-hidden="true" />
           Hoje
           <span className={filterCountStyle}>{today.count}</span>
+        </Button>
+      )}
+      {procedures && (
+        <Button variant="custom" className={filterButtonStyle} data-active={procedures.active} aria-pressed={procedures.active} onClick={procedures.onToggle}>
+          Procedimento
         </Button>
       )}
       <Button

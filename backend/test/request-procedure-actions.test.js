@@ -16,11 +16,17 @@ import { createReceivedDocument } from "../src/services/documents/request-docume
 import { deriveProcedureRequestState } from "../src/services/procedure-actions/procedure-request-state.js";
 import { bookingChanged } from "../src/services/schedule/schedule-booking.js";
 import { registerTestSession, resolveTestSession } from "./fixtures/session-user.js";
+import { AnimalRecordType, ClinicalRecordPermission } from "../../shared/animal-history-contract.js";
+import { DoseUnit, MEDICATION_SETTINGS_CONFIG_KEY } from "../../shared/medication-settings-contract.js";
+import { AttendanceDoseSource } from "../../shared/quick-attendance-contract.js";
+import { REQUESTS_MENU_ITEM } from "../../shared/staff-notifications-contract.js";
 
 const MUNICIPALITY_ID = "11111111-1111-4111-8111-111111111111";
 const OTHER_MUNICIPALITY_ID = "22222222-2222-4222-8222-222222222222";
 const REQUEST_ID = "33333333-3333-4333-8333-333333333333";
 const DAY_ID = "77777777-7777-4777-8777-777777777777";
+const ANIMAL_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const MEDICATION_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const STAFF = { id: "44444444-4444-4444-8444-444444444444", role: "admin_municipal", municipalityId: MUNICIPALITY_ID, name: "Veterinária", professionalRegistry: "CRMV 1234" };
 const TUTOR = { id: "55555555-5555-4555-8555-555555555555", role: "tutor", municipalityId: MUNICIPALITY_ID };
 const FUTURE_DATE = `01/01/${new Date().getFullYear() + 1}`;
@@ -38,7 +44,7 @@ function twoAnimalRequest(overrides = {}) {
   };
 }
 
-async function fixture(t, existing, { requiredDocument = false, requiredDocumentFor, vacancies = 10 } = {}) {
+async function fixture(t, existing, { requiredDocument = false, requiredDocumentFor, vacancies = 10, quick = false, failClinicalVisit = false } = {}) {
   const previous = { query: pool.query, connect: pool.connect, secret: process.env.JWT_SECRET, fetch: globalThis.fetch };
   process.env.JWT_SECRET = "procedure-route-tests-only";
   const sessions = new Map();
@@ -49,10 +55,30 @@ async function fixture(t, existing, { requiredDocument = false, requiredDocument
   const types = REQUEST_TYPES.map((type) => requiredDocument && (!requiredDocumentFor || requiredDocumentFor === type.id)
     ? { ...type, documents: [{ id: "identity", name: "Documento de identidade", required: true, active: true }] } : type);
   const configuration = new Map([["castragestao:request-types", types], ["castragestao:document-types", []]]);
+  const clinicalVisits = [];
+  let beforeTransaction;
+  if (quick) {
+    const group = { id: "clinical", allowedMenuItems: [REQUESTS_MENU_ITEM, ClinicalRecordPermission.READ], allowedConfigItems: [ClinicalRecordPermission.WRITE] };
+    configuration.set("castragestao:teams", { users: [{ id: STAFF.id, permissionGroupId: group.id }] });
+    configuration.set("permission_groups", [group]);
+    configuration.set("castragestao:species", [{ id: "dog", name: "Canino" }]);
+    configuration.set(MEDICATION_SETTINGS_CONFIG_KEY, [{ id: MEDICATION_ID, name: "Amostra de teste", version: 2, concentration: "",
+      limits: { minimum: "", maximum: "", unit: DoseUnit.MASS }, rules: [{
+        id: "rule", speciesIds: ["dog"], breedIds: [], sexes: [], referenceQuantity: "1", referenceWeightKg: "10",
+        unit: DoseUnit.MASS, approval: { userId: STAFF.id },
+      }] }]);
+  }
   async function query(sql, values = []) {
     const session = resolveTestSession(sql, values, sessions);
     if (session) return session;
-    if (["BEGIN", "COMMIT", "ROLLBACK"].includes(sql) || sql.includes("pg_advisory_xact_lock")) return { rows: [] };
+    if (["BEGIN", "COMMIT", "ROLLBACK"].includes(sql) || sql.includes("pg_advisory_xact_lock")) {
+      if (quick && sql === "BEGIN") beforeTransaction = { request: clone(row), visits: clinicalVisits.length };
+      if (quick && sql === "ROLLBACK") {
+        row = beforeTransaction.request;
+        clinicalVisits.length = beforeTransaction.visits;
+      }
+      return { rows: [] };
+    }
     if (sql.includes("FROM municipalities m LEFT JOIN config")) return { rows: [...configuration].map(([key, value]) => ({ key, value: clone(value), municipality_id: values[0] })) };
     if (sql.startsWith("SELECT municipality_id, key, value FROM config")) {
       return { rows: [...configuration].map(([key, value]) => ({ key, value: clone(value), municipality_id: row.municipality_id })) };
@@ -71,6 +97,17 @@ async function fixture(t, existing, { requiredDocument = false, requiredDocument
       assert.deepEqual(values.slice(0, 2), [row.municipality_id, DocumentSequence.PRESCRIPTION]);
       counters.prescription += 1;
       return { rows: [{ seq: counters.prescription }] };
+    }
+    if (quick && sql.includes("SELECT a.* FROM animals a WHERE")) {
+      assert.deepEqual(values, [ANIMAL_ID, MUNICIPALITY_ID]);
+      return { rows: [{ id: ANIMAL_ID, status: "ATIVO", species: "Canino" }] };
+    }
+    if (quick && sql.includes("INSERT INTO animal_records")) {
+      if (values[3] !== AnimalRecordType.CLINICAL_VISIT) return { rows: [] };
+      if (failClinicalVisit) throw new Error("Clinical visit write failed");
+      assert.deepEqual([values[1], values[2], values[5], values[6]], [ANIMAL_ID, MUNICIPALITY_ID, STAFF.id, REQUEST_ID]);
+      clinicalVisits.push(JSON.parse(values[4]));
+      return { rows: [{ id: values[0] }] };
     }
     if (sql.startsWith("SELECT * FROM requests")) {
       if (sql.includes("tutor_id=$2")) {
@@ -113,10 +150,64 @@ async function fixture(t, existing, { requiredDocument = false, requiredDocument
     });
     return { status: response.status, body: await response.json().catch(() => null) };
   }
-  return { call, row: () => row, scheduleDays, documentRows: () => decorateRequestDocuments(row, { requestTypes: types }).documents };
+  return { call, row: () => row, scheduleDays, clinicalVisits, documentRows: () => decorateRequestDocuments(row, { requestTypes: types }).documents };
 }
 
 const statusesOf = (row) => row.animals.map((animal) => animal.procedures.map((procedure) => procedure.status));
+
+function quickRequest(overrides = {}) {
+  return twoAnimalRequest({ status: "AGENDADA", updated_at: "2026-11-02T00:00:00Z",
+    animals: [{ id: ANIMAL_ID, name: "Bidu", species: "Canino", requestTypeIds: ["castration"] }], ...overrides });
+}
+
+const quickInput = (medication = {}) => ({
+  action: ProcedureAction.QUICK_ATTENDANCE,
+  data: { visits: [{ animalIndex: 0, weight: "8,5", microchip: "", requestTypeIds: ["castration"],
+    medications: [{ medicationId: MEDICATION_ID, quantity: "0,85", unit: DoseUnit.MASS,
+      version: 2, source: AttendanceDoseSource.SUGGESTED, ...medication }] }] },
+});
+
+test("quick attendance validates permissions, dose revisions and persists a visit with the procedure", async (t) => {
+  const existing = quickRequest();
+  const { call, row, clinicalVisits } = await fixture(t, existing, { quick: true });
+  const options = "/requests/quick-attendance/options";
+  const noRegistry = { ...STAFF, professionalRegistry: "" };
+  assert.equal((await call({}, { method: "GET", path: options, user: noRegistry })).status, 403);
+  const catalog = await call({}, { method: "GET", path: `${options}?municipalityId=${OTHER_MUNICIPALITY_ID}` });
+  assert.equal(catalog.status, 200);
+  assert.equal(catalog.body.medications[0].rules[0].approval, undefined);
+  assert.equal((await call(quickInput(), { user: noRegistry })).status, 403);
+  assert.equal((await call(quickInput({ version: 1 }))).status, 409);
+  assert.equal((await call(quickInput({ quantity: "1" }))).status, 409);
+  assert.equal(clinicalVisits.length, 0);
+  const saved = await call(quickInput());
+  assert.equal(saved.status, 200);
+  assert.equal(saved.body.status, "REALIZADA");
+  assert.equal(row().history.at(-1).event, RequestHistoryEvent.ATTENDANCE_CLOSED);
+  assert.equal(clinicalVisits[0].professionalRegistry, STAFF.professionalRegistry);
+  assert.equal(clinicalVisits[0].weightKg, 8.5);
+  assert.equal(clinicalVisits[0].medications[0].dose, "0.85 mg");
+  assert.equal((await call({ ...quickInput(), expectedUpdatedAt: existing.updated_at })).status, 409);
+  assert.equal(clinicalVisits.length, 1);
+});
+
+test("a failed clinical write rolls back the procedure and the visit", async (t) => {
+  const existing = quickRequest({ animals: [{ id: ANIMAL_ID, name: "Bidu", species: "Canino", requestTypeIds: ["castration", "microchip"] }] });
+  const { call, row, clinicalVisits } = await fixture(t, existing, { quick: true, failClinicalVisit: true });
+  assert.equal((await call(quickInput())).status, 500);
+  assert.equal(row().status, "AGENDADA");
+  assert.deepEqual(row().animals, existing.animals);
+  assert.equal(clinicalVisits.length, 0);
+});
+
+test("quick attendance keeps the other procedure scheduled after a partial success", async (t) => {
+  const existing = quickRequest({ animals: [{ id: ANIMAL_ID, name: "Bidu", species: "Canino", requestTypeIds: ["castration", "microchip"] }] });
+  const { call, row, clinicalVisits } = await fixture(t, existing, { quick: true });
+  assert.equal((await call(quickInput())).status, 200);
+  assert.equal(row().status, "AGENDADA");
+  assert.deepEqual(statusesOf(row()), [[ProcedureStatus.DONE, ProcedureStatus.SCHEDULED]]);
+  assert.equal(clinicalVisits.length, 1);
+});
 
 test("a request is read as the procedures of its animals, with its own status and agenda; requests that are not procedures have none", () => {
   const scheduled = resolveRequestProcedures(twoAnimalRequest({ status: "AGENDADA" }), REQUEST_TYPES);

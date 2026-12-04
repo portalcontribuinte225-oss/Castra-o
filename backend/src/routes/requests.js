@@ -14,7 +14,7 @@ import { lockRequestForUpdate } from "../services/locked-request.js";
 import { appendRequestHistory } from "../repositories/request-history.js";
 import { isUuid } from "../repositories/request-tracking.js";
 import { getRequestHistory } from "../services/request-history.js";
-import { handleProcedureAction } from "../services/procedure-actions/procedure-action-handler.js";
+import { getQuickAttendanceOptions, handleProcedureAction } from "../services/procedure-actions/procedure-action-handler.js";
 
 const router = Router();
 
@@ -36,6 +36,7 @@ router.get("/", auth, async (req, res) => {
   }
 });
 
+router.get("/quick-attendance/options", auth, requireInternalUser, getQuickAttendanceOptions);
 router.get("/:id/history", auth, requireInternalUser, getRequestHistory);
 
 router.get("/:id", auth, requireInternalUser, async (req, res) => {

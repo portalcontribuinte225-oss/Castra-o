@@ -6,7 +6,8 @@ import express from "express";
 import { ClinicalRecordPermission } from "../../shared/animal-history-contract.js";
 import { SPECIES_CONFIG_KEY } from "../../shared/breed-options-contract.js";
 import { MEDICATION_SETTINGS_CONFIG_ITEM } from "../../shared/config-permission-contract.js";
-import { DoseUnit, MEDICATION_SETTINGS_CONFIG_KEY } from "../../shared/medication-settings-contract.js";
+import { DoseUnit, DosageMethod, MEDICATION_SETTINGS_CONFIG_KEY } from "../../shared/medication-settings-contract.js";
+import { REQUEST_TYPES_CONFIG_KEY } from "../src/services/request-type-defaults.js";
 import { pool } from "../src/db/index.js";
 import configRouter from "../src/routes/config.js";
 import medicationRouter from "../src/routes/medication-settings.js";
@@ -93,6 +94,7 @@ async function fixture(t) {
     [lookup(CITY, "permission_groups"), groups],
     [lookup(CITY, SPECIES_CONFIG_KEY), species],
     [lookup(CITY, BREEDS_CONFIG_KEY), breeds],
+    [lookup(CITY, REQUEST_TYPES_CONFIG_KEY), [{ id: "visit", name: "Procedimento de teste" }]],
     [lookup(OTHER, SPECIES_CONFIG_KEY), [{ id: "foreign", name: "Outra espécie" }]],
   ]);
   const audit = [];
@@ -205,4 +207,27 @@ test("keeps approval through equivalent edits, reopens changed rules and detects
   const catalog = await (await access("GET", "/medications", clinician.token)).json();
   assert.deepEqual(catalog.medications[0], reopened);
   assert.equal(audit.length, 5);
+});
+
+test("validates procedure links, preserves legacy rules, and reopens approvals after changing routine links or method", async (t) => {
+  const { access, clinician } = await fixture(t);
+  const path = `/medications/${randomUUID()}`;
+  const first = rule();
+  const send = async (method, suffix, payload) => {
+    const response = await access(method, path + suffix, clinician.token, payload);
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  assert.equal((await access("PUT", path, clinician.token, draft([first], { procedureIds: ["outside"] }))).status, 400);
+  const saved = await send("PUT", "", draft([first]));
+  assert.equal(saved.rules[0].method, DosageMethod.PROPORTIONAL);
+  const approved = await send("POST", "/approval", { version: saved.version, ruleIds: [first.id] });
+  const linked = await send("PUT", "", { ...approved, procedureIds: ["visit"] });
+  assert.deepEqual(linked.procedureIds, ["visit"]);
+  assert.equal(linked.rules[0].approval, null);
+  const reapproved = await send("POST", "/approval", { version: linked.version, ruleIds: [first.id] });
+  const fixed = await send("PUT", "", { ...reapproved, rules: [{ ...first, method: DosageMethod.FIXED, referenceWeightKg: "" }] });
+  assert.equal(fixed.rules[0].method, DosageMethod.FIXED);
+  assert.equal(fixed.rules[0].referenceWeightKg, "");
+  assert.equal(fixed.rules[0].approval, null);
 });

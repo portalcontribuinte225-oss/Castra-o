@@ -14,7 +14,7 @@ export const ProcedureStatus = Object.freeze({
 
 export const ProcedureAction = Object.freeze({
   SAVE: "save", CONFIRM_SCHEDULE: "confirm_schedule", RESCHEDULE: "reschedule", NO_SHOW: "no_show",
-  REMOVE: "remove", CLOSE: "close", PRESCRIPTION: "prescription",
+  REMOVE: "remove", CLOSE: "close", PRESCRIPTION: "prescription", QUICK_ATTENDANCE: "quick_attendance",
 });
 
 export const ProcedureActionErrorCode = Object.freeze({

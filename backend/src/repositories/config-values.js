@@ -32,8 +32,12 @@ export async function updateConfigValue(key, municipalityId, update, { audit, da
   }
 }
 
-export async function updateConfigValueInTransaction(client, key, municipalityId, update, audit) {
+export async function lockConfigValue(client, key, municipalityId) {
   await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`config-values:${key}:${municipalityId ?? "platform"}`]);
+}
+
+export async function updateConfigValueInTransaction(client, key, municipalityId, update, audit) {
+  await lockConfigValue(client, key, municipalityId);
   const { rows } = await client.query(
     `SELECT value FROM config WHERE key=$1
        AND COALESCE(municipality_id, '00000000-0000-0000-0000-000000000000'::uuid) = COALESCE($2::uuid, '00000000-0000-0000-0000-000000000000'::uuid)

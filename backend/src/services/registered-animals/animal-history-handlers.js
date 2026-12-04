@@ -13,6 +13,7 @@ import { documentsVisibleToUser, PHOTO_DEFINITION } from "../documents/document-
 import { animalView, normalizeChip, validUuid } from "./animal-data.js";
 import { animalRequestFacts } from "./animal-history.js";
 import { clinicalVisitInput } from "./clinical-visit.js";
+import { insertClinicalVisit } from "../../repositories/clinical-visits.js";
 
 function municipalityFor(req) {
   const municipalityId = pickMunicipalityId(req);
@@ -123,13 +124,9 @@ export async function recordClinicalVisit(req, res) {
   if (!validUuid(eventId)) throw authError(400, "Identificador do atendimento inválido.");
   await withAuthTransaction(async (client) => {
     await findOwnedAnimal(client, { id, ...audience, lock: true });
-    const result = await client.query(`INSERT INTO animal_records
-      (id,animal_id,municipality_id,record_type,title,data,created_by)
-      VALUES ($1,$2,$3,$4,'Atendimento clínico',$5::jsonb,$6)
-      ON CONFLICT (id) DO NOTHING RETURNING id`,
-    [eventId, id, municipalityId, AnimalRecordType.CLINICAL_VISIT,
-      JSON.stringify({ ...visit, professionalName, professionalRegistry }), req.user.id]);
-    if (!result.rows.length) {
+    const inserted = await insertClinicalVisit(client, { id: eventId, animalId: id, municipalityId, userId: req.user.id,
+      visit: { ...visit, professionalName, professionalRegistry } });
+    if (!inserted) {
       const previous = await client.query(`SELECT id FROM animal_records
         WHERE id=$1 AND animal_id=$2 AND municipality_id=$3 AND record_type=$4 AND created_by=$5`,
       [eventId, id, municipalityId, AnimalRecordType.CLINICAL_VISIT, req.user.id]);

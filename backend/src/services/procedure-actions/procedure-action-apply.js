@@ -131,6 +131,18 @@ async function applyPrescriptions(client, { request, animals, input, stamp, addE
   }
 }
 
+function closeAttendance({ request, animals, addEvent }) {
+  const procedures = animals.flatMap((animal) => animal.procedures);
+  if (animals.some(({ procedures: items }) => !items.length) || !procedures.length
+    || procedures.some(isOpenProcedure) || ![RequestStatus.NEW, RequestStatus.SCHEDULED].includes(request.status)) {
+    fail("Classifique todos os procedimentos antes de encerrar o atendimento.");
+  }
+  const done = procedures.filter(({ status }) => status === ProcedureStatus.DONE).length;
+  const removed = procedures.filter(({ status }) => status === ProcedureStatus.REMOVED).length;
+  addEvent(done ? POSITIVE_CLOSURE : CLOSED_WITHOUT_ATTENDANCE, `${done} realizado(s) · ${procedures.length - done - removed} não realizado(s) · ${removed} removido(s)`,
+    RequestHistoryCategory.PROCESS, RequestHistoryEvent.ATTENDANCE_CLOSED);
+}
+
 export async function applyProcedureAction(client, { request, animals, input, settings, user, now = new Date() }) {
   const stamp = { updatedAt: now.toISOString(), updatedBy: user.id };
   const events = [];
@@ -142,6 +154,7 @@ export async function applyProcedureAction(client, { request, animals, input, se
   }
   let outcomes = [];
   let previousSchedule;
+  let closed = false;
   switch (input.action) {
     case ProcedureAction.CONFIRM_SCHEDULE:
     case ProcedureAction.RESCHEDULE:
@@ -157,19 +170,20 @@ export async function applyProcedureAction(client, { request, animals, input, se
     case ProcedureAction.PRESCRIPTION:
       await applyPrescriptions(client, context);
       break;
-    case ProcedureAction.CLOSE: {
+    case ProcedureAction.QUICK_ATTENDANCE:
+      assertRequiredDocumentsApproved(settings, request, animals);
       outcomes = applyOutcomes(context);
-      const procedures = animals.flatMap((animal) => animal.procedures);
-      if (!procedures.length || procedures.some(isOpenProcedure) || ![RequestStatus.NEW, RequestStatus.SCHEDULED].includes(request.status)) {
-        fail("Classifique todos os procedimentos antes de encerrar o atendimento.");
+      if (animals.every(({ procedures }) => procedures.length && !procedures.some(isOpenProcedure))) {
+        closeAttendance(context);
+        closed = true;
       }
-      const done = procedures.filter(({ status }) => status === ProcedureStatus.DONE).length;
-      const removed = procedures.filter(({ status }) => status === ProcedureStatus.REMOVED).length;
-      addEvent(done ? POSITIVE_CLOSURE : CLOSED_WITHOUT_ATTENDANCE, `${done} realizado(s) · ${procedures.length - done - removed} não realizado(s) · ${removed} removido(s)`,
-        RequestHistoryCategory.PROCESS, RequestHistoryEvent.ATTENDANCE_CLOSED);
       break;
-    }
+    case ProcedureAction.CLOSE:
+      outcomes = applyOutcomes(context);
+      closeAttendance(context);
+      closed = true;
+      break;
   }
   if (!events.length) fail("Nenhuma alteração para salvar.");
-  return { events, outcomes, previousSchedule };
+  return { events, outcomes, previousSchedule, closed };
 }

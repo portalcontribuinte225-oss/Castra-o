@@ -107,6 +107,7 @@ const WhatsappAttendanceView = lazy(() => import("./features/whatsapp-attendance
 // The dashboard and its chart library load only when someone opens it, so the public form does not carry them.
 const ClinicalRecordView = lazy(() => import("./features/clinical-records/clinical-record-view").then((module) => ({ default: module.ClinicalRecordView })));
 const DashboardView = lazy(() => import("./features/dashboard/dashboard-view").then((module) => ({ default: module.DashboardView })));
+const QuickAttendance = lazy(() => import("./features/quick-attendance/quick-attendance").then((module) => ({ default: module.QuickAttendance })));
 
 type ConfigTabItem = {
   id: string;
@@ -990,6 +991,8 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
             adoptionAnimals={scopedAdoptionAnimals}
             setAdoptionAnimals={setAdoptionAnimals}
             currentUser={currentUser}
+            canQuickAttend={canReadClinicalRecord && canUsePermissions && Boolean(currentUser.professionalRegistry)
+              && currentPermissionGroup.allowedConfigItems?.includes(ClinicalRecordPermission.WRITE)}
             scheduleDays={scopedScheduleDays}
             requestTypes={scopedRequestTypes}
             documentTypes={scopedDocumentTypes}
@@ -1271,8 +1274,13 @@ function AdminDashboard({
   accessRequests = [],
   setActive,
   selectedMunicipalityId = "",
+  canQuickAttend = false,
 }) {
   const { filters: requestFilters, actions: requestFilterActions } = useRequestFilters();
+  const [quickLocation, setQuickLocation] = useState({ municipalityId: "", active: false });
+  const quickAvailable = canQuickAttend && Boolean(selectedMunicipalityId);
+  const quickStarted = quickAvailable && quickLocation.municipalityId === selectedMunicipalityId;
+  const quickActive = quickStarted && quickLocation.active;
   // The filters panel edits a draft; null means the panel is closed.
   const [filtersDraft, setFiltersDraft] = useState<RequestListFilters | null>(null);
   const [createRequestOpen, setCreateRequestOpen] = useState(false);
@@ -1367,6 +1375,7 @@ function AdminDashboard({
         </Button>
         <RequestFiltersToolbar
           today={{ active: requestFilters.todayOnly, count: filterCounts.today, onToggle: requestFilterActions.toggleToday }}
+          procedures={quickAvailable ? { active: quickActive, onToggle: () => setQuickLocation({ municipalityId: selectedMunicipalityId, active: !quickActive }) } : undefined}
           activePillCount={filterPills.length}
           drawerOpen={filtersDraft !== null}
           onOpenDrawer={() => setFiltersDraft(requestFilters)}
@@ -1379,7 +1388,13 @@ function AdminDashboard({
         onClearDimension={requestFilterActions.clearDimension}
         onClearAll={requestFilterActions.clearAll}
       />
-      <div className={listItemCardsStyle}>
+      {quickStarted && <div hidden={!quickActive}>
+        <Suspense fallback={<p role="status">Carregando procedimentos...</p>}>
+          <QuickAttendance key={selectedMunicipalityId} municipalityId={selectedMunicipalityId} requests={activeRequests}
+            requestTypes={requestTypes} today={requestFilters.todayOnly ? today : ""} onOpen={openRequestPreview} onRefresh={refreshRequests} onSave={applyProcedureAction} />
+        </Suspense>
+      </div>}
+      {!quickActive && <div className={listItemCardsStyle}>
         {activeRequests.length === 0 && (
           <Card className="tw:grid tw:min-h-[86px] tw:content-center tw:justify-items-start tw:gap-2 tw:px-5 tw:py-4">
             <strong className="tw:text-base tw:font-semibold tw:text-ui-ink">{emptyMessage.title}</strong>
@@ -1430,7 +1445,7 @@ function AdminDashboard({
             </ListItemCard>
           );
         })}
-      </div>
+      </div>}
 
       {filtersDraft && filtersPreview && (
         <RequestFiltersDrawer
