@@ -11,7 +11,7 @@ interface OptionCardGroupProps {
   label: string;
   // "" while the question has no answer: nothing is chosen for the person.
   value: string;
-  options: Array<string | OptionCardChoice>;
+  options: ReadonlyArray<string | OptionCardChoice>;
   onChange: (value: string) => void;
   required?: boolean;
   invalid?: boolean;

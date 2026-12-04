@@ -5,12 +5,11 @@ import { BREEDS_CONFIG_KEY } from "../breed-defaults.js";
 import { activeInMunicipality } from "../request-procedures.js";
 import { activeNeighborhoods, normalizeNeighborhoodName } from "../neighborhood-defaults.js";
 import { canReachByPhone } from "../follow-up-phone.js";
-import { breedOptionsForAnimal } from "../../../../shared/breed-options-contract.js";
+import { breedOptionsForAnimal, SPECIES_CONFIG_KEY } from "../../../../shared/breed-options-contract.js";
 import { sizeWeightLabel } from "../../../../shared/animal-size-contract.js";
 import { isRequestTypeCharged } from "../../../../shared/request-types-contract.js";
 import { MAX_FLOW_CHOICES, MAX_FLOW_DROPDOWN_OPTIONS, MAX_OPTION_TITLE } from "./flow-contract.js";
 
-const SPECIES_CONFIG_KEY = "castragestao:species";
 const SIZES_CONFIG_KEY = "castragestao:sizes";
 // A list the Flow shows must have one item even when it is hidden.
 const EMPTY_OPTION = Object.freeze({ id: "_", title: "-", description: "" });

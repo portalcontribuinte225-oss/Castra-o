@@ -71,13 +71,14 @@ import { RequestRequirementDownload } from "./features/request-requester/request
 import { MUNICIPALITY_OPTION } from "./features/registered-animals/use-request-options";
 import { WhatsappIntegrationTab } from "./features/whatsapp-integration/whatsapp-integration-tab";
 import { AttendanceMenuSettings } from "./features/attendance-settings/attendance-menu-settings";
+import { MedicationSettings } from "./features/medication-settings/medication-settings";
 import { resolveRequestProcedures } from "../shared/request-procedure-contract.js";
 import { issuedPrescriptions } from "./features/process-report/process-report";
 import { useSession } from "./features/tutor-access/use-session";
 import { readWorkspaceLocation, resolveWorkspaceView, saveWorkspaceLocation, selectedClinicalAnimal } from "./features/workspace/workspace-navigation";
 import { SmsSettings } from "./features/sms/sms-settings";
 import { EmailIntegrationTab } from "./features/email/email-integration-tab";
-import { ATTENDANCE_SETTINGS_CONFIG_ITEM, IntegrationConfigItem } from "../shared/config-permission-contract.js";
+import { ATTENDANCE_SETTINGS_CONFIG_ITEM, IntegrationConfigItem, MEDICATION_SETTINGS_CONFIG_ITEM } from "../shared/config-permission-contract.js";
 import { canUseIntegration, integrationTabItems } from "./features/integrations/integration-access";
 import { PasswordChangeForm } from "./features/tutor-access/password-change-form";
 import { TutorArea } from "./features/tutor-access/tutor-area";
@@ -166,6 +167,7 @@ const attendanceSettingsConfigTabs: ConfigTabItem[] = [
 
 const configSidebarItems: ConfigSidebarItem[] = [
   { id: "environment", label: "Configurar Ambiente", tabs: environmentConfigTabs },
+  { id: MEDICATION_SETTINGS_CONFIG_ITEM, label: "Medicamentos" },
   { id: "municipalities", label: "Dados Gerais" },
   { id: "users", label: "Criar Usuários" },
   { id: "sectors", label: "Criar Setores" },
@@ -178,6 +180,7 @@ const permissionMenuItems = menu.map(({ id, label }) => ({ id, label }));
 
 const permissionConfigItems: ConfigTabItem[] = [
   { id: "environment", label: "Configurar Ambiente" },
+  { id: MEDICATION_SETTINGS_CONFIG_ITEM, label: "Medicamentos" },
   { id: "municipalities", label: "Dados Gerais" },
   { id: "users", label: "Criar Usuários" },
   { id: "sectors", label: "Criar Setores" },
@@ -671,6 +674,11 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
   const visibleConfigSidebarItems = configSidebarItems
     .filter((item) => !item.globalOnly || isGlobalRole(currentUser?.role))
     .filter((item) => {
+      if (item.id === MEDICATION_SETTINGS_CONFIG_ITEM) {
+        return canEditRequests(currentUser?.role) && (canUsePermissions
+          ? currentPermissionGroup.allowedConfigItems?.includes(item.id)
+          : currentUser?.role === "admin_municipal" || isGlobalRole(currentUser?.role));
+      }
       if (!canUsePermissions) return true;
       if (item.id === "integrations") return visibleIntegrationsTabs.length > 0;
       return currentPermissionGroup.allowedConfigItems?.includes(item.id);
@@ -3014,6 +3022,12 @@ function ConfigView({
             </div>
           </Card>
         </ConfigDialogBackdrop>
+      )}
+
+      {configArea === MEDICATION_SETTINGS_CONFIG_ITEM && (
+        configMunicipalityScopeId
+          ? <MedicationSettings key={configMunicipalityScopeId} municipalityId={configMunicipalityScopeId} />
+          : <Card className="config-panel wide"><EmptyState title="Selecione um município" text="Escolha o município no topo da página para configurar os medicamentos." /></Card>
       )}
 
       {configArea === ATTENDANCE_SETTINGS_CONFIG_ITEM && configTab === ATTENDANCE_MENU_TAB && (

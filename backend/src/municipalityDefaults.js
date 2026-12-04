@@ -2,7 +2,8 @@ import { DEFAULT_MINIMUM_CONFIDENCE } from "./services/documents/ai-document-pro
 import { BREEDS_CONFIG_KEY, buildDefaultBreeds } from "./services/breed-defaults.js";
 import { REQUEST_TYPES_CONFIG_KEY, buildDefaultRequestTypes } from "./services/request-type-defaults.js";
 import { ClinicalRecordPermission } from "../../shared/animal-history-contract.js";
-import { ATTENDANCE_SETTINGS_CONFIG_ITEM, IntegrationConfigItem } from "../../shared/config-permission-contract.js";
+import { ATTENDANCE_SETTINGS_CONFIG_ITEM, IntegrationConfigItem, MEDICATION_SETTINGS_CONFIG_ITEM } from "../../shared/config-permission-contract.js";
+import { SPECIES_CONFIG_KEY } from "../../shared/breed-options-contract.js";
 import { ATTENDANCE_PERMISSIONS, ATTENDANCE_PERMISSION_FIELD } from "../../shared/whatsapp-attendance-contract.js";
 
 export const DEFAULT_MUNICIPALITY_SECTOR_ID = "setor_gestao_municipal";
@@ -22,7 +23,7 @@ export function buildDefaultPermissionGroup() {
     allowedMenuItems: ["dashboard", "admin", "credenciamento", "agenda", "adocao", "relatorios", "config", ClinicalRecordPermission.READ],
     allowedConfigItems: [
       "environment", "users", "sectors", "permissions", ClinicalRecordPermission.WRITE, IntegrationConfigItem.WHATSAPP, IntegrationConfigItem.SMS, IntegrationConfigItem.EMAIL,
-      ATTENDANCE_SETTINGS_CONFIG_ITEM,
+      ATTENDANCE_SETTINGS_CONFIG_ITEM, MEDICATION_SETTINGS_CONFIG_ITEM,
     ],
     [ATTENDANCE_PERMISSION_FIELD]: [...ATTENDANCE_PERMISSIONS],
   };
@@ -114,7 +115,7 @@ export function buildMunicipalityDefaultConfigs(municipality = {}, defaultUser =
       },
     ],
     [REQUEST_TYPES_CONFIG_KEY]: buildDefaultRequestTypes(breedIds),
-    "castragestao:species": [
+    [SPECIES_CONFIG_KEY]: [
       { id: "canino", name: "Canino", active: true },
       { id: "felino", name: "Felino", active: true },
     ],

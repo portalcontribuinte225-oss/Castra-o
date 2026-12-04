@@ -12,7 +12,9 @@ import { NEIGHBORHOODS_CONFIG_KEY, buildDefaultNeighborhoods, normalizeNeighborh
 import { normalizeDocumentReusePolicy, validateDocumentReusePolicy } from "../../../shared/document-reuse-contract.js";
 import { lockMunicipalSchedule } from "../services/schedule/schedule-lock.js";
 import { EMAIL_SETTINGS_PERMISSION } from "../../../shared/email-contract.js";
-import { ATTENDANCE_SETTINGS_CONFIG_ITEM } from "../../../shared/config-permission-contract.js";
+import { ATTENDANCE_SETTINGS_CONFIG_ITEM, MEDICATION_SETTINGS_CONFIG_ITEM } from "../../../shared/config-permission-contract.js";
+import { ClinicalRecordPermission } from "../../../shared/animal-history-contract.js";
+import { SPECIES_CONFIG_KEY } from "../../../shared/breed-options-contract.js";
 import { SCHEDULE_RULES_KEY } from "../../../shared/schedule-contract.js";
 import { ATTENDANCE_PERMISSION_FIELD, isAttendancePermission } from "../../../shared/whatsapp-attendance-contract.js";
 import { readSectorColor } from "../../../shared/sector-color-contract.js";
@@ -55,7 +57,7 @@ const MUNICIPAL_ADMIN_WRITE_CONFIG_KEYS = new Set([
   "castragestao:request-types",
   "whatsapp",
   "castragestao:document-types",
-  "castragestao:species",
+  SPECIES_CONFIG_KEY,
   "castragestao:sizes",
   BREEDS_CONFIG_KEY,
   NEIGHBORHOODS_CONFIG_KEY,
@@ -78,11 +80,11 @@ const MASTER_WRITE_CONFIG_KEYS = new Set(["whatsapp"]);
 function validatePermissionGroups(value) {
   if (!Array.isArray(value)) return "permission_groups deve ser um array";
   const VALID_MENU_ITEMS = new Set([
-    "dashboard", "admin", "credenciamento", "agenda", "adocao", "relatorios", "config",
+    "dashboard", "admin", "credenciamento", "agenda", "adocao", "relatorios", "config", ClinicalRecordPermission.READ,
   ]);
   const VALID_CONFIG_ITEMS = new Set([
     "environment", "users", "sectors", "permissions", "municipalities", "whatsapp_settings", "ai_settings", "sms_settings", EMAIL_SETTINGS_PERMISSION,
-    ATTENDANCE_SETTINGS_CONFIG_ITEM,
+    ATTENDANCE_SETTINGS_CONFIG_ITEM, MEDICATION_SETTINGS_CONFIG_ITEM, ClinicalRecordPermission.WRITE,
   ]);
   for (const group of value) {
     if (!group || typeof group !== "object") return "Cada grupo deve ser um objeto";

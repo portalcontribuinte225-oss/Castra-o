@@ -6,6 +6,7 @@ import { isScheduleChangeEntry } from "../shared/request-history-contract.js";
 import { animalRequestTypeIds } from "../shared/request-types-contract.js";
 import { AccessRequesterDetails } from "../shared/access-request-contract.js";
 import { SCHEDULE_RULES_KEY } from "../shared/schedule-contract.js";
+import { SPECIES_CONFIG_KEY } from "../shared/breed-options-contract.js";
 
 export const statuses = [
   RequestStatus.NEW,
@@ -90,7 +91,7 @@ export const initialWhatsappSettings: AnyRecord = {
 export const CONFIG_KEYS = {
   requestTypes: "castragestao:request-types",
   documentTypes: "castragestao:document-types",
-  species: "castragestao:species",
+  species: SPECIES_CONFIG_KEY,
   sizes: "castragestao:sizes",
   breeds: "castragestao:breeds",
   neighborhoods: "castragestao:neighborhoods",

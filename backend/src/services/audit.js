@@ -20,6 +20,7 @@
  *   entityId?: string|null,
  *   changes?: object|null,
  *   ip?: string|null
+ *   required?: boolean
  * }} entry
  */
 export async function logAudit(client, entry = {}) {
@@ -50,6 +51,7 @@ export async function logAudit(client, entry = {}) {
       ],
     );
   } catch (err) {
+    if (entry.required) throw err;
     // Nunca deixar falha de auditoria quebrar o fluxo principal
     console.warn("[audit] Falha ao registrar log:", err.message);
   }

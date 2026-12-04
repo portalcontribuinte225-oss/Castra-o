@@ -6155,6 +6155,10 @@ form textarea:where(:not([data-ui-input])):focus,
   width: min(780px, calc(100vw - 32px));
 }
 
+.modal-backdrop > .medication-settings-modal.config-environment-modal {
+  width: min(960px, calc(100vw - 32px));
+}
+
 .config-environment-modal .config-modal-options {
   margin: 0;
   padding: 0;

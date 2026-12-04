@@ -1,4 +1,5 @@
 import React from "react";
+import { ANIMAL_SEX_OPTIONS } from "../../../shared/animal-contract.js";
 import { Card } from "../../components/card";
 import { OptionCardGroup } from "../../components/option-card-group";
 import type { OptionCardChoice } from "../../components/option-card-group";
@@ -7,7 +8,6 @@ import { NeighborhoodField } from "../neighborhoods/neighborhood-field";
 import { RequestSelectField } from "../request-steps/request-select-field";
 import { RequestTextField } from "../request-steps/request-text-field";
 
-const SEX_OPTIONS = ["Macho", "Fêmea"];
 // The words the tutor reads; the values stored stay the ones the rest of the system knows.
 const BREED_TYPE_OPTIONS = [{ value: "Definida", label: "Sim" }, { value: "Indefinida", label: "Não" }];
 const YES_NO_OPTIONS = ["Sim", "Não"];
@@ -40,7 +40,7 @@ export function AnimalFields({ procedures, animal, speciesNames, sizeChoices, br
         <span className="form-sub-card-title">Como ele é?</span>
         <div className="option-card-grid">
           <OptionCardGroup label="Espécie" value={animal.species} options={speciesNames} onChange={onSelectSpecies} invalid={submitAttempted && !animal.species} required stacked />
-          <OptionCardGroup label="Sexo" value={animal.sex} options={SEX_OPTIONS} onChange={(value) => onChange("sex", value)} invalid={submitAttempted && !animal.sex} required stacked />
+          <OptionCardGroup label="Sexo" value={animal.sex} options={ANIMAL_SEX_OPTIONS} onChange={(value) => onChange("sex", value)} invalid={submitAttempted && !animal.sex} required stacked />
           <OptionCardGroup label="Tem raça definida?" value={animal.breedType} options={BREED_TYPE_OPTIONS} onChange={(value) => onChange("breedType", value)} invalid={submitAttempted && !animal.breedType} required stacked />
           <OptionCardGroup label="Qual o porte?" value={animal.size} options={sizeChoices} onChange={(value) => onChange("size", value)} invalid={submitAttempted && !animal.size} required />
         </div>

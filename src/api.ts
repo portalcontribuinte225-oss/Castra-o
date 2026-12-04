@@ -12,6 +12,7 @@ import type {
   AttendanceAction, AttendanceActionResult, AttendanceAttachment, AttendanceDetails, AttendanceMessage, DeskPage, MessagePage,
 } from "./features/whatsapp-attendance/attendance-types";
 import type { AttendanceMenuOption, AttendanceSettings } from "./features/attendance-settings/attendance-settings-types";
+import type { Medication, MedicationCatalog, MedicationInput } from "./features/medication-settings/medication-types";
 import type { ProcessHistoryEvent } from "./features/process-modal/process-history";
 import type { RequestDocumentStage } from "../shared/document-reuse-contract.js";
 import type { AnyRecord } from "./types";
@@ -39,12 +40,14 @@ export class ApiError extends Error {
   status: number;
   code: string;
   retryAfter: number;
-  constructor(message: string, status: number, code = "", retryAfter = 0) {
+  details?: unknown;
+  constructor(message: string, status: number, code = "", retryAfter = 0, details?: unknown) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
     this.retryAfter = retryAfter;
+    this.details = details;
   }
 }
 
@@ -91,7 +94,7 @@ async function request(method: string, path: string, body?: unknown, responseTyp
   });
   if (!res.ok) {
     const err = await res.json().catch(() => null);
-    const failure = new ApiError(err?.error || res.statusText, res.status, err?.code || "", Number(err?.retryAfter || res.headers.get("Retry-After")) || 0);
+    const failure = new ApiError(err?.error || res.statusText, res.status, err?.code || "", Number(err?.retryAfter || res.headers.get("Retry-After")) || 0, err?.details);
     if (isInvalidSession(failure) && (err?.error || err?.code === AuthErrorCode.SESSION_INVALID)
       && !options?.bearerToken && path !== "/auth/login" && requestToken && requestToken === getToken()
       && (path === "/auth/users" || (path === TUTOR_PROFILE_PATH && method === "PATCH") || requestToken !== renewingUserSession?.token)
@@ -130,7 +133,21 @@ function animalHistoryPath(id: string, municipalityId: string, cursor = "") {
   return "/animals/" + encodeURIComponent(id) + "/history?" + new URLSearchParams({ municipalityId, cursor });
 }
 
+function medicationSettingsPath(municipalityId: string, id?: string, approval = false) {
+  const resource = id ? `/${encodeURIComponent(id)}` : "";
+  return `/medication-settings${resource}${approval ? "/approval" : ""}?${new URLSearchParams({ municipalityId })}`;
+}
+
 export const api = {
+  async getMedicationCatalog(municipalityId: string, signal: AbortSignal): Promise<MedicationCatalog> {
+    return request("GET", medicationSettingsPath(municipalityId), undefined, "json", { signal });
+  },
+  async saveMedication(municipalityId: string, id: string, input: MedicationInput, signal: AbortSignal): Promise<Medication> {
+    return request("PUT", medicationSettingsPath(municipalityId, id), input, "json", { signal });
+  },
+  async approveMedicationRules(municipalityId: string, id: string, version: number, ruleIds: string[], signal: AbortSignal): Promise<Medication> {
+    return request("POST", medicationSettingsPath(municipalityId, id, true), { version, ruleIds }, "json", { signal });
+  },
   async login(identifier: string, password: string, audience: string = AuthAudience.STAFF, municipalityId = "", options?: AuthRequestOptions) {
     const version = ++sessionMutationVersion;
     const data = await request("POST", "/auth/login", { identifier, password, audience, municipalityId }, "json", options);
