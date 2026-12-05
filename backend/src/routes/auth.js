@@ -1,5 +1,6 @@
 import { Router } from "express";
-import { auth, restrictedAuth } from "../middleware/auth.js";
+import { auth, requireConfigItem, requireWorkspaceAction, requireWorkspaceMenu, restrictedAuth } from "../middleware/auth.js";
+import { WorkspaceAction, WorkspaceConfig, WorkspaceMenu } from "../../../shared/config-permission-contract.js";
 import { login, me, changePassword } from "../services/auth/session-handlers.js";
 import { recoveryOptions, forgotPassword, resetPassword } from "../services/auth/recovery-handlers.js";
 import { profile, updateProfile, requestContactChallenge, confirmContactChallenge } from "../services/auth/profile-handlers.js";
@@ -14,14 +15,14 @@ router.post("/change-password", restrictedAuth, endpoint(changePassword));
 router.post("/forgot-password", endpoint(forgotPassword));
 router.post("/recovery-options", endpoint(recoveryOptions));
 router.post("/reset-password", endpoint(resetPassword));
-router.put("/users", auth, endpoint(upsertInternalUser));
-router.get("/users/:id/professional-registry", auth, endpoint(internalUserRegistry));
+router.put("/users", auth, requireConfigItem(WorkspaceConfig.USERS), endpoint(upsertInternalUser));
+router.get("/users/:id/professional-registry", auth, requireConfigItem(WorkspaceConfig.USERS), endpoint(internalUserRegistry));
 router.get("/tutor/profile", auth, endpoint(profile));
 router.patch("/tutor/profile", auth, endpoint(updateProfile));
 router.post("/tutor/contact-challenges", auth, endpoint(requestContactChallenge));
 router.post("/tutor/contact-challenges/:id/confirm", auth, endpoint(confirmContactChallenge));
-router.get("/request-tutor/:requestId", auth, endpoint(getRequestTutor));
-router.put("/request-tutor/:requestId", auth, endpoint(updateRequestTutor));
+router.get("/request-tutor/:requestId", auth, requireWorkspaceMenu(WorkspaceMenu.REQUESTS), endpoint(getRequestTutor));
+router.put("/request-tutor/:requestId", auth, requireWorkspaceAction(WorkspaceAction.MANAGE_REQUESTS), endpoint(updateRequestTutor));
 router.use((error, _req, res, _next) => {
   const status = error.code === "23505" ? 409 : error.status || 500;
   res.status(status).set("Cache-Control", "no-store").json({

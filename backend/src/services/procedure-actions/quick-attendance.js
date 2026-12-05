@@ -10,18 +10,15 @@ import { lockConfigValue, readConfigValue } from "../../repositories/config-valu
 import { insertClinicalVisit } from "../../repositories/clinical-visits.js";
 import { findOwnedAnimal } from "../../repositories/registered-animals.js";
 import { isUuid } from "../../repositories/request-tracking.js";
-import { clinicalRecordAccess, requestsMenuAllowed, readMunicipalityPermissions } from "../config-permission.js";
+import { userHasWorkspaceAction } from "../config-permission.js";
+import { WorkspaceAction } from "../../../../shared/config-permission-contract.js";
 import { loadMedicationOptions } from "../medication-settings/medication-catalog.js";
 import { httpError } from "../http-error.js";
 import { animalView } from "../registered-animals/animal-data.js";
 
 export async function assertQuickAttendanceAccess(user, municipalityId, professional, database) {
-  const [clinical, permissions] = await Promise.all([
-    clinicalRecordAccess(user, municipalityId, database),
-    readMunicipalityPermissions(municipalityId, database),
-  ]);
-  if (!clinical.write || !requestsMenuAllowed(user, permissions)) {
-    throw httpError(403, "O atendimento rápido exige acesso a Solicitações e permissão de registro clínico.");
+  if (!(await userHasWorkspaceAction(user, municipalityId, WorkspaceAction.QUICK_ATTENDANCE, database))) {
+    throw httpError(403, "Sem permissão para realizar atendimento rápido.");
   }
   if (!professional?.name?.trim()) throw httpError(403, "Cadastre o nome do profissional para registrar um atendimento.");
 }
@@ -79,7 +76,6 @@ export function parseQuickAttendance(data) {
 
 export async function prepareQuickAttendance(client, { request, animals, visits, user, professional }) {
   const municipalityId = request.municipality_id;
-  await assertQuickAttendanceAccess(user, municipalityId, professional, client);
   if (visits.some(({ medications }) => medications.length)) await lockConfigValue(client, MEDICATION_SETTINGS_CONFIG_KEY, municipalityId);
   const options = await quickAttendanceOptions(municipalityId, client);
   const prepared = [];

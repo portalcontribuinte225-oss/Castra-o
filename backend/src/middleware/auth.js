@@ -1,6 +1,6 @@
-import { GLOBAL_ROLES, normalizeRole, isInternalUser, isMasterUser } from "../tenant.js";
+import { GLOBAL_ROLES, normalizeRole, isInternalUser, isMasterUser, pickMunicipalityId } from "../tenant.js";
 import { verifySession, publicAuthUser } from "../services/auth/auth-session.js";
-import { userHasConfigItem } from "../services/config-permission.js";
+import { userHasConfigItem, userHasWorkspaceAction, userHasWorkspaceMenu } from "../services/config-permission.js";
 
 /** Middleware de autenticação obrigatória via JWT Bearer */
 async function authenticate(req, res, next, allowRestricted) {
@@ -60,6 +60,20 @@ export function requireConfigItem(item) {
     next();
   };
 }
+
+function requireWorkspacePermission(check, item) {
+  return async (req, res, next) => {
+    try {
+      if (!(await check(req.user, pickMunicipalityId(req), item))) return res.status(403).json({ error: "Sem permissão para esta operação." });
+      next();
+    } catch {
+      res.status(503).json({ error: "Não foi possível verificar a permissão." });
+    }
+  };
+}
+
+export const requireWorkspaceMenu = (menu) => requireWorkspacePermission(userHasWorkspaceMenu, menu);
+export const requireWorkspaceAction = (action) => requireWorkspacePermission(userHasWorkspaceAction, action);
 
 /**
  * Middleware factory que permite apenas os roles listados.

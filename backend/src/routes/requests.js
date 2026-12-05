@@ -1,7 +1,9 @@
 import { Router } from "express";
 import { pool } from "../db/index.js";
-import { auth, optionalAuth, requireInternalUser } from "../middleware/auth.js";
-import { isGlobalUser, isInternalUser, requireMunicipality } from "../tenant.js";
+import { auth, optionalAuth, requireInternalUser, requireWorkspaceAction, requireWorkspaceMenu } from "../middleware/auth.js";
+import { isGlobalUser, isInternalUser, pickMunicipalityId, requireMunicipality } from "../tenant.js";
+import { WorkspaceAction, WorkspaceMenu } from "../../../shared/config-permission-contract.js";
+import { userHasWorkspaceAction, userHasWorkspaceMenu } from "../services/config-permission.js";
 import { loadDocumentReviewSettings } from "../repositories/request-settings.js";
 import { listRequestRows } from "../repositories/request-list.js";
 import { updateRequest } from "../services/request-update.js";
@@ -17,11 +19,17 @@ import { getRequestHistory } from "../services/request-history.js";
 import { getQuickAttendanceOptions, handleProcedureAction } from "../services/procedure-actions/procedure-action-handler.js";
 
 const router = Router();
+const requireRequests = requireWorkspaceMenu(WorkspaceMenu.REQUESTS);
+const requireRequestManagement = requireWorkspaceAction(WorkspaceAction.MANAGE_REQUESTS);
 
 router.get("/", auth, async (req, res) => {
   const summary = req.query.view === "summary";
   if (summary && !isInternalUser(req.user)) return res.status(403).json({ error: "Consulta restrita à equipe de atendimento." });
   try {
+    const views = summary ? [WorkspaceMenu.REQUESTS, WorkspaceMenu.DASHBOARD, WorkspaceMenu.SCHEDULE, WorkspaceMenu.REPORTS] : WorkspaceMenu.REQUESTS;
+    if (isInternalUser(req.user) && !(await userHasWorkspaceMenu(req.user, pickMunicipalityId(req), views))) {
+      return res.status(403).json({ error: "Sem permissão para consultar estas solicitações." });
+    }
     const rows = await listRequestRows(pool, req.user, { summary });
     const visible = rows.map((row) => visibleRequest(row, req.user));
     const catalogs = await loadDocumentReviewSettings(visible.filter(needsDocumentReviewSettings).map((row) => row.municipality_id));
@@ -37,9 +45,9 @@ router.get("/", auth, async (req, res) => {
 });
 
 router.get("/quick-attendance/options", auth, requireInternalUser, getQuickAttendanceOptions);
-router.get("/:id/history", auth, requireInternalUser, getRequestHistory);
+router.get("/:id/history", auth, requireRequests, getRequestHistory);
 
-router.get("/:id", auth, requireInternalUser, async (req, res) => {
+router.get("/:id", auth, requireRequests, async (req, res) => {
   const { id } = req.params;
   if (!isUuid(id)) return res.status(404).json({ error: "Processo não encontrado." });
   try {
@@ -58,6 +66,9 @@ router.get("/:id", auth, requireInternalUser, async (req, res) => {
 
 router.post("/:id/documents/:attachmentId/replacement", auth, async (req, res) => {
   try {
+    if (isInternalUser(req.user) && !(await userHasWorkspaceAction(req.user, pickMunicipalityId(req), WorkspaceAction.MANAGE_REQUESTS))) {
+      return res.status(403).json({ error: "Sem permissão para gerenciar solicitações." });
+    }
     const result = await replaceRequestDocument(req.params.id, req.params.attachmentId, req.body, req.user);
     res.set("Cache-Control", "no-store").json(result);
   } catch (error) {
@@ -72,6 +83,9 @@ router.post("/", optionalAuth, async (req, res) => {
   let committed = false;
   let released = false;
   try {
+    if (req.user && isInternalUser(req.user) && !(await userHasWorkspaceAction(req.user, municipalityId, WorkspaceAction.MANAGE_REQUESTS))) {
+      return res.status(403).json({ error: "Sem permissão para criar solicitações internas." });
+    }
     client = await pool.connect();
     await client.query("BEGIN");
     const request = await createRequest(client, { body: req.body || {}, user: req.user, municipalityId });
@@ -91,7 +105,7 @@ router.post("/", optionalAuth, async (req, res) => {
   }
 });
 
-router.patch("/:id", auth, requireInternalUser, async (req, res) => {
+router.patch("/:id", auth, requireRequestManagement, async (req, res) => {
   try {
     res.json(await updateRequest(req.params.id, req.body || {}, req.user));
   } catch (error) {
@@ -101,8 +115,7 @@ router.patch("/:id", auth, requireInternalUser, async (req, res) => {
 
 router.post("/:id/procedures/action", auth, handleProcedureAction);
 
-router.delete("/:id", auth, async (req, res) => {
-  if (!isInternalUser(req.user)) return res.status(403).json({ error: "Operação restrita à equipe de atendimento." });
+router.delete("/:id", auth, requireRequestManagement, async (req, res) => {
   let client;
   try {
     client = await pool.connect();

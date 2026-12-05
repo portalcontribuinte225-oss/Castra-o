@@ -4,7 +4,8 @@ import { readConfigValue, updateConfigValue } from "../../repositories/config-va
 import { BREEDS_CONFIG_KEY } from "../breed-defaults.js";
 import { REQUEST_TYPES_CONFIG_KEY } from "../request-type-defaults.js";
 import { AUDIT_ACTIONS } from "../audit.js";
-import { clinicalRecordAccess } from "../config-permission.js";
+import { userHasWorkspaceAction } from "../config-permission.js";
+import { WorkspaceAction } from "../../../../shared/config-permission-contract.js";
 import { httpError } from "../http-error.js";
 import { activeInMunicipality } from "../request-procedures.js";
 import { SPECIES_CONFIG_KEY, compareByName } from "../../../../shared/breed-options-contract.js";
@@ -29,12 +30,12 @@ export async function loadMedicationOptions(municipalityId, database) {
 }
 
 export async function loadMedicationCatalog(municipalityId, user, database = pool) {
-  const [medications, options, clinical] = await Promise.all([
+  const [medications, options, canApprove] = await Promise.all([
     readConfigValue(MEDICATION_SETTINGS_CONFIG_KEY, municipalityId, database),
     loadMedicationOptions(municipalityId, database),
-    clinicalRecordAccess(user, municipalityId, database),
+    userHasWorkspaceAction(user, municipalityId, WorkspaceAction.APPROVE_DOSAGES, database),
   ]);
-  return { medications: medications ?? [], ...options, canApprove: clinical.write };
+  return { medications: medications ?? [], ...options, canApprove };
 }
 
 async function updateMedication(municipalityId, id, version, update, { database, audit }, changes) {
@@ -86,8 +87,9 @@ function sameSelection(left, right) {
 }
 
 export async function approveMedicationRules(municipalityId, id, input, professional, { audit, database = pool }) {
-  const { write } = await clinicalRecordAccess(professional.user, municipalityId, database);
-  if (!write) throw httpError(403, "A aprovação exige permissão de registro clínico.");
+  if (!(await userHasWorkspaceAction(professional.user, municipalityId, WorkspaceAction.APPROVE_DOSAGES, database))) {
+    throw httpError(403, "Sem permissão para aprovar dosagens.");
+  }
   const registry = professional.registry?.trim() || undefined;
   const ruleIds = input?.ruleIds;
   if (!Array.isArray(ruleIds) || !ruleIds.length || ruleIds.length > MAX_MEDICATION_RULES

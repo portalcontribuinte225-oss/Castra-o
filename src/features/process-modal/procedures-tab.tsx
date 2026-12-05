@@ -16,6 +16,7 @@ interface ProceduresTabProps {
   marked: Set<string>;
   scheduled: ProcedureTarget[];
   readOnly: boolean;
+  canIssuePrescription?: boolean;
   busy: boolean;
   resultsBlocked?: boolean;
   onAnimal: (index: number, requestTypeId?: string) => void;
@@ -28,7 +29,7 @@ interface ProceduresTabProps {
 export const processAnimalLabel = (animal: ProcessAnimal, index: number) =>
   displayText(animal.name) || [displayText(animal.species), displayText(animal.sex)].filter(Boolean).join(" · ") || `Animal ${index + 1}`;
 
-export function ProceduresTab({ animals, animalIndex, selectedType, health, marked, scheduled, readOnly, busy, resultsBlocked = false,
+export function ProceduresTab({ animals, animalIndex, selectedType, health, marked, scheduled, readOnly, canIssuePrescription = !readOnly, busy, resultsBlocked = false,
   onAnimal, onHealth, onMark, onRemove, onPrescriptions }: ProceduresTabProps) {
   const animal = animals[animalIndex];
   if (!animal) return <p className="prm-muted-note">Nenhum animal neste processo.</p>;
@@ -59,7 +60,7 @@ export function ProceduresTab({ animals, animalIndex, selectedType, health, mark
           <label><input type="checkbox" checked={markAll} disabled={readOnly || busy || scheduled.length === 0 || (resultsBlocked && !markAll)}
             onChange={(event) => onMark(scheduled, event.target.checked)} /> Marcar agendados como realizados</label>
           <Button variant="outline" className="prm-icon-button prm-recipe-button" data-issued={hasPrescriptions} title="Receita unificada" aria-label="Receita unificada"
-            disabled={busy || (readOnly && !hasPrescriptions)} onClick={onPrescriptions}><FileText size={15} aria-hidden="true" /></Button>
+            disabled={busy || (!canIssuePrescription && !hasPrescriptions)} onClick={onPrescriptions}><FileText size={15} aria-hidden="true" /></Button>
         </div>
         {animals.map((item, index) => {
           const label = processAnimalLabel(item, index);

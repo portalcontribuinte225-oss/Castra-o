@@ -26,6 +26,7 @@ async function fixture(t, { collision = false, status = AccessRequestStatus.PEND
   const query = async (sql, values = []) => {
     const session = resolveTestSession(sql, values, users);
     if (session) return session;
+    if (sql.includes("SELECT value FROM config")) return { rows: [] };
     calls.push({ sql, values });
     if (["BEGIN", "COMMIT", "ROLLBACK"].includes(sql)) return { rows: [] };
     if (sql.includes("SELECT * FROM access_requests")) {

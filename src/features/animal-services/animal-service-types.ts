@@ -16,17 +16,13 @@ export type ClinicalMedication = { name: string; dose: string; route: string; in
 export type RecordedClinicalMedication = ClinicalMedication & { id: string; occurredAt: string | null };
 export type ClinicalVaccine = { name: string; lot: string; manufacturer: string; nextDose: string };
 
-export interface ClinicalVisitInput {
-  weight: string;
-  anamnesis: string;
-  exam: string;
-  anesthesia: string;
+export interface ClinicalVisit {
+  weightKg: number | null;
+  anamnesis?: string;
+  exam?: string;
+  anesthesia?: string;
   medications: ClinicalMedication[];
   vaccines: ClinicalVaccine[];
-}
-
-export interface ClinicalVisit extends Omit<ClinicalVisitInput, "weight"> {
-  weightKg: number | null;
   professionalName: string;
   professionalRegistry?: string;
 }
@@ -90,7 +86,6 @@ export interface AnimalHistory extends AnimalHistoryPage {
   medications?: RecordedClinicalMedication[];
   receipts: { number?: string; protocol?: string; issuedAt?: string; professionalName?: string; professionalRegistry?: string; text?: string; archived?: boolean }[];
   documents: AnimalHistoryDocument[];
-  canWrite: boolean;
 }
 
 export interface ClinicalAnimalList {

@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { pool } from "../db/index.js";
-import { auth, optionalAuth } from "../middleware/auth.js";
-import { isGlobalUser, isMasterUser, isMunicipalAdmin, isInternalUser, pickMunicipalityId } from "../tenant.js";
+import { auth, optionalAuth, requireConfigItem, requireRole } from "../middleware/auth.js";
+import { isGlobalUser, isMasterUser, isMunicipalAdmin, isInternalUser, MUNICIPALITY_ADMIN_ROLE, pickMunicipalityId } from "../tenant.js";
 import { logAudit, auditCtx, AUDIT_ACTIONS } from "../services/audit.js";
 import { decryptSecret, encryptSecret, encryptSecretStrict, isEncryptedSecret } from "../services/config-secret-cipher.js";
 import { assertWhatsappNumberFree, prepareWhatsappCredentials, publicWhatsappConfig } from "../services/whatsapp-credentials.js";
@@ -11,15 +11,19 @@ import { BREEDS_CONFIG_KEY } from "../services/breed-defaults.js";
 import { NEIGHBORHOODS_CONFIG_KEY, buildDefaultNeighborhoods, normalizeNeighborhoodName } from "../services/neighborhood-defaults.js";
 import { normalizeDocumentReusePolicy, validateDocumentReusePolicy } from "../../../shared/document-reuse-contract.js";
 import { lockMunicipalSchedule } from "../services/schedule/schedule-lock.js";
-import { EMAIL_SETTINGS_PERMISSION } from "../../../shared/email-contract.js";
-import { ATTENDANCE_SETTINGS_CONFIG_ITEM, MEDICATION_SETTINGS_CONFIG_ITEM } from "../../../shared/config-permission-contract.js";
+import { TEAMS_CONFIG_KEY, userHasConfigItem } from "../services/config-permission.js";
+import { WORKSPACE_ACTION_FIELD, WorkspaceAction, WorkspaceConfig, WorkspaceMenu } from "../../../shared/config-permission-contract.js";
 import { ClinicalRecordPermission } from "../../../shared/animal-history-contract.js";
 import { SPECIES_CONFIG_KEY } from "../../../shared/breed-options-contract.js";
 import { SCHEDULE_RULES_KEY } from "../../../shared/schedule-contract.js";
 import { ATTENDANCE_PERMISSION_FIELD, isAttendancePermission } from "../../../shared/whatsapp-attendance-contract.js";
 import { readSectorColor } from "../../../shared/sector-color-contract.js";
+import { lockConfigValue, readConfigValue, updateConfigValue } from "../repositories/config-values.js";
+import { isUuid } from "../repositories/request-tracking.js";
+import { httpError } from "../services/http-error.js";
 
 const router = Router();
+const PERMISSION_GROUPS_KEY = "permission_groups";
 const RESERVATION_CONFIG_KEYS = new Set([
   SCHEDULE_RULES_KEY, "castragestao:request-types", "castragestao:document-types",
 ]);
@@ -36,8 +40,8 @@ const DEFAULT_CONFIG_VALUE_BUILDERS = {
 // Keys de configuração que expõem dados sensíveis (usuários, permissões)
 // e que portanto exigem autenticação para leitura
 const SENSITIVE_CONFIG_KEYS = new Set([
-  "castragestao:teams",
-  "permission_groups",
+  TEAMS_CONFIG_KEY,
+  PERMISSION_GROUPS_KEY,
 ]);
 
 // Keys cujas alterações são registradas em audit_logs (nunca inclui o valor de secrets).
@@ -61,15 +65,24 @@ const MUNICIPAL_ADMIN_WRITE_CONFIG_KEYS = new Set([
   "castragestao:sizes",
   BREEDS_CONFIG_KEY,
   NEIGHBORHOODS_CONFIG_KEY,
-  "castragestao:teams",
+  TEAMS_CONFIG_KEY,
   SCHEDULE_RULES_KEY,
-  "permission_groups",
+  PERMISSION_GROUPS_KEY,
 ]);
 
 const MUNICIPAL_ONLY_CONFIG_KEYS = new Set(MUNICIPAL_ADMIN_WRITE_CONFIG_KEYS);
 
 // Integration credentials stay in each municipality's row, but only the platform's administrator writes them.
 const MASTER_WRITE_CONFIG_KEYS = new Set(["whatsapp"]);
+
+const CONFIG_WRITE_ITEMS = new Map([
+  ["ai", WorkspaceConfig.AI],
+  ["whatsapp", WorkspaceConfig.WHATSAPP],
+  [TEAMS_CONFIG_KEY, WorkspaceConfig.SECTORS],
+  [PERMISSION_GROUPS_KEY, WorkspaceConfig.PERMISSIONS],
+  ...["castragestao:request-types", "castragestao:document-types", SPECIES_CONFIG_KEY, "castragestao:sizes", BREEDS_CONFIG_KEY,
+    NEIGHBORHOODS_CONFIG_KEY, SCHEDULE_RULES_KEY].map((key) => [key, WorkspaceConfig.ENVIRONMENT]),
+]);
 
 // ── Validadores de estrutura para chaves críticas ─────────────────────────
 
@@ -79,13 +92,9 @@ const MASTER_WRITE_CONFIG_KEYS = new Set(["whatsapp"]);
  */
 function validatePermissionGroups(value) {
   if (!Array.isArray(value)) return "permission_groups deve ser um array";
-  const VALID_MENU_ITEMS = new Set([
-    "dashboard", "admin", "credenciamento", "agenda", "adocao", "relatorios", "config", ClinicalRecordPermission.READ,
-  ]);
-  const VALID_CONFIG_ITEMS = new Set([
-    "environment", "users", "sectors", "permissions", "municipalities", "whatsapp_settings", "ai_settings", "sms_settings", EMAIL_SETTINGS_PERMISSION,
-    ATTENDANCE_SETTINGS_CONFIG_ITEM, MEDICATION_SETTINGS_CONFIG_ITEM, ClinicalRecordPermission.WRITE,
-  ]);
+  const validMenus = new Set(Object.values(WorkspaceMenu));
+  const validItems = new Set([...Object.values(WorkspaceConfig), ClinicalRecordPermission.WRITE]);
+  const validActions = new Set(Object.values(WorkspaceAction));
   for (const group of value) {
     if (!group || typeof group !== "object") return "Cada grupo deve ser um objeto";
     if (!group.id || typeof group.id !== "string") return "Cada grupo deve ter um id (string)";
@@ -93,10 +102,14 @@ function validatePermissionGroups(value) {
     if (!Array.isArray(group.allowedMenuItems)) return `Grupo '${group.id}': allowedMenuItems deve ser array`;
     if (!Array.isArray(group.allowedConfigItems)) return `Grupo '${group.id}': allowedConfigItems deve ser array`;
     for (const item of group.allowedMenuItems) {
-      if (!VALID_MENU_ITEMS.has(item)) return `Item de menu inválido: '${item}'`;
+      if (!validMenus.has(item)) return `Item de menu inválido: '${item}'`;
     }
     for (const item of group.allowedConfigItems) {
-      if (!VALID_CONFIG_ITEMS.has(item)) return `Item de config inválido: '${item}'`;
+      if (!validItems.has(item)) return `Item de config inválido: '${item}'`;
+    }
+    const actions = group[WORKSPACE_ACTION_FIELD];
+    if (actions !== undefined && (!Array.isArray(actions) || actions.some((action) => !validActions.has(action)))) {
+      return `Grupo '${group.id}': ações do sistema inválidas`;
     }
     // Groups saved before the service desk have no list of its permissions.
     const attendanceItems = group[ATTENDANCE_PERMISSION_FIELD];
@@ -210,6 +223,38 @@ router.get("/:key", optionalAuth, async (req, res) => {
   }
 });
 
+router.patch(`/${PERMISSION_GROUPS_KEY}/:id`, auth, requireRole(MUNICIPALITY_ADMIN_ROLE), requireConfigItem(WorkspaceConfig.PERMISSIONS), async (req, res) => {
+  const municipalityId = pickMunicipalityId(req);
+  if (!municipalityId) return res.status(400).json({ error: "Selecione um município para salvar o grupo." });
+  const { id } = req.params;
+  const { create, group } = req.body || {};
+  if (typeof create !== "boolean" || !group || typeof group.name !== "string" || !group.name.trim() || !Array.isArray(group[WORKSPACE_ACTION_FIELD])) {
+    return res.status(400).json({ error: "Informe o nome e as permissões do grupo." });
+  }
+  const { name, allowedMenuItems, allowedConfigItems } = group;
+  const next = { id, name: name.trim(), active: group.active !== false, allowedMenuItems, allowedConfigItems,
+    [WORKSPACE_ACTION_FIELD]: group[WORKSPACE_ACTION_FIELD], [ATTENDANCE_PERMISSION_FIELD]: group[ATTENDANCE_PERMISSION_FIELD] };
+  const validationError = validatePermissionGroups([next]);
+  if (validationError) return res.status(400).json({ error: validationError });
+  next.allowedConfigItems = allowedConfigItems.filter((item) => item !== ClinicalRecordPermission.WRITE);
+  try {
+    const value = await updateConfigValue(PERMISSION_GROUPS_KEY, municipalityId, (current = []) => {
+      if (!Array.isArray(current)) throw httpError(409, "Não foi possível carregar os grupos atuais do município.");
+      const existing = current.find((item) => item?.id === id);
+      if (create) {
+        if (existing) throw httpError(409, "Já existe um grupo com esse identificador.");
+        return [...current, next];
+      }
+      if (!existing) throw httpError(404, "O grupo não está mais disponível neste município.");
+      return current.map((item) => item?.id === id ? { ...item, ...next } : item);
+    }, { audit: { ...auditCtx(req), action: AUDIT_ACTIONS.CONFIG_UPDATE, entityType: "config", entityId: PERMISSION_GROUPS_KEY,
+      changes: { key: PERMISSION_GROUPS_KEY, municipalityId, groupId: id } } });
+    res.json({ value });
+  } catch (error) {
+    res.status(error.status || 500).json({ error: error.status ? error.message : "Não foi possível salvar o grupo de permissão." });
+  }
+});
+
 // ── PUT /:key ─────────────────────────────────────────────────────────────
 
 router.put("/:key", auth, async (req, res) => {
@@ -239,7 +284,7 @@ router.put("/:key", auth, async (req, res) => {
   if (documentPolicyError) return res.status(400).json({ error: documentPolicyError });
 
   // Valida estrutura para chaves críticas de permissão
-  if (key === "permission_groups") {
+  if (key === PERMISSION_GROUPS_KEY) {
     const validationError = validatePermissionGroups(req.body);
     if (validationError) return res.status(400).json({ error: validationError });
   }
@@ -247,7 +292,7 @@ router.put("/:key", auth, async (req, res) => {
     const validationError = validateNeighborhoods(req.body);
     if (validationError) return res.status(400).json({ error: validationError });
   }
-  if (key === "castragestao:teams") {
+  if (key === TEAMS_CONFIG_KEY) {
     const validationError = validateTeams(req.body);
     if (validationError) return res.status(400).json({ error: validationError });
   }
@@ -255,12 +300,18 @@ router.put("/:key", auth, async (req, res) => {
   let client;
   let writeTransaction = false;
   try {
+    const configItem = CONFIG_WRITE_ITEMS.get(key);
+    if (configItem && !(await userHasConfigItem(req.user, configItem))) {
+      return res.status(403).json({ error: "Sem permissão para esta configuração." });
+    }
     client = await pool.connect();
-    if (RESERVATION_CONFIG_KEYS.has(key)) {
+    const locksConfigRow = key === PERMISSION_GROUPS_KEY || key === TEAMS_CONFIG_KEY;
+    if (RESERVATION_CONFIG_KEYS.has(key) || locksConfigRow) {
       await client.query("BEGIN");
       writeTransaction = true;
     }
     if (RESERVATION_CONFIG_KEYS.has(key)) await lockMunicipalSchedule(client, municipalityId);
+    if (locksConfigRow) await lockConfigValue(client, key, municipalityId);
     const value = await prepareConfigValue(key, req.body, municipalityId, client);
 
     // A IA só pode ficar ativa com uma chave testada e aceita pelo provedor.
@@ -342,20 +393,36 @@ function publicConfigValue(key, value = {}, viewer = null) {
   return { ...value, apiKey: "", hasApiKey: Boolean(apiKey) };
 }
 
-// The color of each sector is kept in uppercase; a sector on the neutral default keeps no color at all.
-function normalizeTeamSectorColors(value) {
-  return {
-    ...value,
-    sectors: value.sectors.map(({ color, ...sector }) => {
-      const normalized = readSectorColor(color).color;
-      return normalized ? { ...sector, color: normalized } : sector;
-    }),
+async function mergeTeamSectors(value, municipalityId, client) {
+  const current = await readConfigValue(TEAMS_CONFIG_KEY, municipalityId, client);
+  const sectors = value.sectors.map(({ color, ...sector }) => {
+    const normalized = readSectorColor(color).color;
+    return normalized ? { ...sector, color: normalized } : sector;
+  });
+  const sectorIds = new Set(sectors.map(({ id }) => id));
+  const requestedUsers = new Map(value.users.map((user) => [user.id, user]));
+  const users = Array.isArray(current?.users) ? current.users : [];
+  const knownUsers = new Set(users.map((user) => user?.id));
+  const newUserIds = [...requestedUsers.keys()].filter((id) => isUuid(id) && !knownUsers.has(id));
+  // The accreditation flow can add a newly approved partner to a sector. Authority still comes from the account.
+  const partners = newUserIds.length ? (await client.query(
+    "SELECT id, name, email, role, active FROM users WHERE municipality_id=$1 AND id=ANY($2::uuid[]) AND role IN ('ong', 'protetor')",
+    [municipalityId, newUserIds],
+  )).rows : [];
+  const updateMembership = (user) => {
+    const requested = requestedUsers.get(user?.id);
+    if (!requested) return user;
+    const ids = Array.isArray(requested.sectorIds) ? requested.sectorIds : [requested.sectorId];
+    const selected = [...new Set(ids.filter((id) => sectorIds.has(id)))];
+    return { ...user, sectorIds: selected, sectorId: selected[0] || "" };
   };
+  return { ...current, sectors,
+    users: [...users, ...partners.map((user) => ({ ...user, municipalityId, permissionGroupId: "" }))].map(updateMembership) };
 }
 
 async function prepareConfigValue(key, value = {}, municipalityId = null, client) {
   if (["castragestao:document-types", "castragestao:request-types"].includes(key)) return normalizeDocumentPolicies(key, value);
-  if (key === "castragestao:teams") return normalizeTeamSectorColors(value);
+  if (key === TEAMS_CONFIG_KEY) return mergeTeamSectors(value, municipalityId, client);
   if (!["ai", "whatsapp"].includes(key) || !value || typeof value !== "object") return value;
   const query = municipalityId
     ? { text: "SELECT value FROM config WHERE key=$1 AND municipality_id=$2", values: [key, municipalityId] }

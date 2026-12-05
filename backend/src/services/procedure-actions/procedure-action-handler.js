@@ -17,6 +17,8 @@ import { parseProcedureActionInput } from "./procedure-action-input.js";
 import { applyProcedureAction } from "./procedure-action-apply.js";
 import { deriveProcedureRequestState, storeResolvedProcedures } from "./procedure-request-state.js";
 import { assertQuickAttendanceAccess, prepareQuickAttendance, quickAttendanceOptions, saveQuickAttendanceVisits } from "./quick-attendance.js";
+import { PROCEDURE_ACTION_PERMISSIONS } from "../../../../shared/config-permission-contract.js";
+import { userHasWorkspaceAction } from "../config-permission.js";
 
 function fail(message, status = 409) {
   throw Object.assign(new Error(message), { status });
@@ -95,8 +97,13 @@ export async function handleProcedureAction(req, res) {
     await client.query("BEGIN");
     const request = await lockRequestForUpdate(client, { id: req.params.id, user: req.user });
     if (!request) fail("Não encontrado", 404);
-    if (!isProcedureRequest(request.request_type)) fail("Este processo não tem procedimentos.");
     if (!request.municipality_id) fail("Vincule o processo a uma prefeitura antes de atualizar os procedimentos.");
+    if (input.action === ProcedureAction.QUICK_ATTENDANCE) {
+      await assertQuickAttendanceAccess(req.user, request.municipality_id, professional, client);
+    } else if (!(await userHasWorkspaceAction(req.user, request.municipality_id, PROCEDURE_ACTION_PERMISSIONS[input.action], client))) {
+      fail("Sem permissão para executar esta ação na solicitação.", 403);
+    }
+    if (!isProcedureRequest(request.request_type)) fail("Este processo não tem procedimentos.");
     if (timestamp(input.expectedUpdatedAt) !== timestamp(request.updated_at)) fail("O processo foi atualizado. Reabra para conferir a situação atual.");
     if (isClosedRequest(request)) fail("Este atendimento já foi encerrado.");
     settings = await loadRequestSettings(request.municipality_id, client);

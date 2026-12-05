@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { BREEDS_CONFIG_KEY, buildDefaultBreeds } from "../src/services/breed-defaults.js";
 import { buildMunicipalityDefaultConfigs, upsertMunicipalityDefaultConfigs } from "../src/municipalityDefaults.js";
+import { hasWorkspaceAction, WorkspaceAction } from "../../shared/config-permission-contract.js";
 
 const municipality = { id: "11111111-1111-4111-8111-111111111111", name: "Test Town", state: "SC" };
 
@@ -30,12 +31,21 @@ test("a new municipality starts with the breeds, on the species it also starts w
   assert.equal(second.breedIds.length, everyId.length, "each request type has its own list");
 });
 
-test("creating a municipality writes the breeds only when it has none, while the other defaults still refresh", async () => {
+test("reusing a municipal slug preserves breeds, permission groups and team memberships", async () => {
   const queries = [];
   const client = { query: async (sql, values) => { queries.push({ sql, key: values[0] }); return { rows: [] }; } };
   await upsertMunicipalityDefaultConfigs(client, municipality, { id: "admin-1" });
-  const breeds = queries.find(({ key }) => key === BREEDS_CONFIG_KEY);
-  assert.match(breeds.sql, /DO NOTHING/);
-  assert.doesNotMatch(breeds.sql, /DO UPDATE/);
-  for (const other of queries.filter(({ key }) => key !== BREEDS_CONFIG_KEY)) assert.match(other.sql, /DO UPDATE/, other.key);
+  const preserved = [BREEDS_CONFIG_KEY, "permission_groups", "castragestao:teams"];
+  for (const key of preserved) assert.match(queries.find((query) => query.key === key).sql, /DO NOTHING/);
+  for (const { key, sql } of queries.filter(({ key }) => !preserved.includes(key))) assert.match(sql, /DO UPDATE/, key);
+});
+
+test("new municipalities start with municipal administration and operation", () => {
+  const configs = buildMunicipalityDefaultConfigs(municipality, { id: "admin-1" });
+  const groups = configs.permission_groups;
+  assert.deepEqual(groups.map(({ name }) => name), ["Administração municipal", "Operação"]);
+  assert.equal(configs["castragestao:teams"].users[0].permissionGroupId, groups[0].id);
+  assert.equal(hasWorkspaceAction(groups[0], WorkspaceAction.APPROVE_DOSAGES), true);
+  assert.equal(hasWorkspaceAction(groups[1], WorkspaceAction.REGISTER_PROCEDURES), true);
+  assert.equal(hasWorkspaceAction(groups[1], WorkspaceAction.APPROVE_DOSAGES), false);
 });

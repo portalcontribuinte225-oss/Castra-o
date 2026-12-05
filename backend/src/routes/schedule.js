@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { pool } from "../db/index.js";
-import { auth, optionalAuth, requireInternalUser } from "../middleware/auth.js";
+import { auth, optionalAuth, requireConfigItem, requireWorkspaceMenu } from "../middleware/auth.js";
+import { WorkspaceConfig, WorkspaceMenu } from "../../../shared/config-permission-contract.js";
 import { isGlobalUser, isMunicipalAdmin, pickMunicipalityId, requireMunicipality } from "../tenant.js";
 import { availability } from "../services/schedule/availability-handler.js";
 import { mutateSchedule } from "../services/schedule/schedule-mutation.js";
@@ -44,8 +45,8 @@ async function saveRule(req, res) {
   }
 }
 
-router.post("/rules", auth, saveRule);
-router.put("/rules/:id", auth, saveRule);
+router.post("/rules", auth, requireConfigItem(WorkspaceConfig.ENVIRONMENT), saveRule);
+router.put("/rules/:id", auth, requireConfigItem(WorkspaceConfig.ENVIRONMENT), saveRule);
 
 async function write(req, res, operation, status = 200, rowId = undefined) {
   const municipalityId = rowId ? undefined : requireMunicipality(req, res);
@@ -68,7 +69,8 @@ function normalizeDay(day, replaceRuleId = "") {
     address_url: day.address_url || day.addressUrl || "", active: day.active !== false,
     schedule_rule_id: day.schedule_rule_id || day.scheduleRuleId || replaceRuleId };
 }
-router.post("/", auth, requireInternalUser, async (req, res) => write(req, res, async (client, municipalityId) => {
+const requireSchedule = requireWorkspaceMenu(WorkspaceMenu.SCHEDULE);
+router.post("/", auth, requireSchedule, async (req, res) => write(req, res, async (client, municipalityId) => {
   const day = normalizeDay(req.body);
   const { rows } = await client.query(
     "INSERT INTO schedule_days (date, weekday, vacancies, slots, municipality_id, location_name, location_address, address_url, active, schedule_rule_id) VALUES ($1,$2,$3,$4::jsonb,$5,$6,$7,$8,$9,$10) RETURNING *",
@@ -76,7 +78,7 @@ router.post("/", auth, requireInternalUser, async (req, res) => write(req, res, 
   return rows[0];
 }, 201));
 
-router.post("/bulk", auth, requireInternalUser, async (req, res) => write(req, res, async (client, municipalityId) => {
+router.post("/bulk", auth, requireSchedule, async (req, res) => write(req, res, async (client, municipalityId) => {
   const input = Array.isArray(req.body.days) ? req.body.days : [];
   if (input.length > 1000) throw Object.assign(new Error("A agenda excede o limite de datas por operação."), { status: 400 });
   const replaceRuleId = String(req.body.replaceRuleId || req.body.replace_rule_id || "");
@@ -84,7 +86,7 @@ router.post("/bulk", auth, requireInternalUser, async (req, res) => write(req, r
   return replaceScheduleDays(client, municipalityId, replaceRuleId, days);
 }, 201));
 
-router.patch("/:id", auth, requireInternalUser, async (req, res) => write(req, res, async (client, municipalityId, current) => {
+router.patch("/:id", auth, requireSchedule, async (req, res) => write(req, res, async (client, municipalityId, current) => {
   const body = req.body;
   if (body.vacancies !== undefined && (!Number.isSafeInteger(Number(body.vacancies)) || Number(body.vacancies) < 0)) throw Object.assign(new Error("Quantidade de vagas inválida."), { status: 400 });
   if (Array.isArray(body.slots) && normalizeSlots(body.slots).length !== body.slots.length) throw Object.assign(new Error("Horários de agenda inválidos."), { status: 400 });
@@ -101,7 +103,7 @@ router.patch("/:id", auth, requireInternalUser, async (req, res) => write(req, r
   return rows[0];
 }, 200, req.params.id));
 
-router.delete("/:id", auth, requireInternalUser, async (req, res) => write(req, res, async (client, municipalityId) => {
+router.delete("/:id", auth, requireSchedule, async (req, res) => write(req, res, async (client, municipalityId) => {
   await client.query("DELETE FROM schedule_days WHERE id=$1 AND municipality_id=$2", [req.params.id, municipalityId]);
 }, 204, req.params.id));
 export default router;

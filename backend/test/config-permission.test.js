@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { requestsMenuAllowed, userHasConfigItem } from "../src/services/config-permission.js";
-import { IntegrationConfigItem, CHANNEL_CONFIG_ITEMS } from "../../shared/config-permission-contract.js";
+import { requestsMenuAllowed, userHasConfigItem, userHasWorkspaceAction, userHasWorkspaceMenu } from "../src/services/config-permission.js";
+import { IntegrationConfigItem, CHANNEL_CONFIG_ITEMS, WORKSPACE_ACTION_FIELD, WorkspaceAction, WorkspaceConfig, WorkspaceMenu } from "../../shared/config-permission-contract.js";
+import { ClinicalRecordPermission } from "../../shared/animal-history-contract.js";
 import { NotificationChannel } from "../../shared/notification-contract.js";
 import { REQUESTS_MENU_ITEM } from "../../shared/staff-notifications-contract.js";
 import { permissionConfigs, permissionGroup } from "./fixtures/permission-groups.js";
@@ -48,9 +49,43 @@ test("the group the municipality gave the user decides, for the analyst and for 
   assert.equal(await allowed(analyst, db), true);
   assert.equal(await allowed(analyst, db, IntegrationConfigItem.EMAIL), false);
   assert.equal(await allowed(analyst, db, IntegrationConfigItem.WHATSAPP), false);
+  assert.equal(await allowed(analyst, database(withGroup(A, [SMS], analyst, { allowedMenuItems: [] }))), false);
   const without = database(withGroup(A, [IntegrationConfigItem.EMAIL], manager));
   assert.equal(await allowed(manager, without), false, "a manager whose group lacks the item is refused");
   assert.equal(await allowed(manager, without, IntegrationConfigItem.EMAIL), true);
+});
+
+test("workspace actions honor explicit selection, ancestor screens, and the authenticated municipality", async () => {
+  const action = (db, item, municipality = A) => userHasWorkspaceAction(analyst, municipality, item, db);
+  const selected = [WorkspaceAction.QUICK_ATTENDANCE, WorkspaceAction.APPROVE_DOSAGES, WorkspaceAction.ISSUE_PRESCRIPTIONS];
+  const group = (items, grants = selected) => database(withGroup(A, [WorkspaceConfig.MEDICATIONS], analyst, {
+    allowedMenuItems: items, [WORKSPACE_ACTION_FIELD]: grants,
+  }));
+  const partial = group([WorkspaceMenu.REQUESTS, WorkspaceMenu.SETTINGS]);
+  assert.equal(await action(partial, WorkspaceAction.ISSUE_PRESCRIPTIONS), true);
+  assert.equal(await action(partial, WorkspaceAction.APPROVE_DOSAGES), true);
+  assert.equal(await action(partial, WorkspaceAction.QUICK_ATTENDANCE), false);
+  assert.equal(await action(partial, WorkspaceAction.MANAGE_REQUESTS), false);
+  assert.equal(await userHasWorkspaceMenu(analyst, A, WorkspaceMenu.ANIMALS, partial), false);
+  assert.equal(await action(partial, WorkspaceAction.ISSUE_PRESCRIPTIONS, B), false);
+  assert.equal(await action(group([]), WorkspaceAction.ISSUE_PRESCRIPTIONS), false);
+  assert.equal(await action(group([WorkspaceMenu.REQUESTS]), WorkspaceAction.APPROVE_DOSAGES), false);
+  assert.equal(await action(group([WorkspaceMenu.REQUESTS], [...selected, WorkspaceAction.REGISTER_PROCEDURES]), WorkspaceAction.QUICK_ATTENDANCE), true);
+});
+
+test("legacy grants keep their former workflow actions and an explicit empty list revokes them", async () => {
+  const menus = [WorkspaceMenu.REQUESTS, WorkspaceMenu.ANIMALS, WorkspaceMenu.SETTINGS];
+  const config = [WorkspaceConfig.MEDICATIONS, ClinicalRecordPermission.WRITE];
+  const legacy = database(withGroup(A, config, analyst, { allowedMenuItems: menus }));
+  const partial = database(withGroup(A, config, analyst, { allowedMenuItems: [WorkspaceMenu.REQUESTS, WorkspaceMenu.SETTINGS] }));
+  const empty = database(withGroup(A, config, analyst, { allowedMenuItems: menus, [WORKSPACE_ACTION_FIELD]: [] }));
+  for (const action of Object.values(WorkspaceAction)) {
+    assert.equal(await userHasWorkspaceAction(analyst, A, action, legacy), true, action);
+    assert.equal(await userHasWorkspaceAction(analyst, A, action, empty), false, action);
+  }
+  for (const action of [WorkspaceAction.QUICK_ATTENDANCE, WorkspaceAction.APPROVE_DOSAGES]) {
+    assert.equal(await userHasWorkspaceAction(analyst, A, action, partial), false, action);
+  }
 });
 
 test("an inactive, missing or unlinked group counts as no group", async () => {

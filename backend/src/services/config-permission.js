@@ -1,8 +1,7 @@
 import { pool } from "../db/index.js";
 import { readConfigValue } from "../repositories/config-values.js";
 import { isGlobalUser, isInternalUser, isMunicipalAdmin } from "../tenant.js";
-import { REQUESTS_MENU_ITEM } from "../../../shared/staff-notifications-contract.js";
-import { ClinicalRecordPermission } from "../../../shared/animal-history-contract.js";
+import { hasWorkspaceAction, hasWorkspaceConfig, hasWorkspaceMenu, WorkspaceAction, WorkspaceMenu } from "../../../shared/config-permission-contract.js";
 
 export const TEAMS_CONFIG_KEY = "castragestao:teams";
 const PERMISSION_GROUPS_CONFIG_KEY = "permission_groups";
@@ -35,7 +34,29 @@ export function requestsMenuAllowed(user, { teams, groups }) {
   if (!user || !isInternalUser(user)) return false;
   if (isGlobalUser(user)) return true;
   const group = activePermissionGroup(teamUserOf(user, teams), groups);
-  return !group || (Array.isArray(group.allowedMenuItems) && group.allowedMenuItems.includes(REQUESTS_MENU_ITEM));
+  return !group || hasWorkspaceMenu(group, WorkspaceMenu.REQUESTS);
+}
+
+export async function userHasWorkspaceMenu(user, municipalityId, menu, database = pool) {
+  if (!user || !isInternalUser(user)) return false;
+  if (isGlobalUser(user)) return true;
+  if (!municipalityId || (user.municipalityId || user.municipality_id) !== municipalityId) return false;
+  const { group } = findUserPermissionGroup(user, await readMunicipalityPermissions(municipalityId, database));
+  const menus = Array.isArray(menu) ? menu : [menu];
+  return menus.some((item) => {
+    if (group) return hasWorkspaceMenu(group, item);
+    if (item === WorkspaceMenu.ANIMALS || item === WorkspaceMenu.SETTINGS) return isMunicipalAdmin(user);
+    return true;
+  });
+}
+
+export async function userHasWorkspaceAction(user, municipalityId, action, database = pool) {
+  if (!user || !isInternalUser(user) || !Object.values(WorkspaceAction).includes(action)) return false;
+  const requiresGrant = action === WorkspaceAction.QUICK_ATTENDANCE || action === WorkspaceAction.APPROVE_DOSAGES;
+  if (isGlobalUser(user)) return !requiresGrant;
+  if (!municipalityId || (user.municipalityId || user.municipality_id) !== municipalityId) return false;
+  const { group } = findUserPermissionGroup(user, await readMunicipalityPermissions(municipalityId, database));
+  return group ? hasWorkspaceAction(group, action) : !requiresGrant;
 }
 
 // Whether a staff user may work on a configuration item. The global administration always may. Everyone else is judged by the
@@ -48,17 +69,6 @@ export async function userHasConfigItem(user, item, { database = pool } = {}) {
   if (!municipalityId) return false;
   const { teams, groups } = await readMunicipalityPermissions(municipalityId, database);
   const group = activePermissionGroup(teamUserOf(user, teams), groups);
-  if (group) return Array.isArray(group.allowedConfigItems) && group.allowedConfigItems.includes(item);
+  if (group) return hasWorkspaceConfig(group, item);
   return isMunicipalAdmin(user);
-}
-
-export async function clinicalRecordAccess(user, municipalityId, database = pool) {
-  if (!user || !municipalityId || !isInternalUser(user)) return { read: false, write: false };
-  if (isGlobalUser(user)) return { read: true, write: false };
-  if ((user.municipalityId || user.municipality_id) !== municipalityId) return { read: false, write: false };
-  const { group } = findUserPermissionGroup(user, await readMunicipalityPermissions(municipalityId, database));
-  const read = group
-    ? Array.isArray(group.allowedMenuItems) && group.allowedMenuItems.includes(ClinicalRecordPermission.READ)
-    : isMunicipalAdmin(user);
-  return { read, write: read && Array.isArray(group?.allowedConfigItems) && group.allowedConfigItems.includes(ClinicalRecordPermission.WRITE) };
 }

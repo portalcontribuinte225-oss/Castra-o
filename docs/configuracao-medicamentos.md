@@ -1,6 +1,6 @@
 # Configuração de medicamentos
 
-A seção **Configurações → Medicamentos** usa um catálogo por município. A permissão **Medicamentos** permite consultar e editar o catálogo. O menu **Configurações** também precisa estar disponível no grupo para que a seção apareça na navegação. Para aprovar regras salvas, o profissional precisa de acesso de registro clínico no próprio município e CRMV cadastrado.
+A seção **Configurações → Medicamentos** usa um catálogo por município. Habilite o menu **Configurações** e a tela **Medicamentos** no grupo para permitir a consulta e a edição. Para aprovar regras salvas, habilite a ação **Aprovar dosagens** nessa tela. A aprovação registra o usuário da sessão e inclui o CRMV quando cadastrado.
 
 | Rota autenticada | Uso |
 | --- | --- |

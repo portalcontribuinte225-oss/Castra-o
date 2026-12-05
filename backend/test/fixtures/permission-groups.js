@@ -1,5 +1,7 @@
+import { WorkspaceMenu } from "../../../shared/config-permission-contract.js";
+
 // A permission group as the municipality's configuration keeps it.
-export const permissionGroup = (id, allowedConfigItems, extra = {}) => ({ id, name: id, active: true, allowedMenuItems: [], allowedConfigItems, ...extra });
+export const permissionGroup = (id, allowedConfigItems, extra = {}) => ({ id, name: id, active: true, allowedMenuItems: [WorkspaceMenu.SETTINGS], allowedConfigItems, ...extra });
 
 // The team users and the permission groups of a municipality, as config rows (`<key>:<municipality>`), so a test can give a staff user a group.
 export function permissionConfigs(municipalityId, { users = [], groups = [] } = {}) {

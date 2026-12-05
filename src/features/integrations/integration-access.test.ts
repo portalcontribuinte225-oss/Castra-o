@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { IntegrationConfigItem } from "../../../shared/config-permission-contract.js";
 import { canUseIntegration, integrationTabItems } from "./integration-access";
 
-const group = (...items: string[]) => ({ id: "g", active: true, allowedConfigItems: items });
+const group = (...items: string[]) => ({ id: "g", active: true, allowedMenuItems: ["config"], allowedConfigItems: items });
 
 describe("integration access", () => {
   it("opens each integration tab with its own permission item", () => {
@@ -12,6 +12,7 @@ describe("integration access", () => {
 
   it("follows the permission group when there is one, whatever the role", () => {
     expect(canUseIntegration(true, group(IntegrationConfigItem.SMS), IntegrationConfigItem.SMS, false)).toBe(true);
+    expect(canUseIntegration(true, { ...group(IntegrationConfigItem.SMS), allowedMenuItems: [] }, IntegrationConfigItem.SMS, true)).toBe(false);
     expect(canUseIntegration(true, group(IntegrationConfigItem.SMS), IntegrationConfigItem.EMAIL, true)).toBe(false);
     expect(canUseIntegration(true, group(), IntegrationConfigItem.WHATSAPP, true)).toBe(false);
     expect(canUseIntegration(true, undefined, IntegrationConfigItem.SMS, true)).toBe(false);

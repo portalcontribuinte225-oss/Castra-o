@@ -53,6 +53,7 @@ test("the history route requires staff and derives municipality scope from the a
   pool.query = async (sql, values) => {
     const session = resolveTestSession(sql, values, users);
     if (session) return session;
+    if (sql.includes("SELECT value FROM config")) return { rows: [] };
     calls.push(values);
     assert.match(sql, /a\.municipality_id = r\.municipality_id AND a\.action = \$3/);
     assert.match(sql, /r\.id = \$1 AND \(\$2::uuid IS NULL OR r\.municipality_id = \$2\)/);

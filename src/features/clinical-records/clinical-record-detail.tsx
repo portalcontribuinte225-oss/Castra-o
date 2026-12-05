@@ -9,13 +9,11 @@ import { AnimalHistoryEvents, AnimalHistoryIdentity } from "../animal-services/a
 import { medicationDetails } from "../animal-services/animal-history";
 import type { AnimalHistoryDocument } from "../animal-services/animal-service-types";
 import { useAnimalHistory } from "../animal-services/use-animal-history";
-import { ClinicalVisitForm } from "./clinical-visit-form";
 
 export function ClinicalRecordDetail({ animalId, municipalityId, municipality, onBack }: {
   animalId: string; municipalityId: string; municipality: AnyRecord | null; onBack: () => void;
 }) {
   const state = useAnimalHistory(animalId, municipalityId);
-  const [writing, setWriting] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState("");
   const record = state.record;
@@ -46,19 +44,16 @@ export function ClinicalRecordDetail({ animalId, municipalityId, municipality, o
 
   return <section className="tw:grid tw:min-w-0 tw:gap-4">
     <Button variant="outline" className="tw:justify-self-start" onClick={onBack}>Voltar à lista</Button>
-    {state.loading && <p role="status">Carregando prontuário...</p>}
+    {state.loading && <p role="status">Carregando registro do animal...</p>}
     {state.error && <Card className="tw:grid tw:gap-2 tw:p-4">
       <p role="alert" className="form-error">{state.error}</p>
       <Button onClick={state.retry}>Tentar novamente</Button>
     </Card>}
     {record && <>
-      <AnimalHistoryIdentity record={record} action={<div className="tw:flex tw:flex-wrap tw:gap-2">
+      <AnimalHistoryIdentity record={record} action={
         <Button variant="outline" disabled={exporting} onClick={() => void exportRecord()}>{exporting ? "Gerando PDF..." : "Baixar prontuário"}</Button>
-        {record.canWrite && !writing && <Button onClick={() => setWriting(true)}>Registrar atendimento</Button>}
-      </div>} />
+      } />
       {error && <p role="alert" className="form-error">{error}</p>}
-      {writing && <ClinicalVisitForm animalId={animalId} municipalityId={municipalityId}
-        onCancel={() => setWriting(false)} onSaved={() => { setWriting(false); state.retry(); }} />}
       <Card className="tw:grid tw:gap-3 tw:p-4">
         <h4>Tutores</h4>
         {[record.tutor, ...record.formerTutors].filter(Boolean).map((tutor) => <div key={tutor.id}>

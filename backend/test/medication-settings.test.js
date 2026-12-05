@@ -5,7 +5,7 @@ import test from "node:test";
 import express from "express";
 import { ClinicalRecordPermission } from "../../shared/animal-history-contract.js";
 import { SPECIES_CONFIG_KEY } from "../../shared/breed-options-contract.js";
-import { MEDICATION_SETTINGS_CONFIG_ITEM } from "../../shared/config-permission-contract.js";
+import { MEDICATION_SETTINGS_CONFIG_ITEM, WORKSPACE_ACTION_FIELD, WorkspaceAction, WorkspaceMenu } from "../../shared/config-permission-contract.js";
 import { DoseUnit, DosageMethod, MEDICATION_SETTINGS_CONFIG_KEY } from "../../shared/medication-settings-contract.js";
 import { REQUEST_TYPES_CONFIG_KEY } from "../src/services/request-type-defaults.js";
 import { pool } from "../src/db/index.js";
@@ -74,19 +74,20 @@ async function fixture(t) {
     Object.assign(pool, original);
   });
   const users = new Map();
-  const member = (grants, allowedMenuItems, professionalRegistry = "") => {
+  const member = (grants, allowedMenuItems, professionalRegistry = "", extra = {}) => {
     const id = randomUUID();
     const token = registerTestSession(users, { id, role: "analista", municipalityId: CITY, professionalRegistry });
-    groups.push({ id, name: id, allowedMenuItems, allowedConfigItems: grants });
+    groups.push({ id, name: id, allowedMenuItems, allowedConfigItems: grants, ...extra });
     staff.push({ id, permissionGroupId: id });
     return { id, token };
   };
   const groups = [];
   const staff = [];
-  const editor = member([MEDICATION_SETTINGS_CONFIG_ITEM], [], "CRMV TESTE");
-  const clinician = member([MEDICATION_SETTINGS_CONFIG_ITEM, ClinicalRecordPermission.WRITE], [ClinicalRecordPermission.READ], "CRMV TESTE");
-  const noRegistry = member([MEDICATION_SETTINGS_CONFIG_ITEM, ClinicalRecordPermission.WRITE], [ClinicalRecordPermission.READ]);
-  const denied = member([], []);
+  const editor = member([MEDICATION_SETTINGS_CONFIG_ITEM], [WorkspaceMenu.SETTINGS], "CRMV TESTE");
+  const clinician = member([MEDICATION_SETTINGS_CONFIG_ITEM, ClinicalRecordPermission.WRITE], [WorkspaceMenu.SETTINGS, ClinicalRecordPermission.READ], "CRMV TESTE");
+  const approvalOnly = { [WORKSPACE_ACTION_FIELD]: [WorkspaceAction.APPROVE_DOSAGES] };
+  const noRegistry = member([MEDICATION_SETTINGS_CONFIG_ITEM], [WorkspaceMenu.SETTINGS], "", approvalOnly);
+  const denied = member([MEDICATION_SETTINGS_CONFIG_ITEM], [], "", approvalOnly);
   const tutor = registerTestSession(users, { id: randomUUID(), role: "tutor", municipalityId: CITY });
   const lookup = (city, key) => `${city}:${key}`;
   const config = new Map([
@@ -148,7 +149,7 @@ async function fixture(t) {
   return { access, audit, editor, clinician, noRegistry, denied, tutor, groups, failAudit: () => { failAudit = true; } };
 }
 
-test("the authenticated catalog scopes the municipality and allows approval with clinical permission regardless of CRMV", async (t) => {
+test("dosage approval requires settings and medications, accepts legacy grants and can be delegated without clinical access or CRMV", async (t) => {
   const { access, editor, clinician, denied, tutor, noRegistry, audit } = await fixture(t);
   assert.equal((await access("GET", "/medications")).status, 401);
   for (const token of [denied.token, tutor]) assert.equal((await access("GET", "/medications", token)).status, 403);
@@ -167,6 +168,7 @@ test("the authenticated catalog scopes the municipality and allows approval with
   assert.equal(saved.rules[0].approval, null);
   const approve = { version: saved.version, ruleIds: [inputRule.id], registry: "UNTRUSTED" };
   assert.equal((await access("POST", `${path}/approval`, editor.token, approve)).status, 403);
+  assert.equal((await access("POST", `${path}/approval`, denied.token, approve)).status, 403);
   const approvedResponse = await access("POST", `${path}/approval`, clinician.token, approve);
   assert.equal(approvedResponse.status, 200);
   const approved = await approvedResponse.json();

@@ -224,7 +224,7 @@ test("the master and municipal administrator can edit the administrator without 
     hasProfessionalRegistry: false,
     configs: {
       [teamsKey]: { sectors, users: [{ id: admin.id, email: admin.email, ...team, defaultMunicipalityUser: true }, otherTeamUser] },
-      [`permission_groups:${MUNICIPALITY}`]: [{ id: team.permissionGroupId, name: "Managers", active: true }],
+      [`permission_groups:${MUNICIPALITY}`]: [{ id: team.permissionGroupId, name: "Managers", active: true, allowedMenuItems: ["config"], allowedConfigItems: ["users"] }],
     },
   });
   const oldToken = fixture.token(admin);

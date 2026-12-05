@@ -29,6 +29,7 @@ async function fixture(t) {
   pool.query = async (sql, values) => {
     const auth = resolveTestSession(sql, values, users);
     if (auth) return auth;
+    if (sql.includes("SELECT value FROM config")) return { rows: [] };
     throw new Error(`Unexpected schedule query: ${sql}`);
   };
   pool.connect = async () => {

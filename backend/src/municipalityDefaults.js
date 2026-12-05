@@ -1,8 +1,7 @@
 import { DEFAULT_MINIMUM_CONFIDENCE } from "./services/documents/ai-document-providers.js";
 import { BREEDS_CONFIG_KEY, buildDefaultBreeds } from "./services/breed-defaults.js";
 import { REQUEST_TYPES_CONFIG_KEY, buildDefaultRequestTypes } from "./services/request-type-defaults.js";
-import { ClinicalRecordPermission } from "../../shared/animal-history-contract.js";
-import { ATTENDANCE_SETTINGS_CONFIG_ITEM, IntegrationConfigItem, MEDICATION_SETTINGS_CONFIG_ITEM } from "../../shared/config-permission-contract.js";
+import { WORKSPACE_ACTION_FIELD, WorkspaceAction, WorkspaceConfig, WorkspaceMenu } from "../../shared/config-permission-contract.js";
 import { SPECIES_CONFIG_KEY } from "../../shared/breed-options-contract.js";
 import { ATTENDANCE_PERMISSIONS, ATTENDANCE_PERMISSION_FIELD } from "../../shared/whatsapp-attendance-contract.js";
 
@@ -13,18 +12,16 @@ export const DEFAULT_PERMISSION_GROUP_ID = "grupo_acesso_total";
 /**
  * Grupo de permissão padrão — acesso total ao município.
  * Aplicado ao admin_municipal criado automaticamente.
- * Não inclui "municipalities" (gestão de outros municípios, restrito a globais). Tem todas as permissões da central de atendimento.
+ * As operações exclusivas da plataforma continuam restritas ao papel global.
  */
 export function buildDefaultPermissionGroup() {
   return {
     id: DEFAULT_PERMISSION_GROUP_ID,
-    name: "Acesso total",
+    name: "Administração municipal",
     active: true,
-    allowedMenuItems: ["dashboard", "admin", "credenciamento", "agenda", "adocao", "relatorios", "config", ClinicalRecordPermission.READ],
-    allowedConfigItems: [
-      "environment", "users", "sectors", "permissions", ClinicalRecordPermission.WRITE, IntegrationConfigItem.WHATSAPP, IntegrationConfigItem.SMS, IntegrationConfigItem.EMAIL,
-      ATTENDANCE_SETTINGS_CONFIG_ITEM, MEDICATION_SETTINGS_CONFIG_ITEM,
-    ],
+    allowedMenuItems: Object.values(WorkspaceMenu),
+    allowedConfigItems: Object.values(WorkspaceConfig),
+    [WORKSPACE_ACTION_FIELD]: Object.values(WorkspaceAction),
     [ATTENDANCE_PERMISSION_FIELD]: [...ATTENDANCE_PERMISSIONS],
   };
 }
@@ -36,24 +33,11 @@ export function buildDefaultPermissionGroup() {
 export function buildOperationalPermissionGroup() {
   return {
     id: "grupo_operacional",
-    name: "Operacional",
+    name: "Operação",
     active: true,
-    allowedMenuItems: ["dashboard", "admin", "agenda", "adocao"],
+    allowedMenuItems: [WorkspaceMenu.DASHBOARD, WorkspaceMenu.REQUESTS, WorkspaceMenu.SCHEDULE, WorkspaceMenu.ADOPTION],
     allowedConfigItems: [],
-  };
-}
-
-/**
- * Grupo de permissão para credenciados (ONG / protetor).
- * Acesso restrito ao painel de solicitações e agenda.
- */
-export function buildCredenciatedPermissionGroup() {
-  return {
-    id: "grupo_credenciado",
-    name: "Credenciado",
-    active: true,
-    allowedMenuItems: ["dashboard", "admin"],
-    allowedConfigItems: [],
+    [WORKSPACE_ACTION_FIELD]: [WorkspaceAction.MANAGE_REQUESTS, WorkspaceAction.REGISTER_PROCEDURES, WorkspaceAction.ISSUE_PRESCRIPTIONS],
   };
 }
 
@@ -89,7 +73,6 @@ export function buildMunicipalityDefaultConfigs(municipality = {}, defaultUser =
   const defaultSector = buildDefaultSector();
   const defaultPermissionGroup = buildDefaultPermissionGroup();
   const operationalGroup = buildOperationalPermissionGroup();
-  const credenciatedGroup = buildCredenciatedPermissionGroup();
   const defaultTeamUser = buildDefaultTeamUser(defaultUser, municipalityId);
   const currentYear = new Date().getFullYear();
   const breeds = buildDefaultBreeds();
@@ -129,8 +112,7 @@ export function buildMunicipalityDefaultConfigs(municipality = {}, defaultUser =
       sectors: [defaultSector],
       users: [defaultTeamUser],
     },
-    // Três grupos de permissão de partida — admin pode personalizar depois
-    "permission_groups": [defaultPermissionGroup, operationalGroup, credenciatedGroup],
+    "permission_groups": [defaultPermissionGroup, operationalGroup],
     "castragestao:schedule-rules": [
       {
         id: `agenda_padrao_${municipalityId || Date.now()}`,
@@ -158,9 +140,8 @@ export function buildMunicipalityDefaultConfigs(municipality = {}, defaultUser =
   };
 }
 
-// Breeds are only ever written when the municipality has none: creating a municipality again with the same slug must not
-// replace the breeds its administration has already edited.
-const INSERT_ONLY_KEYS = new Set([BREEDS_CONFIG_KEY]);
+// Reusing a municipal slug preserves custom breeds, permission groups and existing team memberships.
+const INSERT_ONLY_KEYS = new Set([BREEDS_CONFIG_KEY, "permission_groups", "castragestao:teams"]);
 
 export async function upsertMunicipalityDefaultConfigs(client, municipality = {}, defaultUser = {}) {
   const configs = buildMunicipalityDefaultConfigs(municipality, defaultUser);

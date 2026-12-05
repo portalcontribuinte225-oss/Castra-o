@@ -7,6 +7,7 @@ import { pool } from "../src/db/index.js";
 import { decryptSecret, encryptSecretStrict } from "../src/services/config-secret-cipher.js";
 import { registerTestSession, resolveTestSession } from "./fixtures/session-user.js";
 import { clearServerCredentials } from "./fixtures/server-credentials.js";
+import { WORKSPACE_ACTION_FIELD, WorkspaceAction, WorkspaceMenu } from "../../shared/config-permission-contract.js";
 
 clearServerCredentials();
 // The WhatsApp token comes from the server variable the municipality chose.
@@ -16,7 +17,8 @@ const MUNICIPALITY_ID = "11111111-1111-4111-8111-111111111111";
 const OTHER_MUNICIPALITY_ID = "22222222-2222-4222-8222-222222222222";
 const ADMIN = { id: "33333333-3333-4333-8333-333333333333", role: "admin_municipal", municipalityId: MUNICIPALITY_ID };
 const MASTER = { id: "66666666-6666-4666-8666-666666666666", role: "master" };
-const ALLOWED_LOCKS = [`schedule:${MUNICIPALITY_ID}`];
+const ALLOWED_LOCKS = [`schedule:${MUNICIPALITY_ID}`, `config-values:permission_groups:${MUNICIPALITY_ID}`,
+  `config-values:castragestao:teams:${MUNICIPALITY_ID}`];
 const TEST_SECRET = "notification-route-tests-only";
 const clientFetch = globalThis.fetch;
 
@@ -49,6 +51,7 @@ async function fixture(t) {
         && value?.phoneNumberId === values[0]);
       return { rows: taken ? [{}] : [], rowCount: taken ? 1 : 0 };
     }
+    if (sql.includes("id=ANY($2::uuid[])")) return { rows: [] };
     if (sql.includes("INSERT INTO config")) {
       const value = JSON.parse(values[2]);
       store.set(`${values[0]}:${values[1]}`, value);
@@ -327,6 +330,47 @@ test("permission groups accept the service desk permissions, and groups saved be
     const refused = await request("/config/permission_groups", { method: "PUT", user: ADMIN, body: [{ ...group, allowedAttendanceItems }] });
     assert.equal(refused.status, 400);
   }
+});
+
+test("the group editor updates only one group's grants within the actor's municipality", async (t) => {
+  const { request, store, calls } = await fixture(t);
+  const key = `permission_groups:${MUNICIPALITY_ID}`;
+  const otherKey = `permission_groups:${OTHER_MUNICIPALITY_ID}`;
+  const legacy = { id: "legacy", name: "Legacy", allowedMenuItems: ["prontuario"], allowedConfigItems: ["prontuario_editar"] };
+  const original = { ...legacy, id: "target", note: "Preserve saved metadata" };
+  store.set(key, [legacy, original]);
+  store.set(otherKey, [original]);
+  const group = { name: " Atualizado ", allowedMenuItems: [WorkspaceMenu.REQUESTS], allowedConfigItems: [],
+    [WORKSPACE_ACTION_FIELD]: [WorkspaceAction.REGISTER_PROCEDURES] };
+  const path = "/config/permission_groups/target";
+  const edit = (url, user, body) => request(url, { method: "PATCH", user, body });
+  assert.equal((await edit(path, { ...ADMIN, role: "analista" }, { group, create: false })).status, 403);
+  assert.equal((await edit(path, ADMIN, { group: { ...group, [WORKSPACE_ACTION_FIELD]: ["unknown"] }, create: false })).status, 400);
+  const saved = await edit(`${path}?municipalityId=${OTHER_MUNICIPALITY_ID}`, ADMIN, { group, create: false });
+  assert.equal(saved.status, 200);
+  assert.deepEqual(saved.body.value, [legacy, { ...original, ...group, name: "Atualizado", active: true }]);
+  assert.deepEqual(store.get(otherKey), [original]);
+  assert.ok(calls.some(({ sql }) => sql.includes("FOR UPDATE")));
+  assert.equal((await edit(path, ADMIN, { group, create: true })).status, 409);
+  assert.equal((await edit("/config/permission_groups/new", ADMIN, { group, create: false })).status, 404);
+  assert.equal((await edit("/config/permission_groups/new", ADMIN, { group, create: true })).status, 200);
+  assert.deepEqual(store.get(key).map(({ id }) => id), ["legacy", "target", "new"]);
+});
+
+test("the sectors screen changes membership without overwriting a user's group or adding unverified accounts", async (t) => {
+  const { request, store } = await fixture(t);
+  const key = `castragestao:teams:${MUNICIPALITY_ID}`;
+  const staff = { id: ADMIN.id, name: "Administrador", permissionGroupId: "sectors" };
+  store.set(key, { users: [staff], sectors: [] });
+  store.set(`permission_groups:${MUNICIPALITY_ID}`, [
+    { id: "sectors", allowedMenuItems: [WorkspaceMenu.SETTINGS], allowedConfigItems: ["sectors"] },
+  ]);
+  const response = await request("/config/castragestao:teams", { method: "PUT", user: ADMIN, body: {
+    sectors: [{ id: "triage", name: "Triagem" }],
+    users: [{ ...staff, name: "Nome alterado", permissionGroupId: "other", sectorIds: ["triage", "unknown"] }, MASTER],
+  } });
+  assert.equal(response.status, 200);
+  assert.deepEqual(response.body.value.users, [{ ...staff, sectorIds: ["triage"], sectorId: "triage" }]);
 });
 
 test("a sector color is saved in uppercase, the default keeps no color, and any other value is refused", async (t) => {

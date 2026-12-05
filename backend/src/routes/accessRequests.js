@@ -2,7 +2,8 @@ import { Router } from "express";
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
 import { pool } from "../db/index.js";
-import { auth, requireRole } from "../middleware/auth.js";
+import { auth, requireRole, requireWorkspaceMenu } from "../middleware/auth.js";
+import { WorkspaceMenu } from "../../../shared/config-permission-contract.js";
 import { isGlobalUser, pickMunicipalityId } from "../tenant.js";
 import { logAudit, auditCtx, AUDIT_ACTIONS } from "../services/audit.js";
 import { isValidCpf, isValidPhone, normalizeCpf } from "../utils.js";
@@ -41,7 +42,7 @@ function publicAccessRequest(row = {}) {
   return { ...safe, status: accessRequestStatusOf(safe.status) };
 }
 
-const internalOnly = requireRole("admin_municipal", "analista", "servidor_publico");
+const internalOnly = [requireRole("admin_municipal", "analista", "servidor_publico"), requireWorkspaceMenu(WorkspaceMenu.ACCREDITATION)];
 
 router.get("/", auth, internalOnly, async (req, res) => {
   try {

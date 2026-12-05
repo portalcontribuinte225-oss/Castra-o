@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { pool } from "../src/db/index.js";
-import { clinicalRecordAccess } from "../src/services/config-permission.js";
-import { animalHistory, downloadHistoryDocument, recordClinicalVisit, searchClinicalAnimals } from "../src/services/registered-animals/animal-history-handlers.js";
+import { userHasWorkspaceMenu } from "../src/services/config-permission.js";
+import { animalHistory, downloadHistoryDocument, searchClinicalAnimals } from "../src/services/registered-animals/animal-history-handlers.js";
 import { animalRequestFacts } from "../src/services/registered-animals/animal-history.js";
-import { clinicalVisitInput } from "../src/services/registered-animals/clinical-visit.js";
+import animalsRouter from "../src/routes/animals.js";
 import { completeAdoptionAnimal, registerAdoptionAnimal } from "../src/services/registered-animals/adoption-animal.js";
 import { AnimalRecordType, ClinicalRecordPermission } from "../../shared/animal-history-contract.js";
 import { ProcedureStatus } from "../../shared/request-procedure-contract.js";
@@ -40,12 +40,13 @@ function response() {
   };
 }
 
-test("clinical permissions require the current municipality and separate reading from writing", async () => {
+test("animal registry access requires the current municipality and its consultation menu", async () => {
   const db = { query: async (_sql, [key]) => ({ rows: [{ value: key === "permission_groups" ? [{ ...group, allowedConfigItems: [] }] : permissionValue(key) }] }) };
-  assert.deepEqual(await clinicalRecordAccess(staff, CITY, db), { read: true, write: false });
-  assert.deepEqual(await clinicalRecordAccess(staff, OTHER, db), { read: false, write: false });
-  assert.deepEqual(await clinicalRecordAccess({ ...staff, id: SECOND }, CITY, db), { read: false, write: false });
-  assert.deepEqual(await clinicalRecordAccess({ ...staff, role: "tutor" }, CITY, db), { read: false, write: false });
+  const menu = ClinicalRecordPermission.READ;
+  assert.equal(await userHasWorkspaceMenu(staff, CITY, menu, db), true);
+  assert.equal(await userHasWorkspaceMenu(staff, OTHER, menu, db), false);
+  assert.equal(await userHasWorkspaceMenu({ ...staff, id: SECOND }, CITY, menu, db), false);
+  assert.equal(await userHasWorkspaceMenu({ ...staff, role: "tutor" }, CITY, menu, db), false);
 });
 
 test("search keeps the session municipality and checks both normalized identifiers", async (t) => {
@@ -131,37 +132,9 @@ test("staff history exposes medications from visits outside the visible timeline
   assert.deepEqual(res.value.medications, [medication]);
 });
 
-test("records clinical authorship from the authenticated account with or without CRMV", async (t) => {
-  const recorded = [];
-  mockPool(t, async (sql, values) => {
-    if (sql.includes("FROM config")) return { rows: [{ value: permissionValue(values[0]) }] };
-    if (sql.includes("SELECT a.* FROM animals a WHERE")) return { rows: [{ id: ANIMAL }] };
-    if (sql.includes("INSERT INTO animal_records")) {
-      const [id, animalId, city, type, data, actor] = values;
-      assert.deepEqual([animalId, city, type, actor], [ANIMAL, CITY, AnimalRecordType.CLINICAL_VISIT, USER]);
-      recorded.push(JSON.parse(data));
-      return { rows: [{ id }] };
-    }
-    return { rows: [] };
-  });
-  const req = { user: staff, authUser: { name: "Veterinária" }, query: {}, params: { id: ANIMAL },
-    body: { visitId: EVENT, weight: "9,8", municipalityId: OTHER, professionalRegistry: "forged" } };
-  await assert.rejects(recordClinicalVisit({ ...req, user: { ...staff, id: SECOND },
-    authUser: { ...req.authUser, professional_registry: "CRMV-SC 123" } }, response()), { status: 403 });
-  const withoutRegistry = response();
-  await recordClinicalVisit(req, withoutRegistry);
-  assert.equal(withoutRegistry.code, 201);
-  assert.equal(Object.hasOwn(recorded[0], "professionalRegistry"), false);
-
-  const withRegistry = response();
-  await recordClinicalVisit({ ...req, authUser: { ...req.authUser, professional_registry: "CRMV-SC 123" },
-    body: { ...req.body, visitId: SECOND } }, withRegistry);
-  assert.equal(withRegistry.code, 201);
-  assert.equal(recorded[1].professionalRegistry, "CRMV-SC 123");
-  assert.deepEqual(recorded.map(({ professionalName, weightKg }) => ({ professionalName, weightKg })), [
-    { professionalName: "Veterinária", weightKg: 9.8 }, { professionalName: "Veterinária", weightKg: 9.8 },
-  ]);
-  assert.throws(() => clinicalVisitInput({ medications: [{ dose: "10" }] }), { status: 400 });
+test("the animal registry exposes history without a direct clinical write route", () => {
+  assert.ok(animalsRouter.stack.some(({ route }) => route?.path === "/:id/history"));
+  assert.ok(!animalsRouter.stack.some(({ route }) => route?.path === "/:id/clinical-visits"));
 });
 
 test("adoption registers one identity without a chip and limits tutor changes to the municipality", async () => {

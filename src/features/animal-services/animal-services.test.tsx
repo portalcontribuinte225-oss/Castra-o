@@ -23,7 +23,7 @@ const animal: AnimalSummary = { id: "animal-a", name: "Bidu", species: "Cão", s
 const record: AnimalHistory = {
   animal: { ...animal, status: "ativo" },
   tutor: { id: "tutor-a", name: "Ana Silva", cpfEnding: "25", phone: "(48) 99999-1234", email: "ana@example.com", address: "Rua A", city: "Florianópolis", state: "SC" },
-  formerTutors: [], receipts: [], procedures: [], documents: [], canWrite: false, latestProcedure: null, nextSchedule: null, nextCursor: "cursor-a",
+  formerTutors: [], receipts: [], procedures: [], documents: [], latestProcedure: null, nextSchedule: null, nextCursor: "cursor-a",
   history: [
     { id: "event-1", type: AnimalRecordType.DEATH_REQUEST, status: "NOVA", protocol: "000001/2026", occurred_at: "2026-11-13T10:00:00Z", request_id: "request-1", notes: "Observação" },
     { id: "event-2", type: AnimalRecordType.SURGERY_DONE, occurred_at: "2026-10-01T10:00:00Z", request_id: "request-2" },

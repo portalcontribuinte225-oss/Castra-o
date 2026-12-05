@@ -2,7 +2,7 @@ import { AuthAudience, AuthErrorCode } from "../shared/auth-contract.js";
 import { readSubmittedRequest } from "./features/tutor-access/submission-envelope";
 import type { AuthChallenge, AuthRequestOptions, RecoveryContext, SessionUser, TutorProfile, TutorProfileChanges } from "./features/tutor-access/auth-types";
 import type { PreviousAnimalCandidate, ReusedDocumentReference } from "./features/registered-animals/registered-animal-types";
-import type { AnimalDeathPayload, AnimalHistory, AnimalHistoryPage, AnimalTransferPayload, ClinicalAnimalList, ClinicalVisitInput, CreatedAnimalRequest } from "./features/animal-services/animal-service-types";
+import type { AnimalDeathPayload, AnimalHistory, AnimalHistoryPage, AnimalTransferPayload, ClinicalAnimalList, CreatedAnimalRequest } from "./features/animal-services/animal-service-types";
 import type { AccessChannel, AccessSession, AccessStartBody, PublicRequestStatus } from "./features/request-access/access-types";
 import type { MessageQuotaInput, MessageQuotaStatus } from "./features/message-contract/message-contract-types";
 import type { WhatsappFlowCheck, WhatsappTemplateList } from "./features/whatsapp-integration/whatsapp-integration-types";
@@ -245,8 +245,6 @@ export const api = {
   getAnimalHistoryDocument: (id: string, requestId: string, attachmentId: string, municipalityId = ""): Promise<Blob> =>
     request("GET", "/animals/" + encodeURIComponent(id) + "/history/documents/" + encodeURIComponent(requestId) + "/" + encodeURIComponent(attachmentId)
       + "?" + new URLSearchParams({ municipalityId }), undefined, "blob"),
-  recordClinicalVisit: (id: string, visit: ClinicalVisitInput & { municipalityId: string; visitId: string }): Promise<{ id: string }> =>
-    request("POST", "/animals/" + encodeURIComponent(id) + "/clinical-visits", visit),
   createAnimalDeathRequest: (animalId: string, body: AnimalDeathPayload): Promise<CreatedAnimalRequest> => request("POST", `/animals/${encodeURIComponent(animalId)}/death`, body),
   createAnimalTransferRequest: (animalId: string, body: AnimalTransferPayload): Promise<CreatedAnimalRequest> => request("POST", `/animals/${encodeURIComponent(animalId)}/transfer`, body),
 
@@ -307,6 +305,9 @@ export const api = {
     "PUT",
     municipalityId ? `/config/${key}?municipalityId=${encodeURIComponent(municipalityId)}` : `/config/${key}`,
     value,
+  ),
+  savePermissionGroup: (municipalityId: string, id: string, group: AnyRecord, create: boolean): Promise<{ value: AnyRecord[] }> => request(
+    "PATCH", `/config/permission_groups/${encodeURIComponent(id)}?municipalityId=${encodeURIComponent(municipalityId)}`, { group, create },
   ),
 
   getMunicipalities: (signal?: AbortSignal) => request("GET", "/municipalities", undefined, "json", { signal }),

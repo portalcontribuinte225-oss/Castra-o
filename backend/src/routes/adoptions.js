@@ -2,7 +2,9 @@ import { Router } from "express";
 import { firstNonEmptyValue } from "../first-non-empty-value.js";
 import { normalizeChip } from "../services/registered-animals/animal-data.js";
 import { pool } from "../db/index.js";
-import { auth, optionalAuth, requireRole } from "../middleware/auth.js";
+import { auth, optionalAuth, requireRole, requireWorkspaceMenu } from "../middleware/auth.js";
+import { WorkspaceMenu } from "../../../shared/config-permission-contract.js";
+import { userHasWorkspaceMenu } from "../services/config-permission.js";
 import { findAdoption } from "../repositories/adoptions.js";
 import { isUuid } from "../repositories/request-tracking.js";
 import { normalizeCpf, isValidCpf, isValidPhone } from "../utils.js";
@@ -14,7 +16,9 @@ import { completeAdoptionAnimal, registerAdoptionAnimal, updateAdoptionAnimalPro
 import { withAuthTransaction } from "../repositories/auth-users.js";
 
 const router = Router();
-const requireAdoptionOperator = requireRole(...ADOPTION_OPERATOR_ROLES);
+const requireAdoptionScreen = requireWorkspaceMenu(WorkspaceMenu.ADOPTION);
+const requireAdoptionOperator = [requireRole(...ADOPTION_OPERATOR_ROLES), (req, res, next) =>
+  isInternalUser(req.user) ? requireAdoptionScreen(req, res, next) : next()];
 const MAX_ADOPTION_PHOTOS = 5;
 const MAX_ADOPTION_TOTAL_BYTES = 8 * 1024 * 1024;
 
@@ -76,6 +80,8 @@ function normalizeTutorPayload(value = {}) {
 router.get("/", optionalAuth, async (req, res) => {
   try {
     const municipalityId = pickMunicipalityId(req);
+    const canManage = canManageAdoptions(req.user)
+      && (!isInternalUser(req.user) || await userHasWorkspaceMenu(req.user, municipalityId, WorkspaceMenu.ADOPTION));
     const baseSelect = `
       SELECT
         a.*,
@@ -90,7 +96,7 @@ router.get("/", optionalAuth, async (req, res) => {
       ? { text: `${baseSelect} ORDER BY a.created_at DESC`, values: [] }
       : { text: "SELECT * FROM adoptions WHERE 1=0", values: [] };
     const { rows } = await pool.query(query.text, query.values);
-    res.json(canManageAdoptions(req.user) ? rows : rows.map(publicAdoption));
+    res.json(canManage ? rows : rows.map(publicAdoption));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

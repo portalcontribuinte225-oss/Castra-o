@@ -1,19 +1,16 @@
 import { pool } from "../../db/index.js";
-import { withAuthTransaction } from "../../repositories/auth-users.js";
 import { findOwnedAnimal } from "../../repositories/registered-animals.js";
 import { loadDocumentReviewSettings } from "../../repositories/request-settings.js";
 import { historyDocument, historyEntries, historyMedications, historyRequests, historyTutors, listMunicipalAnimals } from "../../repositories/animal-history.js";
-import { isInternalUser, pickMunicipalityId } from "../../tenant.js";
-import { clinicalRecordAccess } from "../config-permission.js";
+import { pickMunicipalityId } from "../../tenant.js";
+import { userHasWorkspaceMenu } from "../config-permission.js";
+import { WorkspaceMenu } from "../../../../shared/config-permission-contract.js";
 import { AuthAudience } from "../../../../shared/auth-contract.js";
-import { AnimalRecordType } from "../../../../shared/animal-history-contract.js";
 import { authError } from "../auth/auth-security.js";
 import { decodeDocumentContent } from "../documents/document-content.js";
 import { documentsVisibleToUser, PHOTO_DEFINITION } from "../documents/document-policy.js";
 import { animalView, normalizeChip, validUuid } from "./animal-data.js";
 import { animalRequestFacts } from "./animal-history.js";
-import { clinicalVisitInput } from "./clinical-visit.js";
-import { insertClinicalVisit } from "../../repositories/clinical-visits.js";
 
 function municipalityFor(req) {
   const municipalityId = pickMunicipalityId(req);
@@ -21,13 +18,13 @@ function municipalityFor(req) {
   return municipalityId;
 }
 
-async function animalAudience(req, { staffOnly = false, write = false } = {}) {
+async function animalAudience(req, { staffOnly = false } = {}) {
   const municipalityId = municipalityFor(req);
   if (!staffOnly && req.user.role === AuthAudience.TUTOR) return { municipalityId, userId: req.user.id, internal: false };
-  if (!isInternalUser(req.user)) throw authError(403, "Acesso ao prontuário não autorizado.");
-  const access = await clinicalRecordAccess(req.user, municipalityId);
-  if (!access.read || (write && !access.write)) throw authError(403, "Acesso ao prontuário não autorizado.");
-  return { municipalityId, internal: true, canWrite: access.write };
+  if (!(await userHasWorkspaceMenu(req.user, municipalityId, WorkspaceMenu.ANIMALS))) {
+    throw authError(403, "Acesso ao registro de animais não autorizado.");
+  }
+  return { municipalityId, internal: true };
 }
 
 function historyCursor(cursor) {
@@ -93,7 +90,7 @@ export async function animalHistory(req, res) {
   res.json({
     animal: animalView(row), tutor: tutorOf(tutors.find((tutor) => tutor.active)),
     formerTutors: audience.internal ? tutors.filter((tutor) => !tutor.active).map(tutorOf) : [],
-    ...facts, medications, history, nextCursor, canWrite: Boolean(audience.canWrite),
+    ...facts, medications, history, nextCursor,
   });
 }
 
@@ -110,28 +107,4 @@ export async function downloadHistoryDocument(req, res) {
   const content = decodeDocumentContent(document, { accept: [...PHOTO_DEFINITION.accept, "application/pdf"], maxSizeMb: 12 });
   res.set("Cache-Control", "no-store").set("X-Content-Type-Options", "nosniff")
     .set("Content-Disposition", "attachment").type(content.contentType).send(content.bytes);
-}
-
-export async function recordClinicalVisit(req, res) {
-  const audience = await animalAudience(req, { staffOnly: true, write: true });
-  const visit = clinicalVisitInput(req.body);
-  const { municipalityId } = audience;
-  const { id } = req.params;
-  const professionalName = req.authUser?.name;
-  const professionalRegistry = req.authUser?.professional_registry?.trim() || undefined;
-  if (!professionalName) throw authError(409, "Cadastre o nome do profissional para registrar um atendimento.");
-  const eventId = req.body?.visitId;
-  if (!validUuid(eventId)) throw authError(400, "Identificador do atendimento inválido.");
-  await withAuthTransaction(async (client) => {
-    await findOwnedAnimal(client, { id, ...audience, lock: true });
-    const inserted = await insertClinicalVisit(client, { id: eventId, animalId: id, municipalityId, userId: req.user.id,
-      visit: { ...visit, professionalName, professionalRegistry } });
-    if (!inserted) {
-      const previous = await client.query(`SELECT id FROM animal_records
-        WHERE id=$1 AND animal_id=$2 AND municipality_id=$3 AND record_type=$4 AND created_by=$5`,
-      [eventId, id, municipalityId, AnimalRecordType.CLINICAL_VISIT, req.user.id]);
-      if (!previous.rows.length) throw authError(409, "Identificador do atendimento indisponível.");
-    }
-  });
-  res.set("Cache-Control", "no-store").status(201).json({ id: eventId });
 }

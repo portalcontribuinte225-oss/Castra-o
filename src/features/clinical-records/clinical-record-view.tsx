@@ -51,7 +51,7 @@ function ClinicalAnimalGrid({ query, municipalityId, onOpen }: {
       {current.data.animals.map((animal) => {
         const name = animal.name || "Animal sem nome";
         const microchip = animal.confirmedMicrochip || (animal.declaredMicrochip ? animal.declaredMicrochip + " · Declarado" : "Sem microchip");
-        return <ListItemCard key={animal.id} label={`Abrir prontuário de ${name}`} onOpen={() => onOpen(animal.id)}
+        return <ListItemCard key={animal.id} label={`Abrir registro de ${name}`} onOpen={() => onOpen(animal.id)}
           desktopColumns="tw:min-[1101px]:grid-cols-[minmax(0,1.1fr)_minmax(0,0.7fr)_minmax(0,1.1fr)_minmax(0,1.2fr)_minmax(0,0.9fr)]"
           fields={[
             { label: "Animal", value: name, emphasis: true },

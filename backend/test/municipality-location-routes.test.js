@@ -110,7 +110,7 @@ test("only staff with the Dados Gerais item edit the data of the municipality: n
 });
 
 test("the permission group decides: the item lets an analyst edit, and its absence stops even the manager", async (t) => {
-  const groups = [{ id: "editors", active: true, allowedConfigItems: ["municipalities"] }, { id: "limited", active: true, allowedConfigItems: ["environment"] }];
+  const groups = [{ id: "editors", active: true, allowedMenuItems: ["config"], allowedConfigItems: ["municipalities"] }, { id: "limited", active: true, allowedMenuItems: ["config"], allowedConfigItems: ["environment"] }];
   const team = { users: [{ id: ANALYST, permissionGroupId: "editors" }, { id: ADMIN, permissionGroupId: "limited" }] };
   const { calls, tokens, send } = await fixture(t, { config: { "castragestao:teams": team, permission_groups: groups } });
   assert.equal((await send("PATCH", `/${MUNICIPALITY}`, tokens.analyst, location)).status, 200);

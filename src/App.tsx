@@ -44,7 +44,8 @@ import { ActiveFiltersBar } from "./features/request-filters/active-filters-bar"
 import { StaffNotificationBell } from "./features/staff-notifications/staff-notification-bell";
 import { SidebarMunicipalityBrand } from "./components/sidebar-municipality-brand";
 import { REQUESTS_MENU_ITEM } from "../shared/staff-notifications-contract.js";
-import { ATTENDANCE_PERMISSIONS, ATTENDANCE_PERMISSION_FIELD, attendancePermissionLabels, toggleAttendancePermission } from "../shared/whatsapp-attendance-contract.js";
+import { ATTENDANCE_PERMISSION_FIELD, toggleAttendancePermission } from "../shared/whatsapp-attendance-contract.js";
+import { WorkspacePermissionTree } from "./features/permissions/workspace-permission-tree";
 import { canOpenAttendanceDesk } from "./features/whatsapp-attendance/attendance-format";
 import { ACCESS_REQUEST_SOURCE, getEmptyListMessage, isRequestFiltersEmpty } from "./features/request-filters/request-filters";
 import type { RequestListFilters } from "./features/request-filters/request-filters";
@@ -81,7 +82,8 @@ import { useSession } from "./features/tutor-access/use-session";
 import { readWorkspaceLocation, resolveWorkspaceView, saveWorkspaceLocation, selectedClinicalAnimal } from "./features/workspace/workspace-navigation";
 import { SmsSettings } from "./features/sms/sms-settings";
 import { EmailIntegrationTab } from "./features/email/email-integration-tab";
-import { ATTENDANCE_SETTINGS_CONFIG_ITEM, IntegrationConfigItem, MEDICATION_SETTINGS_CONFIG_ITEM } from "../shared/config-permission-contract.js";
+import { ATTENDANCE_SETTINGS_CONFIG_ITEM, hasWorkspaceAction, hasWorkspaceConfig, hasWorkspaceMenu, IntegrationConfigItem,
+  MEDICATION_SETTINGS_CONFIG_ITEM, WORKSPACE_ACTION_FIELD, WorkspaceAction, WorkspaceMenu, workspaceActionSelection } from "../shared/config-permission-contract.js";
 import { canUseIntegration, integrationTabItems } from "./features/integrations/integration-access";
 import { PasswordChangeForm } from "./features/tutor-access/password-change-form";
 import { TutorArea } from "./features/tutor-access/tutor-area";
@@ -121,6 +123,7 @@ type ConfigTabItem = {
 
 type ConfigSidebarItem = ConfigTabItem & {
   tabs?: ConfigTabItem[];
+  administratorOnly?: boolean;
 };
 
 const menu = [
@@ -129,9 +132,9 @@ const menu = [
   { id: "credenciamento", label: "Credenciamentos", icon: ClipboardList },
   { id: "agenda", label: "Agenda", icon: CalendarDays },
   { id: "adocao", label: "Adoção", icon: HeartHandshake },
-  { id: ClinicalRecordPermission.READ, label: "Prontuário", icon: ClipboardList },
+  { id: ClinicalRecordPermission.READ, label: "Registro de animais", icon: ClipboardList },
   { id: "relatorios", label: "Relatórios", icon: Activity },
-  { id: "config", label: "Configurações", icon: Settings },
+  { id: WorkspaceMenu.SETTINGS, label: "Configurações", icon: Settings },
 ];
 const mobileWorkspaceQuery = "(max-width: 1120px)";
 const settingsNavButtonClassName = [
@@ -170,38 +173,22 @@ const attendanceSettingsConfigTabs: ConfigTabItem[] = [
 ];
 
 const configSidebarItems: ConfigSidebarItem[] = [
-  { id: "environment", label: "Configurar Ambiente", tabs: environmentConfigTabs },
+  { id: "environment", label: "Configurar Ambiente", tabs: environmentConfigTabs, administratorOnly: true },
   { id: MEDICATION_SETTINGS_CONFIG_ITEM, label: "Medicamentos" },
   { id: "municipalities", label: "Dados Gerais" },
-  { id: "users", label: "Criar Usuários" },
-  { id: "sectors", label: "Criar Setores" },
-  { id: "permissions", label: "Permissões" },
+  { id: "users", label: "Criar Usuários", administratorOnly: true },
+  { id: "sectors", label: "Criar Setores", administratorOnly: true },
+  { id: "permissions", label: "Permissões", administratorOnly: true },
   { id: "integrations", label: "Integrações", tabs: integrationsConfigTabs },
   { id: ATTENDANCE_SETTINGS_CONFIG_ITEM, label: "Central de atendimento", tabs: attendanceSettingsConfigTabs },
 ];
 
-const permissionMenuItems = menu.map(({ id, label }) => ({ id, label }));
-
-const permissionConfigItems: ConfigTabItem[] = [
-  { id: "environment", label: "Configurar Ambiente" },
-  { id: MEDICATION_SETTINGS_CONFIG_ITEM, label: "Medicamentos" },
-  { id: "municipalities", label: "Dados Gerais" },
-  { id: "users", label: "Criar Usuários" },
-  { id: "sectors", label: "Criar Setores" },
-  { id: "permissions", label: "Permissões" },
-  { id: IntegrationConfigItem.WHATSAPP, label: "Aba WhatsApp" },
-  { id: IntegrationConfigItem.EMAIL, label: "Aba E-mail" },
-  { id: IntegrationConfigItem.SMS, label: "Aba SMS" },
-  { id: "ai_settings", label: "Configurar IA" },
-  { id: ATTENDANCE_SETTINGS_CONFIG_ITEM, label: "Central de atendimento" },
-];
 
 function filterVisibleConfigTabs(tabs: ConfigTabItem[] = [], currentUser: AnyRecord, canUsePermissions: boolean, currentPermissionGroup: AnyRecord): ConfigTabItem[] {
   return tabs.filter((tab) => {
     if (tab.globalOnly && !isGlobalRole(currentUser?.role)) return false;
     if (tab.aiSettingsOnly) {
-      if (canUsePermissions) return Boolean(currentPermissionGroup?.allowedConfigItems?.includes("ai_settings"));
-      return canManageAiSettings(currentUser?.role);
+      return canManageAiSettings(currentUser?.role) && (!canUsePermissions || hasWorkspaceConfig(currentPermissionGroup, tab.id));
     }
     const integrationItem = integrationTabItems[tab.id];
     if (integrationItem && !canUseIntegration(canUsePermissions, currentPermissionGroup, integrationItem, canManageAiSettings(currentUser?.role))) return false;
@@ -446,7 +433,6 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
   useEffect(() => { if (canPersistTenantConfig && loadedConfigKeys[CONFIG_KEYS.species]) api.setConfig(CONFIG_KEYS.species, speciesOptions).catch(() => {}); }, [canPersistTenantConfig, loadedConfigKeys, speciesOptions]);
   useEffect(() => { if (canPersistTenantConfig && loadedConfigKeys[CONFIG_KEYS.sizes]) api.setConfig(CONFIG_KEYS.sizes, sizeOptions).catch(() => {}); }, [canPersistTenantConfig, loadedConfigKeys, sizeOptions]);
   useEffect(() => { if (persistTeams && canPersistTenantConfig && loadedConfigKeys[CONFIG_KEYS.teams]) api.setConfig(CONFIG_KEYS.teams, teams).catch(() => {}); }, [persistTeams, canPersistTenantConfig, loadedConfigKeys, teams]);
-  useEffect(() => { if (canPersistTenantConfig && loadedConfigKeys[CONFIG_KEYS.permissionGroups]) api.setConfig(CONFIG_KEYS.permissionGroups, permissionGroups).catch(() => {}); }, [canPersistTenantConfig, loadedConfigKeys, permissionGroups]);
 
   const aiConfigMunicipalityId = currentUser
     ? (isGlobalRole(currentUser.role) ? globalMunicipalityFilterId : currentUser.municipalityId || "")
@@ -663,12 +649,18 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
   const currentTeamUser = (teams.users || []).find((user) => currentUser?.id && user.id === currentUser.id);
   const currentPermissionGroup = permissionGroups.find((group) => group.id === currentTeamUser?.permissionGroupId && group.active !== false);
   const canUsePermissions = Boolean(currentPermissionGroup && !isGlobalRole(currentUser?.role));
+  const isWorkspaceAdministrator = canManageAiSettings(currentUser.role);
   const canReadClinicalRecord = canEditRequests(currentUser?.role) && (isGlobalRole(currentUser?.role)
-    || (canUsePermissions ? currentPermissionGroup.allowedMenuItems?.includes(ClinicalRecordPermission.READ)
+    || (canUsePermissions ? hasWorkspaceMenu(currentPermissionGroup, ClinicalRecordPermission.READ)
       : currentUser?.role === "admin_municipal"));
   const workspaceReady = isGlobalRole(currentUser.role) || tenantConfigReady;
-  const visibleMenu = workspaceReady ? menu.filter((item) => item.id === ClinicalRecordPermission.READ ? canReadClinicalRecord
-    : !canUsePermissions || currentPermissionGroup.allowedMenuItems?.includes(item.id)) : [];
+  const visibleMenu = workspaceReady ? menu.filter((item) => {
+    if (item.id === WorkspaceMenu.ANIMALS) return canReadClinicalRecord;
+    if (canUsePermissions) return hasWorkspaceMenu(currentPermissionGroup, item.id);
+    return item.id !== WorkspaceMenu.SETTINGS || isWorkspaceAdministrator;
+  }) : [];
+  const canPerformRequestAction = (action: string) => canEditRequests(currentUser?.role)
+    && (!canUsePermissions || hasWorkspaceAction(currentPermissionGroup, action));
   const canUseAttendanceDesk = workspaceReady && canOpenAttendanceDesk(currentUser, currentPermissionGroup || null);
   const allowedViews = visibleMenu.map(({ id }) => id);
   if (canUseAttendanceDesk) allowedViews.push(ATTENDANCE_DESK_VIEW);
@@ -677,15 +669,16 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
   const visibleIntegrationsTabs = filterVisibleConfigTabs(integrationsConfigTabs, currentUser, canUsePermissions, currentPermissionGroup);
   const visibleConfigSidebarItems = configSidebarItems
     .filter((item) => !item.globalOnly || isGlobalRole(currentUser?.role))
+    .filter((item) => !item.administratorOnly || isWorkspaceAdministrator)
     .filter((item) => {
       if (item.id === MEDICATION_SETTINGS_CONFIG_ITEM) {
         return canEditRequests(currentUser?.role) && (canUsePermissions
-          ? currentPermissionGroup.allowedConfigItems?.includes(item.id)
-          : currentUser?.role === "admin_municipal" || isGlobalRole(currentUser?.role));
+          ? hasWorkspaceConfig(currentPermissionGroup, item.id)
+          : isWorkspaceAdministrator);
       }
       if (!canUsePermissions) return true;
       if (item.id === "integrations") return visibleIntegrationsTabs.length > 0;
-      return currentPermissionGroup.allowedConfigItems?.includes(item.id);
+      return hasWorkspaceConfig(currentPermissionGroup, item.id);
     });
   function getConfigTabs(item: ConfigSidebarItem) {
     if (item.id === "environment") return visibleEnvironmentTabs;
@@ -730,7 +723,7 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
   }[active];
 
   const pageHeadings: Record<string, { title: string; subtitle: string }> = {
-    [ClinicalRecordPermission.READ]: { title: "Prontuário", subtitle: "Consulte os animais do município e seus atendimentos." },
+    [ClinicalRecordPermission.READ]: { title: "Registro de animais", subtitle: "Consulte os animais do município e seus atendimentos." },
     [ATTENDANCE_DESK_VIEW]: {
       title: "Atendimento WhatsApp",
       subtitle: "Converse com os cidadãos e organize a fila de atendimento.",
@@ -972,7 +965,7 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
                 placeholder="Protocolo, CPF, tutor, microchip..."
               />
             </label>
-            {tenantConfigReady && canEditRequests(currentUser.role) && visibleMenu.some((item) => item.id === REQUESTS_MENU_ITEM) && (
+            {tenantConfigReady && canPerformRequestAction(WorkspaceAction.MANAGE_REQUESTS) && visibleMenu.some((item) => item.id === REQUESTS_MENU_ITEM) && (
               <StaffNotificationBell
                 key={activeMunicipalityId}
                 municipalityId={activeMunicipalityId}
@@ -994,8 +987,10 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
             adoptionAnimals={scopedAdoptionAnimals}
             setAdoptionAnimals={setAdoptionAnimals}
             currentUser={currentUser}
-            canQuickAttend={canReadClinicalRecord && canUsePermissions
-              && currentPermissionGroup.allowedConfigItems?.includes(ClinicalRecordPermission.WRITE)}
+            canQuickAttend={canUsePermissions && canPerformRequestAction(WorkspaceAction.QUICK_ATTENDANCE)}
+            canManageRequest={canPerformRequestAction(WorkspaceAction.MANAGE_REQUESTS)}
+            canRegisterProcedure={canPerformRequestAction(WorkspaceAction.REGISTER_PROCEDURES)}
+            canIssuePrescription={canPerformRequestAction(WorkspaceAction.ISSUE_PRESCRIPTIONS)}
             scheduleDays={scopedScheduleDays}
             requestTypes={scopedRequestTypes}
             documentTypes={scopedDocumentTypes}
@@ -1267,6 +1262,9 @@ function AdminDashboard({
   setActive,
   selectedMunicipalityId = "",
   canQuickAttend = false,
+  canManageRequest = false,
+  canRegisterProcedure = false,
+  canIssuePrescription = false,
 }) {
   const { filters: requestFilters, actions: requestFilterActions } = useRequestFilters();
   const [quickLocation, setQuickLocation] = useState({ municipalityId: "", active: false });
@@ -1357,14 +1355,14 @@ function AdminDashboard({
   return (
     <section className="tw:grid tw:min-w-0 tw:gap-3.5">
       <div className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2">
-        <Button
+        {canManageRequest && <Button
           variant="custom"
           className="tw:border-[color:var(--action-primary-border)] tw:bg-[var(--action-primary)] tw:font-semibold tw:text-[color:var(--action-primary-ink)] tw:enabled:hover:bg-[var(--action-primary-hover)] tw:max-[760px]:w-full"
           onClick={() => setCreateRequestOpen(true)}
         >
           <Plus size={18} aria-hidden="true" />
           Criar Solicitação
-        </Button>
+        </Button>}
         <RequestFiltersToolbar
           today={{ active: requestFilters.todayOnly, count: filterCounts.today, onToggle: requestFilterActions.toggleToday }}
           procedures={quickAvailable ? { active: quickActive, onToggle: () => setQuickLocation({ municipalityId: selectedMunicipalityId, active: !quickActive }) } : undefined}
@@ -1462,7 +1460,10 @@ function AdminDashboard({
           key={preview.id}
           preview={preview}
           onRetry={retryPreview}
-          readOnly={!canEditRequests(currentUser?.role)}
+          readOnly={!canManageRequest}
+          canRegisterProcedure={canRegisterProcedure}
+          canIssuePrescription={canIssuePrescription}
+          canViewHistory={canEditRequests(currentUser?.role)}
           neighborhoods={neighborhoods}
           onTutorSaved={(request) => updatePreviewTutor(request, refreshRequests)}
           requestTypes={requestTypes}
@@ -1654,56 +1655,12 @@ function ConfigView({
   const [pendingSectorUserIds, setPendingSectorUserIds] = useState<string[]>([]);
   const [sectorSaving, setSectorSaving] = useState(false);
   const [sectorSaveError, setSectorSaveError] = useState("");
-  const emptyPermissionGroup = { name: "", active: true, allowedMenuItems: ["dashboard", "admin"], allowedConfigItems: [] };
+  const emptyPermissionGroup = { name: "", active: true, allowedMenuItems: [], allowedConfigItems: [], [WORKSPACE_ACTION_FIELD]: [] };
   const [newPermissionGroup, setNewPermissionGroup] = useState<AnyRecord>(emptyPermissionGroup);
   const [editingPermissionGroupId, setEditingPermissionGroupId] = useState(null);
   const [permissionModal, setPermissionModal] = useState(false);
-  const [permissionOpenSections, setPermissionOpenSections] = useState({ menus: false, config: false });
-  const permissionMenuById = Object.fromEntries(permissionMenuItems.map((item) => [item.id, item]));
-  const visiblePermissionConfigItems = permissionConfigItems.filter((item) => !item.globalOnly || isGlobalRole(currentUser?.role));
-  const permissionCatalogSections = [
-    {
-      key: "attendance",
-      title: "Atendimento",
-      tone: "blue",
-      items: ["dashboard", "admin", "credenciamento", "agenda"].map((id) => ({ field: "allowedMenuItems", id, label: permissionMenuById[id]?.label || id })),
-    },
-    {
-      key: "whatsappAttendance",
-      title: "Central de atendimento",
-      tone: "teal",
-      items: ATTENDANCE_PERMISSIONS.map((id) => ({ field: ATTENDANCE_PERMISSION_FIELD, id, label: attendancePermissionLabels[id] })),
-    },
-    {
-      key: "adoption",
-      title: "Adoção",
-      tone: "green",
-      items: [{ field: "allowedMenuItems", id: "adocao", label: permissionMenuById.adocao?.label || "Adoção" }],
-    },
-    {
-      key: "reports",
-      title: "Relatórios",
-      tone: "sky",
-      items: [{ field: "allowedMenuItems", id: "relatorios", label: permissionMenuById.relatorios?.label || "Relatórios" }],
-    },
-    {
-      title: "Prontuário",
-      tone: "sky",
-      items: [
-        { field: "allowedMenuItems", id: ClinicalRecordPermission.READ, label: "Consultar prontuários" },
-        { field: "allowedConfigItems", id: ClinicalRecordPermission.WRITE, label: "Registrar atendimento clínico" },
-      ],
-    },
-    {
-      key: "settings",
-      title: "Configurações",
-      tone: "violet",
-      items: [
-        { field: "allowedMenuItems", id: "config", label: permissionMenuById.config?.label || "Configurações" },
-        ...visiblePermissionConfigItems.map((item) => ({ field: "allowedConfigItems", id: item.id, label: item.label })),
-      ],
-    },
-  ].map((section) => ({ ...section, items: section.items.filter((item) => item.label) }));
+  const [permissionSaving, setPermissionSaving] = useState(false);
+  const [permissionSaveError, setPermissionSaveError] = useState("");
   const emptyTeamUser = { name: "", email: "", sectorIds: [], municipalityId: "", matricula: "", cargo: "", professionalRegistry: "" as string | undefined, senha: "", active: true, permissionGroupId: "" };
   const [newTeamUser, setNewTeamUser] = useState(emptyTeamUser);
   const [newMunicipality, setNewMunicipality] = useState<MunicipalityForm>(emptyMunicipalityForm);
@@ -2207,33 +2164,29 @@ function ConfigView({
     setSectorSaveError("");
     setSectorModal(true);
   }
-
-
-
-  function createPermissionGroup() {
+  async function savePermissionGroup(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
     const name = newPermissionGroup.name?.trim();
-    if (!name) return;
-    const nextGroup = {
-      ...newPermissionGroup,
-      name,
-      active: newPermissionGroup.active !== false,
-      allowedMenuItems: Array.isArray(newPermissionGroup.allowedMenuItems) ? newPermissionGroup.allowedMenuItems : [],
-      allowedConfigItems: Array.isArray(newPermissionGroup.allowedConfigItems) ? newPermissionGroup.allowedConfigItems : [],
-      municipalityId: newPermissionGroup.municipalityId || configMunicipalityScopeId,
-    };
-    if (editingPermissionGroupId) {
-      setPermissionGroups?.((current) => current.map((group) => (
-        matchesScopedConfigItem(group, editingPermissionGroupId) ? { ...group, ...nextGroup } : group
-      )));
+    const municipalityId = newPermissionGroup.municipalityId || configMunicipalityScopeId;
+    if (!name || !municipalityId || permissionSaving) return;
+    setPermissionSaving(true);
+    setPermissionSaveError("");
+    try {
+      const saved = await api.savePermissionGroup(municipalityId, newPermissionGroup.id, { ...newPermissionGroup, name }, !editingPermissionGroupId);
+      if (!Array.isArray(saved?.value)) throw new Error("Não foi possível confirmar o salvamento.");
+      const municipality = municipalities.find((item) => item.id === municipalityId) || { id: municipalityId };
+      setPermissionGroups?.((current) => mergeScopedConfigItems(current, scopeConfigItems(saved.value, municipality), municipalityId));
       setEditingPermissionGroupId(null);
-    } else {
-      setPermissionGroups?.((current) => [...current, { ...nextGroup, id: `grupo_${Date.now()}` }]);
+      setPermissionModal(false);
+    } catch (error) {
+      setPermissionSaveError(error instanceof Error ? error.message : "Não foi possível salvar o grupo.");
+    } finally {
+      setPermissionSaving(false);
     }
-    setNewPermissionGroup(emptyPermissionGroup);
-    setPermissionModal(false);
   }
 
   function openPermissionModal(group = null) {
+    if (!group && !configMunicipalityScopeId) return;
     if (group) {
       setEditingPermissionGroupId(group.id);
       setNewPermissionGroup({
@@ -2241,15 +2194,15 @@ function ConfigView({
         ...group,
         allowedMenuItems: Array.isArray(group.allowedMenuItems) ? group.allowedMenuItems : [],
         allowedConfigItems: Array.isArray(group.allowedConfigItems) ? group.allowedConfigItems : [],
+        [WORKSPACE_ACTION_FIELD]: workspaceActionSelection(group),
       });
     } else {
       setEditingPermissionGroupId(null);
-      setNewPermissionGroup({ ...emptyPermissionGroup, municipalityId: configMunicipalityScopeId });
+      setNewPermissionGroup({ ...emptyPermissionGroup, id: crypto.randomUUID(), municipalityId: configMunicipalityScopeId });
     }
-    setPermissionOpenSections({ menus: false, config: false });
+    setPermissionSaveError("");
     setPermissionModal(true);
   }
-
 
   function togglePermissionList(key, value) {
     setNewPermissionGroup((current) => {
@@ -2696,7 +2649,7 @@ function ConfigView({
       )}
       {configArea === "permissions" && (
         <div className="config-panel wide">
-          <ConfigSectionHeader title={configAreaTitle} createLabel="Criar grupo" onCreate={() => openPermissionModal()}>
+          <ConfigSectionHeader title={configAreaTitle} createLabel="Criar grupo" createDisabled={!configMunicipalityScopeId} onCreate={() => openPermissionModal()}>
             <ConfigStatusFilter
               value={configStatusFilter}
               onChange={setConfigStatusFilter}
@@ -2762,75 +2715,30 @@ function ConfigView({
 
       {permissionModal && (
         <ConfigDialogBackdrop>
-          <Card as="form" className="workflow-modal config-permission-modal" role="dialog" aria-modal="true" aria-label={editingPermissionGroupId ? "Editar grupo de permissão" : "Criar grupo de permissão"} onSubmit={(event) => { event.preventDefault(); createPermissionGroup(); }}>
+          <Card as="form" className="workflow-modal config-permission-modal" role="dialog" aria-modal="true" aria-busy={permissionSaving} aria-label={editingPermissionGroupId ? "Editar grupo de permissão" : "Criar grupo de permissão"} onSubmit={savePermissionGroup}>
             <ModalHeader
               appearance="config"
               title={newPermissionGroup.name || (editingPermissionGroupId ? "Grupo de permissão" : "Novo grupo")}
-              subtitle={<>Grupo padrão com todas as permissões do catálogo habilitadas.<br />Criado em: {newPermissionGroup.createdAt || "sem registro"}</>}
-              onClose={() => { setPermissionModal(false); setEditingPermissionGroupId(null); setNewPermissionGroup(emptyPermissionGroup); }}
+              onClose={() => { if (!permissionSaving) { setPermissionModal(false); setEditingPermissionGroupId(null); } }}
               actions={
                 <ConfigActiveToggle
                   checked={newPermissionGroup.active !== false}
+                  disabled={permissionSaving}
                   onChange={(checked) => setNewPermissionGroup((current) => ({ ...current, active: checked }))}
                 />
               }
             />
 
             <div className="permission-modal-body">
-              <ConfigField label="Nome do grupo" value={newPermissionGroup.name} placeholder="Ex: Triagem documental" onChange={(value) => setNewPermissionGroup((current) => ({ ...current, name: value }))} />
+              <ConfigField label="Nome do grupo" value={newPermissionGroup.name} disabled={permissionSaving} onChange={(value) => setNewPermissionGroup((current) => ({ ...current, name: value }))} />
 
-              <Card as="section" className="permission-catalog-panel">
-                <div className="permission-catalog-head">
-                  <strong>Permissões</strong>
-                </div>
-
-                <div className="permission-group-list">
-                  {permissionCatalogSections.map((section) => {
-                    const selectedCount = section.items.filter((item) => (newPermissionGroup[item.field] || []).includes(item.id)).length;
-                    const isOpen = permissionOpenSections[section.key] === true;
-                    return (
-                      <Card as="section" className={`permission-group-card permission-group-card--${section.tone}`} key={section.key}>
-                        <button
-                          className="permission-group-header"
-                          type="button"
-                          aria-expanded={isOpen}
-                          onClick={() => setPermissionOpenSections((current) => ({ ...current, [section.key]: !isOpen }))}
-                        >
-                          <span>
-                            <strong>{section.title}</strong>
-                            <small>{selectedCount} de {section.items.length} permissões</small>
-                          </span>
-                          <span className={`permission-group-toggle${isOpen ? " is-open" : ""}`}>
-                            {isOpen ? "Ocultar" : "Expandir"}
-                            <ChevronDown size={14} aria-hidden="true" />
-                          </span>
-                        </button>
-                        {isOpen && (
-                          <div className="permission-checklist">
-                            {section.items.map((item) => (
-                              <label key={`${item.field}:${item.id}`} className="permission-check-row">
-                                <span>{item.label}</span>
-                                <input
-                                  className="permission-switch-input"
-                                  type="checkbox"
-                                  checked={(newPermissionGroup[item.field] || []).includes(item.id)}
-                                  onChange={() => togglePermissionList(item.field, item.id)}
-                                />
-                                <span className="permission-row-toggle" aria-hidden="true"><span /></span>
-                              </label>
-                            ))}
-                          </div>
-                        )}
-                      </Card>
-                    );
-                  })}
-                </div>
-              </Card>
+              <WorkspacePermissionTree group={newPermissionGroup} onToggle={togglePermissionList} disabled={permissionSaving} />
+              {permissionSaveError && <p role="alert" className="form-error-msg">{permissionSaveError}</p>}
             </div>
 
             <footer className="permission-modal-footer">
-              <Button variant="custom" className={managementSubmitStyle} type="submit" disabled={!newPermissionGroup.name?.trim()}>
-                Salvar
+              <Button variant="custom" className={managementSubmitStyle} type="submit" disabled={permissionSaving || !newPermissionGroup.name?.trim()}>
+                {permissionSaving ? "Salvando..." : "Salvar"}
               </Button>
             </footer>
           </Card>

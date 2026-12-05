@@ -12,7 +12,7 @@ import { insertRequestCreatedNotification } from "../repositories/staff-notifica
 import { nextDocumentNumber } from "../repositories/document-numbers.js";
 import { DocumentSequence } from "../../../shared/document-number-contract.js";
 import { RequestTag } from "../../../shared/request-contract.js";
-import { animalHistory, downloadHistoryDocument, recordClinicalVisit, searchClinicalAnimals } from "../services/registered-animals/animal-history-handlers.js";
+import { animalHistory, downloadHistoryDocument, searchClinicalAnimals } from "../services/registered-animals/animal-history-handlers.js";
 import { AnimalRecordType } from "../../../shared/animal-history-contract.js";
 
 const router = Router();
@@ -20,7 +20,6 @@ router.get("/mine", auth, animalEndpoint(mine));
 router.post("/search", auth, animalEndpoint(searchClinicalAnimals));
 router.get("/:id/history", auth, animalEndpoint(animalHistory));
 router.get("/:id/history/documents/:requestId/:attachmentId", auth, animalEndpoint(downloadHistoryDocument));
-router.post("/:id/clinical-visits", auth, animalEndpoint(recordClinicalVisit));
 router.post("/from-request", auth, animalEndpoint(fromRequest));
 router.get("/:id/request-context", auth, animalEndpoint(requestContext));
 router.get("/:id/documents/:sourceRequestId/:attachmentId", auth, animalEndpoint(documentContent));

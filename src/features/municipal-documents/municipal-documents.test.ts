@@ -38,7 +38,7 @@ describe("the record of an animal", () => {
     const history = {
       animal: { id: "animal-a", name: "Mel", species: "Felina", sex: "Fêmea", microchip: "900100000000002", status: "ativo" },
       tutor: { id: "tutor-a", name: "Tutora Exemplo", cpfEnding: "90", phone: "48999990000" },
-      formerTutors: [], receipts: [], procedures: [], documents: [], canWrite: false, latestProcedure: null, nextSchedule: null, nextCursor: null,
+      formerTutors: [], receipts: [], procedures: [], documents: [], latestProcedure: null, nextSchedule: null, nextCursor: null,
       history: [{ id: "event-1", type: "CIRURGIA_REALIZADA", protocol: "000002/2026", status: "REALIZADA", occurred_at: "2026-11-10T12:00:00Z", notes: "Sem intercorrências" }],
     };
     const { dataUrl, fileName } = await createAnimalHistoryPdf({ record: history, municipality });
@@ -54,7 +54,7 @@ describe("the record of an animal", () => {
   it("prints the saved professional and the clinical fields in the clinical PDF", async () => {
     const record = {
       animal: { id: "animal-a", name: "Mel" }, tutor: null, nextCursor: null, formerTutors: [],
-      documents: [], procedures: [], receipts: [], canWrite: true, latestProcedure: null, nextSchedule: null,
+      documents: [], procedures: [], receipts: [], latestProcedure: null, nextSchedule: null,
       history: [{
         id: "event-1", occurred_at: "2026-12-02T10:00:00Z", title: "Atendimento clínico",
         clinical: { professionalName: "Ana Silva", professionalRegistry: "CRMV-SC 123", weightKg: 9.8,

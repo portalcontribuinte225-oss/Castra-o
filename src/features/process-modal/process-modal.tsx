@@ -32,6 +32,7 @@ import { ProcessTab } from "./process-labels";
 import { ProcessPreviewStatus, procedureTargetKey } from "./process-types";
 import type { AppointmentSlot, ProcessActionResult, ProcedureOperation, ProcedureTarget, ProcessPreview } from "./process-types";
 import { PrescriptionDialog } from "./prescription-dialog";
+import { PROCEDURE_ACTION_PERMISSIONS, WorkspaceAction } from "../../../shared/config-permission-contract.js";
 import { processAnimalLabel, ProceduresTab } from "./procedures-tab";
 import { RescheduleDialog } from "./reschedule-dialog";
 import { getSpecialRequestSection, specialRequestConfirmLabel } from "./special-request-sections";
@@ -43,6 +44,9 @@ type Dialog = { kind: DialogKind.REMOVE; target: ProcedureTarget } | { kind: Exc
 type Assignment = { sectorId: string; userId: string };
 
 interface ProcessModalProps {
+  canRegisterProcedure?: boolean;
+  canIssuePrescription?: boolean;
+  canViewHistory?: boolean;
   request: AnyRecord;
   readOnly?: boolean;
   neighborhoods?: AnyRecord[];
@@ -96,7 +100,8 @@ function AppointmentSummary({ requested, current, status, tone }: { requested: A
   </div>;
 }
 
-export function ProcessModal({ request, readOnly = true, neighborhoods = [], requestTypes = [], documentTypes = [], sectors = [], users = [], municipalities = [],
+export function ProcessModal({ request, readOnly = true, canRegisterProcedure = !readOnly, canIssuePrescription = !readOnly, canViewHistory = !readOnly,
+  neighborhoods = [], requestTypes = [], documentTypes = [], sectors = [], users = [], municipalities = [],
   currentUserId = "", currentUserName = "", currentProfessionalRegistry = "", returnFocus, onClose, onTutorSaved, onAssign, onRejectProcess, onConfirmSpecial,
   onProcedureAction, onUpdateDocuments }: ProcessModalProps) {
   const workflow = request.workflow_data || request.workflowData || {};
@@ -132,6 +137,8 @@ export function ProcessModal({ request, readOnly = true, neighborhoods = [], req
   const pending = busy || tutorBusy || Boolean(attachments.busyId) || attachments.uploadingEvidence;
   const closed = isClosedRequest(request);
   const editable = !readOnly && !closed;
+  const proceduresEditable = canRegisterProcedure && !closed;
+  const prescriptionsEditable = canIssuePrescription && !closed;
   const { animals, scheduled, marked, batch } = procedures;
   const all = animals.flatMap((animal, animalIndex) => animal.procedures.map((procedure) => ({ animalIndex, procedure })));
   const assignmentRequired = needsProcedureAssignment(request);
@@ -185,8 +192,8 @@ export function ProcessModal({ request, readOnly = true, neighborhoods = [], req
     tutorDirty && "Dados do tutor",
   ].filter(Boolean) as string[];
 
-  async function perform(action: () => Promise<ProcessActionResult | null> | undefined) {
-    if (pending || !editable || writing.current) return false;
+  async function perform(action: () => Promise<ProcessActionResult | null> | undefined, permitted = editable) {
+    if (pending || !permitted || writing.current) return false;
     writing.current = true;
     setBusy(true);
     setActionError(null);
@@ -204,6 +211,9 @@ export function ProcessModal({ request, readOnly = true, neighborhoods = [], req
   }
 
   async function act(operation: ProcedureOperation, title: string, detail?: string) {
+    const permission = PROCEDURE_ACTION_PERMISSIONS[operation.action];
+    const permitted = permission === WorkspaceAction.ISSUE_PRESCRIPTIONS ? prescriptionsEditable
+      : permission === WorkspaceAction.REGISTER_PROCEDURES ? proceduresEditable : editable;
     const saved = await perform(async () => {
       const result = await onProcedureAction?.(request, operation, title, detail);
       if (result?.ok === false) {
@@ -218,7 +228,7 @@ export function ProcessModal({ request, readOnly = true, neighborhoods = [], req
         }
       }
       return result ?? null;
-    });
+    }, permitted);
     if (saved && (operation.action === ProcedureAction.SAVE || operation.action === ProcedureAction.CLOSE)) procedures.clearDrafts();
     return saved;
   }
@@ -271,7 +281,7 @@ export function ProcessModal({ request, readOnly = true, neighborhoods = [], req
             tabs={[{ id: ProcessTab.ATTACHMENTS, label: "Análise de documentos" },
               { id: ProcessTab.PROCEDURES, label: SpecialSection ? specialTitle : "Procedimento e saúde" },
               { id: ProcessTab.TUTOR, label: "Dados do tutor" },
-              ...(!readOnly ? [{ id: ProcessTab.HISTORY, label: "Histórico", count: historyCount ?? (request.rawHistory.length + 1), icon: <History size={15} aria-hidden="true" /> }] : [])]}
+              ...(canViewHistory ? [{ id: ProcessTab.HISTORY, label: "Histórico", count: historyCount ?? (request.rawHistory.length + 1), icon: <History size={15} aria-hidden="true" /> }] : [])]}
             activeTab={tab} panelId={panelId} busy={pending} reportLoading={reportLoading} onTab={changeTab} onReport={downloadReport}
             onClose={() => draftSections.length ? setDialog({ kind: DialogKind.UNSAVED }) : onClose()} />
           <div ref={body} className="prm-body" role="tabpanel" id={panelId} aria-labelledby={`${panelId}-${tab}`}>
@@ -286,9 +296,9 @@ export function ProcessModal({ request, readOnly = true, neighborhoods = [], req
               onEvidence={attachments.attachEvidence} />}
             {tab === ProcessTab.PROCEDURES && (SpecialSection ? <SpecialSection request={request} /> : <>
               {procedureWarning && <p className="prm-muted-note" role="status">{procedureWarning}</p>}
-              {editable && resultsBlocked && <p className="prm-muted-note" role="status">{assignmentMessage} A atribuição libera o registro de realização.</p>}
+              {proceduresEditable && resultsBlocked && <p className="prm-muted-note" role="status">{assignmentMessage} A atribuição libera o registro de realização.</p>}
               <ProceduresTab animals={animals} animalIndex={procedures.animalIndex} selectedType={procedures.selectedProcedure?.requestTypeId || ""}
-                health={procedures.health} marked={marked} scheduled={scheduled} readOnly={!editable} busy={pending}
+                health={procedures.health} marked={marked} scheduled={scheduled} readOnly={!proceduresEditable} canIssuePrescription={prescriptionsEditable} busy={pending}
                 resultsBlocked={resultsBlocked}
                 onAnimal={procedures.selectAnimal} onHealth={procedures.changeHealth} onMark={procedures.toggleResults}
                 onRemove={(target) => setDialog({ kind: DialogKind.REMOVE, target })} onPrescriptions={() => setDialog({ kind: DialogKind.PRESCRIPTION })} />
@@ -298,9 +308,9 @@ export function ProcessModal({ request, readOnly = true, neighborhoods = [], req
                 readOnly={!editable} busy={busy} onBusy={setTutorBusy} onDirtyChange={setTutorDirty}
                 onSaved={async () => { await onTutorSaved?.(request); setHistoryCount(undefined); }} actionsSlot={tutorSlot} />
             </div>}
-            {tab === ProcessTab.HISTORY && !readOnly && <ProcessHistoryTab requestId={request.id} onCount={setHistoryCount} />}
+            {tab === ProcessTab.HISTORY && canViewHistory && <ProcessHistoryTab requestId={request.id} onCount={setHistoryCount} />}
           </div>
-          <ProcessFooter tab={tab} busy={pending} readOnly={readOnly} closed={closed}
+          <ProcessFooter tab={tab} busy={pending} readOnly={readOnly} canRegisterProcedure={proceduresEditable} closed={closed}
             responsible={`Setor: ${request.assignedSectorName || "Não definido"} · Responsável: ${request.responsible || "Não atribuído"}`}
             dirty={procedures.dirty} clinicalSaveBlocked={clinicalSaveBlocked} confirmed={confirmed} canClose={canClose} hasOpenProcedures={animalCount > 0}
             canMarkAbsent={scheduled.length > 0 && batch.results.length === 0} scheduleBlocked={scheduleBlocked}
@@ -332,7 +342,7 @@ export function ProcessModal({ request, readOnly = true, neighborhoods = [], req
       {dialog?.kind === DialogKind.FINISH && <FinishAttendanceDialog animals={animals} marked={marked} title={anyDone ? POSITIVE_CLOSURE : CLOSED_WITHOUT_ATTENDANCE}
         busy={pending} onClose={closeDialog} onConfirm={() => act({ action: ProcedureAction.CLOSE, data: batch }, "Atendimento encerrado")} />}
       {dialog?.kind === DialogKind.PRESCRIPTION && <PrescriptionDialog request={request} animals={animals} municipality={municipality} defaultProfessionalName={currentUserName} defaultProfessionalRegistry={currentProfessionalRegistry}
-        readOnly={!editable} busy={pending} onClose={closeDialog}
+        readOnly={!prescriptionsEditable} busy={pending} onClose={closeDialog}
         onSave={(prescriptions) => act({ action: ProcedureAction.PRESCRIPTION, data: { prescriptions } }, "Receitas atualizadas")} />}
       {dialog?.kind === DialogKind.SPECIAL_REJECT && <RejectDialog title="Indeferir solicitação" subject="" busy={pending} onClose={closeDialog}
         onConfirm={({ reason, note }) => perform(() => onRejectProcess?.(request, { category: reason, note }))} />}

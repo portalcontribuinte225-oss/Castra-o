@@ -14,6 +14,7 @@ import { EMAIL_ACTIVE_USES_CONFIG_KEY } from "../../shared/email-contract.js";
 import { StaffNotificationType } from "../../shared/staff-notifications-contract.js";
 import { registerTestSession, resolveTestSession } from "./fixtures/session-user.js";
 import { assertInsertShape } from "./fixtures/insert-shape.js";
+import { isPermissionRead } from "./fixtures/permission-groups.js";
 
 const MUNICIPALITY_ID = "11111111-1111-4111-8111-111111111111";
 const OTHER_MUNICIPALITY_ID = "22222222-2222-4222-8222-222222222222";
@@ -111,7 +112,7 @@ async function fixture(t, { existing, failHistory = false, failChannelLookup = f
         }
         if (sql.includes("SELECT value FROM config")) {
           // The notification channels read their settings through the pool, after the request was committed.
-          if (source === "pool") {
+          if (source === "pool" && !isPermissionRead({ values })) {
             stats.channelReads += 1;
             if (failChannelLookup) throw new Error("Simulated config lookup failure");
           }
@@ -522,7 +523,7 @@ test("concurrent identical PATCHes serialize snapshots and produce only one noti
   assert.equal(stats.historyAppends, 1);
   assert.equal(row().history.length, 1);
   assert.equal(stats.calls.filter(({ sql }) => sql.includes("FOR UPDATE")).length, 2);
-  const firstNotificationRead = stats.calls.findIndex(({ source, sql }) => source === "pool" && sql.includes("SELECT value FROM config"));
+  const firstNotificationRead = stats.calls.findIndex((call) => call.source === "pool" && call.sql.includes("SELECT value FROM config") && !isPermissionRead(call));
   assert.equal(stats.calls.slice(0, firstNotificationRead).some(({ sql }) => sql === "COMMIT"), true);
 });
 

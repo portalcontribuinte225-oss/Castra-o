@@ -8,6 +8,7 @@ interface ProcessFooterProps {
   tab: ProcessTab;
   busy: boolean;
   readOnly: boolean;
+  canRegisterProcedure?: boolean;
   closed: boolean;
   responsible: string;
   dirty: boolean;
@@ -121,13 +122,13 @@ function ScheduleMenu({ busy, confirmed, canClose, canReschedule, canMarkAbsent,
 }
 
 export function ProcessFooter(props: ProcessFooterProps) {
-  const { tab, readOnly, closed, busy, responsible, onAssign, onSave, dirty, clinicalSaveBlocked, actionsSlot, specialActions,
+  const { tab, readOnly, canRegisterProcedure = !readOnly, closed, busy, responsible, onAssign, onSave, dirty, clinicalSaveBlocked, actionsSlot, specialActions,
     confirmed, canClose, hasOpenProcedures, scheduleBlocked, reservationUnavailable } = props;
   const noteId = useId();
   const proceduresTab = tab === ProcessTab.PROCEDURES;
-  const awaitingConfirmation = !confirmed && !canClose && !closed && hasOpenProcedures;
-  const showSchedule = !readOnly && !closed && specialActions === undefined && (proceduresTab || tab === ProcessTab.ATTACHMENTS);
-  const canReschedule = hasOpenProcedures && !scheduleBlocked && (confirmed || Boolean(reservationUnavailable));
+  const awaitingConfirmation = !readOnly && !confirmed && !canClose && !closed && hasOpenProcedures;
+  const showSchedule = (!readOnly || canRegisterProcedure) && !closed && specialActions === undefined && (proceduresTab || tab === ProcessTab.ATTACHMENTS);
+  const canReschedule = !readOnly && hasOpenProcedures && !scheduleBlocked && (confirmed || Boolean(reservationUnavailable));
   const scheduleNote = showSchedule && !closed && hasOpenProcedures
     ? [scheduleBlocked, awaitingConfirmation ? reservationUnavailable : ""].filter(Boolean).join(" ") : "";
   return (
@@ -138,9 +139,10 @@ export function ProcessFooter(props: ProcessFooterProps) {
       {tab === ProcessTab.TUTOR && <div className="prm-footer-end" ref={actionsSlot} />}
       {(proceduresTab || showSchedule) && (
         <div className="prm-footer-end">
-          {proceduresTab && (specialActions ?? (!readOnly && !closed &&
+          {proceduresTab && (specialActions ?? (canRegisterProcedure && !closed &&
             <Button variant="outline" disabled={busy || clinicalSaveBlocked || !dirty} onClick={onSave}><Save size={15} aria-hidden="true" /> Salvar</Button>))}
-          {showSchedule && <ScheduleMenu {...props} canReschedule={canReschedule} awaitingConfirmation={awaitingConfirmation} noteId={scheduleNote ? noteId : undefined} />}
+          {showSchedule && <ScheduleMenu {...props} canClose={canRegisterProcedure && canClose} canMarkAbsent={canRegisterProcedure && props.canMarkAbsent}
+            canReschedule={canReschedule} awaitingConfirmation={awaitingConfirmation} noteId={scheduleNote ? noteId : undefined} />}
         </div>
       )}
       {scheduleNote && <p className="prm-footer-note prm-muted-note" id={noteId} role="status">{scheduleNote}</p>}

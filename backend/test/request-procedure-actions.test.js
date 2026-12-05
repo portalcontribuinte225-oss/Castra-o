@@ -20,6 +20,7 @@ import { AnimalRecordType, ClinicalRecordPermission } from "../../shared/animal-
 import { DoseUnit, MEDICATION_SETTINGS_CONFIG_KEY } from "../../shared/medication-settings-contract.js";
 import { AttendanceDoseSource } from "../../shared/quick-attendance-contract.js";
 import { REQUESTS_MENU_ITEM } from "../../shared/staff-notifications-contract.js";
+import { WORKSPACE_ACTION_FIELD, WorkspaceAction, WorkspaceMenu } from "../../shared/config-permission-contract.js";
 
 const MUNICIPALITY_ID = "11111111-1111-4111-8111-111111111111";
 const OTHER_MUNICIPALITY_ID = "22222222-2222-4222-8222-222222222222";
@@ -44,7 +45,7 @@ function twoAnimalRequest(overrides = {}) {
   };
 }
 
-async function fixture(t, existing, { requiredDocument = false, requiredDocumentFor, vacancies = 10, quick = false, failClinicalVisit = false } = {}) {
+async function fixture(t, existing, { requiredDocument = false, requiredDocumentFor, vacancies = 10, quick = false, failClinicalVisit = false, groups = [] } = {}) {
   const previous = { query: pool.query, connect: pool.connect, secret: process.env.JWT_SECRET, fetch: globalThis.fetch };
   process.env.JWT_SECRET = "procedure-route-tests-only";
   const sessions = new Map();
@@ -57,16 +58,20 @@ async function fixture(t, existing, { requiredDocument = false, requiredDocument
   const configuration = new Map([["castragestao:request-types", types], ["castragestao:document-types", []]]);
   const clinicalVisits = [];
   let beforeTransaction;
+  const memberships = [...groups];
   if (quick) {
     const group = { id: "clinical", allowedMenuItems: [REQUESTS_MENU_ITEM, ClinicalRecordPermission.READ], allowedConfigItems: [ClinicalRecordPermission.WRITE] };
-    configuration.set("castragestao:teams", { users: [{ id: STAFF.id, permissionGroupId: group.id }] });
-    configuration.set("permission_groups", [group]);
+    if (!memberships.some(({ user }) => user.id === STAFF.id)) memberships.push({ user: STAFF, group });
     configuration.set("castragestao:species", [{ id: "dog", name: "Canino" }]);
     configuration.set(MEDICATION_SETTINGS_CONFIG_KEY, [{ id: MEDICATION_ID, name: "Amostra de teste", version: 2, concentration: "",
       limits: { minimum: "", maximum: "", unit: DoseUnit.MASS }, rules: [{
         id: "rule", speciesIds: ["dog"], breedIds: [], sexes: [], referenceQuantity: "1", referenceWeightKg: "10",
         unit: DoseUnit.MASS, approval: { userId: STAFF.id },
       }] }]);
+  }
+  if (memberships.length) {
+    configuration.set("castragestao:teams", { users: memberships.map(({ user, group }) => ({ id: user.id, permissionGroupId: group.id })) });
+    configuration.set("permission_groups", memberships.map(({ group }) => group));
   }
   async function query(sql, values = []) {
     const session = resolveTestSession(sql, values, sessions);
@@ -165,6 +170,27 @@ const quickInput = (medication = {}) => ({
   data: { visits: [{ animalIndex: 0, weight: "8,5", microchip: "", requestTypeIds: ["castration"],
     medications: [{ medicationId: MEDICATION_ID, quantity: "0,85", unit: DoseUnit.MASS,
       version: 2, source: AttendanceDoseSource.SUGGESTED, ...medication }] }] },
+});
+
+test("procedure routes enforce the requests screen and each grant independently of animal records", async (t) => {
+  const operator = { ...STAFF, role: "analista" };
+  const reader = { ...STAFF, id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", role: "analista" };
+  const groups = [
+    { user: operator, group: { id: "procedures", allowedMenuItems: [WorkspaceMenu.REQUESTS],
+      [WORKSPACE_ACTION_FIELD]: [WorkspaceAction.REGISTER_PROCEDURES, WorkspaceAction.QUICK_ATTENDANCE] } },
+    { user: reader, group: { id: "blocked", allowedMenuItems: [],
+      [WORKSPACE_ACTION_FIELD]: [WorkspaceAction.ISSUE_PRESCRIPTIONS, WorkspaceAction.REGISTER_PROCEDURES, WorkspaceAction.QUICK_ATTENDANCE] } },
+  ];
+  const { call, clinicalVisits } = await fixture(t, quickRequest(), { quick: true, groups });
+  const open = { method: "GET", path: "/requests/quick-attendance/options" };
+  const rx = { action: ProcedureAction.PRESCRIPTION, data: { prescriptions: [{ animalIndex: 0, text: "Orientações registradas." }] } };
+  assert.equal((await call({}, { ...open, user: operator })).status, 200);
+  assert.equal((await call({}, { ...open, user: reader })).status, 403);
+  assert.equal((await call(quickInput(), { user: reader })).status, 403);
+  assert.equal((await call(rx, { user: operator })).status, 403);
+  assert.equal((await call(rx, { user: reader })).status, 403);
+  assert.equal((await call(quickInput(), { user: operator })).status, 200);
+  assert.equal(clinicalVisits.length, 1);
 });
 
 test("quick attendance validates permissions, dose revisions and persists a visit with the procedure", async (t) => {
