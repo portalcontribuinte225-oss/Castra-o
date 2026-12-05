@@ -26,9 +26,7 @@ const dialogStyle = [
   "tw:max-h-[calc(100dvh-24px)] tw:min-[721px]:max-h-[calc(100dvh-48px)] tw:shadow-[0_28px_80px_rgba(15,23,42,0.22)]",
 ].join(" ");
 const passwordToggleStyle = [
-  "tw:absolute tw:end-1.5 tw:top-1/2 tw:grid tw:size-[34px] tw:-translate-y-1/2 tw:place-items-center tw:rounded-[var(--radius)]",
-  "tw:border-0 tw:bg-transparent tw:p-0 tw:text-ui-muted tw:enabled:hover:bg-ui-accent-soft tw:enabled:hover:text-ui-accent-strong",
-  "tw:focus-visible:outline-2 tw:focus-visible:outline-offset-1 tw:focus-visible:outline-ui-accent",
+  "tw:absolute tw:end-1 tw:top-1/2 tw:-translate-y-1/2",
 ].join(" ");
 const focusableControls = "button:not(:disabled), input:not(:disabled)";
 
@@ -158,7 +156,7 @@ export function AuthEntry({ municipalityId, audience, allowFirstAccess = false, 
                   onChange={(event) => login.setPassword(event.target.value)}
                   disabled={login.loading}
                 />
-                <button
+                <Button variant="icon"
                   type="button"
                   className={passwordToggleStyle}
                   onClick={() => setShowPassword((current) => !current)}
@@ -166,7 +164,7 @@ export function AuthEntry({ municipalityId, audience, allowFirstAccess = false, 
                   disabled={login.loading}
                 >
                   <Eye size={18} aria-hidden="true" />
-                </button>
+                </Button>
               </div>
             </div>
             {notice && <p className="form-success-msg" role="status">{notice}</p>}

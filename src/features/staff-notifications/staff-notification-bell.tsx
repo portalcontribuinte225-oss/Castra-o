@@ -84,8 +84,8 @@ export function StaffNotificationBell({ municipalityId, onOpenRequest }: { munic
     <>
       <Button
         ref={trigger}
-        variant="outline"
-        className="tw:relative tw:w-10 tw:shrink-0 tw:px-0"
+        variant="icon"
+        className="tw:relative"
         aria-label={unreadCount ? `Notificações, ${unreadLabel(unreadCount)}` : "Notificações"}
         aria-expanded={notifications.open}
         aria-haspopup="dialog"

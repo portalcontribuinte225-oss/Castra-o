@@ -9,7 +9,7 @@ import { useModalFocus } from "../../components/modal-focus";
 import { ConfigField, configFieldStyle, configTextareaStyle } from "../../components/ui";
 import type { AnyRecord } from "../../types";
 import { compressAdoptionPhoto } from "../adoption-share/compress-adoption-photo";
-import { AdoptionChoiceGroup, adoptionIconButtonStyle } from "./adoption-controls";
+import { AdoptionChoiceGroup } from "./adoption-controls";
 import { adoptionAnimalKey, getAnimalPhotos } from "./adoption-model";
 import { MAX_ADOPTION_PHOTOS } from "./adoption-photo-carousel";
 
@@ -206,7 +206,7 @@ export function AdoptionAnimalEditor({
                       <img src={photo} alt="" />
                       <span>{animalForm.mainPhotoIndex === index ? "Principal" : "Usar principal"}</span>
                     </Card>
-                    <Button variant="danger" className={`${adoptionIconButtonStyle} tw:absolute tw:right-1 tw:top-1`} onClick={() => removeAnimalPhoto(index)} aria-label={`Excluir foto ${index + 1}`}>
+                    <Button variant="iconDanger" className="tw:absolute tw:right-1 tw:top-1" onClick={() => removeAnimalPhoto(index)} aria-label={`Excluir foto ${index + 1}`}>
                       <X size={14} aria-hidden="true" />
                     </Button>
                   </div>

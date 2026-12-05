@@ -265,6 +265,9 @@ it("shows a draft decision and justification for the pending version and one sav
   expect(html).toMatch(/class="process-attachments-list prm-complementary">\s*<article[^>]*>[\s\S]*?<strong>vistoria\.pdf<\/strong>/);
   expect(html).toContain("Documentos complementares");
   expect(html).toContain("multiple");
+  const fileActions = html.match(/<button\b[^>]*aria-label="(?:Visualizar|Baixar) [^"]+"[^>]*>/g) || [];
+  expect(fileActions).toHaveLength(rows.filter((row) => row.available).length * 2);
+  expect(fileActions.every((action) => action.includes('data-ui-icon-button=""'))).toBe(true);
 });
 
 it("keeps the removed procedure out of the active list and shows health for the selected animal", () => {

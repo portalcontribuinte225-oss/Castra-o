@@ -110,8 +110,8 @@ export function AgendaView({
           <select className="ag-select" aria-label="Ano" value={year} onChange={(event) => setDate(new Date(Number(event.target.value), date.getMonth(), 1))}>
             {yearOptions.map((value) => <option key={value} value={value}>{value}</option>)}
           </select>
-          <Button variant="outline" className="tw:size-10 tw:shrink-0 tw:px-0" onClick={() => moveDate(-1)} aria-label="Anterior"><ChevronLeft size={13} aria-hidden="true" /></Button>
-          <Button variant="outline" className="tw:size-10 tw:shrink-0 tw:px-0" onClick={() => moveDate(1)} aria-label="Próximo"><ChevronRight size={13} aria-hidden="true" /></Button>
+          <Button variant="icon" onClick={() => moveDate(-1)} aria-label="Anterior"><ChevronLeft size={13} aria-hidden="true" /></Button>
+          <Button variant="icon" onClick={() => moveDate(1)} aria-label="Próximo"><ChevronRight size={13} aria-hidden="true" /></Button>
         </div>
         <div className="ag-header-fill" />
         <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-2 tw:max-[900px]:w-full tw:max-[900px]:justify-center" role="group" aria-label="Visualização da agenda">

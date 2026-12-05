@@ -2,6 +2,8 @@
 
 O menu segue a ordem de preparação do município. Em **Equipe e acessos**, cadastre os setores e grupos de permissão antes de vincular os usuários. Em **Solicitações**, cadastre os tipos de documentos antes de definir os documentos exigidos por tipo de solicitação.
 
+O administrador padrão recebe todas as permissões municipais. O Master continua responsável pela edição dos contratos de mensagens. Para revisar os municípios existentes, `node backend/scripts/complete-municipal-admin-permissions.js` informa quais contas padrão precisam de ajuste. A execução com `--apply` exige autorização para o banco de destino. A atualização mantém o grupo original dos outros membros quando o administrador padrão compartilhava esse grupo.
+
 | Permissão | Telas que ela libera |
 | --- | --- |
 | Bairros | Município → Bairros |

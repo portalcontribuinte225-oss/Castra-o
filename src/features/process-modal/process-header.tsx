@@ -29,7 +29,7 @@ export function ProcessHeader({ protocol, title, subtitle, appointment, tabs, ac
           <div className="prm-animal-summary"><span>{subtitle}</span>{appointment}</div>
         </div>
         <div className="prm-header-actions">
-          <Button variant="outline" className="prm-icon-button" title="Baixar relatório" aria-label={reportLoading ? "Preparando relatório" : "Baixar relatório"}
+          <Button variant="icon" title="Baixar relatório" aria-label={reportLoading ? "Preparando relatório" : "Baixar relatório"}
             disabled={busy || reportLoading} onClick={onReport}><Download size={16} aria-hidden="true" /></Button>
           <CloseButton disabled={busy} onClick={onClose} />
         </div>

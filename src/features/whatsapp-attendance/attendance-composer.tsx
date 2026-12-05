@@ -96,17 +96,17 @@ export function AttendanceComposer({ details, draft, onDraft, onSend, onResume }
         <span className="tw:inline-flex tw:items-center tw:gap-2 tw:justify-self-start tw:rounded-full tw:bg-card-page tw:px-3 tw:py-1 tw:text-sm">
           <Paperclip size={14} aria-hidden="true" />
           <span className="tw:max-w-[16rem] tw:truncate">{attachment.filename}</span>
-          <button type="button" className="attendance-icon-button" aria-label="Tirar o arquivo" title="Tirar o arquivo" onClick={() => setAttachment(null)}>
+          <Button variant="iconDanger" type="button" aria-label="Tirar o arquivo" title="Tirar o arquivo" onClick={() => setAttachment(null)}>
             <X size={14} aria-hidden="true" />
-          </button>
+          </Button>
         </span>
       )}
       <div className="attendance-compose-row">
         <input ref={fileInput} type="file" className="tw:sr-only" tabIndex={-1} accept={ACCEPTED_TYPES.join(",")}
           onChange={(event) => { void chooseFile(event.target.files?.[0]); event.target.value = ""; }} />
-        <button type="button" className="attendance-icon-button" aria-label="Anexar arquivo" title="Anexar imagem ou PDF" disabled={sending} onClick={() => fileInput.current?.click()}>
+        <Button variant="icon" type="button" aria-label="Anexar arquivo" title="Anexar imagem ou PDF" disabled={sending} onClick={() => fileInput.current?.click()}>
           <Paperclip size={18} aria-hidden="true" />
-        </button>
+        </Button>
         <textarea
           className={`${configTextareaStyle} attendance-compose-input`}
           rows={1}
@@ -121,7 +121,7 @@ export function AttendanceComposer({ details, draft, onDraft, onSend, onResume }
             void send();
           }}
         />
-        <Button className="attendance-send-button" aria-label="Enviar" title="Enviar" disabled={sending || (!draft.trim() && !attachment)} onClick={() => void send()}>
+        <Button variant="icon" className="attendance-send-button" aria-label="Enviar" title="Enviar" disabled={sending || (!draft.trim() && !attachment)} onClick={() => void send()}>
           <Send size={16} aria-hidden="true" />
         </Button>
       </div>

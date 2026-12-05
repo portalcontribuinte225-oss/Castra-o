@@ -57,7 +57,7 @@ export function WhatsappTemplateLinkModal({ row, samples, onSave, onClose }: Pro
   return (
     <ConfigDialogBackdrop>
       <div className="config-modal" role="dialog" aria-modal="true" aria-label={`Configurar ${row.name}`}>
-        <ModalHeader appearance="config" title="Configurar template" subtitle={`${row.name} · ${row.language} · ${templateStatusLabel(row.status)}`} onClose={onClose} />
+        <ModalHeader title="Configurar template" subtitle={`${row.name} · ${row.language} · ${templateStatusLabel(row.status)}`} onClose={onClose} />
         <div className="whatsapp-link-section">
           <span className="whatsapp-section-label">Texto na Meta</span>
           {row.bodyText ? (

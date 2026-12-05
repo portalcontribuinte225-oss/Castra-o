@@ -130,7 +130,6 @@ const sidebarItemClassName = [
   "tw:w-full tw:justify-start tw:gap-2 tw:border-transparent tw:bg-transparent tw:text-left tw:font-medium tw:text-ui-text tw:hover:bg-card-page",
   "tw:data-[selected=true]:border-ui-accent tw:data-[selected=true]:bg-ui-accent-soft tw:data-[selected=true]:font-semibold tw:data-[selected=true]:text-ui-accent-strong",
 ].join(" ");
-const settingsNavButtonClassName = `${sidebarItemClassName} settings-nav-button tw:aria-expanded:bg-card-page`;
 // The WhatsApp service desk has its own entry above the account card, outside the main menu.
 const ATTENDANCE_DESK_VIEW = "whatsapp";
 
@@ -698,13 +697,13 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
         aria-label={mobileDialogOpen ? "Menu principal" : undefined}
       >
         <div className="brand">
-          <SidebarMunicipalityBrand municipality={sidebarMunicipality} defaultLabel={isGlobalRole(currentUser.role) ? "Plataforma" : "Sistema municipal"} />
+          <SidebarMunicipalityBrand municipality={sidebarMunicipality} defaultLabel={isGlobalRole(currentUser.role) ? "Plataforma" : "Município"} />
           {usesMobileMenu ? (
             <CloseButton aria-label="Fechar menu" onClick={() => setMobileOpen(false)} />
           ) : (
             <Button
-              variant="outline"
-              className="sidebar-toggle-btn tw:w-10 tw:shrink-0 tw:px-0"
+              variant="icon"
+              className="sidebar-toggle-btn"
               onClick={() => {
                 const collapsed = !sidebarIsCollapsed;
                 if (collapsed) setConfigMenuOpen(false);
@@ -754,11 +753,10 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
                       const showing = selectedSettingsSection?.id === subitem.id;
                       const expanded = (expandedConfigItem ?? selectedSettingsSection?.id) === subitem.id;
                       return (
-                        <React.Fragment key={subitem.id}>
+                        <div key={subitem.id} className="config-nav-section">
                           <Button
                             variant="custom"
-                            className={settingsNavButtonClassName}
-                            data-selected={subitem.direct && showing}
+                            className="settings-nav-button"
                             aria-current={subitem.direct && showing ? "page" : undefined}
                             aria-expanded={!subitem.direct ? expanded : undefined}
                             aria-controls={!subitem.direct && expanded ? `settings-tabs-${subitem.id}` : undefined}
@@ -782,8 +780,7 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
                                 <Button
                                   key={tab.id}
                                   variant="custom"
-                                  className={settingsNavButtonClassName}
-                                  data-selected={showing && selectedSettingsScreen?.id === tab.id}
+                                  className="settings-nav-button"
                                   aria-current={showing && selectedSettingsScreen?.id === tab.id ? "page" : undefined}
                                   onClick={() => navigateConfig(subitem.id, tab.id)}
                                 >
@@ -792,7 +789,7 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
                               ))}
                             </div>
                           )}
-                        </React.Fragment>
+                        </div>
                       );
                     })}
                   </div>
@@ -854,7 +851,7 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
 
       <main>
         <header className="topbar">
-          <Button variant="outline" className="mobile-menu tw:w-10 tw:px-0" onClick={openMobileMenu} aria-label="Abrir menu" aria-controls="workspace-sidebar" aria-expanded={mobileDialogOpen}>
+          <Button variant="icon" className="mobile-menu" onClick={openMobileMenu} aria-label="Abrir menu" aria-controls="workspace-sidebar" aria-expanded={mobileDialogOpen}>
             <Menu size={20} />
           </Button>
           <div className="main-reader">
@@ -2525,7 +2522,6 @@ function ConfigView({
           <Card as="form" className="workflow-modal config-sector-modal" role="dialog" aria-modal="true" aria-busy={sectorSaving}
             aria-label={editingSectorId ? "Editar setor" : "Criar setor"} onSubmit={saveSector}>
             <ModalHeader
-              appearance="config"
               title={editingSectorId ? "Editar setor" : "Criar setor"}
               onClose={() => { if (!sectorSaving) closeSectorModal(); }}
               actions={<ConfigActiveToggle checked={newSectorActive} disabled={sectorSaving} onChange={setNewSectorActive} />}
@@ -2630,7 +2626,6 @@ function ConfigView({
         <ConfigDialogBackdrop>
           <Card as="form" className="workflow-modal config-permission-modal" role="dialog" aria-modal="true" aria-busy={permissionSaving} aria-label={editingPermissionGroupId ? "Editar grupo de permissão" : "Criar grupo de permissão"} onSubmit={savePermissionGroup}>
             <ModalHeader
-              appearance="config"
               title={newPermissionGroup.name || (editingPermissionGroupId ? "Grupo de permissão" : "Novo grupo")}
               onClose={() => { if (!permissionSaving) { setPermissionModal(false); setEditingPermissionGroupId(null); } }}
               actions={
@@ -2661,7 +2656,6 @@ function ConfigView({
         <ConfigDialogBackdrop>
           <Card as="form" className="workflow-modal config-user-modal" role="dialog" aria-modal="true" aria-busy={savingTeamUser} aria-label={editingTeamUserId ? "Editar usuário" : "Criar usuário"} onSubmit={async (e) => { e.preventDefault(); if (await createTeamUser()) setUserModal(false); }}>
             <ModalHeader
-              appearance="config"
               title={editingTeamUserId ? "Editar usuário" : "Criar usuário"}
               onClose={() => { if (!savingTeamUser) { setUserModal(false); setEditingTeamUserId(null); setUserSaveError(""); } }}
               actions={
@@ -2800,7 +2794,6 @@ function ConfigView({
             }}
           >
             <ModalHeader
-              appearance="config"
               title={editingMunicipalityId ? "Editar município" : "Cadastrar município"}
               onClose={() => {
                 setConfigModal(null);
@@ -2870,7 +2863,6 @@ function ConfigView({
             aria-label={editingRequestTypeId ? "Editar tipo de solicitação" : "Criar tipo de solicitação"}
           >
             <ModalHeader
-              appearance="config"
               title={editingRequestTypeId ? "Editar tipo de solicitação" : "Criar tipo de solicitação"}
               onClose={() => { if (!requestTypeSaving) closeRequestTypeEditor(); }}
             />
@@ -2930,7 +2922,6 @@ function ConfigView({
         <ConfigDialogBackdrop>
           <form className="config-modal compact config-environment-modal" role="dialog" aria-modal="true" aria-label={editingSpeciesId ? "Editar espécie" : "Criar espécie"} onSubmit={(event) => { event.preventDefault(); createSpecies(newSpecies); setNewSpecies({ name: "", active: true }); setEditingSpeciesId(null); setConfigModal(null); }}>
             <ModalHeader
-              appearance="config"
               title={editingSpeciesId ? "Editar espécie" : "Criar espécie"}
               onClose={() => { setConfigModal(null); setEditingSpeciesId(null); setNewSpecies({ name: "", active: true }); }}
             />
@@ -2952,7 +2943,6 @@ function ConfigView({
         <ConfigDialogBackdrop>
           <form className="config-modal compact config-environment-modal" role="dialog" aria-modal="true" aria-label={editingSizeId ? "Editar porte" : "Criar porte"} onSubmit={(event) => { event.preventDefault(); saveSize(newSize); setNewSize({ name: "", weightStart: "", weightEnd: "", weightUnit: "kg", active: true }); setEditingSizeId(null); setConfigModal(null); }}>
             <ModalHeader
-              appearance="config"
               title={editingSizeId ? "Editar porte" : "Criar porte"}
               onClose={() => { setConfigModal(null); setEditingSizeId(null); setNewSize({ name: "", weightStart: "", weightEnd: "", weightUnit: "kg", active: true }); }}
             />
@@ -3000,7 +2990,6 @@ function ConfigView({
             }}
           >
             <ModalHeader
-              appearance="config"
               title={editingDocumentId ? "Editar documento" : "Criar documento"}
               onClose={() => { setConfigModal(null); setEditingDocumentId(null); setNewDocument(emptyDocumentForm); setNewRequiredCriterion(""); setNewRejectionCriterion(""); }}
             />

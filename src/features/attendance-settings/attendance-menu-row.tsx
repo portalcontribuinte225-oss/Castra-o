@@ -8,7 +8,6 @@ import type { MenuDraft } from "./use-attendance-menu-settings";
 
 const TRIAGE_VALUE = "";
 const rowClassName = "config-list-row tw:flex tw:min-h-[72px] tw:w-full tw:overflow-hidden tw:p-0";
-const iconButtonClassName = "tw:min-h-9 tw:size-9 tw:px-0";
 
 // Where the option sends the person, as the row describes it.
 function destinationText(option: AttendanceMenuOption, sectors: AttendanceSettingsSector[]) {
@@ -63,19 +62,19 @@ export function MenuOptionRow({ option, number, sectors, locked, canMoveUp, canM
       <span className="tw:flex tw:shrink-0 tw:items-center tw:gap-1 tw:pr-3">
         {!fixed && (
           <>
-            <Button variant="outline" className={iconButtonClassName} aria-label={`Subir ${option.name}`} title="Subir" disabled={locked || !canMoveUp} onClick={() => onMove(-1)}>
+            <Button variant="icon" aria-label={`Subir ${option.name}`} title="Subir" disabled={locked || !canMoveUp} onClick={() => onMove(-1)}>
               <ArrowUp size={16} aria-hidden="true" />
             </Button>
-            <Button variant="outline" className={iconButtonClassName} aria-label={`Descer ${option.name}`} title="Descer" disabled={locked || !canMoveDown} onClick={() => onMove(1)}>
+            <Button variant="icon" aria-label={`Descer ${option.name}`} title="Descer" disabled={locked || !canMoveDown} onClick={() => onMove(1)}>
               <ArrowDown size={16} aria-hidden="true" />
             </Button>
           </>
         )}
-        <Button variant="outline" className={iconButtonClassName} aria-label={`Editar ${option.name}`} title="Editar" disabled={locked} onClick={onEdit}>
+        <Button variant="icon" aria-label={`Editar ${option.name}`} title="Editar" disabled={locked} onClick={onEdit}>
           <Pencil size={16} aria-hidden="true" />
         </Button>
         {!fixed && (
-          <Button variant="outline" className={iconButtonClassName} aria-label={`Apagar ${option.name}`} title="Apagar" disabled={locked} onClick={onRemove}>
+          <Button variant="iconDanger" aria-label={`Apagar ${option.name}`} title="Apagar" disabled={locked} onClick={onRemove}>
             <Trash2 size={16} aria-hidden="true" />
           </Button>
         )}

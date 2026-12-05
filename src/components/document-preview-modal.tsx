@@ -43,7 +43,7 @@ export function DocumentPreviewModal({ document, onClose, external = false, retu
             </div>
             <CloseButton onClick={onClose} />
           </header>
-        ) : <ModalHeader appearance="config" title={title} subtitle={document.fileName !== title ? document.fileName : undefined} onClose={onClose} />}
+        ) : <ModalHeader title={title} subtitle={document.fileName !== title ? document.fileName : undefined} onClose={onClose} />}
         <div className="document-preview-frame">
           {isImage && <img src={dataUrl} alt={document.documentName || document.fileName} />}
           {isPdf && (

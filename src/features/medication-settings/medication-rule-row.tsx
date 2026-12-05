@@ -47,7 +47,7 @@ export function MedicationRuleRow({
             Aprovar
           </label>
         )}
-        <Button type="button" variant="custom" className="medication-rule-remove"
+        <Button type="button" variant="iconDanger"
           aria-label={`Remover regra ${number}`} onClick={onRemove}><X size={16} aria-hidden="true" /></Button>
       </div>
       <div className="tw:max-w-56">

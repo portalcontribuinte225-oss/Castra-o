@@ -53,7 +53,7 @@ export function WhatsappTemplatesTable({ list, syncing, busy, readOnly, canSync,
                       ><span className="whatsapp-switch-knob" /></button>
                       {locked && <span role="img" aria-label={locked} title={locked}><Lock size={14} aria-hidden="true" /></span>}
                       {master && row.configurable && (
-                        <Button variant="outline" className="tw:w-10 tw:px-0" title="Configurar" aria-label={`Configurar ${row.name}`} onClick={() => onConfigure(row)}>
+                        <Button variant="icon" title="Configurar" aria-label={`Configurar ${row.name}`} onClick={() => onConfigure(row)}>
                           <Settings size={15} aria-hidden="true" />
                         </Button>
                       )}

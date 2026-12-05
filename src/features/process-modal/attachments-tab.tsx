@@ -52,7 +52,6 @@ export function AttachmentsTab({ rows, reviewRequired, canReview, hasAssignedUse
     const state = !reviewRequired && row.state === AttachmentState.PENDING ? AttachmentState.INFO : row.state;
     const stateClass = attachmentStateClasses[state];
     const rowStateClass = STYLED_ROW_STATES.has(state) ? ` process-attachment-row--${stateClass}` : "";
-    const fileButtonClass = row.kind === AttachmentKind.REQUEST_DOCUMENT ? "prm-icon-button" : undefined;
     const pendingReview = reviewable.includes(row);
     const draft = decisions[row.id];
     return (
@@ -74,9 +73,9 @@ export function AttachmentsTab({ rows, reviewRequired, canReview, hasAssignedUse
         </div>
         <div className="process-attachment-actions">
           {row.available && <div className="process-attachment-file-actions" aria-label={`Arquivo de ${row.title}`}>
-            <Button variant="outline" className={fileButtonClass} aria-label={`Visualizar ${row.fileName || row.title}`} title="Visualizar" disabled={busy}
+            <Button variant="icon" aria-label={`Visualizar ${row.fileName || row.title}`} title="Visualizar" disabled={busy}
               onClick={(event) => onPreview(row, event.currentTarget)}><Eye size={16} aria-hidden="true" /></Button>
-            <Button variant="outline" className={fileButtonClass} aria-label={`Baixar ${row.fileName || row.title}`} title="Baixar" disabled={busy}
+            <Button variant="icon" aria-label={`Baixar ${row.fileName || row.title}`} title="Baixar" disabled={busy}
               onClick={() => onDownload(row)}><Download size={16} aria-hidden="true" /></Button>
           </div>}
           {pendingReview && <div className="prm-review-columns">

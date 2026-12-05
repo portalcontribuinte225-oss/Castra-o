@@ -3,6 +3,7 @@ import { Download, FileText } from "lucide-react";
 import { api } from "../../api";
 import { messageTypeLabel } from "./attendance-format";
 import type { AttendanceMessage } from "./attendance-types";
+import { Button } from "../../components/button";
 
 // A file of a message, fetched through the system (never straight from Meta) only when it is shown or asked for.
 export function AttendanceMedia({ municipalityId, message }: { municipalityId: string; message: AttendanceMessage }) {
@@ -44,9 +45,9 @@ export function AttendanceMedia({ municipalityId, message }: { municipalityId: s
       <FileText size={16} aria-hidden="true" />
       <span className="tw:min-w-0 tw:truncate">{message.filename || messageTypeLabel(message.type)}</span>
       {failed ? <small className="form-hint">Arquivo indisponível</small> : (
-        <button type="button" className="attendance-icon-button" aria-label={`Baixar ${message.filename || messageTypeLabel(message.type)}`} title="Baixar" onClick={() => void download()}>
+        <Button variant="icon" type="button" aria-label={`Baixar ${message.filename || messageTypeLabel(message.type)}`} title="Baixar" onClick={() => void download()}>
           <Download size={15} aria-hidden="true" />
-        </button>
+        </Button>
       )}
     </span>
   );

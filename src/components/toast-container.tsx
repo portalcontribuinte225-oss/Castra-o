@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { CircleCheck, TriangleAlert, X } from "lucide-react";
+import { Button } from "./button";
 
 const statusIcons = { success: CircleCheck, warning: TriangleAlert };
 
@@ -30,10 +31,10 @@ function ToastCard({ toast, onDismiss }: { toast: Toast; onDismiss: (id: number)
         <strong>{title}</strong>
         {detail && <p>{detail}</p>}
       </div>
-      <button className="toast-close" type="button" aria-label={`Fechar aviso: ${title}`}
+      <Button variant="iconDanger" type="button" aria-label={`Fechar aviso: ${title}`}
         onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} onClick={() => onDismiss(id)}>
         <X size={17} aria-hidden="true" />
-      </button>
+      </Button>
     </div>
   );
 }

@@ -274,7 +274,7 @@ button:disabled {
 .sidebar-subnav {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
   padding: 4px 5px 6px 4px;
   flex: 1 1 auto;
   min-width: 0;
@@ -284,12 +284,35 @@ button:disabled {
   overscroll-behavior-y: contain;
 }
 
+.config-nav-section {
+  flex-shrink: 0;
+  background: var(--ink-50);
+}
+
 .settings-nav-button {
+  width: 100%;
   min-width: 0;
   min-height: 34px;
-  flex-shrink: 0;
+  justify-content: flex-start;
   padding: 6px 8px;
-  border-radius: 8px;
+  border: 0;
+  border-inline-start: 3px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--type-color-secondary);
+  text-align: start;
+  font-weight: 500;
+}
+
+.settings-nav-button:hover {
+  background: var(--ui-page);
+}
+
+.settings-nav-button[aria-current="page"] {
+  border-inline-start-color: var(--ui-action);
+  background: var(--accent-green-soft);
+  color: var(--ui-action-hover);
+  font-weight: 600;
 }
 
 .config-nav-children {
@@ -681,8 +704,13 @@ button:disabled {
 }
 
 .workspace-permission-list {
+  gap: 6px;
+}
+
+.workspace-permission-list > .workspace-permission-node {
   border: 1px solid var(--ui-border);
   border-radius: var(--ui-radius-md);
+  background: var(--ink-50);
 }
 
 .workspace-permission-children {
@@ -690,7 +718,7 @@ button:disabled {
   border-inline-start: 1px solid var(--ui-border);
 }
 
-.workspace-permission-node + .workspace-permission-node {
+.workspace-permission-children > .workspace-permission-node + .workspace-permission-node {
   border-top: 1px solid var(--ui-border);
 }
 
@@ -720,20 +748,7 @@ button:disabled {
   accent-color: var(--ui-accent, #087858);
 }
 
-.workspace-permission-row button {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  flex: 0 0 auto;
-  padding: 0;
-  border: 0;
-  border-radius: var(--ui-radius-md);
-  background: transparent;
-  color: var(--type-color-secondary);
-}
-
-.workspace-permission-row :is(button, input):focus-visible {
+.workspace-permission-row input:focus-visible {
   outline: 2px solid var(--ui-accent, #087858);
   outline-offset: 2px;
 }
@@ -1687,20 +1702,6 @@ button:disabled {
   border-radius: var(--radius) var(--radius) 0 0;
 }
 
-
-.modal-header-close {
-  display: inline-grid;
-  place-items: center;
-  cursor: pointer;
-  flex: 0 0 auto;
-  transition: background 120ms, border-color 120ms, color 120ms, box-shadow 120ms;
-  margin-left: auto;
-}
-
-
-.modal-header-close:hover {
-  box-shadow: 0 4px 12px rgba(190, 18, 60, 0.14);
-}
 
 
 .public-schedule-picker {
@@ -5028,22 +5029,6 @@ body * {
   font-size: 0.8125rem;
 }
 
-.toast-close {
-  width: 28px;
-  height: 28px;
-  border: 0;
-  border-radius: 6px;
-  background: #fff;
-  color: #475569;
-  cursor: pointer;
-  padding: 0;
-  display: inline-grid;
-  place-items: center;
-}
-
-.toast-close:hover { background: #f1f5f9; }
-.toast-close:focus-visible { outline: 2px solid #187b55; outline-offset: 2px; }
-
 
 .internal-request-modal .single-request-form .animal-form .two-column-fields {
   padding: 9px 14px;
@@ -5068,7 +5053,7 @@ body * {
   z-index: 80;
   width: min(360px, calc(100vw - 24px));
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 10px;
   padding: 12px 14px;
@@ -5084,7 +5069,6 @@ body * {
   display: grid;
   gap: 3px;
   min-width: 0;
-  padding-right: 12px;
 }
 
 
@@ -5110,23 +5094,9 @@ body * {
 
 
 .pwa-dismiss-button {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  width: 28px;
-  height: 28px;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--muted);
-  display: grid;
-  place-items: center;
-}
-
-
-.pwa-dismiss-button:hover {
-  background: #f1f5f9;
-  color: var(--ink);
+  grid-column: 3;
+  grid-row: 1;
+  align-self: start;
 }
 
 
@@ -5224,13 +5194,18 @@ body * {
     right: 12px;
     left: 12px;
     width: auto;
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr) auto;
     padding-top: 16px;
   }
 
 
   .pwa-install-action {
+    grid-column: 1 / -1;
     width: 100%;
+  }
+
+  .pwa-dismiss-button {
+    grid-column: 2;
   }
 
 }
@@ -5882,23 +5857,6 @@ form textarea:where(:not([data-ui-input])):focus,
 }
 
 
-.modal-header-close {
-  width: 34px;
-  height: 34px;
-  border: 1px solid #fecdd3;
-  border-radius: 12px;
-  background: #fff1f2;
-  color: #be123c;
-  box-shadow: none;
-}
-
-
-.modal-header-close:hover {
-  border-color: #fda4af;
-  background: #ffe4e6;
-  color: #9f1239;
-}
-
 
 .config-modal > .panel-header {
   min-height: 0;
@@ -6072,21 +6030,6 @@ form textarea:where(:not([data-ui-input])):focus,
   border-top: 1px solid var(--ui-border);
 }
 
-.medication-rule-remove[data-ui-button] {
-  min-height: 32px;
-  width: 32px;
-  padding: 0;
-  border-color: transparent;
-  border-radius: 8px;
-  color: var(--ui-muted);
-  background: transparent;
-}
-
-.medication-rule-remove:enabled:hover {
-  color: var(--status-danger-ink);
-  background: var(--status-danger-bg);
-}
-
 .medication-rule-fields {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -6137,13 +6080,8 @@ form textarea:where(:not([data-ui-input])):focus,
 }
 
 @media (pointer: coarse) {
-  .medication-rule-remove[data-ui-button],
   .medication-form :is([data-ui-input], select, .multi-select-trigger) {
     min-height: 44px;
-  }
-
-  .medication-rule-remove[data-ui-button] {
-    width: 44px;
   }
 }
 
@@ -6679,15 +6617,6 @@ main {
   flex-shrink: 0;
 }
 
-.prm-icon-button {
-  width: 37px;
-  height: 37px;
-  padding: 0;
-  border-radius: 10px;
-}
-
-.prm-header-actions [data-ui-close-button] { width: 37px; height: 37px; }
-
 .prm-modal .status-badge {
   display: inline-flex;
   align-items: center;
@@ -6949,17 +6878,7 @@ main {
 
 .prm-clinical-all label { color: #52647a; font-size: 11px; cursor: pointer; }
 
-.prm-recipe-button {
-  width: 25px;
-  height: 25px;
-  border-radius: 8px;
-  color: #64748b;
-}
-
-.prm-recipe-button:enabled:hover,
 .prm-recipe-button[data-issued="true"] {
-  border-color: #b8dfcc;
-  background: var(--prm-mint);
   color: var(--prm-green);
 }
 
@@ -7034,7 +6953,7 @@ main {
 
 .prm-clinical-procedure {
   display: grid;
-  grid-template-columns: 17px minmax(0, 1fr) auto 25px;
+  grid-template-columns: 17px minmax(0, 1fr) auto 40px;
   align-items: center;
   gap: 7px;
   min-height: 29px;
@@ -7062,21 +6981,6 @@ main {
 .prm-clinical-procedure > span { color: var(--prm-muted); font-size: 11px; text-align: right; }
 .prm-clinical-procedure > span[data-status="REALIZADO"] { color: var(--prm-green); }
 .prm-clinical-procedure > span:is([data-status="NAO_COMPARECEU"], [data-status="INDEFERIDO"], [data-status="CANCELADO"]) { color: var(--prm-red); }
-
-.prm-remove-procedure {
-  display: grid;
-  place-items: center;
-  width: 25px;
-  height: 25px;
-  padding: 4px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: #8995a3;
-}
-
-.prm-remove-procedure:enabled:hover { background: #fff3f5; color: var(--prm-red); }
-.prm-remove-procedure:disabled { opacity: .24; }
 
 .prm-animal-detail-heading {
   display: flex;
@@ -7673,7 +7577,6 @@ form textarea:where(:not([data-ui-input])):focus,
 }
 
 .prm-dialog-head h3 { margin: 0; font-size: 18px; font-weight: 700; }
-.prm-dialog-head [data-ui-close-button] { width: 29px; height: 29px; }
 .tutor-profile-dialog {
   width: min(720px, 100%);
   max-height: calc(100dvh - 48px);
@@ -7721,7 +7624,6 @@ form textarea:where(:not([data-ui-input])):focus,
 .prm-calendar-meta b { color: var(--prm-ink); }
 .prm-calendar-meta > strong { color: var(--prm-green); font-weight: 600; }
 .prm-calendar-toolbar { margin-bottom: 12px; font-size: 14px; }
-.prm-calendar-toolbar .prm-icon-button { width: 24px; height: 38px; }
 
 .prm-calendar-panel {
   padding: 14px;
@@ -11168,8 +11070,7 @@ main:has(> .attendance-desk) {
   cursor: pointer;
 }
 
-.attendance-card-open:focus-visible,
-.attendance-icon-button:focus-visible {
+.attendance-card-open:focus-visible {
   outline: 2px solid var(--ui-action);
   outline-offset: 1px;
 }
@@ -11217,7 +11118,6 @@ main:has(> .attendance-desk) {
 }
 
 .attendance-card-actions { display: flex; }
-.attendance-card-actions .attendance-icon-button { width: 28px; height: 30px; }
 .attendance-card-footer .attendance-status { font-size: var(--type-size-detail); line-height: 1.25; }
 
 .attendance-status {
@@ -11240,22 +11140,6 @@ main:has(> .attendance-desk) {
 .attendance-status--waiting { color: #915c22; }
 .attendance-status--in_progress { color: var(--ui-action-hover); }
 
-.attendance-icon-button {
-  display: inline-grid;
-  flex: 0 0 auto;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  border: 0;
-  border-radius: 9px;
-  background: transparent;
-  color: var(--type-color-secondary);
-  cursor: pointer;
-}
-
-.attendance-icon-button:hover:not([aria-disabled="true"]):not(:disabled) { background: var(--attendance-paper); }
-.attendance-icon-button[aria-disabled="true"], .attendance-icon-button:disabled { color: var(--type-color-disabled); cursor: not-allowed; }
 .attendance-card-actions [data-action="assign"]:not([aria-disabled="true"]) { color: var(--ui-action-hover); }
 .attendance-card-actions [data-action="close"]:not([aria-disabled="true"]):hover { background: var(--accent-rose-soft); color: #a32440; }
 
@@ -11330,7 +11214,7 @@ main:has(> .attendance-desk) {
 .attendance-detail-contact { display: flex; align-items: center; gap: 9px; min-width: 0; }
 .attendance-chat-identity { display: grid; min-width: 0; gap: 3px; }
 .attendance-chat-identity small { color: var(--type-color-muted); font-size: var(--type-size-detail); }
-.attendance-details-toggle[aria-expanded="true"] { background: var(--attendance-mint); color: var(--ui-action-hover); }
+.attendance-details-toggle[aria-expanded="true"] { color: var(--ui-action-hover); }
 
 .attendance-window {
   display: inline-flex;
@@ -11393,7 +11277,6 @@ main:has(> .attendance-desk) {
 
 .attendance-composer { margin: 0; padding: 9px 12px; border-top: 1px solid var(--ui-border); }
 .attendance-compose-row { display: flex; align-items: flex-end; gap: 7px; }
-.attendance-compose-row .attendance-icon-button { height: 44px; }
 
 .attendance-compose-input {
   flex: 1;
@@ -11405,7 +11288,7 @@ main:has(> .attendance-desk) {
   field-sizing: content;
 }
 
-.attendance-send-button { flex: 0 0 44px; width: 44px; height: 44px; padding: 0; }
+.attendance-send-button:not(:disabled) { color: var(--ui-action-hover); }
 
 .attendance-detail-header { min-height: 62px; padding: 10px 12px; }
 .attendance-detail-header h2 { font-size: 15px; }

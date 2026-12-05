@@ -74,9 +74,9 @@ export function RescheduleDialog({ requestId, municipalityId, schedules, animalC
       {availability.error && <p role="alert" className="form-error">{availability.error} <Button variant="outline" onClick={availability.refresh}>Tentar novamente</Button></p>}
       <section className="prm-calendar-panel" aria-label="Agenda de atendimento">
         <div className="prm-calendar-toolbar">
-          <Button variant="outline" className="prm-icon-button" aria-label="Mês anterior" disabled={busy || month === getCurrentScheduleMonthKey()} onClick={() => moveMonth(-1)}><ChevronLeft size={16} /></Button>
+          <Button variant="icon" aria-label="Mês anterior" disabled={busy || month === getCurrentScheduleMonthKey()} onClick={() => moveMonth(-1)}><ChevronLeft size={16} /></Button>
           <strong>{formatMonthYear(month)}</strong>
-          <Button variant="outline" className="prm-icon-button" aria-label="Próximo mês" disabled={busy} onClick={() => moveMonth(1)}><ChevronRight size={16} /></Button>
+          <Button variant="icon" aria-label="Próximo mês" disabled={busy} onClick={() => moveMonth(1)}><ChevronRight size={16} /></Button>
         </div>
         <div className="prm-calendar-grid">
           {weekDays.map((day) => <span key={day}>{day}</span>)}

@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import { ChevronLeft, ChevronRight, PawPrint } from "lucide-react";
+import { Button } from "../../components/button";
 
 // An animal for adoption has up to five photos.
 export const MAX_ADOPTION_PHOTOS = 5;
 
 // The arrows show only while a mouse is over the photos (group-hover holds only on screens with hover); touch swipes instead.
 const arrowStyle = [
-  "tw:absolute tw:top-1/2 tw:z-10 tw:hidden tw:size-9 tw:-translate-y-1/2 tw:place-items-center tw:rounded-full tw:border-0",
-  "tw:bg-white/85 tw:text-ui-ink tw:shadow-sm tw:group-hover/carousel:grid tw:hover:bg-white tw:disabled:invisible",
+  "tw:pointer-events-none tw:absolute tw:top-1/2 tw:z-10 tw:-translate-y-1/2 tw:opacity-0 tw:group-hover/carousel:pointer-events-auto",
+  "tw:text-white tw:drop-shadow-md tw:group-hover/carousel:opacity-100 tw:focus-visible:opacity-100 tw:enabled:hover:bg-black/25 tw:disabled:invisible",
   "tw:focus-visible:outline-2 tw:focus-visible:outline-offset-2 tw:focus-visible:outline-white",
 ].join(" ");
 const slideStyle = "tw:h-full tw:w-full tw:shrink-0 tw:snap-center";
@@ -143,12 +144,12 @@ export function AdoptionPhotoCarousel({
       </div>
       {several && (
         <>
-          <button type="button" className={`${arrowStyle} tw:start-2`} aria-label="Foto anterior" disabled={index === 0} onClick={() => showPhoto(index - 1)}>
+          <Button variant="icon" type="button" className={`${arrowStyle} tw:start-2`} aria-label="Foto anterior" disabled={index === 0} onClick={() => showPhoto(index - 1)}>
             <ChevronLeft size={20} aria-hidden="true" />
-          </button>
-          <button type="button" className={`${arrowStyle} tw:end-2`} aria-label="Próxima foto" disabled={index === shown.length - 1} onClick={() => showPhoto(index + 1)}>
+          </Button>
+          <Button variant="icon" type="button" className={`${arrowStyle} tw:end-2`} aria-label="Próxima foto" disabled={index === shown.length - 1} onClick={() => showPhoto(index + 1)}>
             <ChevronRight size={20} aria-hidden="true" />
-          </button>
+          </Button>
           <div className="tw:absolute tw:inset-x-0 tw:bottom-1.5 tw:flex tw:justify-center tw:gap-0.5">
             {shown.map((photo, photoIndex) => (
               <button

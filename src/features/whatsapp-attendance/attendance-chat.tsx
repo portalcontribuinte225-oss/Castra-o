@@ -5,6 +5,7 @@ import { AttendanceComposer } from "./attendance-composer";
 import { AttendanceMessages } from "./attendance-messages";
 import type { AttendanceAttachment, AttendanceMessage } from "./attendance-types";
 import type { useAttendanceChat } from "./use-attendance-chat";
+import { Button } from "../../components/button";
 
 // Near this distance from the end the history follows new messages; farther up, the person is reading and nothing moves.
 const STICK_TO_END_PX = 80;
@@ -63,9 +64,9 @@ export function AttendanceChat({ municipalityId, chat, draft, onDraft, detailsOp
       <header className="attendance-chat-header">
         <div className="attendance-chat-contact">
           {onBack && (
-            <button type="button" className="attendance-icon-button" aria-label="Voltar para a lista" title="Voltar" onClick={onBack}>
+            <Button variant="icon" type="button" aria-label="Voltar para a lista" title="Voltar" onClick={onBack}>
               <ArrowLeft size={18} aria-hidden="true" />
-            </button>
+            </Button>
           )}
           <span className="attendance-avatar" aria-hidden="true">{initialsOf(name)}</span>
           <div className="attendance-chat-identity">
@@ -77,9 +78,9 @@ export function AttendanceChat({ municipalityId, chat, draft, onDraft, detailsOp
           {remaining.open ? <Clock size={14} aria-hidden="true" /> : <Lock size={14} aria-hidden="true" />}
           {remaining.text}
         </span>
-        <button type="button" className="attendance-icon-button attendance-details-toggle" aria-label={detailsOpen ? "Ocultar detalhes" : "Mostrar detalhes"} aria-expanded={detailsOpen} title={detailsOpen ? "Ocultar detalhes" : "Mostrar detalhes"} onClick={onToggleDetails}>
+        <Button variant="icon" type="button" className="attendance-details-toggle" aria-label={detailsOpen ? "Ocultar detalhes" : "Mostrar detalhes"} aria-expanded={detailsOpen} title={detailsOpen ? "Ocultar detalhes" : "Mostrar detalhes"} onClick={onToggleDetails}>
           <DetailsIcon size={18} aria-hidden="true" />
-        </button>
+        </Button>
       </header>
       <div ref={scroller} className="attendance-scroll attendance-chat-history" onScroll={onScroll} aria-busy={loadingOlder}>
         {loadingOlder && <p className="form-hint tw:text-center" role="status">Carregando mensagens anteriores...</p>}

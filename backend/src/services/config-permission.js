@@ -4,7 +4,7 @@ import { isGlobalUser, isInternalUser, isMunicipalAdmin } from "../tenant.js";
 import { hasWorkspaceAction, hasWorkspaceConfig, hasWorkspaceMenu, WorkspaceAction, WorkspaceMenu } from "../../../shared/config-permission-contract.js";
 
 export const TEAMS_CONFIG_KEY = "castragestao:teams";
-const PERMISSION_GROUPS_CONFIG_KEY = "permission_groups";
+export const PERMISSION_GROUPS_CONFIG_KEY = "permission_groups";
 
 export async function readMunicipalityPermissions(municipalityId, database = pool) {
   const [teams, groups] = await Promise.all([

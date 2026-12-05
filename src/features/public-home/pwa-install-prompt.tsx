@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
+import { Button } from "../../components/button";
 
 // The notice to install the app, on the home page only: with a service open it would cover the buttons of its form. It stays
 // mounted while hidden, so the browser's install offer of this visit is not lost.
@@ -62,9 +63,9 @@ export function PwaInstallPrompt({ visible }: { visible: boolean }) {
 
   return (
     <aside className="pwa-install-banner" role="dialog" aria-label="Instalar aplicativo">
-      <button className="pwa-dismiss-button" type="button" onClick={dismiss} aria-label="Fechar aviso de instalação">
+      <Button variant="iconDanger" className="pwa-dismiss-button" type="button" onClick={dismiss} aria-label="Fechar aviso de instalação">
         <X size={16} />
-      </button>
+      </Button>
       <div className="pwa-install-copy">
         <strong>{isAndroid ? "Instale o aplicativo" : "Adicione à tela inicial"}</strong>
         {installEvent ? (

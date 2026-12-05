@@ -35,7 +35,7 @@ export function BreedFormModal({ isEditing, form, errors, saving, saveError, spe
   return (
     <ConfigDialogBackdrop>
       <form className="config-modal compact config-environment-modal" role="dialog" aria-modal="true" aria-label={title} onSubmit={onSubmit}>
-        <ModalHeader appearance="config" title={title} onClose={onClose} />
+        <ModalHeader title={title} onClose={onClose} />
         <div className="config-modal-options">
           <ConfigActiveToggle checked={form.active} onChange={(checked) => onChange({ active: checked })} />
         </div>

@@ -144,7 +144,7 @@ export function QuickAttendance({ municipalityId, requests, requestTypes, today,
         onChange={(draft) => change(row, draft)} onOpen={() => onOpen(row.request)} />)}
       {confirming && <ConfigDialogBackdrop>
         <Card className="config-modal compact config-environment-modal" role="dialog" aria-modal="true" aria-label="Confirmar atendimentos">
-          <ModalHeader title="Confirmar atendimentos" appearance="config" onClose={() => setConfirming(false)} />
+          <ModalHeader title="Confirmar atendimentos" onClose={() => setConfirming(false)} />
           <p className="tw:m-0 tw:text-sm">Confirme os procedimentos realizados e as doses revisadas.</p>
           <ul className="tw:m-0 tw:max-h-44 tw:overflow-auto tw:pl-5 tw:text-sm">
             {batch.map(({ row }) => <li key={row.key}>{row.animal.name || `Animal ${row.animalIndex + 1}`} · #{row.request.protocol}</li>)}

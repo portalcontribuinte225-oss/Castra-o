@@ -89,7 +89,7 @@ export function QuickAttendanceRow({ row, draft, options, selected, busy, error,
                   onChange={(value) => patchMedication(item, { ...manualEdit, quantity: value, unit })} />
                 <ConfigSelectField label="Unidade" value={unit} options={units} disabled={!medication}
                   onChange={(value: MedicationUnit | "") => patchMedication(item, { ...manualEdit, quantity, unit: value })} />
-                <Button variant="outline" aria-label="Remover medicamento" onClick={() =>
+                <Button variant="iconDanger" aria-label="Remover medicamento" onClick={() =>
                   onChange({ ...draft, medications: draft.medications.filter(({ id }) => id !== item.id),
                     dismissed: item.routine ? [...draft.dismissed, item.medicationId] : draft.dismissed })}><X size={15} aria-hidden="true" /></Button>
               </div>

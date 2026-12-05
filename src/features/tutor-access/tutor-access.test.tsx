@@ -84,7 +84,7 @@ describe("tutor entry and validation", () => {
     expect(html).toContain("CPF ou e-mail"); expect(html).toContain("Entrar como tutor");
     expect(html).toContain('type="text"'); expect(html).toContain("use seu CPF");
     expect(html.match(/data-ui-input/g)).toHaveLength(2);
-    expect(html).toMatch(/<button type="button" aria-label="Fechar acesso"[^>]*><svg\b/);
+    expect(html).toMatch(/<button\b(?=[^>]*type="button")(?=[^>]*aria-label="Fechar acesso")(?=[^>]*data-ui-icon-button)[^>]*><svg\b/);
     expect(html).not.toContain("<select"); expect(html).not.toContain('type="radio"');
   });
 
@@ -109,8 +109,8 @@ describe("tutor entry and validation", () => {
     expect(password).toMatch(/autocomplete="current-password"/i);
     expect(submit).toContain('type="submit"');
     expect(submit).toContain("disabled");
-    expect(html).toMatch(/<button type="button" aria-label="Fechar acesso"[^>]*><svg\b/);
-    expect(html).toMatch(/<button\b[^>]*type="button"[^>]*aria-label="Mostrar senha"[^>]*>/);
+    expect(html).toMatch(/<button\b(?=[^>]*type="button")(?=[^>]*aria-label="Fechar acesso")(?=[^>]*data-ui-icon-button)[^>]*><svg\b/);
+    expect(html).toMatch(/<button\b(?=[^>]*type="button")(?=[^>]*aria-label="Mostrar senha")(?=[^>]*data-ui-icon-button)[^>]*>/);
     expect(html).toMatch(/<button\b[^>]*type="button"[^>]*>Esqueceu a senha\?<\/button>/);
   });
 

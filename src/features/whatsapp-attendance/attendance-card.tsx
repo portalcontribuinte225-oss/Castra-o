@@ -5,6 +5,7 @@ import { SectorStrip } from "../teams/sector-strip";
 import { attendancePlaceLabel, attendanceStatusLabels, formatCardTime, initialsOf, previewText } from "./attendance-format";
 import { AttendanceTagList } from "./attendance-tags";
 import type { AttendanceCard as Card } from "./attendance-types";
+import { Button } from "../../components/button";
 
 export type CardAction = "assign" | "transfer" | "preview" | "close";
 
@@ -66,10 +67,9 @@ export function AttendanceCard({ card, selected, busy, onOpen, onAction }: Atten
           <span className={`attendance-status attendance-status--${card.status}`}>{status}</span>
           <span className="attendance-card-actions">
             {actionsOf(card).map(({ action, label, icon: Icon, available, unavailable }) => (
-              <button
+              <Button variant="icon"
                 key={action}
                 type="button"
-                className="attendance-icon-button"
                 data-action={action}
                 aria-label={`${label} atendimento de ${name}`}
                 aria-disabled={!available || busy || undefined}
@@ -77,7 +77,7 @@ export function AttendanceCard({ card, selected, busy, onOpen, onAction }: Atten
                 onClick={() => { if (available && !busy) onAction(action, card); }}
               >
                 <Icon size={16} aria-hidden="true" />
-              </button>
+              </Button>
             ))}
           </span>
         </div>

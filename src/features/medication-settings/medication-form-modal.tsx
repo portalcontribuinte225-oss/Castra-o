@@ -47,7 +47,7 @@ export function MedicationFormModal({
     <ConfigDialogBackdrop>
       <form className="config-modal compact config-environment-modal medication-settings-modal" role="dialog" aria-modal="true"
         aria-label={title} onSubmit={(event) => { event.preventDefault(); if (dirty && !saving) onSave(); }}>
-        <ModalHeader title={title} appearance="config" onClose={onClose} />
+        <ModalHeader title={title} onClose={onClose} />
         <fieldset disabled={saving} className="medication-form">
           <div className="medication-main-fields">
             <div>

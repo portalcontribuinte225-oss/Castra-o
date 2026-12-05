@@ -12,7 +12,7 @@ import { canManagePublicAnimalFlows } from "../animal-services/animal-flow-permi
 import { AdoptionAnimalCard } from "./adoption-animal-card";
 import { AdoptionAnimalEditor } from "./adoption-animal-editor";
 import { AdoptionConfirmation } from "./adoption-confirmation";
-import { AdoptionChoiceGroup, adoptionIconButtonStyle, adoptionPrimaryButtonStyle, adoptionSelectedButtonStyle } from "./adoption-controls";
+import { AdoptionChoiceGroup, adoptionPrimaryButtonStyle } from "./adoption-controls";
 import { AdoptionDetailsDrawer } from "./adoption-details-drawer";
 import { getAdoptionInterestCount } from "./adoption-interest-count";
 import {
@@ -21,7 +21,6 @@ import {
 } from "./adoption-model";
 import { AdoptionStatus } from "../../../shared/adoption-contract.js";
 
-const adoptionBlueButtonStyle = "tw:border-[color:var(--teal)] tw:bg-[var(--teal)] tw:text-white tw:enabled:hover:brightness-95";
 
 export function AdoptionView({
   adoptionAnimals,
@@ -221,10 +220,10 @@ export function AdoptionView({
 
           <div className="adoption-toolbar-actions tw:flex tw:flex-wrap tw:items-center tw:gap-2">
             <div role="group" className="tw:flex tw:gap-1.5" aria-label="Modo de visualização">
-              <Button variant="custom" className={`${adoptionIconButtonStyle} ${adoptionSelectedButtonStyle}`} aria-pressed={adoptionViewMode === "grid"} onClick={() => setAdoptionViewMode("grid")} title="Grade" aria-label="Grade">
+              <Button variant="icon" aria-pressed={adoptionViewMode === "grid"} onClick={() => setAdoptionViewMode("grid")} title="Grade" aria-label="Grade">
                 <LayoutDashboard size={15} aria-hidden="true" />
               </Button>
-              <Button variant="custom" className={`${adoptionIconButtonStyle} ${adoptionSelectedButtonStyle}`} aria-pressed={adoptionViewMode === "list"} onClick={() => setAdoptionViewMode("list")} title="Lista" aria-label="Lista">
+              <Button variant="icon" aria-pressed={adoptionViewMode === "list"} onClick={() => setAdoptionViewMode("list")} title="Lista" aria-label="Lista">
                 <ListChecks size={15} aria-hidden="true" />
               </Button>
             </div>
@@ -264,20 +263,19 @@ export function AdoptionView({
                       {canManageAdoptions && (
                         <div className="tw:flex tw:items-center tw:justify-end tw:gap-1.5">
                           {adopted ? (
-                            <Button className={adoptionIconButtonStyle} onClick={() => updateAnimalStatus(animal, AdoptionStatus.AVAILABLE)} title="Reativar" aria-label={`Reativar ${displayName}`}>
+                            <Button variant="icon" onClick={() => updateAnimalStatus(animal, AdoptionStatus.AVAILABLE)} title="Reativar" aria-label={`Reativar ${displayName}`}>
                               <RefreshCw size={15} aria-hidden="true" />
                             </Button>
                           ) : (
-                            <Button className={adoptionIconButtonStyle} onClick={(event) => openAdoptionConfirmModal(animal, event.currentTarget)} title="Concluir adoção" aria-label={`Concluir adoção de ${displayName}`}>
+                            <Button variant="icon" onClick={(event) => openAdoptionConfirmModal(animal, event.currentTarget)} title="Concluir adoção" aria-label={`Concluir adoção de ${displayName}`}>
                               <CheckCircle2 size={15} aria-hidden="true" />
                             </Button>
                           )}
-                          <Button variant="outline" className={adoptionIconButtonStyle} onClick={(event) => editAnimal(animal, event.currentTarget)} title="Editar" aria-label={`Editar ${displayName}`}>
+                          <Button variant="icon" onClick={(event) => editAnimal(animal, event.currentTarget)} title="Editar" aria-label={`Editar ${displayName}`}>
                             <Edit3 size={15} aria-hidden="true" />
                           </Button>
                           <Button
-                            variant="outline"
-                            className={`${adoptionIconButtonStyle} tw:enabled:hover:border-ui-danger tw:enabled:hover:text-ui-danger`}
+                            variant="iconDanger"
                             onClick={() => deleteAnimal(animal)}
                             title="Excluir"
                             aria-label={`Excluir ${displayName}`}
@@ -313,12 +311,12 @@ export function AdoptionView({
                       <span className="adoption-list-muted">{daysInProgram !== null ? `${daysInProgram} dias` : "Sem data"}</span>
                       {canManageAdoptions && (
                         <div className="adoption-list-actions">
-                          <Button variant="outline" className={adoptionIconButtonStyle} onClick={(event) => showAdoptionDrawer(animal, event.currentTarget)} title="Ver ficha" aria-label={`Ver ficha de ${displayName}`}><Eye size={15} aria-hidden="true" /></Button>
-                          <Button variant="outline" className={adoptionIconButtonStyle} onClick={(event) => editAnimal(animal, event.currentTarget)} title="Editar" aria-label={`Editar ${displayName}`}><Edit3 size={15} aria-hidden="true" /></Button>
+                          <Button variant="icon" onClick={(event) => showAdoptionDrawer(animal, event.currentTarget)} title="Ver ficha" aria-label={`Ver ficha de ${displayName}`}><Eye size={15} aria-hidden="true" /></Button>
+                          <Button variant="icon" onClick={(event) => editAnimal(animal, event.currentTarget)} title="Editar" aria-label={`Editar ${displayName}`}><Edit3 size={15} aria-hidden="true" /></Button>
                           {animal.status === AdoptionStatus.ADOPTED ? (
-                            <Button variant="custom" className={`${adoptionIconButtonStyle} ${adoptionBlueButtonStyle}`} onClick={() => updateAnimalStatus(animal, AdoptionStatus.AVAILABLE)} title="Reativar" aria-label={`Reativar ${displayName}`}><RefreshCw size={15} aria-hidden="true" /></Button>
+                            <Button variant="icon" onClick={() => updateAnimalStatus(animal, AdoptionStatus.AVAILABLE)} title="Reativar" aria-label={`Reativar ${displayName}`}><RefreshCw size={15} aria-hidden="true" /></Button>
                           ) : (
-                            <Button variant="custom" className={`${adoptionIconButtonStyle} ${adoptionBlueButtonStyle}`} onClick={(event) => openAdoptionConfirmModal(animal, event.currentTarget)} title="Concluir adoção" aria-label={`Concluir adoção de ${displayName}`}><CheckCircle2 size={15} aria-hidden="true" /></Button>
+                            <Button variant="icon" onClick={(event) => openAdoptionConfirmModal(animal, event.currentTarget)} title="Concluir adoção" aria-label={`Concluir adoção de ${displayName}`}><CheckCircle2 size={15} aria-hidden="true" /></Button>
                           )}
                         </div>
                       )}

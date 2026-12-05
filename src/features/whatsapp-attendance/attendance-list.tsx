@@ -27,10 +27,10 @@ export function AttendanceList({ desk, selectedId, busyId, onOpen, onAction }: A
         <div className="attendance-queue-heading">
           <h2>Conversas</h2>
           {meta && !disconnected && <span className="attendance-queue-count" title="Atendimentos exibidos">{items.length}</span>}
-          <button type="button" className="attendance-icon-button" aria-label="Atualizar fila" title="Atualizar fila"
+          <Button variant="icon" type="button" aria-label="Atualizar fila" title="Atualizar fila"
             disabled={loading} onClick={() => void desk.refresh()}>
             <RefreshCw size={16} aria-hidden="true" />
-          </button>
+          </Button>
         </div>
         <label className="attendance-search">
           <Search size={16} aria-hidden="true" className="tw:pointer-events-none tw:absolute tw:left-3 tw:top-1/2 tw:-translate-y-1/2 tw:text-ui-muted" />

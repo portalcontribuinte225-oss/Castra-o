@@ -96,7 +96,7 @@ function SlotFields({ slots, onChange }: { slots: DraftSlot[]; onChange: (slots:
       {slots.map((slot) => <div className="agenda-slot-row" key={slot.id}>
         <ConfigField label="Hora de início" type="time" required value={slot.time} onChange={(time) => update(slot.id, { time })} />
         <ConfigField label="Vagas" type="number" min={1} step={1} required value={slot.vacancies} onChange={(vacancies) => update(slot.id, { vacancies })} />
-        <Button className="tw:justify-self-end" variant="danger" aria-label="Remover faixa" disabled={slots.length === 1}
+        <Button className="tw:justify-self-end" variant="iconDanger" aria-label="Remover faixa" disabled={slots.length === 1}
           onClick={() => onChange(slots.filter(({ id }) => id !== slot.id))}><X size={16} /></Button>
       </div>)}
     </div>
@@ -144,7 +144,7 @@ export function ScheduleRuleDialog({ rule, municipalities, fixedMunicipalityId, 
 
   return <ConfigDialogBackdrop>
     <form className="config-modal agenda-config-modal config-environment-modal" onSubmit={save} role="dialog" aria-modal="true" aria-label={title} aria-busy={saving}>
-      <ModalHeader appearance="config" title={title} onClose={saving ? undefined : onClose} />
+      <ModalHeader title={title} onClose={saving ? undefined : onClose} />
       <Card className="agenda-modal-head">
         <div><span>{campaign ? "Mutirão" : "Agenda"}</span><strong>{draft.description || "Nova agenda"}</strong></div>
         <ConfigActiveToggle checked={draft.active} onChange={(active) => change({ active })} />
@@ -182,7 +182,7 @@ export function ScheduleRuleDialog({ rule, municipalities, fixedMunicipalityId, 
             {draft.occurrences.map((item, index) => <Card as="article" className="agenda-occurrence-card" key={item.id}>
               <div className="agenda-occurrence-header">
                 <strong>Data {index + 1}</strong>
-                <Button variant="danger" aria-label="Remover data do mutirão" disabled={draft.occurrences.length === 1}
+                <Button variant="iconDanger" aria-label="Remover data do mutirão" disabled={draft.occurrences.length === 1}
                   onClick={() => change({ occurrences: draft.occurrences.filter(({ id }) => id !== item.id) })}><X size={16} /></Button>
               </div>
               <ConfigField label="Data do mutirão" type="date" required value={item.date} onChange={(date) => changeOccurrence(item.id, { date })} />

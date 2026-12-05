@@ -137,7 +137,7 @@ export async function createMunicipalPdfContext(pdf: PDFDocument, municipality: 
       state: stateHeading(state).toLocaleUpperCase("pt-BR"),
       prefeitura: name ? `PREFEITURA MUNICIPAL DE ${name.toLocaleUpperCase("pt-BR")}` : "",
       department: String(municipality?.department_name || municipality?.departmentName || "").trim(),
-      // "Içara/SC", where a document is signed.
+      // "Município/UF", where a document is signed.
       place: [name, state].filter(Boolean).join("/"),
     },
     colors: Object.fromEntries(Object.entries(THEME).map(([key, hex]) => [key, color(hex)])) as Record<keyof typeof THEME, ReturnType<typeof color>>,

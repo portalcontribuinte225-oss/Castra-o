@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
+import { Button } from "../../components/button";
 import { WORKSPACE_PERMISSION_TREE } from "../../../shared/config-permission-contract.js";
 import { ATTENDANCE_PERMISSION_FIELD, AttendancePermission } from "../../../shared/whatsapp-attendance-contract.js";
 
@@ -36,9 +37,9 @@ function PermissionRow({ node, group, onToggle, disabled = false }: WorkspacePer
           </label>
         ) : <span>{label}</span>}
         {showsChildren && field && (
-          <button type="button" aria-expanded={open} aria-label={`${open ? "Recolher" : "Expandir"} ${label}`} onClick={() => setOpen(!open)}>
+          <Button variant="icon" aria-expanded={open} aria-label={`${open ? "Recolher" : "Expandir"} ${label}`} onClick={() => setOpen(!open)}>
             {open ? <ChevronDown size={16} aria-hidden="true" /> : <ChevronRight size={16} aria-hidden="true" />}
-          </button>
+          </Button>
         )}
       </div>
       {showsChildren && (!field || open) && (

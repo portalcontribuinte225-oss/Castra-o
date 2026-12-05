@@ -1,5 +1,5 @@
 import type { ComponentPropsWithoutRef, ReactNode } from "react";
-import { Plus, X } from "lucide-react";
+import { Plus } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { AnyRecord } from "../types";
 import { statusLabels } from "../domain";
@@ -120,7 +120,7 @@ export function PanelHeader({ title, action, onAction, aside, actionClassName = 
   );
 }
 
-export function ModalHeader({ title, subtitle, onClose, actions, appearance }: AnyRecord) {
+export function ModalHeader({ title, subtitle, onClose, actions }: AnyRecord) {
   return (
     <div className="modal-header">
       <div className="modal-header-text">
@@ -128,13 +128,7 @@ export function ModalHeader({ title, subtitle, onClose, actions, appearance }: A
         {subtitle && <p className="modal-header-sub">{subtitle}</p>}
       </div>
       {actions}
-      {appearance === "config" ? (
-        <CloseButton onClick={onClose} />
-      ) : (
-        <button className="modal-header-close" type="button" onClick={onClose} aria-label="Fechar">
-          <X size={15} />
-        </button>
-      )}
+      <CloseButton onClick={onClose} disabled={!onClose} />
     </div>
   );
 }

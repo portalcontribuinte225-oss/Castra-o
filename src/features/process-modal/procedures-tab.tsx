@@ -59,7 +59,7 @@ export function ProceduresTab({ animals, animalIndex, selectedType, health, mark
         <div className="prm-clinical-all">
           <label><input type="checkbox" checked={markAll} disabled={readOnly || busy || scheduled.length === 0 || (resultsBlocked && !markAll)}
             onChange={(event) => onMark(scheduled, event.target.checked)} /> Marcar agendados como realizados</label>
-          <Button variant="outline" className="prm-icon-button prm-recipe-button" data-issued={hasPrescriptions} title="Receita unificada" aria-label="Receita unificada"
+          <Button variant="icon" className="prm-recipe-button" data-issued={hasPrescriptions} title="Receita unificada" aria-label="Receita unificada"
             disabled={busy || (!canIssuePrescription && !hasPrescriptions)} onClick={onPrescriptions}><FileText size={15} aria-hidden="true" /></Button>
         </div>
         {animals.map((item, index) => {
@@ -90,8 +90,8 @@ export function ProceduresTab({ animals, animalIndex, selectedType, health, mark
                     <button type="button" className="prm-procedure-item" aria-pressed={index === animalIndex && selectedType === procedure.requestTypeId}
                       onClick={() => onAnimal(index, procedure.requestTypeId)}>{procedure.name}</button>
                     <span data-status={status}>{procedureStatusLabels[status] || status}</span>
-                    <button type="button" className="prm-remove-procedure" title="Remover procedimento" aria-label={`Remover ${procedure.name} de ${label}`}
-                      disabled={readOnly || busy || !isOpenProcedure(procedure)} onClick={() => onRemove(target)}><Trash2 size={15} aria-hidden="true" /></button>
+                    <Button variant="iconDanger" type="button" title="Remover procedimento" aria-label={`Remover ${procedure.name} de ${label}`}
+                      disabled={readOnly || busy || !isOpenProcedure(procedure)} onClick={() => onRemove(target)}><Trash2 size={15} aria-hidden="true" /></Button>
                   </div>
                 );
               })}

@@ -131,9 +131,9 @@ export function AttendanceDetailsPanel({ onClose, ...props }: AttendanceDetailsP
     <aside className="attendance-region attendance-details" aria-label="Detalhes do atendimento">
       <header className="attendance-detail-header">
         <h2>Detalhes do atendimento</h2>
-        <button type="button" className="attendance-icon-button" aria-label="Ocultar detalhes" title="Ocultar detalhes" onClick={onClose}>
+        <Button variant="icon" type="button" aria-label="Ocultar detalhes" title="Ocultar detalhes" onClick={onClose}>
           <X size={16} aria-hidden="true" />
-        </button>
+        </Button>
       </header>
       <div className="attendance-scroll">
         <AttendanceDetailsContent {...props} />

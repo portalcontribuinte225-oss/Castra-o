@@ -27,7 +27,7 @@ export function NeighborhoodFormModal({ isEditing, form, error, saving, onChange
   return (
     <ConfigDialogBackdrop>
       <form className="config-modal compact config-environment-modal" role="dialog" aria-modal="true" aria-label={title} aria-busy={saving} onSubmit={onSubmit}>
-        <ModalHeader appearance="config" title={title} onClose={onClose} />
+        <ModalHeader title={title} onClose={onClose} />
         {isEditing && (
           <div className="config-modal-options">
             <ConfigActiveToggle checked={form.active} disabled={saving} onChange={(checked) => onChange({ active: checked })} />

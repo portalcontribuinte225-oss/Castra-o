@@ -55,11 +55,13 @@ describe("configuration controls", () => {
     expect(entries.filter((item) => matchesConfigStatus(item, "all"))).toEqual(entries);
   });
 
-  it("uses the shared close button only for configuration headers", () => {
+  it("uses the same borderless icon action for configuration and document headers", () => {
     const close = () => {};
-    const config = renderToStaticMarkup(<ModalHeader title="Editar porte" appearance="config" onClose={close} />);
+    const config = renderToStaticMarkup(<ModalHeader title="Editar porte" onClose={close} />);
     const legacy = renderToStaticMarkup(<ModalHeader title="Visualizar documento" onClose={close} />);
     expect(config).toContain('data-ui-close-button=""');
-    expect(legacy).toContain('class="modal-header-close"');
+    expect(legacy).toContain('data-ui-close-button=""');
+    expect(config).toContain('data-ui-icon-button=""');
+    expect(legacy).toContain('data-ui-icon-button=""');
   });
 });
