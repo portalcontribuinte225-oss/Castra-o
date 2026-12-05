@@ -284,12 +284,19 @@ button:disabled {
   overscroll-behavior-y: contain;
 }
 
+.settings-nav-button {
+  min-width: 0;
+  min-height: 34px;
+  flex-shrink: 0;
+  padding: 6px 8px;
+  border-radius: 8px;
+}
 
 .config-nav-children {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 2px;
-  margin: 0 0 4px 10px;
+  margin: 0 0 4px 12px;
   flex-shrink: 0;
 }
 

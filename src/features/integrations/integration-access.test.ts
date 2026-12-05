@@ -1,13 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { IntegrationConfigItem } from "../../../shared/config-permission-contract.js";
-import { canUseIntegration, integrationTabItems } from "./integration-access";
+import { visibleSettingsSections } from "../workspace/workspace-navigation";
+import { canUseIntegration } from "./integration-access";
 
 const group = (...items: string[]) => ({ id: "g", active: true, allowedMenuItems: ["config"], allowedConfigItems: items });
 
 describe("integration access", () => {
   it("opens each integration tab with its own permission item", () => {
-    expect(integrationTabItems).toEqual({ whatsapp: "whatsapp_settings", email: "email_settings", sms: "sms_settings" });
-    expect(Object.values(integrationTabItems).sort()).toEqual(Object.values(IntegrationConfigItem).sort());
+    for (const [screen, permission] of [["whatsapp", IntegrationConfigItem.WHATSAPP], ["email", IntegrationConfigItem.EMAIL], ["sms", IntegrationConfigItem.SMS]]) {
+      const [section] = visibleSettingsSections(false, group(permission));
+      expect(section.label).toBe("Integrações");
+      expect(section.screens.map(({ id }) => id)).toEqual([screen]);
+    }
   });
 
   it("follows the permission group when there is one, whatever the role", () => {

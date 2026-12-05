@@ -5,16 +5,18 @@ import scheduleRouter from "../src/routes/schedule.js";
 import { pool } from "../src/db/index.js";
 import { registerTestSession, resolveTestSession } from "./fixtures/session-user.js";
 import { SCHEDULE_RULES_KEY, ScheduleKind, SchedulePeriod, buildScheduleOccurrences } from "../../shared/schedule-contract.js";
+import { LEGACY_ENVIRONMENT_CONFIG_ITEM, WorkspaceConfig, WorkspaceMenu } from "../../shared/config-permission-contract.js";
 
 const TOWN = "11111111-1111-4111-8111-111111111111";
 const OTHER_TOWN = "22222222-2222-4222-8222-222222222222";
 const DAY_ID = "33333333-3333-4333-8333-333333333333";
+const USER_ID = "44444444-4444-4444-8444-444444444444";
 const RULE = {
   id: "agenda_existing", municipalityId: TOWN, description: "Original", kind: ScheduleKind.REGULAR,
   period: SchedulePeriod.SINGLE_DAY, start: "2027-01-30", locationName: "Centro", slots: [{ time: "21:30", vacancies: 8 }],
 };
 
-async function fixture(t) {
+async function fixture(t, access = {}) {
   const previous = { query: pool.query, connect: pool.connect, secret: process.env.JWT_SECRET };
   process.env.JWT_SECRET = "schedule-rule-route-tests-only";
   const users = new Map();
@@ -29,7 +31,14 @@ async function fixture(t) {
   pool.query = async (sql, values) => {
     const auth = resolveTestSession(sql, values, users);
     if (auth) return auth;
-    if (sql.includes("SELECT value FROM config")) return { rows: [] };
+    if (sql.includes("SELECT value FROM config")) {
+      const [key, municipalityId] = values;
+      if (access.items && municipalityId === TOWN) {
+        if (key === "castragestao:teams") return { rows: [{ value: { users: [{ id: USER_ID, permissionGroupId: "group" }] } }] };
+        if (key === "permission_groups") return { rows: [{ value: [{ id: "group", allowedMenuItems: [WorkspaceMenu.SETTINGS], allowedConfigItems: access.items }] }] };
+      }
+      return { rows: [] };
+    }
     throw new Error(`Unexpected schedule query: ${sql}`);
   };
   pool.connect = async () => {
@@ -104,7 +113,7 @@ async function fixture(t) {
     else process.env.JWT_SECRET = previous.secret;
   });
   async function save(rule, { edit = true, role = "admin_municipal" } = {}) {
-    const token = registerTestSession(users, { role, municipalityId: TOWN });
+    const token = registerTestSession(users, { id: USER_ID, role, municipalityId: TOWN });
     const response = await fetch(`http://127.0.0.1:${server.address().port}/schedule/rules${edit ? "/" + rule.id : ""}`, {
       method: edit ? "PUT" : "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(rule),
     });
@@ -122,6 +131,21 @@ test("a description edit preserves existing day identity and other municipal rul
   const [day] = buildScheduleOccurrences(response.body.days, state.rules.get(TOWN));
   assert.equal(day.occurrenceKey, `day:${DAY_ID}`);
   assert.equal(day.slots[0].time, "21:30");
+  assert.equal(state.rules.get(OTHER_TOWN)[0].id, "other");
+});
+
+test("rule writes honor the dedicated setting and legacy grant within the authorized municipality", async (t) => {
+  const access = { items: [WorkspaceConfig.REQUEST_SETTINGS] };
+  const state = await fixture(t, access);
+  assert.equal((await state.save(RULE)).status, 403);
+  assert.equal((await state.save({ ...RULE, id: "new_rule" }, { edit: false })).status, 403);
+  assert.equal(state.writes(), 0);
+  access.items = [LEGACY_ENVIRONMENT_CONFIG_ITEM];
+  assert.equal((await state.save({ ...RULE, description: "Updated through legacy grant" })).status, 200);
+  access.items = [WorkspaceConfig.SCHEDULE_RULES];
+  assert.equal((await state.save({ ...RULE, municipalityId: OTHER_TOWN })).status, 403);
+  assert.equal((await state.save(RULE, { role: "analista" })).status, 403);
+  assert.equal((await state.save({ ...RULE, description: "Updated through schedule rules grant" })).status, 200);
   assert.equal(state.rules.get(OTHER_TOWN)[0].id, "other");
 });
 

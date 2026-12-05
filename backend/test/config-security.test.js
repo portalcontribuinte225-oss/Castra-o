@@ -7,7 +7,8 @@ import { pool } from "../src/db/index.js";
 import { decryptSecret, encryptSecretStrict } from "../src/services/config-secret-cipher.js";
 import { registerTestSession, resolveTestSession } from "./fixtures/session-user.js";
 import { clearServerCredentials } from "./fixtures/server-credentials.js";
-import { WORKSPACE_ACTION_FIELD, WorkspaceAction, WorkspaceMenu } from "../../shared/config-permission-contract.js";
+import { LEGACY_ENVIRONMENT_CONFIG_ITEM, WORKSPACE_ACTION_FIELD, WorkspaceAction, WorkspaceConfig, WorkspaceMenu } from "../../shared/config-permission-contract.js";
+import { SCHEDULE_RULES_KEY } from "../../shared/schedule-contract.js";
 
 clearServerCredentials();
 // The WhatsApp token comes from the server variable the municipality chose.
@@ -355,6 +356,41 @@ test("the group editor updates only one group's grants within the actor's munici
   assert.equal((await edit("/config/permission_groups/new", ADMIN, { group, create: false })).status, 404);
   assert.equal((await edit("/config/permission_groups/new", ADMIN, { group, create: true })).status, 200);
   assert.deepEqual(store.get(key).map(({ id }) => id), ["legacy", "target", "new"]);
+});
+
+test("legacy environment access survives reads and explicit group edits revoke only the removed settings", async (t) => {
+  const { request, store } = await fixture(t);
+  const groupsKey = `permission_groups:${MUNICIPALITY_ID}`;
+  const group = { id: "manage", name: "Gestão", allowedMenuItems: [WorkspaceMenu.SETTINGS],
+    allowedConfigItems: [WorkspaceConfig.PERMISSIONS, LEGACY_ENVIRONMENT_CONFIG_ITEM], [WORKSPACE_ACTION_FIELD]: [] };
+  store.set(groupsKey, [group]);
+  store.set(`castragestao:teams:${MUNICIPALITY_ID}`, { users: [{ id: ADMIN.id, permissionGroupId: group.id }] });
+  const keyPermissions = [
+    ["castragestao:neighborhoods", WorkspaceConfig.NEIGHBORHOODS],
+    ["castragestao:species", WorkspaceConfig.ANIMAL_CLASSIFICATION],
+    ["castragestao:breeds", WorkspaceConfig.ANIMAL_CLASSIFICATION],
+    ["castragestao:sizes", WorkspaceConfig.ANIMAL_CLASSIFICATION],
+    ["castragestao:document-types", WorkspaceConfig.REQUEST_SETTINGS],
+    ["castragestao:request-types", WorkspaceConfig.REQUEST_SETTINGS],
+    [SCHEDULE_RULES_KEY, WorkspaceConfig.SCHEDULE_RULES],
+  ];
+  const write = (key, user = ADMIN) => request(`/config/${key}?municipalityId=${OTHER_MUNICIPALITY_ID}`, { method: "PUT", user, body: [] });
+  for (const [key] of keyPermissions) assert.equal((await write(key)).status, 200, key);
+  assert.equal((await write("castragestao:species", { ...ADMIN, role: "analista" })).status, 403);
+
+  const allowedConfigItems = [WorkspaceConfig.PERMISSIONS, WorkspaceConfig.ANIMAL_CLASSIFICATION];
+  const saved = await request(`/config/permission_groups/${group.id}`, {
+    method: "PATCH", user: ADMIN, body: { create: false, group: { ...group, allowedConfigItems } },
+  });
+  assert.equal(saved.status, 200);
+  assert.deepEqual(store.get(groupsKey)[0].allowedConfigItems, allowedConfigItems);
+  for (const [key, permission] of keyPermissions) {
+    assert.equal((await write(key)).status, permission === WorkspaceConfig.ANIMAL_CLASSIFICATION ? 200 : 403, key);
+    assert.equal(store.has(`${key}:${OTHER_MUNICIPALITY_ID}`), false, key);
+  }
+  assert.equal((await request(`/config/${SCHEDULE_RULES_KEY}?municipalityId=${MUNICIPALITY_ID}`)).status, 200);
+  store.set(groupsKey, [{ ...group, allowedMenuItems: [], allowedConfigItems }]);
+  assert.equal((await write("castragestao:species")).status, 403);
 });
 
 test("the sectors screen changes membership without overwriting a user's group or adding unverified accounts", async (t) => {

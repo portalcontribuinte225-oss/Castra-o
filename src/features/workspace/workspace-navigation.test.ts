@@ -1,7 +1,8 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { ClinicalRecordPermission } from "../../../shared/animal-history-contract.js";
+import { LEGACY_ENVIRONMENT_CONFIG_ITEM, SettingsScreen, WorkspaceConfig, WorkspaceMenu } from "../../../shared/config-permission-contract.js";
 import { REQUESTS_MENU_ITEM } from "../../../shared/staff-notifications-contract.js";
-import { clearWorkspaceLocation, readWorkspaceLocation, resolveWorkspaceView, saveWorkspaceLocation, selectedClinicalAnimal } from "./workspace-navigation";
+import { clearWorkspaceLocation, readWorkspaceLocation, resolveSettingsLocation, resolveWorkspaceView, saveWorkspaceLocation, selectedClinicalAnimal, visibleSettingsSections } from "./workspace-navigation";
 
 function stubSessionStorage() {
   const items = new Map<string, string>();
@@ -36,11 +37,37 @@ it("falls back to an authorized area when access to the restored view is removed
   expect(resolveWorkspaceView(savedView, [])).toBe("");
 });
 
-it("restores the settings tab and tolerates corrupt storage", () => {
+it("restores the settings tab in its new section and tolerates corrupt storage", () => {
   const items = stubSessionStorage();
-  const location = { view: "config", configArea: "environment", configTab: "breeds" };
-  saveWorkspaceLocation("user-a", location);
-  expect(readWorkspaceLocation("user-a")).toMatchObject(location);
+  for (const [configArea, configTab, targetArea, targetScreen] of [
+    [LEGACY_ENVIRONMENT_CONFIG_ITEM, SettingsScreen.BREEDS, WorkspaceConfig.ANIMAL_CLASSIFICATION, SettingsScreen.BREEDS],
+    [LEGACY_ENVIRONMENT_CONFIG_ITEM, SettingsScreen.SCHEDULE_RULES, SettingsScreen.SCHEDULE_RULES, SettingsScreen.SCHEDULE_RULES],
+    [LEGACY_ENVIRONMENT_CONFIG_ITEM, SettingsScreen.DOCUMENT_TYPES, WorkspaceConfig.REQUEST_SETTINGS, SettingsScreen.DOCUMENT_TYPES],
+    [LEGACY_ENVIRONMENT_CONFIG_ITEM, SettingsScreen.NEIGHBORHOODS, "municipality", SettingsScreen.NEIGHBORHOODS],
+    [SettingsScreen.SECTORS, undefined, "staff-settings", SettingsScreen.SECTORS],
+    [SettingsScreen.ATTENDANCE, "attendance_menu", SettingsScreen.ATTENDANCE, SettingsScreen.ATTENDANCE],
+  ]) {
+    saveWorkspaceLocation("user-a", { view: WorkspaceMenu.SETTINGS, configArea, configTab });
+    expect(readWorkspaceLocation("user-a")).toMatchObject({ configArea: targetArea, configTab: targetScreen });
+  }
   for (const key of items.keys()) items.set(key, "invalid json");
   expect(readWorkspaceLocation("user-a").view).toBe(REQUESTS_MENU_ITEM);
+});
+
+it("lists settings in setup order and exposes standalone screens directly", () => {
+  const sections = visibleSettingsSections(true);
+  expect(sections.map(({ label }) => label)).toEqual(["Município", "Equipe e acessos", "Classificação animal", "Solicitações",
+    "Regras de agenda", "Medicamentos", "Integrações", "Menu da Central"]);
+  expect(sections[1].screens.map(({ id }) => id)).toEqual([SettingsScreen.SECTORS, SettingsScreen.PERMISSIONS, SettingsScreen.USERS]);
+  expect(sections.filter(({ direct }) => direct).map(({ id }) => id)).toEqual([SettingsScreen.SCHEDULE_RULES, SettingsScreen.MEDICATIONS, SettingsScreen.ATTENDANCE]);
+});
+
+it("filters independent grants and the role, then falls back to a permitted screen", () => {
+  const group = { allowedMenuItems: [WorkspaceMenu.SETTINGS], allowedConfigItems: [WorkspaceConfig.NEIGHBORHOODS, WorkspaceConfig.EMAIL] };
+  const location = { view: WorkspaceMenu.SETTINGS, configArea: "municipality", configTab: SettingsScreen.GENERAL_DATA };
+  const adminSections = visibleSettingsSections(true, group);
+  expect(adminSections.map(({ screens }) => screens.map(({ id }) => id))).toEqual([[SettingsScreen.NEIGHBORHOODS], [SettingsScreen.EMAIL]]);
+  expect(resolveSettingsLocation(location, adminSections).screen?.id).toBe(SettingsScreen.NEIGHBORHOODS);
+  expect(resolveSettingsLocation(location, visibleSettingsSections(false, group)).screen?.id).toBe(SettingsScreen.EMAIL);
+  expect(resolveSettingsLocation(location, visibleSettingsSections(true, { ...group, allowedMenuItems: [] })).screen).toBeUndefined();
 });

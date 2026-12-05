@@ -34,11 +34,14 @@ export const WorkspaceMenu = Object.freeze({
 });
 
 export const WorkspaceConfig = Object.freeze({
-  ENVIRONMENT: "environment",
   GENERAL_DATA: GENERAL_DATA_CONFIG_ITEM,
+  NEIGHBORHOODS: "neighborhoods",
   USERS: "users",
   SECTORS: "sectors",
   PERMISSIONS: "permissions",
+  ANIMAL_CLASSIFICATION: "animal_classification",
+  REQUEST_SETTINGS: "request_settings",
+  SCHEDULE_RULES: "schedule_rules",
   MEDICATIONS: MEDICATION_SETTINGS_CONFIG_ITEM,
   WHATSAPP: IntegrationConfigItem.WHATSAPP,
   EMAIL: IntegrationConfigItem.EMAIL,
@@ -46,6 +49,62 @@ export const WorkspaceConfig = Object.freeze({
   AI: "ai_settings",
   ATTENDANCE: ATTENDANCE_SETTINGS_CONFIG_ITEM,
 });
+
+export const LEGACY_ENVIRONMENT_CONFIG_ITEM = "environment";
+
+export const SettingsScreen = Object.freeze({
+  GENERAL_DATA: WorkspaceConfig.GENERAL_DATA,
+  NEIGHBORHOODS: WorkspaceConfig.NEIGHBORHOODS,
+  SECTORS: WorkspaceConfig.SECTORS,
+  PERMISSIONS: WorkspaceConfig.PERMISSIONS,
+  USERS: WorkspaceConfig.USERS,
+  SPECIES: "species",
+  BREEDS: "breeds",
+  SIZES: "sizes",
+  DOCUMENT_TYPES: "documents",
+  REQUEST_TYPES: "requests",
+  SCHEDULE_RULES: "agenda",
+  MEDICATIONS: WorkspaceConfig.MEDICATIONS,
+  WHATSAPP: "whatsapp",
+  EMAIL: "email",
+  SMS: "sms",
+  AI: WorkspaceConfig.AI,
+  ATTENDANCE: WorkspaceConfig.ATTENDANCE,
+});
+
+const setting = (id, label, permission = id, administratorOnly = false) => ({ id, label, permission, administratorOnly });
+const section = (id, label, screens, permission = null, direct = false) => ({ id, label, screens, permission, direct });
+const directSection = (screen) => section(screen.id, screen.label, [screen], screen.permission, true);
+
+export const WORKSPACE_SETTINGS_SECTIONS = Object.freeze([
+  section("municipality", "Município", [
+    setting(SettingsScreen.GENERAL_DATA, "Dados gerais"),
+    setting(SettingsScreen.NEIGHBORHOODS, "Bairros", WorkspaceConfig.NEIGHBORHOODS, true),
+  ]),
+  section("staff-settings", "Equipe e acessos", [
+    setting(SettingsScreen.SECTORS, "Setores", WorkspaceConfig.SECTORS, true),
+    setting(SettingsScreen.PERMISSIONS, "Grupos de permissão", WorkspaceConfig.PERMISSIONS, true),
+    setting(SettingsScreen.USERS, "Usuários", WorkspaceConfig.USERS, true),
+  ]),
+  section(WorkspaceConfig.ANIMAL_CLASSIFICATION, "Classificação animal", [
+    setting(SettingsScreen.SPECIES, "Espécies", WorkspaceConfig.ANIMAL_CLASSIFICATION, true),
+    setting(SettingsScreen.BREEDS, "Raças", WorkspaceConfig.ANIMAL_CLASSIFICATION, true),
+    setting(SettingsScreen.SIZES, "Portes", WorkspaceConfig.ANIMAL_CLASSIFICATION, true),
+  ], WorkspaceConfig.ANIMAL_CLASSIFICATION),
+  section(WorkspaceConfig.REQUEST_SETTINGS, "Solicitações", [
+    setting(SettingsScreen.DOCUMENT_TYPES, "Tipos de documentos", WorkspaceConfig.REQUEST_SETTINGS, true),
+    setting(SettingsScreen.REQUEST_TYPES, "Tipos de solicitação", WorkspaceConfig.REQUEST_SETTINGS, true),
+  ], WorkspaceConfig.REQUEST_SETTINGS),
+  directSection(setting(SettingsScreen.SCHEDULE_RULES, "Regras de agenda", WorkspaceConfig.SCHEDULE_RULES, true)),
+  directSection(setting(SettingsScreen.MEDICATIONS, "Medicamentos")),
+  section("integrations", "Integrações", [
+    setting(SettingsScreen.WHATSAPP, "WhatsApp", WorkspaceConfig.WHATSAPP),
+    setting(SettingsScreen.EMAIL, "E-mail", WorkspaceConfig.EMAIL),
+    setting(SettingsScreen.SMS, "SMS", WorkspaceConfig.SMS),
+    setting(SettingsScreen.AI, "IA para documentos", WorkspaceConfig.AI, true),
+  ]),
+  directSection(setting(SettingsScreen.ATTENDANCE, "Menu da Central")),
+]);
 
 export const WorkspaceAction = Object.freeze({
   MANAGE_REQUESTS: "manage_requests",
@@ -72,6 +131,11 @@ const menuItem = (id, label, children = []) => ({ field: "allowedMenuItems", id,
 const configItem = (id, label, children = []) => ({ field: "allowedConfigItems", id, label, children });
 const actionItem = (id, label, children = []) => ({ field: WORKSPACE_ACTION_FIELD, id, label, children });
 const attendanceItems = (ids) => ids.map((id) => ({ field: ATTENDANCE_PERMISSION_FIELD, id, label: attendancePermissionLabels[id], children: [] }));
+const settingsPermissionItems = WORKSPACE_SETTINGS_SECTIONS.map(({ id, label, permission, screens }) => {
+  if (!permission) return { id, label, children: screens.map((screen) => configItem(screen.permission, screen.label)) };
+  if (permission === WorkspaceConfig.MEDICATIONS) return configItem(permission, label, [actionItem(WorkspaceAction.APPROVE_DOSAGES, "Aprovar dosagens")]);
+  return configItem(permission, permission === WorkspaceConfig.REQUEST_SETTINGS ? "Configuração de solicitações" : label);
+});
 
 export const WORKSPACE_PERMISSION_TREE = Object.freeze([
   menuItem(WorkspaceMenu.DASHBOARD, "Dashboard"),
@@ -94,16 +158,7 @@ export const WORKSPACE_PERMISSION_TREE = Object.freeze([
       AttendancePermission.VIEW_ALL_SECTORS, AttendancePermission.VIEW_OTHERS, AttendancePermission.MANAGE_OTHERS,
     ]) },
   ] },
-  menuItem(WorkspaceMenu.SETTINGS, "Configurações", [
-    configItem(WorkspaceConfig.ENVIRONMENT, "Ambiente"),
-    configItem(WorkspaceConfig.GENERAL_DATA, "Dados gerais"),
-    { id: "staff-settings", label: "Usuários e setores", children: [configItem(WorkspaceConfig.USERS, "Usuários"), configItem(WorkspaceConfig.SECTORS, "Setores")] },
-    configItem(WorkspaceConfig.PERMISSIONS, "Permissões"),
-    configItem(WorkspaceConfig.MEDICATIONS, "Medicamentos", [actionItem(WorkspaceAction.APPROVE_DOSAGES, "Aprovar dosagens")]),
-    { id: "integrations", label: "Integrações", children: [configItem(WorkspaceConfig.WHATSAPP, "WhatsApp"),
-      configItem(WorkspaceConfig.EMAIL, "E-mail"), configItem(WorkspaceConfig.SMS, "SMS"), configItem(WorkspaceConfig.AI, "Inteligência artificial")] },
-    configItem(WorkspaceConfig.ATTENDANCE, "Menu da Central"),
-  ]),
+  menuItem(WorkspaceMenu.SETTINGS, "Configurações", settingsPermissionItems),
 ]);
 
 const REQUEST_ACTIONS = [WorkspaceAction.MANAGE_REQUESTS, WorkspaceAction.REGISTER_PROCEDURES, WorkspaceAction.ISSUE_PRESCRIPTIONS];
@@ -124,8 +179,15 @@ export function hasWorkspaceMenu(group, menu) {
   return Array.isArray(group?.allowedMenuItems) && group.allowedMenuItems.includes(menu);
 }
 
+export function workspaceConfigSelection(items) {
+  if (!Array.isArray(items)) return [];
+  return [...new Set(items.flatMap((item) => item === LEGACY_ENVIRONMENT_CONFIG_ITEM
+    ? [WorkspaceConfig.NEIGHBORHOODS, WorkspaceConfig.ANIMAL_CLASSIFICATION, WorkspaceConfig.REQUEST_SETTINGS, WorkspaceConfig.SCHEDULE_RULES]
+    : [item]))];
+}
+
 export function hasWorkspaceConfig(group, item) {
-  return hasWorkspaceMenu(group, WorkspaceMenu.SETTINGS) && Array.isArray(group?.allowedConfigItems) && group.allowedConfigItems.includes(item);
+  return hasWorkspaceMenu(group, WorkspaceMenu.SETTINGS) && workspaceConfigSelection(group?.allowedConfigItems).includes(item);
 }
 
 export function hasWorkspaceAction(group, action) {

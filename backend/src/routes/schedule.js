@@ -45,8 +45,8 @@ async function saveRule(req, res) {
   }
 }
 
-router.post("/rules", auth, requireConfigItem(WorkspaceConfig.ENVIRONMENT), saveRule);
-router.put("/rules/:id", auth, requireConfigItem(WorkspaceConfig.ENVIRONMENT), saveRule);
+router.post("/rules", auth, requireConfigItem(WorkspaceConfig.SCHEDULE_RULES), saveRule);
+router.put("/rules/:id", auth, requireConfigItem(WorkspaceConfig.SCHEDULE_RULES), saveRule);
 
 async function write(req, res, operation, status = 200, rowId = undefined) {
   const municipalityId = rowId ? undefined : requireMunicipality(req, res);

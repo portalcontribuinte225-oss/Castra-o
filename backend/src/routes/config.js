@@ -12,7 +12,7 @@ import { NEIGHBORHOODS_CONFIG_KEY, buildDefaultNeighborhoods, normalizeNeighborh
 import { normalizeDocumentReusePolicy, validateDocumentReusePolicy } from "../../../shared/document-reuse-contract.js";
 import { lockMunicipalSchedule } from "../services/schedule/schedule-lock.js";
 import { TEAMS_CONFIG_KEY, userHasConfigItem } from "../services/config-permission.js";
-import { WORKSPACE_ACTION_FIELD, WorkspaceAction, WorkspaceConfig, WorkspaceMenu } from "../../../shared/config-permission-contract.js";
+import { LEGACY_ENVIRONMENT_CONFIG_ITEM, WORKSPACE_ACTION_FIELD, WorkspaceAction, WorkspaceConfig, WorkspaceMenu, workspaceConfigSelection } from "../../../shared/config-permission-contract.js";
 import { ClinicalRecordPermission } from "../../../shared/animal-history-contract.js";
 import { SPECIES_CONFIG_KEY } from "../../../shared/breed-options-contract.js";
 import { SCHEDULE_RULES_KEY } from "../../../shared/schedule-contract.js";
@@ -80,8 +80,13 @@ const CONFIG_WRITE_ITEMS = new Map([
   ["whatsapp", WorkspaceConfig.WHATSAPP],
   [TEAMS_CONFIG_KEY, WorkspaceConfig.SECTORS],
   [PERMISSION_GROUPS_KEY, WorkspaceConfig.PERMISSIONS],
-  ...["castragestao:request-types", "castragestao:document-types", SPECIES_CONFIG_KEY, "castragestao:sizes", BREEDS_CONFIG_KEY,
-    NEIGHBORHOODS_CONFIG_KEY, SCHEDULE_RULES_KEY].map((key) => [key, WorkspaceConfig.ENVIRONMENT]),
+  ["castragestao:request-types", WorkspaceConfig.REQUEST_SETTINGS],
+  ["castragestao:document-types", WorkspaceConfig.REQUEST_SETTINGS],
+  [SPECIES_CONFIG_KEY, WorkspaceConfig.ANIMAL_CLASSIFICATION],
+  ["castragestao:sizes", WorkspaceConfig.ANIMAL_CLASSIFICATION],
+  [BREEDS_CONFIG_KEY, WorkspaceConfig.ANIMAL_CLASSIFICATION],
+  [NEIGHBORHOODS_CONFIG_KEY, WorkspaceConfig.NEIGHBORHOODS],
+  [SCHEDULE_RULES_KEY, WorkspaceConfig.SCHEDULE_RULES],
 ]);
 
 // ── Validadores de estrutura para chaves críticas ─────────────────────────
@@ -93,7 +98,7 @@ const CONFIG_WRITE_ITEMS = new Map([
 function validatePermissionGroups(value) {
   if (!Array.isArray(value)) return "permission_groups deve ser um array";
   const validMenus = new Set(Object.values(WorkspaceMenu));
-  const validItems = new Set([...Object.values(WorkspaceConfig), ClinicalRecordPermission.WRITE]);
+  const validItems = new Set([...Object.values(WorkspaceConfig), LEGACY_ENVIRONMENT_CONFIG_ITEM, ClinicalRecordPermission.WRITE]);
   const validActions = new Set(Object.values(WorkspaceAction));
   for (const group of value) {
     if (!group || typeof group !== "object") return "Cada grupo deve ser um objeto";
@@ -236,7 +241,7 @@ router.patch(`/${PERMISSION_GROUPS_KEY}/:id`, auth, requireRole(MUNICIPALITY_ADM
     [WORKSPACE_ACTION_FIELD]: group[WORKSPACE_ACTION_FIELD], [ATTENDANCE_PERMISSION_FIELD]: group[ATTENDANCE_PERMISSION_FIELD] };
   const validationError = validatePermissionGroups([next]);
   if (validationError) return res.status(400).json({ error: validationError });
-  next.allowedConfigItems = allowedConfigItems.filter((item) => item !== ClinicalRecordPermission.WRITE);
+  next.allowedConfigItems = workspaceConfigSelection(allowedConfigItems).filter((item) => item !== ClinicalRecordPermission.WRITE);
   try {
     const value = await updateConfigValue(PERMISSION_GROUPS_KEY, municipalityId, (current = []) => {
       if (!Array.isArray(current)) throw httpError(409, "Não foi possível carregar os grupos atuais do município.");
@@ -421,6 +426,7 @@ async function mergeTeamSectors(value, municipalityId, client) {
 }
 
 async function prepareConfigValue(key, value = {}, municipalityId = null, client) {
+  if (key === PERMISSION_GROUPS_KEY) return value.map((group) => ({ ...group, allowedConfigItems: workspaceConfigSelection(group.allowedConfigItems) }));
   if (["castragestao:document-types", "castragestao:request-types"].includes(key)) return normalizeDocumentPolicies(key, value);
   if (key === TEAMS_CONFIG_KEY) return mergeTeamSectors(value, municipalityId, client);
   if (!["ai", "whatsapp"].includes(key) || !value || typeof value !== "object") return value;
