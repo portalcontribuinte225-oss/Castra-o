@@ -20,15 +20,9 @@ export async function upsertInternalUser(req, res) {
   const name = String(req.body?.name || "").trim();
   const email = String(req.body?.email || "").trim().toLowerCase();
   const password = req.body?.password ?? req.body?.senha ?? "";
-  const role = writableRole(req.body?.role);
   const globalManager = isGlobalUser(req.user);
   if (!globalManager && !isMunicipalAdmin(req.user)) throw authError(403, "Operação restrita à administração.");
-  if (!Object.hasOwn(ROLE_LEVELS, role) || role === "tutor" || !canAssignRole(req.user, role)) throw authError(403, "Perfil não permitido para esta operação.");
-  const global = GLOBAL_ROLES.has(role);
-  const municipalityId = global ? null : globalManager
-    ? req.body?.municipalityId || req.body?.municipality_id : req.user.municipalityId;
   if (name.length < 2 || name.length > 160 || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw authError(400, "Informe nome e e-mail válidos.");
-  if (!global && !municipalityId) throw authError(400, "Selecione um município.");
   if (typeof password !== "string") throw authError(400, "Senha inválida.");
   if (password) requireNewPassword(password);
   const editing = Object.hasOwn(req.body ?? {}, "id");
@@ -41,8 +35,14 @@ export async function upsertInternalUser(req, res) {
   }
   const team = readTeamDetails(req.body?.team);
   const saved = await withAuthTransaction(async (client) => {
-    const existing = editing ? await findAuthUser(userId.toLowerCase(), client, true, globalManager ? undefined : municipalityId) : null;
+    const existing = editing ? await findAuthUser(userId.toLowerCase(), client, true, globalManager ? undefined : req.user.municipalityId) : null;
     if (editing && !existing) throw authError(404, "Usuário não encontrado para edição.");
+    const role = writableRole(req.body?.role ?? existing?.role);
+    if (!Object.hasOwn(ROLE_LEVELS, role) || role === "tutor" || !canAssignRole(req.user, role)) throw authError(403, "Perfil não permitido para esta operação.");
+    const global = GLOBAL_ROLES.has(role);
+    const municipalityId = global ? null : globalManager
+      ? req.body?.municipalityId || req.body?.municipality_id || existing?.municipality_id : req.user.municipalityId;
+    if (!global && !municipalityId) throw authError(400, "Selecione um município.");
     if (existing && (existing.role === "tutor" || !canManageUser(req.user, existing)
       || (existing.municipality_id || null) !== (municipalityId || null))) throw authError(403, "Esta identidade não pode ser sobrescrita por este cadastro.");
     if (existing?.is_default_admin && isMunicipalAdmin(req.user) && role !== MUNICIPALITY_ADMIN_ROLE) throw authError(403, "O administrador padrão não pode ser rebaixado.");
@@ -69,8 +69,16 @@ export async function upsertInternalUser(req, res) {
     }
     const user = result.rows[0];
     if (rawRegistry !== undefined) {
-      user.professional_registry = rawRegistry.trim().toUpperCase() || null;
-      await client.query("UPDATE users SET professional_registry=$2 WHERE id=$1", [user.id, user.professional_registry]);
+      const registry = rawRegistry.trim().toUpperCase() || null;
+      if (registry !== (existing?.professional_registry ?? null)) {
+        try {
+          await client.query("UPDATE users SET professional_registry=$2 WHERE id=$1", [user.id, registry]);
+        } catch (error) {
+          if (error.code === "42703") throw authError(503, "O banco de dados precisa ser atualizado para salvar o CRMV.");
+          throw error;
+        }
+      }
+      user.professional_registry = registry;
     } else if (existing?.professional_registry) {
       user.professional_registry = existing.professional_registry;
     }

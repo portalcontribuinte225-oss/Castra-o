@@ -2610,22 +2610,6 @@ main {
 }
 
 
-.municipality-selects {
-  display: grid;
-  grid-template-columns: 1fr 2fr;
-  gap: 12px;
-}
-
-
-@media (max-width: 480px) {
-
-  .municipality-selects {
-    grid-template-columns: 1fr;
-  }
-
-}
-
-
 .sector-input-box {
   display: flex;
   flex-wrap: wrap;

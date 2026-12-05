@@ -27,14 +27,14 @@ export function InfoTile({ label, value }: AnyRecord) {
   );
 }
 
-export function ConfigSectionHeader({ title, createLabel, onCreate, children }: AnyRecord) {
+export function ConfigSectionHeader({ title, createLabel, createDisabled, onCreate, children }: AnyRecord) {
   return (
     <div className="tw:mb-3 tw:flex tw:min-h-[50px] tw:flex-wrap tw:items-center tw:justify-between tw:gap-3">
       <h2 className="tw:m-0 tw:text-base tw:font-semibold tw:text-ui-ink">{title}</h2>
       {(children || createLabel) && <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
         {children}
         {createLabel && (
-          <Button onClick={onCreate}>
+          <Button onClick={onCreate} disabled={createDisabled}>
             <Plus size={15} aria-hidden="true" />
             {createLabel}
           </Button>

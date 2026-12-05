@@ -39,7 +39,7 @@ function tutorProfileOf(user) {
     address: user.address, neighborhood: user.neighborhood, city: user.city, state: user.state, cep: user.cep };
 }
 
-export async function authHttpFixture(t, initialUsers = [authUser()], { failAudit = false, emailEnabled = false, configs = {}, credentials = {}, mockTransport } = {}) {
+export async function authHttpFixture(t, initialUsers = [authUser()], { failAudit = false, emailEnabled = false, hasProfessionalRegistry = true, configs = {}, credentials = {}, mockTransport } = {}) {
   const original = { query: pool.query, connect: pool.connect, fetch: globalThis.fetch };
   const environment = ["JWT_SECRET", "ADMIN_EMAIL"];
   const originalEnvironment = Object.fromEntries(environment.map((key) => [key, process.env[key]]));
@@ -123,6 +123,11 @@ export async function authHttpFixture(t, initialUsers = [authUser()], { failAudi
         const user = users.get(id);
         Object.assign(user, { name, email, password, role, active, session_version: user.session_version + versionIncrement });
         return { rows: [{ id, name, email, role, active, municipality_id: user.municipality_id }] };
+      }
+      if (sql.startsWith("UPDATE users SET professional_registry")) {
+        if (!hasProfessionalRegistry) throw Object.assign(new Error("Missing CRMV column"), { code: "42703" });
+        users.get(values[0]).professional_registry = values[1];
+        return { rows: [] };
       }
       if (sql.startsWith("SELECT id, tutor_id, cpf, tutor_name")) {
         const row = requestRows.find((request) => request.id === values[0] && request.municipality_id === values[1]);

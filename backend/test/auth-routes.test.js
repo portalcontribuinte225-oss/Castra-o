@@ -213,7 +213,7 @@ test("existing staff identity cannot be reset by email collision without an expl
   assert.equal(await bcrypt.compare(payload.password, fixture.users.get(staff.id).password), true);
 });
 
-test("the municipal administrator can edit their own account after the master changes their login", async (t) => {
+test("the master and municipal administrator can edit the administrator without selecting a role or updating a blank CRMV", async (t) => {
   const master = authUser({ role: "master", email: "master@example.test", municipality_id: null, cpf: null });
   const admin = authUser({ role: "admin_municipal", email: "original@example.test", cpf: null, is_default_admin: true });
   const otherTeamUser = { id: authUser().id, name: "Another staff account" };
@@ -221,6 +221,7 @@ test("the municipal administrator can edit their own account after the master ch
   const sectors = [{ id: "office", name: "Municipal Office" }];
   const teamsKey = `castragestao:teams:${MUNICIPALITY}`;
   const fixture = await authHttpFixture(t, [master, admin], {
+    hasProfessionalRegistry: false,
     configs: {
       [teamsKey]: { sectors, users: [{ id: admin.id, email: admin.email, ...team, defaultMunicipalityUser: true }, otherTeamUser] },
       [`permission_groups:${MUNICIPALITY}`]: [{ id: team.permissionGroupId, name: "Managers", active: true }],
@@ -228,12 +229,14 @@ test("the municipal administrator can edit their own account after the master ch
   });
   const oldToken = fixture.token(admin);
   const credentials = { email: "reset@example.test", password: "password changed by master" };
-  const account = { id: admin.id, name: "Municipal Administrator", role: admin.role, municipalityId: MUNICIPALITY, active: true };
+  const account = { id: admin.id, name: "Municipal Administrator", active: true, professionalRegistry: "" };
   const putUser = (token, body) => fixture.request("/auth/users", { method: "PUT", token, body: { ...account, ...body } });
 
   const reset = await putUser(fixture.token(master), { ...credentials, team });
   assert.equal(reset.status, 200);
   assert.equal(reset.body.id, admin.id);
+  assert.equal(reset.body.role, admin.role);
+  assert.equal(reset.body.municipality_id, admin.municipality_id);
   assert.equal(reset.body.teamUser.email, credentials.email);
   assert.equal(reset.body.session, undefined);
   assert.equal((await fixture.request("/protected", { token: oldToken })).status, 401);
@@ -273,6 +276,30 @@ test("the municipal administrator can edit their own account after the master ch
   assert.equal(await bcrypt.compare(newCredentials.password, fixture.users.get(admin.id).password), true);
   assert.equal((await fixture.request("/protected", { token })).status, 401);
   assert.equal((await fixture.request("/protected", { token: changed.body.session.token })).status, 200);
+  assert.equal(fixture.calls.some(({ sql }) => sql.startsWith("UPDATE users SET professional_registry")), false);
+
+  const missingColumn = await putUser(changed.body.session.token, {
+    email: newCredentials.email, name: "Unsaved Name", professionalRegistry: "CRMV-SC 12345",
+  });
+  assert.equal(missingColumn.status, 503);
+  assert.match(missingColumn.body.error, /CRMV/);
+  assert.equal(fixture.users.get(admin.id).name, edited.body.name);
+});
+
+test("the municipal administrator can save and clear a CRMV when the column is available", async (t) => {
+  const admin = authUser({ role: "admin_municipal", email: "admin@example.test", cpf: null, professional_registry: null });
+  const fixture = await authHttpFixture(t, [admin]);
+  const save = (professionalRegistry) => fixture.request("/auth/users", {
+    method: "PUT", token: fixture.token(admin), body: { id: admin.id, name: admin.name, email: admin.email, professionalRegistry },
+  });
+
+  const saved = await save(" crmv-sc 12345 ");
+  assert.equal(saved.status, 200);
+  assert.equal(saved.body.session.user.professionalRegistry, "CRMV-SC 12345");
+  const cleared = await save("");
+  assert.equal(cleared.status, 200);
+  assert.equal(fixture.users.get(admin.id).professional_registry, null);
+  assert.equal(cleared.body.session.user.professionalRegistry, undefined);
 });
 
 test("municipal user edits reject an existing e-mail and cannot target another municipality", async (t) => {

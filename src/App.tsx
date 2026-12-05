@@ -1710,7 +1710,7 @@ function ConfigView({
       ],
     },
   ].map((section) => ({ ...section, items: section.items.filter((item) => item.label) }));
-  const emptyTeamUser = { name: "", email: "", sectorIds: [], municipalityId: "", role: "analista", matricula: "", cargo: "", professionalRegistry: "" as string | undefined, senha: "", active: true, permissionGroupId: "" };
+  const emptyTeamUser = { name: "", email: "", sectorIds: [], municipalityId: "", matricula: "", cargo: "", professionalRegistry: "" as string | undefined, senha: "", active: true, permissionGroupId: "" };
   const [newTeamUser, setNewTeamUser] = useState(emptyTeamUser);
   const [newMunicipality, setNewMunicipality] = useState<MunicipalityForm>(emptyMunicipalityForm);
   const [editingMunicipalityId, setEditingMunicipalityId] = useState(null);
@@ -1730,9 +1730,7 @@ function ConfigView({
     });
     return () => controller.abort();
   }, [userModal, editingTeamUserId]);
-  const teamRoleOptions = Object.keys(userRoleLabels).filter((role) => role !== "tutor" && (isGlobalRole(currentUser?.role) || !isGlobalRole(role)));
   const [sectorPickerOpen, setSectorPickerOpen] = useState(false);
-  const [municipalityStateFilter, setMunicipalityStateFilter] = useState("");
   const [userSaveError, setUserSaveError] = useState("");
   const [aiSaveStatus, setAiSaveStatus] = useState("");
   const configCurrentTeamUser = (teams.users || []).find((user) => currentUser?.id && user.id === currentUser.id);
@@ -2278,22 +2276,17 @@ function ConfigView({
   async function createTeamUser() {
     if (savingTeamUser || !newTeamUser.name.trim() || !newTeamUser.email.trim()) return false;
     const sectorIds = Array.isArray(newTeamUser.sectorIds) ? newTeamUser.sectorIds : [];
-    const municipalityId = isGlobalRole(currentUser?.role)
-      ? newTeamUser.municipalityId
-      : currentUser?.municipalityId || newTeamUser.municipalityId;
-    if (!municipalityId) return false;
+    if (!editingTeamUserId && !newTeamUser.municipalityId) return false;
     setSavingTeamUser(true);
     setUserSaveError("");
     try {
       const saved = await api.upsertAuthUser({
-        ...(editingTeamUserId ? { id: editingTeamUserId } : {}),
+        ...(editingTeamUserId ? { id: editingTeamUserId } : { municipalityId: newTeamUser.municipalityId }),
         active: newTeamUser.active !== false,
         name: newTeamUser.name.trim(),
         email: newTeamUser.email.trim(),
         password: newTeamUser.senha,
         professionalRegistry: newTeamUser.professionalRegistry,
-        role: newTeamUser.role,
-        municipalityId,
         team: {
           sectorIds,
           matricula: newTeamUser.matricula,
@@ -2327,10 +2320,7 @@ function ConfigView({
 
   function openTeamUserModal(user = null) {
     setRegistryLoadError("");
-    const getMunState = (munId) => municipalities.find((m) => m.id === munId)?.state || "";
-    const defaultMunId = isGlobalRole(currentUser?.role)
-      ? (user?.municipalityId || selectedMunicipalityId || currentUser?.municipalityId || municipalities[0]?.id || "")
-      : (currentUser?.municipalityId || "");
+    setUserSaveError("");
     if (user) {
       const ownAccount = user.id === currentUser?.id ? currentUser : null;
       setEditingTeamUserId(user.id);
@@ -2338,8 +2328,7 @@ function ConfigView({
         name: ownAccount?.name || user.name || "",
         email: ownAccount?.email || user.email || "",
         sectorIds: getUserSectorIds(user),
-        municipalityId: defaultMunId,
-        role: ownAccount?.role || normalizeText(user.role || "") || emptyTeamUser.role,
+        municipalityId: getItemMunicipalityId(user) || ownAccount?.municipalityId || "",
         matricula: user.matricula || "",
         cargo: user.cargo || "",
         professionalRegistry: undefined,
@@ -2348,11 +2337,12 @@ function ConfigView({
         permissionGroupId: user.permissionGroupId || "",
       });
     } else {
+      if (!configMunicipalityScopeId) return;
       setEditingTeamUserId(null);
-      const defaultGroup = permissionGroups.find((group) => getItemMunicipalityId(group) === defaultMunId && group.active !== false) || permissionGroups.find((group) => group.active !== false);
-      setNewTeamUser({ ...emptyTeamUser, municipalityId: defaultMunId, permissionGroupId: defaultGroup?.id || "" });
+      const defaultGroup = permissionGroups.find((group) => getItemMunicipalityId(group) === configMunicipalityScopeId && group.active !== false)
+        || permissionGroups.find((group) => !getItemMunicipalityId(group) && group.active !== false);
+      setNewTeamUser({ ...emptyTeamUser, municipalityId: configMunicipalityScopeId, permissionGroupId: defaultGroup?.id || "" });
     }
-    setMunicipalityStateFilter(getMunState(defaultMunId));
     setUserModal(true);
   }
 
@@ -2372,7 +2362,6 @@ function ConfigView({
   const filteredSectors = filterByConfigStatus(dedupeMunicipalityItems(teams.sectors || []));
   const filteredTeamUsers = filterByConfigStatus(dedupeMunicipalityItems(teams.users || []));
   const filteredPermissionGroups = filterByConfigStatus(permissionGroups);
-  const activeMunicipalities = municipalities.filter((municipality) => municipality.active !== false);
   const activeTeamSectors = dedupeMunicipalityItems(teams.sectors || []).filter((sector) =>
     sector.active !== false
     && (!newTeamUser.municipalityId || getItemMunicipalityId(sector) === newTeamUser.municipalityId)
@@ -2772,7 +2761,7 @@ function ConfigView({
 
       {configArea === "users" && (
         <div className="config-panel wide">
-          <ConfigSectionHeader title={configAreaTitle} createLabel="Criar usuário" onCreate={() => openTeamUserModal()}>
+          <ConfigSectionHeader title={configAreaTitle} createLabel="Criar usuário" createDisabled={!configMunicipalityScopeId} onCreate={() => openTeamUserModal()}>
             <ConfigStatusFilter
               value={configStatusFilter}
               onChange={setConfigStatusFilter}
@@ -2780,6 +2769,7 @@ function ConfigView({
               inactiveCount={(teams.users || []).filter((item) => item.active === false).length}
             />
           </ConfigSectionHeader>
+          {!configMunicipalityScopeId && <p className="helper-text">Selecione um município no topo da página para criar um usuário.</p>}
           <div className="team-config-column">
             <div className="team-list config-editor-grid">
               {filteredTeamUsers.length === 0 && (
@@ -2895,56 +2885,6 @@ function ConfigView({
             <div className="config-management-body">
               <ConfigField label="Nome" value={newTeamUser.name} placeholder="Nome completo" onChange={(value) => setNewTeamUser((c) => ({ ...c, name: value }))} />
               <ConfigField label="Email" value={newTeamUser.email} placeholder="email@dominio.com" onChange={(value) => setNewTeamUser((c) => ({ ...c, email: value }))} />
-              {isGlobalRole(currentUser?.role) && (() => {
-                const munStates = [...new Set(activeMunicipalities.map((m) => m.state).filter(Boolean))].sort();
-                const filteredMuns = municipalityStateFilter
-                  ? activeMunicipalities.filter((m) => m.state === municipalityStateFilter)
-                  : activeMunicipalities;
-                return (
-                  <div className="municipality-selects">
-                    <label className="field">
-                      <span>Estado</span>
-                      <select
-                        value={municipalityStateFilter}
-                        onChange={(e) => {
-                          setMunicipalityStateFilter(e.target.value);
-                          setNewTeamUser((c) => ({ ...c, municipalityId: "", sectorIds: [], permissionGroupId: "" }));
-                        }}
-                      >
-                        <option value="">Selecione o estado</option>
-                        {munStates.map((s) => (
-                          <option key={s} value={s}>{s}</option>
-                        ))}
-                      </select>
-                    </label>
-                    <label className="field">
-                      <span>Município</span>
-                      <select
-                        value={newTeamUser.municipalityId}
-                        onChange={(e) => {
-                          const munId = e.target.value;
-                          const mun = activeMunicipalities.find((m) => String(m.id) === munId);
-                          const defaultGroup = permissionGroups.find((group) =>
-                            getItemMunicipalityId(group) === munId && group.active !== false
-                          );
-                          setMunicipalityStateFilter(mun?.state || "");
-                          setNewTeamUser((c) => ({
-                            ...c,
-                            municipalityId: munId,
-                            sectorIds: [],
-                            permissionGroupId: defaultGroup?.id || "",
-                          }));
-                        }}
-                      >
-                        <option value="">Selecione o município</option>
-                        {filteredMuns.map((m) => (
-                          <option key={m.id} value={m.id}>{m.name}</option>
-                        ))}
-                      </select>
-                    </label>
-                  </div>
-                );
-              })()}
               <div className="tw:grid tw:min-w-0 tw:gap-1.5 tw:text-sm" role="group" aria-labelledby="config-user-sectors-label">
                 <span id="config-user-sectors-label" className="tw:font-medium">Setores vinculados</span>
                 <div className="sector-input-box">
@@ -2975,13 +2915,6 @@ function ConfigView({
               {registryLoadError && <p role="alert" className="form-error">{registryLoadError}</p>}
               <ConfigField label="Cargo" value={newTeamUser.cargo} placeholder="Ex: Veterinário, Coordenador..." onChange={(value) => setNewTeamUser((c) => ({ ...c, cargo: value }))} />
               <label className="field">
-                <span>Perfil de acesso</span>
-                <select value={newTeamUser.role} onChange={(event) => setNewTeamUser((current) => ({ ...current, role: event.target.value }))}>
-                  {!teamRoleOptions.includes(newTeamUser.role) && <option value={newTeamUser.role}>{userRoleLabel(newTeamUser.role)}</option>}
-                  {teamRoleOptions.map((role) => <option key={role} value={role}>{userRoleLabel(role)}</option>)}
-                </select>
-              </label>
-              <label className="field">
                 <span>Grupo de permissão</span>
                 <select
                   value={newTeamUser.permissionGroupId || ""}
@@ -3007,7 +2940,7 @@ function ConfigView({
               {userSaveError && <p className="form-error-msg" role="alert">{userSaveError}</p>}
             </div>
             <footer className="config-management-footer">
-              <Button variant="custom" className={managementSubmitStyle} type="submit" disabled={savingTeamUser || !newTeamUser.name.trim() || !newTeamUser.email.trim() || !newTeamUser.municipalityId || (!editingTeamUserId && !newTeamUser.senha)}>
+              <Button variant="custom" className={managementSubmitStyle} type="submit" disabled={savingTeamUser || !newTeamUser.name.trim() || !newTeamUser.email.trim() || (!editingTeamUserId && (!newTeamUser.municipalityId || !newTeamUser.senha))}>
                 {savingTeamUser ? "Salvando..." : editingTeamUserId ? "Salvar" : "Criar usuário"}
               </Button>
             </footer>
