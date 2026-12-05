@@ -36,26 +36,19 @@ describe("SectorStrip", () => {
 });
 
 describe("SectorColorField", () => {
-  const field = (value: string) => renderToStaticMarkup(<SectorColorField value={value} sectorName="Agenda" onChange={noop} />);
+  const field = (value: string) => renderToStaticMarkup(<SectorColorField value={value} onChange={noop} />);
 
-  it("keeps the swatch and the HEX code in step and previews the strip", () => {
+  it("renders only the native picker with the saved color and its label", () => {
     const html = field("#1F7A5C");
+    expect(html).toContain("<span>Cor</span>");
     expect(html).toContain('type="color"');
     expect(html).toContain('value="#1f7a5c"');
-    expect(html).toContain('value="#1F7A5C"');
-    expect(html).toContain(">Agenda<");
-    expect(html).not.toContain('role="alert"');
+    expect(html.match(/<input\b/g)).toHaveLength(1);
+    expect(html).not.toContain("<button");
+    expect(html).not.toContain("Prévia");
   });
 
-  it("shows the neutral gray and no way back when the sector uses the default", () => {
-    const html = field("");
-    expect(html).toContain(`value="${NEUTRAL_SECTOR_COLOR.toLowerCase()}"`);
-    expect(html).toMatch(/aria-label="Usar a cor padrão"[^>]*disabled=""/);
-  });
-
-  it("points out an invalid code", () => {
-    const html = field("#12");
-    expect(html).toContain('aria-invalid="true"');
-    expect(html).toContain("Use o formato #RRGGBB.");
+  it.each(["", "#12"])("shows the neutral color for stored value %j", (value) => {
+    expect(field(value)).toContain(`value="${NEUTRAL_SECTOR_COLOR.toLowerCase()}"`);
   });
 });

@@ -27,6 +27,8 @@ import { ToastContainer } from "./components/toast-container";
 import { useToastQueue } from "./features/notifications/use-toast-queue";
 import { getUserSectorIds, userBelongsToSector } from "./features/teams/user-sectors";
 import { SectorColorField } from "./features/teams/sector-color-field";
+import { NEUTRAL_SECTOR_COLOR } from "./features/teams/sector-color";
+import { updateSectorSettings } from "./features/teams/sector-settings";
 import { readSectorColor } from "../shared/sector-color-contract.js";
 import { createRequestDocumentDataUrl } from "./features/municipal-documents/request-document-pdf";
 import { downloadAnimalHistoryPdf } from "./features/municipal-documents/animal-history-pdf";
@@ -1061,17 +1063,6 @@ function normalizeTeams(value = initialTeams) {
   return { sectors, users };
 }
 
-function getUserSectorNames(user: AnyRecord = {}, sectors = []) {
-  const userMunicipalityId = getItemMunicipalityId(user);
-  const names = getUserSectorIds(user)
-    .map((sectorId) => sectors.find((sector) => (
-      sector.id === sectorId
-      && (!userMunicipalityId || getItemMunicipalityId(sector) === userMunicipalityId)
-    ))?.name)
-    .filter(Boolean);
-  return names.length ? [...new Set(names)].join(", ") : "Sem setor";
-}
-
 function getMunicipalityLabel(municipalityId = "", municipalities = []) {
   const municipality = municipalities.find((item) => item.id === municipalityId);
   return municipality ? [municipality.name, municipality.state].filter(Boolean).join("/") : "Sem município";
@@ -1660,7 +1651,9 @@ function ConfigView({
   const [editingSectorId, setEditingSectorId] = useState(null);
   const [editingSectorMunicipalityId, setEditingSectorMunicipalityId] = useState("");
   const [sectorModal, setSectorModal] = useState(false);
-  const [pendingSectorUserIds, setPendingSectorUserIds] = useState([]);
+  const [pendingSectorUserIds, setPendingSectorUserIds] = useState<string[]>([]);
+  const [sectorSaving, setSectorSaving] = useState(false);
+  const [sectorSaveError, setSectorSaveError] = useState("");
   const emptyPermissionGroup = { name: "", active: true, allowedMenuItems: ["dashboard", "admin"], allowedConfigItems: [] };
   const [newPermissionGroup, setNewPermissionGroup] = useState<AnyRecord>(emptyPermissionGroup);
   const [editingPermissionGroupId, setEditingPermissionGroupId] = useState(null);
@@ -2148,74 +2141,70 @@ function ConfigView({
     }
   }
 
-  function createSector() {
-    const { valid: sectorColorValid, color: sectorColor } = readSectorColor(newSectorColor);
-    if (!newSectorName.trim() || !sectorColorValid) return;
-    const sectorMunicipalityId = editingSectorMunicipalityId || configMunicipalityScopeId;
-    if (editingSectorId) {
-      setTeams?.((current) => ({
-        ...current,
-        sectors: (current.sectors || []).map((sector) => {
-          if (sector.id !== editingSectorId || getItemMunicipalityId(sector) !== sectorMunicipalityId) return sector;
-          const edited = { ...sector, name: newSectorName.trim(), active: newSectorActive };
-          if (sectorColor) edited.color = sectorColor;
-          else delete edited.color;
-          return edited;
-        }),
-        users: (current.users || []).map((u) => {
-          if (sectorMunicipalityId && getItemMunicipalityId(u) !== sectorMunicipalityId) return u;
-          const nextSectorIds = pendingSectorUserIds.includes(u.id)
-            ? [...new Set([...getUserSectorIds(u), editingSectorId])]
-            : getUserSectorIds(u).filter((sectorId) => sectorId !== editingSectorId);
-          return { ...u, sectorIds: nextSectorIds, sectorId: nextSectorIds[0] || "" };
-        }),
-      }));
-      setEditingSectorId(null);
-      setEditingSectorMunicipalityId("");
-      setNewSectorName("");
-      setNewSectorActive(true);
-      setNewSectorColor("");
-      setPendingSectorUserIds([]);
-      return;
-    }
-    const newId = `setor_${Date.now()}`;
-    setTeams?.((current) => ({
-      ...current,
-      sectors: [...(current.sectors || []), {
-        id: newId, name: newSectorName.trim(), active: newSectorActive, municipalityId: configMunicipalityScopeId, ...(sectorColor ? { color: sectorColor } : {}),
-      }],
-      users: (current.users || []).map((u) => {
-        if (configMunicipalityScopeId && getItemMunicipalityId(u) !== configMunicipalityScopeId) return u;
-        if (!pendingSectorUserIds.includes(u.id)) return u;
-        const nextSectorIds = [...new Set([...getUserSectorIds(u), newId])];
-        return { ...u, sectorIds: nextSectorIds, sectorId: nextSectorIds[0] || "" };
-      }),
-    }));
-    setNewSectorName("");
-    setNewSectorActive(true);
-    setNewSectorColor("");
+  function closeSectorModal() {
+    setSectorModal(false);
+    setEditingSectorId(null);
+    setEditingSectorMunicipalityId("");
     setPendingSectorUserIds([]);
+    setSectorSaveError("");
+  }
+
+  async function saveSector(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const name = newSectorName.trim();
+    const { valid, color } = readSectorColor(newSectorColor);
+    const municipalityId = editingSectorMunicipalityId;
+    if (sectorSaving || !name || !valid || !municipalityId) return;
+
+    setSectorSaving(true);
+    setSectorSaveError("");
+    try {
+      const stored = await api.getConfig(CONFIG_KEYS.teams, municipalityId);
+      if (stored !== null && (!Array.isArray(stored?.sectors) || !Array.isArray(stored?.users))) {
+        throw new Error("Não foi possível carregar os setores e os vínculos do município.");
+      }
+      const current = scopeTenantConfigValue(stored ?? initialTeams, municipalityId);
+      const next = updateSectorSettings(current, {
+        sectorId: editingSectorId || `setor_${Date.now()}`,
+        municipalityId,
+        editing: Boolean(editingSectorId),
+        name,
+        active: newSectorActive,
+        color,
+        eligibleUserIds: sectorModalUsers.map((user) => user.id),
+        selectedUserIds: pendingSectorUserIds,
+      });
+      const saved = await api.setConfig(CONFIG_KEYS.teams, next, municipalityId);
+      if (!Array.isArray(saved?.value?.sectors) || !Array.isArray(saved?.value?.users)) {
+        throw new Error("Não foi possível confirmar o salvamento do setor.");
+      }
+      const savedTeams = scopeTenantConfigValue(saved.value, municipalityId);
+      setTeams?.((teams) => ({
+        ...teams,
+        sectors: mergeScopedConfigItems(teams.sectors, filterByMunicipalityScope(savedTeams.sectors, municipalityId), municipalityId),
+        users: mergeScopedConfigItems(teams.users, filterByMunicipalityScope(savedTeams.users, municipalityId), municipalityId),
+      }), false);
+      closeSectorModal();
+    } catch (error) {
+      setSectorSaveError(error instanceof Error ? error.message : "Não foi possível salvar o setor.");
+    } finally {
+      setSectorSaving(false);
+    }
   }
 
   function openSectorModal(sector = null) {
-    if (sector) {
-      const municipalityId = getItemMunicipalityId(sector) || configMunicipalityScopeId;
-      setEditingSectorId(sector.id);
-      setEditingSectorMunicipalityId(municipalityId);
-      setNewSectorName(sector.name || "");
-      setNewSectorActive(sector.active !== false);
-      setNewSectorColor(readSectorColor(sector.color).color || "");
-      setPendingSectorUserIds((teams.users || [])
-        .filter((u) => getItemMunicipalityId(u) === municipalityId && userBelongsToSector(u, sector.id))
-        .map((u) => u.id));
-    } else {
-      setEditingSectorId(null);
-      setEditingSectorMunicipalityId(configMunicipalityScopeId);
-      setNewSectorName("");
-      setNewSectorActive(true);
-      setNewSectorColor("");
-      setPendingSectorUserIds([]);
-    }
+    const municipalityId = sector ? getItemMunicipalityId(sector) || configMunicipalityScopeId : configMunicipalityScopeId;
+    if (!municipalityId) return;
+
+    setEditingSectorId(sector?.id ?? null);
+    setEditingSectorMunicipalityId(municipalityId);
+    setNewSectorName(sector?.name || "");
+    setNewSectorActive(sector?.active !== false);
+    setNewSectorColor(readSectorColor(sector?.color).color || "");
+    setPendingSectorUserIds(sector ? (teams.users || [])
+      .filter((user) => user.active !== false && getItemMunicipalityId(user) === municipalityId && userBelongsToSector(user, sector.id))
+      .map((user) => user.id) : []);
+    setSectorSaveError("");
     setSectorModal(true);
   }
 
@@ -2366,11 +2355,10 @@ function ConfigView({
     sector.active !== false
     && (!newTeamUser.municipalityId || getItemMunicipalityId(sector) === newTeamUser.municipalityId)
   ).map((sector) => ({ id: sector.id, label: sector.name }));
-  const sectorModalMunicipalityId = editingSectorMunicipalityId || configMunicipalityScopeId;
   const sectorModalUsers = dedupeMunicipalityItems(teams.users || []).filter((user) =>
-    user.active !== false
-    && (!sectorModalMunicipalityId || getItemMunicipalityId(user) === sectorModalMunicipalityId)
+    user.id && user.active !== false && getItemMunicipalityId(user) === editingSectorMunicipalityId
   );
+  const selectedSectorUserCount = sectorModalUsers.filter((user) => pendingSectorUserIds.includes(user.id)).length;
   const managementSubmitStyle = "tw:border-ui-ink tw:bg-[#e8f0fb] tw:font-semibold tw:text-ui-ink tw:enabled:hover:bg-card-page";
   const municipalitySaveFailed = ["Não", "Selecione", "Informe"].some((message) => municipalitySaveStatus.includes(message));
   const configAreaTitle = {
@@ -2625,7 +2613,7 @@ function ConfigView({
 
       {configArea === "sectors" && (
         <div className="config-panel wide">
-          <ConfigSectionHeader title={configAreaTitle} createLabel="Criar setor" onCreate={() => openSectorModal()}>
+          <ConfigSectionHeader title={configAreaTitle} createLabel="Criar setor" createDisabled={!configMunicipalityScopeId} onCreate={() => openSectorModal()}>
             <ConfigStatusFilter
               value={configStatusFilter}
               onChange={setConfigStatusFilter}
@@ -2633,6 +2621,7 @@ function ConfigView({
               inactiveCount={(teams.sectors || []).filter((item) => item.active === false).length}
             />
           </ConfigSectionHeader>
+          {!configMunicipalityScopeId && <p className="helper-text">Selecione um município no topo da página para criar um setor.</p>}
           <div className="team-config-column">
             <div className="team-list config-editor-grid">
               {filteredSectors.length === 0 && (
@@ -2647,7 +2636,11 @@ function ConfigView({
                   <ConfigRow key={`${sectorMunicipalityId}:${sector.id}`} onClick={() => openSectorModal(sector)}>
                     <span className="config-list-index">{index + 1}</span>
                     <span className="config-list-main">
-                      <strong>{sector.name || "Setor sem nome"}</strong>
+                      <strong className="tw:flex tw:items-center tw:gap-2">
+                        <span aria-hidden="true" className="tw:size-2.5 tw:shrink-0 tw:rounded-full tw:border tw:border-solid tw:border-card-border"
+                          style={{ backgroundColor: readSectorColor(sector.color).color || NEUTRAL_SECTOR_COLOR }} />
+                        {sector.name || "Setor sem nome"}
+                      </strong>
                       <span>{sectorUsers.length} usuário(s) vinculado(s){sectorUsers.length > 0 ? ` · ${sectorUsers.map((u) => u.name).join(", ")}` : ""}</span>
                     </span>
                     <small className={sector.active === false ? "schedule-status inactive" : "schedule-status active"}>
@@ -2663,62 +2656,40 @@ function ConfigView({
 
       {sectorModal && (
         <ConfigDialogBackdrop>
-          <Card as="form" className="workflow-modal config-sector-modal" role="dialog" aria-modal="true" aria-label={editingSectorId ? "Editar setor" : "Criar setor"} onSubmit={(e) => { e.preventDefault(); createSector(); setSectorModal(false); }}>
+          <Card as="form" className="workflow-modal config-sector-modal" role="dialog" aria-modal="true" aria-busy={sectorSaving}
+            aria-label={editingSectorId ? "Editar setor" : "Criar setor"} onSubmit={saveSector}>
             <ModalHeader
               appearance="config"
               title={editingSectorId ? "Editar setor" : "Criar setor"}
-              subtitle="Organize vínculos internos e responsáveis por etapa."
-              onClose={() => { setSectorModal(false); setEditingSectorId(null); setEditingSectorMunicipalityId(""); }}
-              actions={<ConfigActiveToggle checked={newSectorActive} onChange={setNewSectorActive} />}
+              onClose={() => { if (!sectorSaving) closeSectorModal(); }}
+              actions={<ConfigActiveToggle checked={newSectorActive} disabled={sectorSaving} onChange={setNewSectorActive} />}
             />
 
-            <div className="sector-modal-body">
-              <div className="tw:grid tw:items-start tw:gap-3 tw:min-[560px]:grid-cols-[minmax(0,1fr)_auto]">
-                <ConfigField label="Nome do setor" value={newSectorName} placeholder="Ex: Triagem documental" onChange={setNewSectorName} />
-                <SectorColorField value={newSectorColor} sectorName={newSectorName} onChange={setNewSectorColor} />
+            <fieldset className="sector-modal-body" disabled={sectorSaving}>
+              <div className="tw:grid tw:gap-3">
+                <div className="tw:grid tw:grid-cols-[minmax(0,1fr)_auto] tw:items-start tw:gap-3">
+                  <ConfigField label={<>Nome do setor<span className="required-asterisk" aria-hidden="true">*</span></>}
+                    required data-dialog-initial-focus value={newSectorName} placeholder="Ex: Triagem documental" onChange={setNewSectorName} />
+                  <SectorColorField value={newSectorColor} onChange={setNewSectorColor} />
+                </div>
+                <div className={configFieldStyle}>
+                  <span>Usuários vinculados</span>
+                  <MultiSelectDropdown label="Usuários vinculados"
+                    items={sectorModalUsers.map((user) => ({ id: user.id, label: user.name || user.email || "Usuário sem nome" }))}
+                    selectedIds={pendingSectorUserIds} onChange={setPendingSectorUserIds}
+                    placeholder={sectorModalUsers.length ? "Selecione os usuários" : "Nenhum usuário ativo"}
+                    emptyText="Nenhum usuário ativo" disableWhenEmpty inlinePanel
+                    summary={selectedSectorUserCount > 2 ? `${selectedSectorUserCount} usuários vinculados` : undefined} />
+                </div>
+                {sectorSaveError && <p className="form-error-msg" role="alert">{sectorSaveError}</p>}
               </div>
-
-              <Card as="section" className="sector-links-panel">
-                <div className="sector-links-head">
-                  <strong>Vincular usuários</strong>
-                  <small>{pendingSectorUserIds.length} de {sectorModalUsers.length} selecionados</small>
-                </div>
-                <div className="sector-link-list">
-                  {sectorModalUsers.length === 0 && (
-                    <span className="helper-text" role="status">Nenhum usuário cadastrado ainda.</span>
-                  )}
-                  {sectorModalUsers.length > 0 && (
-                    <label className="sector-link-row sector-link-row--all">
-                      <span>Todos</span>
-                      <input
-                        className="sector-switch-input"
-                        type="checkbox"
-                        checked={sectorModalUsers.every((u) => pendingSectorUserIds.includes(u.id))}
-                        onChange={(event) => setPendingSectorUserIds(event.target.checked ? sectorModalUsers.map((u) => u.id) : [])}
-                      />
-                      <span className="sector-row-toggle" aria-hidden="true"><span /></span>
-                    </label>
-                  )}
-                  {sectorModalUsers.map((u) => (
-                    <label key={`${getItemMunicipalityId(u)}:${u.id}`} className="sector-link-row">
-                      <span>{u.name}{getUserSectorIds(u).length ? ` (setores atuais: ${getUserSectorNames(u, teams.sectors || [])})` : ""}</span>
-                      <input
-                        className="sector-switch-input"
-                        type="checkbox"
-                        checked={pendingSectorUserIds.includes(u.id)}
-                        onChange={() => setPendingSectorUserIds((current) =>
-                          current.includes(u.id) ? current.filter((id) => id !== u.id) : [...current, u.id]
-                        )}
-                      />
-                      <span className="sector-row-toggle" aria-hidden="true"><span /></span>
-                    </label>
-                  ))}
-                </div>
-              </Card>
-            </div>
+            </fieldset>
 
             <footer className="sector-modal-footer">
-              <Button variant="custom" className={managementSubmitStyle} type="submit" disabled={!newSectorName.trim() || !readSectorColor(newSectorColor).valid}>{editingSectorId ? "Salvar" : "Criar setor"}</Button>
+              <Button variant="custom" className={managementSubmitStyle} type="submit"
+                disabled={sectorSaving || !newSectorName.trim() || !readSectorColor(newSectorColor).valid}>
+                {sectorSaving ? "Salvando..." : editingSectorId ? "Salvar" : "Criar setor"}
+              </Button>
             </footer>
           </Card>
         </ConfigDialogBackdrop>

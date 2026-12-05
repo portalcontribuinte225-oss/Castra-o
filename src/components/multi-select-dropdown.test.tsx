@@ -43,6 +43,11 @@ describe("MultiSelectDropdown", () => {
 });
 
 describe("MultiSelectPanel", () => {
+  it("can place the list in the dialog's scrollable content", () => {
+    const html = renderToStaticMarkup(<MultiSelectPanel id="list" label="Procedimentos" items={items} selectedIds={[]} onChange={noop} inline />);
+    expect(html).toContain('class="multi-select-panel multi-select-panel-inline"');
+  });
+
   it("lists one checkbox per item with its detail, the chosen ones checked", () => {
     const html = renderToStaticMarkup(<MultiSelectPanel id="list" label="Procedimentos" items={items} selectedIds={["microchip"]} onChange={noop} />);
     expect(html.match(/class="multi-select-row"/g)).toHaveLength(3);

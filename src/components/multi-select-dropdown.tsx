@@ -15,6 +15,7 @@ interface MultiSelectDropdownProps {
   errorText?: string;
   emptyText: string;
   disableWhenEmpty?: boolean;
+  inlinePanel?: boolean;
   // What the closed field shows instead of the chosen labels, such as "Situação (2)".
   summary?: string;
   // Offers "Limpar" at the top of the open list while something is chosen.
@@ -26,7 +27,7 @@ interface MultiSelectDropdownProps {
 // The ids come back in the order they were chosen.
 export function MultiSelectDropdown({
   label, placeholder, items, selectedIds, onChange, invalid = false, errorText = "", emptyText,
-  disableWhenEmpty = false, summary, onClear,
+  disableWhenEmpty = false, inlinePanel = false, summary, onClear,
 }: MultiSelectDropdownProps) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -74,7 +75,7 @@ export function MultiSelectDropdown({
           <span className={chosen ? "multi-select-value" : "multi-select-value is-placeholder"}>{chosen || placeholder}</span>
           <ChevronDown size={16} aria-hidden="true" className={open ? "is-open" : ""} />
         </button>
-        {open && !empty && <MultiSelectPanel id={panelId} label={label} items={items} selectedIds={selectedIds} onChange={onChange} onClear={onClear} />}
+        {open && !empty && <MultiSelectPanel id={panelId} label={label} items={items} selectedIds={selectedIds} onChange={onChange} onClear={onClear} inline={inlinePanel} />}
       </div>
       {invalid && errorText && <small className="field-error-message">{errorText}</small>}
     </div>
@@ -88,15 +89,16 @@ interface MultiSelectPanelProps {
   selectedIds: string[];
   onChange: (ids: string[]) => void;
   onClear?: () => void;
+  inline?: boolean;
 }
 
 // The open list: a search field when the list is long, then one checkbox per item with its detail on the right. The search
 // starts empty each time the list opens.
-export function MultiSelectPanel({ id, label, items, selectedIds, onChange, onClear }: MultiSelectPanelProps) {
+export function MultiSelectPanel({ id, label, items, selectedIds, onChange, onClear, inline = false }: MultiSelectPanelProps) {
   const [query, setQuery] = useState("");
   const visible = filterChecklistGroups([{ id: "items", items }], query)[0]?.items || [];
   return (
-    <div className="multi-select-panel" id={id}>
+    <div className={inline ? "multi-select-panel multi-select-panel-inline" : "multi-select-panel"} id={id}>
       {onClear && selectedIds.length > 0 && (
         <button type="button" className="multi-select-clear" onClick={onClear}>Limpar</button>
       )}
