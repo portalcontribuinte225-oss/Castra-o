@@ -1,4 +1,4 @@
-import { DEFINED_BREED_TYPE } from "./breed-options-contract.js";
+import { UNDEFINED_BREED_TYPE } from "./breed-options-contract.js";
 import { DOSE_UNITS, DoseUnit, DosageMethod, positiveMedicationDecimal } from "./medication-settings-contract.js";
 
 export const MAX_ATTENDANCE_MEDICATIONS = 30;
@@ -20,7 +20,7 @@ function ruleCandidates(rules, animal, options) {
   const speciesId = uniqueMatch(animal.species, options.species);
   if (!speciesId) return rules.map((rule) => ({ rule, priority: 0, uncertain: true }));
   const breedId = uniqueMatch(animal.breedDescription || animal.breed, options.breeds.filter((breed) => breed.speciesId === speciesId));
-  const knownUnspecifiedBreed = Boolean(animal.breedType) && animal.breedType !== DEFINED_BREED_TYPE;
+  const knownUnspecifiedBreed = normalized(animal.breedType) === normalized(UNDEFINED_BREED_TYPE);
   const sex = options.sexes.find((value) => normalized(value) === normalized(animal.sex));
   return rules.flatMap((rule) => {
     const breeds = rule.breedIds.filter((id) => options.breeds.some((breed) => breed.id === id && breed.speciesId === speciesId));

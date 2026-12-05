@@ -6,7 +6,7 @@ import { Button } from "../../components/button";
 import { Card } from "../../components/card";
 import { MultiSelectDropdown } from "../../components/multi-select-dropdown";
 import { ConfigField, ConfigSelectField, configFieldStyle } from "../../components/ui";
-import { changeQuickWeight, chipSelected, initialQuickDraft, medicationValue, quickMedications, quickVisit, requestVersion } from "./quick-attendance-model";
+import { changeQuickWeight, chipSelected, initialQuickDraft, medicationValue, quickMedications, quickVisit, requestVersion, selectedQuickProcedures } from "./quick-attendance-model";
 import type { MedicationDraft, QuickDraft, QuickOptions, QuickRow } from "./quick-attendance-model";
 import type { MedicationUnit } from "../medication-settings/medication-types";
 
@@ -29,6 +29,7 @@ export function QuickAttendanceRow({ row, draft, options, selected, busy, error,
   const stale = draft.requestVersion !== requestVersion(row.request);
   const medications = [{ value: "", label: "Selecione" }, ...options.medications.map(({ id, name: label }) => ({ value: id, label }))];
   const entries = quickMedications(row, draft, options);
+  const selectedProcedures = selectedQuickProcedures(row, draft);
   const [date, time] = row.appointment.split(" ");
   const appointment = [displayScheduleDate(date), time].filter(Boolean).join(" · ");
   const weightReady = Boolean(attendanceWeight(draft.weight));
@@ -61,7 +62,7 @@ export function QuickAttendanceRow({ row, draft, options, selected, busy, error,
             <MultiSelectDropdown label={`Procedimentos de ${name}`} emptyText="Nenhum procedimento agendado."
               placeholder="Selecione" items={row.procedures.map(({ requestTypeId: id, name: label, schedule }) =>
                 ({ id, label, detail: [displayScheduleDate(schedule?.date), schedule?.slotTime].filter(Boolean).join(" · ") }))}
-              selectedIds={draft.requestTypeIds} onChange={(requestTypeIds) => onChange({ ...draft, requestTypeIds })} />
+              selectedIds={selectedProcedures.map(({ requestTypeId }) => requestTypeId)} onChange={(requestTypeIds) => onChange({ ...draft, requestTypeIds })} />
           </div>
           <ConfigField label="Peso aferido (kg)" inputMode="decimal" value={draft.weight} maxLength={MEDICATION_DECIMAL_MAX_LENGTH}
             onChange={(weight) => onChange(changeQuickWeight(draft, weight))} />
@@ -72,26 +73,31 @@ export function QuickAttendanceRow({ row, draft, options, selected, busy, error,
           {pendingRoutine === 1 ? "1 medicamento de rotina após a pesagem" : `${pendingRoutine} medicamentos de rotina após a pesagem`}
         </span>}
         {visibleMedications.map((item) => {
-          const { quantity, unit, suggestion } = medicationValue(row, draft, item, options);
+          const { medication, quantity, unit, suggestion, catalogChanged, requiresReview } = medicationValue(row, draft, item, options);
+          const unavailable = Boolean(item.medicationId && !medication);
+          const medicationOptions = unavailable ? [...medications, { value: item.medicationId, label: "Medicamento indisponível" }] : medications;
+          const manualEdit = { manual: true, review: false, reviewedMedicationVersion: item.manual ? item.reviewedMedicationVersion : medication?.version };
           return (
             <div key={item.id} className="tw:grid tw:gap-2 tw:border-t tw:border-card-border tw:pt-2">
               <div className="tw:grid tw:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] tw:items-end tw:gap-2 tw:min-[760px]:grid-cols-[minmax(0,2fr)_minmax(7rem,1fr)_minmax(6rem,.65fr)_auto]">
                 <div className="tw:col-span-full tw:min-[760px]:col-span-1">
-                  <ConfigSelectField label="Medicamento" value={item.medicationId} options={medications} disabled={item.routine} onChange={(medicationId) =>
-                    patchMedication(item, { medicationId, manual: false, quantity: "", unit: "", review: false })} />
+                  <ConfigSelectField label="Medicamento" value={item.medicationId} options={medicationOptions} disabled={item.routine} onChange={(medicationId) =>
+                    patchMedication(item, { medicationId, manual: false, quantity: "", unit: "", review: false, reviewedMedicationVersion: undefined })} />
                 </div>
                 <ConfigField label="Dose" value={quantity.replace(".", ",")} inputMode="decimal" maxLength={MEDICATION_DECIMAL_MAX_LENGTH}
-                  disabled={!item.medicationId} invalid={item.review}
-                  onChange={(value) => patchMedication(item, { quantity: value, manual: true, unit, review: false })} />
-                <ConfigSelectField label="Unidade" value={unit} options={units} disabled={!item.medicationId}
-                  onChange={(value: MedicationUnit | "") => patchMedication(item, { quantity, unit: value, manual: true, review: false })} />
+                  disabled={!medication} invalid={requiresReview || unavailable}
+                  onChange={(value) => patchMedication(item, { ...manualEdit, quantity: value, unit })} />
+                <ConfigSelectField label="Unidade" value={unit} options={units} disabled={!medication}
+                  onChange={(value: MedicationUnit | "") => patchMedication(item, { ...manualEdit, quantity, unit: value })} />
                 <Button variant="outline" aria-label="Remover medicamento" onClick={() =>
                   onChange({ ...draft, medications: draft.medications.filter(({ id }) => id !== item.id),
                     dismissed: item.routine ? [...draft.dismissed, item.medicationId] : draft.dismissed })}><X size={15} aria-hidden="true" /></Button>
               </div>
-              {item.review ? <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
-                <span className="field-error-message">O peso mudou. Revise a dose manual.</span>
-                <Button variant="outline" onClick={() => patchMedication(item, { review: false })}>Confirmar dose manual</Button>
+              {unavailable ? <span className="field-error-message">O medicamento está indisponível. Revise o item antes de finalizar.</span>
+              : requiresReview ? <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
+                <span className="field-error-message">{catalogChanged ? "O cadastro do medicamento mudou. Confira a dose e a unidade." : "O peso mudou. Revise a dose manual."}</span>
+                <Button variant="outline" disabled={!quantity || !unit} onClick={() =>
+                  patchMedication(item, { review: false, reviewedMedicationVersion: medication?.version })}>Confirmar dose manual</Button>
               </div> : item.medicationId && <small className="tw:text-ui-muted">
                 {item.manual ? "Dose manual" : suggestion ? "Dose sugerida" : weightReady
                   ? "Sugestão indisponível. Informe a dose e a unidade." : "Informe o peso para ver a sugestão."}

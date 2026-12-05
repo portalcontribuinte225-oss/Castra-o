@@ -1,5 +1,6 @@
 import React from "react";
 import { ANIMAL_SEX_OPTIONS } from "../../../shared/animal-contract.js";
+import { DEFINED_BREED_TYPE, UNDEFINED_BREED_TYPE } from "../../../shared/breed-options-contract.js";
 import { Card } from "../../components/card";
 import { OptionCardGroup } from "../../components/option-card-group";
 import type { OptionCardChoice } from "../../components/option-card-group";
@@ -9,7 +10,7 @@ import { RequestSelectField } from "../request-steps/request-select-field";
 import { RequestTextField } from "../request-steps/request-text-field";
 
 // The words the tutor reads; the values stored stay the ones the rest of the system knows.
-const BREED_TYPE_OPTIONS = [{ value: "Definida", label: "Sim" }, { value: "Indefinida", label: "Não" }];
+const BREED_TYPE_OPTIONS = [{ value: DEFINED_BREED_TYPE, label: "Sim" }, { value: UNDEFINED_BREED_TYPE, label: "Não" }];
 const YES_NO_OPTIONS = ["Sim", "Não"];
 // "Come só ração?" is answered yes or no, and stored as the kind of food.
 const FOOD_OPTIONS = [{ value: "Ração", label: "Sim" }, { value: "Diversos", label: "Não" }];
@@ -45,7 +46,7 @@ export function AnimalFields({ procedures, animal, speciesNames, sizeChoices, br
           <OptionCardGroup label="Qual o porte?" value={animal.size} options={sizeChoices} onChange={(value) => onChange("size", value)} invalid={submitAttempted && !animal.size} required />
         </div>
         <div className="text-field-row">
-          {animal.breedType === "Definida" && (
+          {animal.breedType === DEFINED_BREED_TYPE && (
             !animal.species || breedOptions.length > 0 ? (
               <RequestSelectField className="animal-breed-field" label="Raça" value={selectedBreed} disabled={!animal.species} onChange={(event) => onChange("breedDescription", event.target.value)}>
                 <option value="">{animal.species ? "Selecione a raça" : "Selecione a espécie"}</option>

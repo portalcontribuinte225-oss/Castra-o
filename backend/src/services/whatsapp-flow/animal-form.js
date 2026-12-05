@@ -1,11 +1,11 @@
-import { DEFINED_BREED_TYPE } from "../../../../shared/breed-options-contract.js";
+import { DEFINED_BREED_TYPE, UNDEFINED_BREED_TYPE } from "../../../../shared/breed-options-contract.js";
 import { ANIMAL_SEX_OPTIONS } from "../../../../shared/animal-contract.js";
 import { MAX_REQUEST_TYPES_PER_ANIMAL } from "../../../../shared/request-types-contract.js";
 import { FlowYesNo } from "./flow-contract.js";
 import { text } from "./flow-response.js";
 import { matchNeighborhood } from "./flow-catalog.js";
 
-const BREED_TYPES = Object.freeze([DEFINED_BREED_TYPE, "Indefinida"]);
+const BREED_TYPES = Object.freeze([DEFINED_BREED_TYPE, UNDEFINED_BREED_TYPE]);
 const MAX_NEIGHBORHOOD = 120;
 // The site stores the health answers as "Sim"/"Não", and "Come só ração?" as the kind of food.
 const HEALTH_VALUES = Object.freeze({ [FlowYesNo.YES]: "Sim", [FlowYesNo.NO]: "Não" });

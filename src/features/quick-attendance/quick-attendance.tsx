@@ -56,6 +56,11 @@ export function QuickAttendance({ municipalityId, requests, requestTypes, today,
     return () => requestRef.current?.abort();
   }, [load]);
 
+  useEffect(() => {
+    setSelected([]);
+    setConfirming(false);
+  }, [today]);
+
   const rows = useMemo(() => quickRows(requests, requestTypes, today), [requests, requestTypes, today]);
   const ready = options ? rows.flatMap((row): ReadyVisit[] => {
     const visit = quickVisit(row, drafts[row.key] || initialQuickDraft(row), options);

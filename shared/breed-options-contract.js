@@ -2,6 +2,7 @@ export const SPECIES_CONFIG_KEY = "castragestao:species";
 
 // The breeds a request may choose: the same rule on the public form, the staff's form and the WhatsApp Flow.
 export const DEFINED_BREED_TYPE = "Definida";
+export const UNDEFINED_BREED_TYPE = "Indefinida";
 
 /** @returns {boolean} */
 export function isUsableBreed(breed) {
