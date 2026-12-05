@@ -9,6 +9,8 @@ import { DocumentSequence } from "../../../../shared/document-number-contract.js
 import { nextDocumentNumber } from "../../repositories/document-numbers.js";
 import { checkProcedureSchedule } from "../schedule/schedule-booking.js";
 import { assertRequiredDocumentsApproved } from "../documents/document-review-state.js";
+import { RECEPTION_WORKFLOW_KEY, receptionVisits } from "../../../../shared/request-reception-contract.js";
+import { applyReception, requireWeighedVisit } from "./procedure-reception.js";
 
 function fail(message, status = 409, code) {
   throw Object.assign(new Error(message), { status, code });
@@ -87,14 +89,18 @@ function applyHealth(animals, edits, stamp, addEvent) {
 function applyOutcomes({ request, animals, input, stamp, addEvent }) {
   const absent = input.action === ProcedureAction.NO_SHOW;
   if (!absent && input.results.length) requireAssignment(request);
+  const visits = !absent && input.results.length ? receptionVisits(request, animals) : [];
   applyHealth(animals, input.health, stamp, addEvent);
   return input.results.map((target) => {
     const { animal, procedure } = findTarget(animals, target);
     if (procedure.status !== ProcedureStatus.SCHEDULED) fail("Só é possível registrar resultado para procedimentos agendados.");
-    const chip = !absent && isMicrochipProcedure(procedure.name) ? procedure.microchip : "";
+    if (!absent) requireWeighedVisit(visits, target.animalIndex, [target.requestTypeId]);
+    const quickVisit = input.visits?.find(({ animalIndex, requestTypeIds }) => animalIndex === target.animalIndex && requestTypeIds.includes(target.requestTypeId));
+    const chip = !absent && isMicrochipProcedure(procedure.name) ? quickVisit?.microchip ?? procedure.microchip : "";
     if (!absent && isMicrochipProcedure(procedure.name)) {
       if (!chip || chip.length < 4) fail("Informe o código do microchip aplicado ou lido (mínimo de 4 caracteres).", 400);
       Object.assign(animal, { hasChip: "Sim", microchip: chip, confirmedMicrochip: chip });
+      procedure.microchip = chip;
     }
     Object.assign(procedure, stamp, { status: absent ? ProcedureStatus.NO_SHOW : ProcedureStatus.DONE });
     const detail = [nameOf(animal, target.animalIndex), procedure.name, chip && `Microchip: ${chip}`].filter(Boolean).join(" · ");
@@ -155,10 +161,19 @@ export async function applyProcedureAction(client, { request, animals, input, se
   let outcomes = [];
   let previousSchedule;
   let closed = false;
+  let updatedRequest = request;
   switch (input.action) {
+    case ProcedureAction.REGISTER_ARRIVAL:
+    case ProcedureAction.RECORD_WEIGHT:
+      updatedRequest = applyReception(context);
+      return { request: updatedRequest, events, outcomes, closed };
     case ProcedureAction.CONFIRM_SCHEDULE:
     case ProcedureAction.RESCHEDULE:
       ({ previousSchedule } = await applySchedule(client, context));
+      if (input.action === ProcedureAction.RESCHEDULE && request.workflow_data?.[RECEPTION_WORKFLOW_KEY]) {
+        const { [RECEPTION_WORKFLOW_KEY]: _reception, ...workflow } = request.workflow_data;
+        updatedRequest = { ...request, workflow_data: workflow };
+      }
       break;
     case ProcedureAction.SAVE:
     case ProcedureAction.NO_SHOW:
@@ -185,5 +200,5 @@ export async function applyProcedureAction(client, { request, animals, input, se
       break;
   }
   if (!events.length) fail("Nenhuma alteração para salvar.");
-  return { events, outcomes, previousSchedule, closed };
+  return { request: updatedRequest, events, outcomes, previousSchedule, closed };
 }

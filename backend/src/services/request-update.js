@@ -58,6 +58,9 @@ async function persistRequestUpdate(client, previous, patch, user, { columns, wo
 
   let next = { ...previous, ...Object.fromEntries(columns), workflow_data: workflow };
   const statusChanged = next.status !== previous.status;
+  if (statusChanged && next.status === RequestStatus.COMPLETED && isProcedureRequest(previous.request_type)) {
+    throw requestUpdateError("Finalize os procedimentos na área de atendimento.", 409);
+  }
   const rejected = statusChanged && next.status === RequestStatus.REJECTED;
   if (statusChanged && (requestStatusOf(previous) === RequestStatus.REJECTED || (rejected && isClosedRequest(previous)))) {
     throw requestUpdateError("Esta solicitação já foi encerrada.", 409);

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { api, apiErrorMessage } from "../../api";
 import { Button } from "../../components/button";
 import { Card } from "../../components/card";
-import { ListItemCard, listItemCardsStyle } from "../../components/list-item-card";
+import { DataGrid } from "../../components/data-grid";
 import { ConfigSelectField, EmptyState } from "../../components/ui";
 import type { AnyRecord } from "../../types";
 import type { ClinicalAnimalList } from "../animal-services/animal-service-types";
@@ -46,23 +46,16 @@ function ClinicalAnimalGrid({ query, municipalityId, onOpen }: {
       <p role="alert" className="form-error">{current.error}</p>
       <Button onClick={() => setAttempt((i) => i + 1)}>Tentar novamente</Button>
     </Card>}
-    {current?.data && <div className={listItemCardsStyle}>
-      {!current.data.animals.length && <EmptyState title="Nenhum animal encontrado" text="Revise a busca ou o filtro de microchip." />}
+    {current?.data && (current.data.animals.length ? <DataGrid label="Registro de animais" columns={["Animal", "Espécie", "Microchip", "Tutor atual", "CPF"]}><tbody>
       {current.data.animals.map((animal) => {
         const name = animal.name || "Animal sem nome";
         const microchip = animal.confirmedMicrochip || (animal.declaredMicrochip ? animal.declaredMicrochip + " · Declarado" : "Sem microchip");
-        return <ListItemCard key={animal.id} label={`Abrir registro de ${name}`} onOpen={() => onOpen(animal.id)}
-          desktopColumns="tw:min-[1101px]:grid-cols-[minmax(0,1.1fr)_minmax(0,0.7fr)_minmax(0,1.1fr)_minmax(0,1.2fr)_minmax(0,0.9fr)]"
-          fields={[
-            { label: "Animal", value: name, emphasis: true },
-            { label: "Espécie", value: animal.species || "—" },
-            { label: "Microchip", value: microchip },
-            { label: "Tutor atual", value: animal.tutorName || "Sem tutor informado" },
-            { label: "CPF", value: animal.cpf || "—" },
-          ]}
-        />;
+        return <tr key={animal.id}>
+          <td><button type="button" className="data-grid-link" aria-label={`Abrir registro de ${name}`} onClick={() => onOpen(animal.id)}>{name}</button></td>
+          <td>{animal.species || "—"}</td><td>{microchip}</td><td>{animal.tutorName || "Sem tutor informado"}</td><td>{animal.cpf || "—"}</td>
+        </tr>;
       })}
-    </div>}
+    </tbody></DataGrid> : <EmptyState title="Nenhum animal encontrado" text="Revise a busca ou o filtro de microchip." />)}
     {(next || cursors.length > 1) && <nav className="tw:flex tw:gap-2" aria-label="Páginas de animais">
       <Button variant="outline" disabled={!current || cursors.length === 1} onClick={() => setPage({ key: filterKey, cursors: cursors.slice(0, -1) })}>Anterior</Button>
       <Button variant="outline" disabled={!next} onClick={() => { if (next) setPage({ key: filterKey, cursors: [...cursors, next] }); }}>Próxima</Button>

@@ -8,7 +8,7 @@ import { issuedPrescriptions } from "../process-report/process-report";
 import { downloadProcessFile } from "./process-document-preview";
 import { ProcessDialog } from "./process-dialog";
 import { createPrescriptionPdfDocument } from "./prescription-pdf";
-import { processAnimalLabel } from "./procedures-tab";
+import { processAnimalLabel } from "./process-labels";
 import type { PrescriptionDraft, ProcessAnimal } from "./process-types";
 
 type PrescriptionFields = PrescriptionDraft & { professionalName: string; professionalRegistry: string };
@@ -23,9 +23,11 @@ interface PrescriptionDialogProps {
   busy: boolean;
   onSave: (prescriptions: PrescriptionDraft[]) => void;
   onClose: () => void;
+  onlyAnimalIndex: number;
+  submitError?: string;
 }
 
-export function PrescriptionDialog({ request, animals, municipality, defaultProfessionalName, defaultProfessionalRegistry = "", readOnly, busy, onSave, onClose }: PrescriptionDialogProps) {
+export function PrescriptionDialog({ request, animals, municipality, defaultProfessionalName, defaultProfessionalRegistry = "", readOnly, busy, onSave, onClose, onlyAnimalIndex, submitError }: PrescriptionDialogProps) {
   const animalHeadingId = useId();
   const [initial] = useState(() => animals.map((animal, animalIndex): PrescriptionFields => {
     const active = animalPrescriptionRecords(animal).findLast((record) => !record.archived);
@@ -36,9 +38,9 @@ export function PrescriptionDialog({ request, animals, municipality, defaultProf
   const [drafts, setDrafts] = useState(initial);
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState("");
-  const records = issuedPrescriptions(animals);
+  const records = issuedPrescriptions(animals.slice(onlyAnimalIndex, onlyAnimalIndex + 1));
   const changed = drafts.map((draft) => ({ ...draft, text: draft.text.trim(), professionalName: draft.professionalName.trim(), professionalRegistry: draft.professionalRegistry.trim() }))
-    .filter((draft, index) => JSON.stringify(draft) !== JSON.stringify(initial[index]) && (draft.text || initial[index].text));
+    .filter((draft, index) => index === onlyAnimalIndex && JSON.stringify(draft) !== JSON.stringify(initial[index]) && (draft.text || initial[index].text));
   const valid = changed.length > 0 && changed.every((draft) => !draft.text || Boolean(draft.professionalName));
   const disabled = busy || exporting;
 
@@ -67,6 +69,7 @@ export function PrescriptionDialog({ request, animals, municipality, defaultProf
       </Button>}>
       {!readOnly && <p className="prm-dialog-description">Edite as orientações de cada animal em uma única janela.</p>}
       {animals.map((animal, index) => {
+        if (index !== onlyAnimalIndex) return null;
         const draft = drafts[index];
         const choices = animal.procedures.filter((item) => item.status !== ProcedureStatus.REMOVED || item.requestTypeId === draft.requestTypeId);
         return (
@@ -75,7 +78,7 @@ export function PrescriptionDialog({ request, animals, municipality, defaultProf
               {[animal.species, animal.sex, animal.name].map(displayText).filter(Boolean).join(" · ") || processAnimalLabel(animal, index)}
             </h4>
             <label className="prm-field"><span>Procedimento (opcional)</span>
-              <select value={draft.requestTypeId} disabled={readOnly} data-dialog-initial-focus={!readOnly && index === 0 ? "" : undefined}
+              <select value={draft.requestTypeId} disabled={readOnly} data-dialog-initial-focus={!readOnly ? "" : undefined}
                 onChange={(event) => change(index, { requestTypeId: event.target.value })}>
                 <option value="">Geral do animal</option>
                 {choices.map((item) => <option key={item.requestTypeId} value={item.requestTypeId}>{item.name}</option>)}
@@ -103,7 +106,7 @@ export function PrescriptionDialog({ request, animals, municipality, defaultProf
           </ul>
         </div>
       )}
-      {error && <p role="alert" className="form-error">{error}</p>}
+      {(submitError || error) && <p role="alert" className="form-error">{submitError || error}</p>}
     </ProcessDialog>
   );
 }

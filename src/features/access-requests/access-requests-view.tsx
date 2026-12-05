@@ -11,6 +11,7 @@ import { initialTeams } from "../../domain";
 import { formatCpf, normalizeText } from "../../utils";
 import { Button } from "../../components/button";
 import { Card } from "../../components/card";
+import { DataGrid } from "../../components/data-grid";
 import { CloseButton } from "../../components/close-button";
 import { useModalFocus } from "../../components/modal-focus";
 import { configFieldStyle, configTextareaStyle } from "../../components/ui";
@@ -158,13 +159,12 @@ export function AccessRequestsView({
             })}
         </div>
 
-      <div className="tw:grid tw:min-w-0 tw:gap-2.5">
-        {filtered.length === 0 && (
+      {filtered.length === 0 ? (
           <Card className="tw:grid tw:min-h-[86px] tw:content-center tw:gap-2 tw:px-5 tw:py-4" role="status">
             <strong className="tw:text-base tw:font-semibold tw:text-ui-ink">{emptyCopy[filter]?.title}</strong>
             <p className="tw:m-0 tw:text-sm tw:text-ui-muted">{emptyCopy[filter]?.text}</p>
           </Card>
-        )}
+        ) : <DataGrid label="Credenciamentos" columns={["Organização", "Tipo", "E-mail", "Telefone", "Endereço", "Setor", "Status"]}><tbody>
         {filtered.map((item) => {
           const sector = (teams.sectors || []).find(
             (s: AnyRecord) => normalizeText(s.name) === normalizeText(item.assignedSector),
@@ -172,35 +172,17 @@ export function AccessRequestsView({
           const sectorName = sector?.name || item.assignedSector || "-";
           const tone = statusTone(item.status || AccessRequestStatus.PENDING);
           const name = item.organizationName || item.responsibleName || "Solicitante";
-          const details = [
-            ["Organização", name],
-            ["Tipo", item.requesterLabel || "-"],
-            ["E-mail", item.email || "-"],
-            ["Telefone", item.phone || "-"],
-            ["Endereço", addressLine(item)],
-            ["Setor", sectorName],
-          ];
           return (
-            <Card
-              as="button"
-              className="tw:grid tw:min-h-[76px] tw:min-w-0 tw:w-full tw:items-center tw:gap-3 tw:px-4 tw:py-3.5 tw:text-left tw:touch-manipulation tw:hover:border-ui-accent tw:hover:bg-card-page tw:focus-visible:outline-2 tw:focus-visible:outline-offset-2 tw:focus-visible:outline-ui-accent tw:min-[480px]:grid-cols-2 tw:min-[1101px]:grid-cols-[2fr_1fr_2fr_1fr_1fr_1.2fr_auto]"
-              key={item.id}
-              aria-label={`Abrir credenciamento de ${name}`}
-              onClick={(event) => openReview(item, event.currentTarget)}
-            >
-              {details.map(([label, value]) => (
-                <span key={label} className="tw:grid tw:min-w-0 tw:gap-1">
-                  <span className="tw:text-xs tw:font-medium tw:text-ui-muted">{label}</span>
-                  <span className="tw:wrap-anywhere tw:text-sm tw:text-ui-ink">{value}</span>
-                </span>
-              ))}
-              <span className="tw:justify-self-start">
-                <span className={`tc-result-badge tc-result-badge--${tone}`}>{accessStatusLabel(item.status)}</span>
-              </span>
-            </Card>
+            <tr key={item.id}>
+              <td><button type="button" className="data-grid-link" aria-label={`Abrir credenciamento de ${name}`}
+                onClick={(event) => openReview(item, event.currentTarget)}>{name}</button></td>
+              <td>{item.requesterLabel || "—"}</td><td>{item.email || "—"}</td><td>{item.phone || "—"}</td>
+              <td>{addressLine(item)}</td><td>{sectorName}</td>
+              <td><span className={`tc-result-badge tc-result-badge--${tone}`}>{accessStatusLabel(item.status)}</span></td>
+            </tr>
           );
         })}
-      </div>
+      </tbody></DataGrid>}
 
       {reviewing && (
         <CrReviewModal

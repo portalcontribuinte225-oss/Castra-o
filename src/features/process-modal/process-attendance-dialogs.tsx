@@ -2,10 +2,9 @@ import { useState } from "react";
 import { ProcedureStatus } from "../../../shared/request-procedure-contract.js";
 import { Button } from "../../components/button";
 import { ProcessDialog } from "./process-dialog";
-import { procedureStatusLabels } from "./process-labels";
+import { procedureStatusLabels, processAnimalLabel } from "./process-labels";
 import { procedureTargetKey } from "./process-types";
 import type { ProcedureTarget, ProcessAnimal } from "./process-types";
-import { processAnimalLabel } from "./procedures-tab";
 
 interface AttendanceDialogProps {
   animals: ProcessAnimal[];
@@ -49,14 +48,12 @@ export function AbsenceDialog({ animals, scheduled, initial, busy, onClose, onCo
   );
 }
 
-export function FinishAttendanceDialog({ animals, marked, title, busy, onClose, onConfirm }: AttendanceDialogProps & {
-  marked: Set<string>; title: string; onConfirm: () => void;
+export function FinishAttendanceDialog({ animals, title, busy, onClose, onConfirm }: AttendanceDialogProps & {
+  title: string; onConfirm: () => void;
 }) {
   const rows = animals.map((animal, index) => ({
     label: processAnimalLabel(animal, index),
-    results: animal.procedures.map((item) => ({
-      ...item, status: marked.has(procedureTargetKey({ animalIndex: index, requestTypeId: item.requestTypeId })) ? ProcedureStatus.DONE : item.status,
-    })),
+    results: animal.procedures,
   }));
   const results = rows.flatMap((row) => row.results);
   const done = results.filter(({ status }) => status === ProcedureStatus.DONE).length;

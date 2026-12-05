@@ -4,7 +4,7 @@ import { formatRequestCount } from "./request-filters";
 import type { ActiveFilterPill, RequestFilterDimension } from "./request-filters";
 
 interface ActiveFiltersBarProps<Dimension extends string> {
-  resultCount: number;
+  resultCount?: number;
   pills: ActiveFilterPill<Dimension>[];
   canClear: boolean;
   onClearDimension: (dimension: Dimension) => void;
@@ -14,9 +14,10 @@ interface ActiveFiltersBarProps<Dimension extends string> {
 export function ActiveFiltersBar<Dimension extends string = RequestFilterDimension>({
   resultCount, pills, canClear, onClearDimension, onClearAll,
 }: ActiveFiltersBarProps<Dimension>) {
+  if (resultCount === undefined && !pills.length && !canClear) return null;
   return (
     <div className="tw:flex tw:min-w-0 tw:flex-wrap tw:items-center tw:gap-2" role="group" aria-label="Resultado e filtros ativos">
-      <span className="tw:mr-1 tw:text-sm tw:font-semibold tw:text-ui-muted" aria-live="polite">{formatRequestCount(resultCount)}</span>
+      {resultCount !== undefined && <span className="tw:mr-1 tw:text-sm tw:font-semibold tw:text-ui-muted" aria-live="polite">{formatRequestCount(resultCount)}</span>}
       {pills.map((pill) => (
         <Button
           key={pill.dimension}

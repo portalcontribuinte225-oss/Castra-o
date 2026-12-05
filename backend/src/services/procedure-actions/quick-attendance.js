@@ -6,6 +6,8 @@ import {
 } from "../../../../shared/quick-attendance-contract.js";
 import { MAX_REQUEST_ANIMALS, MAX_REQUEST_TYPES_PER_ANIMAL } from "../../../../shared/request-types-contract.js";
 import { isMicrochipProcedure, ProcedureStatus } from "../../../../shared/request-procedure-contract.js";
+import { receptionVisits } from "../../../../shared/request-reception-contract.js";
+import { requireWeighedVisit } from "./procedure-reception.js";
 import { lockConfigValue, readConfigValue } from "../../repositories/config-values.js";
 import { insertClinicalVisit } from "../../repositories/clinical-visits.js";
 import { findOwnedAnimal } from "../../repositories/registered-animals.js";
@@ -41,7 +43,7 @@ export async function quickAttendanceOptions(municipalityId, database) {
 }
 
 export function parseQuickAttendance(data) {
-  if (!Array.isArray(data.visits) || !data.visits.length || data.visits.length > MAX_REQUEST_ANIMALS) {
+  if (!Array.isArray(data.visits) || !data.visits.length || data.visits.length > MAX_REQUEST_ANIMALS * MAX_REQUEST_TYPES_PER_ANIMAL) {
     throw httpError(400, "Selecione os animais que deseja finalizar.");
   }
   const visits = data.visits.map((visit) => {
@@ -70,7 +72,8 @@ export function parseQuickAttendance(data) {
     });
     return { animalIndex: visit.animalIndex, weight, requestTypeIds, microchip: microchip.toUpperCase(), medications };
   });
-  if (new Set(visits.map(({ animalIndex }) => animalIndex)).size !== visits.length) throw httpError(400, "O lote contém animais repetidos.");
+  const targets = visits.flatMap(({ animalIndex, requestTypeIds }) => requestTypeIds.map((id) => JSON.stringify([animalIndex, id])));
+  if (new Set(targets).size !== targets.length) throw httpError(400, "O lote contém procedimentos repetidos.");
   return visits;
 }
 
@@ -78,7 +81,9 @@ export async function prepareQuickAttendance(client, { request, animals, visits,
   const municipalityId = request.municipality_id;
   if (visits.some(({ medications }) => medications.length)) await lockConfigValue(client, MEDICATION_SETTINGS_CONFIG_KEY, municipalityId);
   const options = await quickAttendanceOptions(municipalityId, client);
+  const reception = receptionVisits(request, animals);
   const prepared = [];
+  const completedSlots = new Set();
   for (const { animalIndex, weight, microchip, requestTypeIds, medications } of visits) {
     const animal = animals[animalIndex];
     const animalId = animal?.id || (animalIndex === 0 ? request.animal_id : "");
@@ -87,6 +92,11 @@ export async function prepareQuickAttendance(client, { request, animals, visits,
     if (performed.some((procedure) => procedure?.status !== ProcedureStatus.SCHEDULED)) {
       throw httpError(409, "Selecione apenas procedimentos agendados deste animal.");
     }
+    const { weight: recordedWeight, slotKey } = requireWeighedVisit(reception, animalIndex, requestTypeIds);
+    if (recordedWeight !== weight) throw httpError(409, "O peso aferido foi alterado. Atualize o atendimento e revise as doses.");
+    const visitKey = JSON.stringify([animalId, slotKey]);
+    if (completedSlots.has(visitKey)) throw httpError(400, "Selecione uma única linha por animal e horário.");
+    completedSlots.add(visitKey);
     if (Boolean(microchip) !== performed.some(({ name }) => isMicrochipProcedure(name))) {
       throw httpError(400, "Informe o microchip somente quando a microchipagem for realizada.");
     }
@@ -98,7 +108,7 @@ export async function prepareQuickAttendance(client, { request, animals, visits,
       const medication = options.medications.find(({ id }) => id === medicationId);
       if (!medication || medication.version !== version) throw httpError(409, "O catálogo mudou. Atualize a tela e revise os medicamentos.");
       if (source === AttendanceDoseSource.SUGGESTED) {
-        const dose = suggestAttendanceDose(medication, registered, weight, options);
+        const dose = suggestAttendanceDose(medication, registered, recordedWeight, options);
         if (dose?.quantity !== quantity || dose.unit !== unit) {
           throw httpError(409, "A dose sugerida mudou. Confira os dados do animal e revise a dose antes de finalizar.");
         }
@@ -106,7 +116,7 @@ export async function prepareQuickAttendance(client, { request, animals, visits,
       return { name: medication.name, dose: `${quantity} ${unit}`, medicationId, quantity, unit, source, version };
     });
     prepared.push({ id: randomUUID(), animalId, municipalityId, userId: user.id, requestId: request.id,
-      visit: { weightKg: Number(weight), medications: clinicalMedications, vaccines: [], requestTypeIds, professionalName: professional.name,
+      visit: { weightKg: Number(recordedWeight), medications: clinicalMedications, vaccines: [], requestTypeIds, professionalName: professional.name,
         professionalRegistry: professional.registry?.trim() || undefined } });
   }
   return prepared;

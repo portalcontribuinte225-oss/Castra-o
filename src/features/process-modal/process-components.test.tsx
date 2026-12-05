@@ -13,9 +13,11 @@ import { ProcessDialog, ProcessDialogErrorContext } from "./process-dialog";
 import { ProcessFooter } from "./process-footer";
 import { ProcessHistoryTimeline } from "./process-history-tab";
 import { ProcessTab } from "./process-labels";
-import { ProceduresTab } from "./procedures-tab";
+import { RequestAnimalsTab } from "./request-animals-tab";
+import { receptionSlotKey, RECEPTION_WORKFLOW_KEY } from "../../../shared/request-reception-contract.js";
+import { scheduleLocalDate } from "../../../shared/schedule-contract.js";
 import { AssignDialog } from "./process-dialogs";
-import { ProcessPreviewStatus, procedureTargetKey } from "./process-types";
+import { ProcessPreviewStatus } from "./process-types";
 
 function ProcessModal({ request, ...props }: ComponentProps<typeof LoadedProcessModal>) {
   return <LoadedProcessModal {...props} request={normalizeRequest(request)} />;
@@ -29,7 +31,6 @@ const animals = [
   { name: "Bidu", species: "Canina", sex: "Macho", procedures: [castration, microchip, removed] },
   { name: "Mel", species: "Felina", sex: "Fêmea", procedures: [castration] },
 ];
-const chipTarget = { animalIndex: 0, requestTypeId: "chip" };
 const pendingRequest = {
   id: "request-a", protocol: "123/2026", status: "NOVA", origin: RequestOrigin.PUBLIC, tutor_name: "Maria Silva", request_type: "Castração",
   schedule_date: `${new Date().getFullYear() + 1}-01-12`, schedule_location_name: "Unidade Centro",
@@ -75,7 +76,7 @@ describe("ProcessModal", () => {
     expect(html).toContain("Processo 123/2026");
     expect(html).toContain("Tutor: Maria Silva");
     expect(html).toMatch(/aria-selected="true"[^>]*>Análise de documentos/);
-    expect(html).toContain("Procedimento e saúde");
+    expect(html).toContain("Animais da solicitação");
     expect(html).toContain("Dados do tutor");
     expect(html).toContain("Histórico");
     expect(html).toContain('aria-label="Baixar relatório"');
@@ -187,15 +188,15 @@ describe("ProcessModal", () => {
 
 describe("ProcessFooter", () => {
   const props: ComponentProps<typeof ProcessFooter> = {
-    tab: ProcessTab.PROCEDURES, busy: false, readOnly: false, closed: false, responsible: "Setor: Clínica", dirty: true,
+    tab: ProcessTab.ANIMALS, busy: false, readOnly: false, closed: false, responsible: "Setor: Clínica",
     confirmed: true, hasOpenProcedures: true, canClose: false, canMarkAbsent: true, scheduleBlocked: "", reservationUnavailable: "",
-    onAssign: noop, onSave: noop, onConfirmSchedule: noop, onReschedule: noop, onAbsent: noop, onFinish: noop, actionsSlot: noop,
+    onAssign: noop, onConfirmSchedule: noop, onReschedule: noop, onAbsent: noop, onFinish: noop, actionsSlot: noop,
   };
   it("shows the same four booking actions before and after confirmation in both operational tabs", () => {
     for (const tab of Object.values(ProcessTab)) {
       const html = renderToStaticMarkup(<ProcessFooter {...props} tab={tab} />);
       const unconfirmed = renderToStaticMarkup(<ProcessFooter {...props} tab={tab} confirmed={false} canMarkAbsent={false} />);
-      const hasScheduleAction = tab === ProcessTab.PROCEDURES || tab === ProcessTab.ATTACHMENTS;
+      const hasScheduleAction = tab === ProcessTab.ANIMALS || tab === ProcessTab.ATTACHMENTS;
       expect(html).toContain("Definir responsável");
       expect(Boolean(scheduleTrigger(html))).toBe(hasScheduleAction);
       expect(Boolean(scheduleTrigger(unconfirmed))).toBe(hasScheduleAction);
@@ -209,7 +210,7 @@ describe("ProcessFooter", () => {
         expect(buttonMarkup(html, "Não compareceu")).not.toContain("disabled");
         expect(buttonMarkup(unconfirmed, "Reagendar")).toContain("disabled");
       }
-      expect(Boolean(buttonMarkup(html, "Salvar"))).toBe(tab === ProcessTab.PROCEDURES);
+      expect(buttonMarkup(html, "Salvar")).toBeUndefined();
     }
   });
   it("allows closure after all procedure results are recorded", () => {
@@ -270,32 +271,18 @@ it("shows a draft decision and justification for the pending version and one sav
   expect(fileActions.every((action) => action.includes('data-ui-icon-button=""'))).toBe(true);
 });
 
-it("keeps the removed procedure out of the active list and shows health for the selected animal", () => {
-  const html = renderToStaticMarkup(<ProceduresTab animals={animals} animalIndex={0} selectedType="chip" marked={new Set([procedureTargetKey(chipTarget)])}
-    scheduled={[chipTarget]} health={{ conditions: "Displasia", allergies: "Penicilina", microchip: "ABC012" }} readOnly={false} busy={false}
-    onAnimal={noop} onHealth={noop} onMark={noop} onRemove={noop} onPrescriptions={noop} />);
-  expect(html).toContain("2 animais");
-  expect(html).toContain("3/3 realizados");
-  expect(html).toContain("Bidu");
-  expect(html).toContain("Mel");
-  expect(html).not.toContain("Procedimento removido");
-  expect(html).toContain("Número do microchip");
-  expect(html).toContain("ABC012");
-  expect(html).toMatch(/Doenças preexistentes[\s\S]*Displasia[\s\S]*Alergias conhecidas[\s\S]*Penicilina/);
-});
-
-it("keeps the marked scheduled procedures clearable from either group after an absence", () => {
-  const withAbsence = [{ ...animals[0], procedures: [{ ...castration, status: ProcedureStatus.NO_SHOW }, microchip] }];
-  const html = renderToStaticMarkup(<ProceduresTab animals={withAbsence} animalIndex={0} selectedType="chip" marked={new Set([procedureTargetKey(chipTarget)])}
-    scheduled={[chipTarget]} health={{ conditions: "", allergies: "", microchip: "" }} readOnly={false} busy={false}
-    onAnimal={noop} onHealth={noop} onMark={noop} onRemove={noop} onPrescriptions={noop} />);
-  const checkboxes = html.match(/<input type="checkbox"[^>]*>/g) || [];
-  expect(checkboxes).toHaveLength(4);
-  expect(checkboxes[0]).toContain('checked=""');
-  expect(checkboxes[1]).toContain('checked=""');
-  expect(checkboxes[2]).not.toContain('checked=""');
-  expect(checkboxes[3]).toContain('checked=""');
-  expect(html).toContain("1 não realizado");
+it("shows a separate arrival or weight action for each animal of the protocol", () => {
+  const schedule = { date: scheduleLocalDate(), slotTime: "09:00" };
+  const request = { origin: RequestOrigin.INTERNAL, workflow_data: {
+    [RECEPTION_WORKFLOW_KEY]: [{ animalId: "bidu", slotKey: receptionSlotKey(schedule), arrivedAt: "now" }],
+  } };
+  const scheduled = animals.map((animal) => ({ ...animal, id: animal.name.toLowerCase(), procedures: [{ ...microchip, schedule }] }));
+  const html = renderToStaticMarkup(<RequestAnimalsTab request={request} animals={scheduled} readOnly={false} canRemove
+    onSave={async () => ({ ok: true })} onRemove={noop} />);
+  expect(html).toContain('aria-label="Peso aferido de Bidu em kg"');
+  expect(html).toContain('aria-label="Registrar chegada de Mel"');
+  expect(html).not.toContain('aria-label="Registrar chegada de Bidu"');
+  expect(html).not.toContain("Doenças preexistentes");
 });
 
 it("groups dated actions newest first and shows a closure with no recorded date", () => {

@@ -1,0 +1,49 @@
+.data-grid-scroll {
+  min-width: 0;
+  max-width: 100%;
+  overflow: auto;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-lg);
+  background: var(--surface);
+}
+
+.data-grid-table {
+  width: 100%;
+  min-width: 42rem;
+  border-spacing: 0;
+  color: var(--ui-text);
+  font-size: var(--type-size-label);
+  text-align: start;
+}
+
+.data-grid-table :is(th, td) {
+  padding: 8px 10px;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.data-grid-table thead th {
+  background: var(--ink-50);
+  color: var(--ui-muted);
+  font-weight: 600;
+}
+
+.data-grid-table td { border-top: 1px solid var(--ui-border); }
+.data-grid-table tbody tr:hover { background: var(--ui-page); }
+
+.data-grid-link {
+  padding: 3px 0;
+  border: 0;
+  background: transparent;
+  color: var(--ui-action-hover);
+  font: inherit;
+  font-weight: 600;
+  text-align: start;
+}
+
+.data-grid-link:hover { text-decoration: underline; }
+.data-grid-link:focus-visible,
+.data-grid-scroll:focus-visible { outline: 2px solid var(--ui-action); outline-offset: 2px; }
+
+.data-grid-actions { display: flex; align-items: center; gap: 4px; }
+.data-grid-identity { display: flex; align-items: center; gap: 8px; }

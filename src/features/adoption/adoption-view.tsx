@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Cat, CheckCircle2, Clock, Dog, Edit3, Eye, HeartHandshake, LayoutDashboard, ListChecks, PawPrint, Plus, RefreshCw, Trash2, Users } from "lucide-react";
 import { api } from "../../api";
 import { Button } from "../../components/button";
-import { Card } from "../../components/card";
+import { DataGrid } from "../../components/data-grid";
 import { useModalFocus } from "../../components/modal-focus";
 import { EmptyState } from "../../components/ui";
 import { initialSpecies } from "../../domain";
@@ -291,26 +291,27 @@ export function AdoptionView({
             )}
 
             {displayedAnimals.length > 0 && adoptionViewMode === "list" && (
-              <div className="adoption-list-modern">
+              <DataGrid label="Adoção" columns={["Animal", "Situação", "Interessados", "Tempo no programa", ...(canManageAdoptions ? ["Ações"] : [])]}><tbody>
                 {displayedAnimals.map((animal) => {
                   const statusView = getAdoptionStatusView(animal);
                   const interestCount = getAdoptionInterestCount(animal);
                   const daysInProgram = getAdoptionDaysInProgram(animal);
                   const displayName = animal.name || animal.animal_name || "Animal";
                   return (
-                    <Card as="article" className="adoption-list-row" key={animal.id || animal.name}>
-                      <Card as="button" className={`adoption-list-thumb ${getAnimalGradient(animal)} tw:focus-visible:outline-2 tw:focus-visible:outline-offset-2 tw:focus-visible:outline-ui-accent`} onClick={(event) => showAdoptionDrawer(animal, event.currentTarget)} aria-label={`Abrir ficha de ${displayName}`}>
-                        {getAnimalMainPhoto(animal) ? <img src={getAnimalMainPhoto(animal)} alt="" /> : <PawPrint size={22} aria-hidden="true" />}
-                      </Card>
-                      <div className="adoption-list-info">
-                        <strong>{displayName}</strong>
-                        <span>{[animal.species, animal.sex, animal.age].filter(Boolean).join(" - ") || "Dados básicos não informados"}</span>
-                      </div>
-                      <span className={`adoption-card-status ${statusView.className}`}>{statusView.label}</span>
-                      <span className="adoption-list-muted"><Users size={13} aria-hidden="true" /> {interestCount}</span>
-                      <span className="adoption-list-muted">{daysInProgram !== null ? `${daysInProgram} dias` : "Sem data"}</span>
+                    <tr key={animal.id || animal.name}>
+                      <td><div className="data-grid-identity">
+                        <span className={`adoption-list-thumb ${getAnimalGradient(animal)}`} aria-hidden="true">
+                          {getAnimalMainPhoto(animal) ? <img src={getAnimalMainPhoto(animal)} alt="" /> : <PawPrint size={20} />}
+                        </span>
+                        <div>
+                          <button type="button" className="data-grid-link" aria-label={`Abrir ficha de ${displayName}`} onClick={(event) => showAdoptionDrawer(animal, event.currentTarget)}>{displayName}</button>
+                          <div className="tw:text-ui-muted">{[animal.species, animal.sex, animal.age].filter(Boolean).join(" · ") || "Dados básicos não informados"}</div>
+                        </div>
+                      </div></td>
+                      <td><span className={`adoption-card-status ${statusView.className}`}>{statusView.label}</span></td>
+                      <td>{interestCount}</td><td>{daysInProgram !== null ? `${daysInProgram} dias` : "Sem data"}</td>
                       {canManageAdoptions && (
-                        <div className="adoption-list-actions">
+                        <td><div className="data-grid-actions">
                           <Button variant="icon" onClick={(event) => showAdoptionDrawer(animal, event.currentTarget)} title="Ver ficha" aria-label={`Ver ficha de ${displayName}`}><Eye size={15} aria-hidden="true" /></Button>
                           <Button variant="icon" onClick={(event) => editAnimal(animal, event.currentTarget)} title="Editar" aria-label={`Editar ${displayName}`}><Edit3 size={15} aria-hidden="true" /></Button>
                           {animal.status === AdoptionStatus.ADOPTED ? (
@@ -318,12 +319,12 @@ export function AdoptionView({
                           ) : (
                             <Button variant="icon" onClick={(event) => openAdoptionConfirmModal(animal, event.currentTarget)} title="Concluir adoção" aria-label={`Concluir adoção de ${displayName}`}><CheckCircle2 size={15} aria-hidden="true" /></Button>
                           )}
-                        </div>
+                        </div></td>
                       )}
-                    </Card>
+                    </tr>
                   );
                 })}
-              </div>
+              </tbody></DataGrid>
             )}
           </div>
         </div>

@@ -1,0 +1,39 @@
+.quick-attendance-table {
+  min-width: 73rem;
+  table-layout: fixed;
+}
+
+.quick-attendance-table th:nth-child(1) { width: 10%; }
+.quick-attendance-table th:nth-child(2) { width: 12%; }
+.quick-attendance-table th:nth-child(3) { width: 16%; }
+.quick-attendance-table th:nth-child(4) { width: 16%; }
+.quick-attendance-table th:nth-child(5) { width: 7%; }
+.quick-attendance-table th:nth-child(6) { width: 13%; }
+.quick-attendance-table th:nth-child(7) { width: 14%; }
+.quick-attendance-table th:nth-child(8) { width: 12%; }
+
+.quick-attendance-table td { vertical-align: top; }
+.quick-attendance-table td > strong { display: block; }
+.quick-attendance-table :is([data-ui-input], td select, .multi-select-trigger) {
+  height: 36px;
+  min-height: 36px;
+  padding-inline: 8px;
+  font-size: var(--type-size-label);
+}
+
+.quick-attendance-table input[type="checkbox"] {
+  flex-shrink: 0;
+  margin: 0;
+  accent-color: var(--ui-action);
+}
+
+.quick-attendance-dose { display: grid; grid-template-columns: minmax(0, 1fr) 3.5rem; gap: 4px; }
+.quick-attendance-actions { justify-content: end; }
+.quick-attendance-actions [data-ui-icon-button] { width: 2rem; height: 2.25rem; }
+.quick-attendance-extra td { padding-block: 4px 7px; }
+.quick-attendance-feedback td { background: var(--ui-page); padding-block: 5px; }
+
+@media (pointer: coarse) {
+  .quick-attendance-actions [data-ui-icon-button],
+  .quick-attendance-table :is([data-ui-input], td select, .multi-select-trigger) { min-height: 44px; }
+}

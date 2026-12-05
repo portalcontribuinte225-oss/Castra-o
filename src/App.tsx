@@ -8,7 +8,7 @@ import "./styles.css";
 import type { AnyRecord } from "./types";
 import {
   CONFIG_KEYS, CONFIG_KEYS_LIST, GLOBAL_MUNICIPALITY_FILTER_KEY, accessRequesterTypes, aiProviderOptions,
-  DEFAULT_DOCUMENT_MINIMUM_CONFIDENCE, filterByMunicipalityScope, displayText, formatScheduleDate, formatSizeRange,
+  DEFAULT_DOCUMENT_MINIMUM_CONFIDENCE, filterByMunicipalityScope, displayText, formatSizeRange,
   getItemMunicipalityId, initialAiSettings, initialBreeds, initialNeighborhoods, initialDocumentTypes,
   initialMunicipalities, initialRequestTypes, initialSizes, initialSpecies, initialTeams,
   normalizeDocumentType, normalizeRequest, requestResultLabel, requestTypeLabel, textToCriteriaList, triageStatusTone,
@@ -42,6 +42,8 @@ import { ProcessPreviewModal } from "./features/process-modal/process-modal";
 import { ReportsView } from "./features/reports/reports-view";
 import { ActiveFiltersBar } from "./features/request-filters/active-filters-bar";
 import { StaffNotificationBell } from "./features/staff-notifications/staff-notification-bell";
+import { AttendanceFlowButton } from "./features/attendance-flow/attendance-flow-button";
+import { displayScheduleDate, scheduleLocalDate } from "../shared/schedule-contract.js";
 import { SidebarMunicipalityBrand } from "./components/sidebar-municipality-brand";
 import { REQUESTS_MENU_ITEM } from "../shared/staff-notifications-contract.js";
 import { ATTENDANCE_PERMISSION_FIELD, toggleAttendancePermission } from "../shared/whatsapp-attendance-contract.js";
@@ -51,7 +53,8 @@ import { ACCESS_REQUEST_SOURCE, getEmptyListMessage, isRequestFiltersEmpty } fro
 import type { RequestListFilters } from "./features/request-filters/request-filters";
 import { RequestFiltersDrawer } from "./features/request-filters/request-filters-drawer";
 import { RequestFiltersToolbar } from "./features/request-filters/request-filters-toolbar";
-import { ListItemCard, listItemCardsStyle } from "./components/list-item-card";
+import { DataGrid } from "./components/data-grid";
+import { RequestReceptionCell } from "./features/process-modal/request-reception-cell";
 import {
   buildRequestFilterResults,
   requestFiltersReducer,
@@ -885,6 +888,7 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
                 placeholder="Protocolo, CPF, tutor, microchip..."
               />
             </label>
+            {visibleMenu.some((item) => item.id === REQUESTS_MENU_ITEM) && <AttendanceFlowButton />}
             {tenantConfigReady && canPerformRequestAction(WorkspaceAction.MANAGE_REQUESTS) && visibleMenu.some((item) => item.id === REQUESTS_MENU_ITEM) && (
               <StaffNotificationBell
                 key={activeMunicipalityId}
@@ -1247,7 +1251,7 @@ function AdminDashboard({
       })),
     [accessRequests, globalSearch],
   );
-  const today = formatScheduleDate(new Date());
+  const today = displayScheduleDate(scheduleLocalDate());
   const listItems = useMemo(
     () => [...visibleRequests, ...visibleAccessRequests],
     [visibleRequests, visibleAccessRequests],
@@ -1291,7 +1295,7 @@ function AdminDashboard({
         />
       </div>
       <ActiveFiltersBar
-        resultCount={activeRequests.length}
+        resultCount={quickActive ? undefined : activeRequests.length}
         pills={filterPills}
         canClear={!isRequestFiltersEmpty(requestFilters)}
         onClearDimension={requestFilterActions.clearDimension}
@@ -1300,11 +1304,12 @@ function AdminDashboard({
       {quickStarted && <div hidden={!quickActive}>
         <Suspense fallback={<p role="status">Carregando procedimentos...</p>}>
           <QuickAttendance key={selectedMunicipalityId} municipalityId={selectedMunicipalityId} requests={activeRequests}
+            municipality={municipalities.find((item) => item.id === selectedMunicipalityId) || null}
+            professional={{ name: currentUser?.name || "", registry: currentUser?.professionalRegistry }} canIssuePrescription={canIssuePrescription}
             requestTypes={requestTypes} today={requestFilters.todayOnly ? today : ""} onOpen={openRequestPreview} onRefresh={refreshRequests} onSave={applyProcedureAction} />
         </Suspense>
       </div>}
-      {!quickActive && <div className={listItemCardsStyle}>
-        {activeRequests.length === 0 && (
+      {!quickActive && (activeRequests.length === 0 ? (
           <Card className="tw:grid tw:min-h-[86px] tw:content-center tw:justify-items-start tw:gap-2 tw:px-5 tw:py-4">
             <strong className="tw:text-base tw:font-semibold tw:text-ui-ink">{emptyMessage.title}</strong>
             <p className="tw:m-0 tw:text-sm tw:text-ui-muted">{emptyMessage.text}</p>
@@ -1312,7 +1317,7 @@ function AdminDashboard({
               <Button variant="outline" onClick={requestFilterActions.clearAll}>Limpar filtros</Button>
             )}
           </Card>
-        )}
+        ) : <DataGrid label="Solicitações" columns={["Protocolo", "Tutor", "Animal", "Tipo", "Responsável", "Agenda", "Status", ...(canManageRequest ? ["Ações"] : [])]}><tbody>
         {activeRequests.map((request) => {
           const isAccessRequest = request.__source === ACCESS_REQUEST_SOURCE;
           function openCard() {
@@ -1321,23 +1326,15 @@ function AdminDashboard({
           }
           // Each municipality counts its own protocols: when the list mixes municipalities, the protocol says which one it is.
           const protocol = mixedMunicipalities && !isAccessRequest ? `#${request.protocol} · ${getMunicipalityLabel(request.municipalityId, municipalities)}` : `#${request.protocol}`;
-          const fields = [
-            { label: "Protocolo", value: protocol, emphasis: true },
-            { label: "Tutor", value: displayText(request.tutor) },
-            { label: "Animal", value: request.animals.map((animal) => displayText(animal.name)).join(", ") || "Animal não informado" },
-            { label: "Tipo", value: isAccessRequest ? "Credenciamento" : requestTypeLabel(request) },
-            { label: "Responsável", value: displayText(request.responsible) || "-" },
-            { label: "Agenda", value: request.preferredSchedule || request.appointment || "-" },
-          ];
           return (
-            <ListItemCard
-              key={request.id}
-              label={`Abrir solicitação #${request.protocol}`}
-              onOpen={openCard}
-              fields={fields}
-              desktopColumns="tw:min-[1101px]:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)_minmax(0,0.9fr)_minmax(0,0.85fr)_minmax(0,1fr)_minmax(0,0.75fr)_8rem]"
-            >
-              <span className="tw:flex tw:min-w-0 tw:flex-col tw:items-start tw:gap-1.5 tw:min-[1101px]:items-end">
+            <tr key={request.id}>
+              <td><button type="button" className="data-grid-link" aria-label={`Abrir solicitação #${request.protocol}`} onClick={openCard}>{protocol}</button></td>
+              <td>{displayText(request.tutor)}</td>
+              <td>{request.animals.map((animal) => displayText(animal.name)).join(", ") || "Animal não informado"}</td>
+              <td>{isAccessRequest ? "Credenciamento" : requestTypeLabel(request)}</td>
+              <td>{displayText(request.responsible) || "—"}</td>
+              <td>{request.preferredSchedule || request.appointment || "—"}</td>
+              <td><span className="tw:flex tw:flex-wrap tw:items-center tw:gap-1.5">
                 {([RequestStatus.COMPLETED, RequestStatus.CANCELLED, RequestStatus.REJECTED].includes(request.status)) ? (
                   <span className={`tc-result-badge tc-result-badge--${request.status === RequestStatus.COMPLETED ? "success" : "canceled"}`}>
                     {requestResultLabel(request)}
@@ -1350,11 +1347,13 @@ function AdminDashboard({
                     {request.rescheduleCount === 1 ? "Reagendado" : `Reagendado ${request.rescheduleCount}x`}
                   </span>
                 )}
-              </span>
-            </ListItemCard>
+              </span></td>
+              {canManageRequest && <td>{isAccessRequest ? "—" : <RequestReceptionCell request={request} requestTypes={requestTypes} todayOnly={requestFilters.todayOnly}
+                onOpen={openCard} onSave={applyProcedureAction} />}</td>}
+            </tr>
           );
         })}
-      </div>}
+      </tbody></DataGrid>)}
 
       {filtersDraft && filtersPreview && (
         <RequestFiltersDrawer
@@ -1381,7 +1380,6 @@ function AdminDashboard({
           onRetry={retryPreview}
           readOnly={!canManageRequest}
           canRegisterProcedure={canRegisterProcedure}
-          canIssuePrescription={canIssuePrescription}
           canViewHistory={canEditRequests(currentUser?.role)}
           neighborhoods={neighborhoods}
           onTutorSaved={(request) => updatePreviewTutor(request, refreshRequests)}
@@ -1390,8 +1388,6 @@ function AdminDashboard({
           sectors={activeSectors}
           users={activeUsers}
           municipalities={municipalities}
-          currentUserName={currentUser?.name || ""}
-          currentProfessionalRegistry={currentUser?.professionalRegistry || ""}
           currentUserId={currentUser?.id || ""}
           onClose={closeRequestPreview}
           onRejectProcess={rejectRequestFromProcess}

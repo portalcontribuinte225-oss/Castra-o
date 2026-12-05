@@ -14,6 +14,7 @@ export const RequestDocumentHistoryTitle = Object.freeze({
 
 export const RequestHistoryEvent = Object.freeze({
   SCHEDULE_CONFIRMED: "schedule_confirmed", SCHEDULE_CHANGED: "schedule_changed", ATTENDANCE_CLOSED: "attendance_closed",
+  ARRIVAL_REGISTERED: "arrival_registered", WEIGHT_RECORDED: "weight_recorded",
 });
 
 export function isScheduleChangeEntry(entry) {

@@ -78,7 +78,7 @@ describe("the veterinary prescription", () => {
 
 describe("the prescription dialog", () => {
   const render = (record: Partial<typeof prescription> | undefined, readOnly: boolean) => renderToStaticMarkup(
-    <PrescriptionDialog request={request} municipality={municipality} animals={[{ ...animal, procedures: [
+    <PrescriptionDialog request={request} municipality={municipality} onlyAnimalIndex={0} animals={[{ ...animal, procedures: [
       { requestTypeId: "castration", status: ProcedureStatus.DONE, name: "Castração", prescription: record },
     ] }]} defaultProfessionalName="Operador atual" readOnly={readOnly} busy={false} onClose={() => undefined} onSave={() => undefined} />,
   );

@@ -119,6 +119,8 @@ export const WORKSPACE_ACTION_FIELD = "allowedActionItems";
 export const PROCEDURE_ACTION_PERMISSIONS = Object.freeze({
   [ProcedureAction.CONFIRM_SCHEDULE]: WorkspaceAction.MANAGE_REQUESTS,
   [ProcedureAction.RESCHEDULE]: WorkspaceAction.MANAGE_REQUESTS,
+  [ProcedureAction.REGISTER_ARRIVAL]: WorkspaceAction.MANAGE_REQUESTS,
+  [ProcedureAction.RECORD_WEIGHT]: WorkspaceAction.MANAGE_REQUESTS,
   [ProcedureAction.NO_SHOW]: WorkspaceAction.REGISTER_PROCEDURES,
   [ProcedureAction.REMOVE]: WorkspaceAction.REGISTER_PROCEDURES,
   [ProcedureAction.CLOSE]: WorkspaceAction.REGISTER_PROCEDURES,

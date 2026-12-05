@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { RefreshCw } from "lucide-react";
 import { ProcedureAction } from "../../../shared/request-procedure-contract.js";
 import { api, apiErrorMessage } from "../../api";
 import { Button } from "../../components/button";
 import { Card } from "../../components/card";
+import { DataGrid } from "../../components/data-grid";
 import { ConfigDialogBackdrop } from "../../components/config-dialog";
 import { EmptyState, ModalHeader } from "../../components/ui";
 import type { AnyRecord } from "../../types";
@@ -10,12 +12,17 @@ import type { ProcedureOperation, ProcessActionResult } from "../process-modal/p
 import { initialQuickDraft, quickRows, quickVisit } from "./quick-attendance-model";
 import type { QuickDraft, QuickOptions, QuickRow, QuickVisit } from "./quick-attendance-model";
 import { QuickAttendanceRow } from "./quick-attendance-row";
+import { QuickAttendanceClinical } from "./quick-attendance-clinical";
+import "./quick-attendance.css";
 
 interface Props {
   municipalityId: string;
   requests: AnyRecord[];
   requestTypes: AnyRecord[];
   today: string;
+  municipality: AnyRecord | null;
+  professional: { name: string; registry?: string };
+  canIssuePrescription: boolean;
   onOpen: (request: AnyRecord) => void;
   onRefresh: () => Promise<unknown>;
   onSave: (request: AnyRecord, operation: ProcedureOperation, title: string) => Promise<ProcessActionResult>;
@@ -23,7 +30,7 @@ interface Props {
 
 type ReadyVisit = { row: QuickRow; visit: QuickVisit };
 
-export function QuickAttendance({ municipalityId, requests, requestTypes, today, onOpen, onRefresh, onSave }: Props) {
+export function QuickAttendance({ municipalityId, requests, requestTypes, today, municipality, professional, canIssuePrescription, onOpen, onRefresh, onSave }: Props) {
   const [options, setOptions] = useState<QuickOptions | null>(null);
   const [loadError, setLoadError] = useState("");
   const [drafts, setDrafts] = useState<Record<string, QuickDraft>>({});
@@ -33,6 +40,7 @@ export function QuickAttendance({ municipalityId, requests, requestTypes, today,
   const [busy, setBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [message, setMessage] = useState("");
+  const [clinicalKey, setClinicalKey] = useState("");
   const requestRef = useRef<AbortController>();
 
   const load = useCallback(async () => {
@@ -67,6 +75,8 @@ export function QuickAttendance({ municipalityId, requests, requestTypes, today,
     return visit ? [{ row, visit }] : [];
   }) : [];
   const batch = ready.filter(({ row }) => selected.includes(row.key));
+  const clinical = rows.find(({ key }) => key === clinicalKey);
+  const allReadySelected = ready.length > 0 && batch.length === ready.length;
 
   async function refresh() {
     setRefreshing(true);
@@ -100,7 +110,7 @@ export function QuickAttendance({ municipalityId, requests, requestTypes, today,
       for (const group of byRequest.values()) {
         const result = await onSave(group[0].row.request, {
           action: ProcedureAction.QUICK_ATTENDANCE, data: { visits: group.map(({ visit }) => visit) },
-        }, "Atendimento registrado");
+        }, "Atendimento registrado").catch(() => ({ ok: false as const, message: "Não foi possível registrar o atendimento." }));
         const keys = new Set(group.map(({ row }) => row.key));
         setSelected((current) => current.filter((key) => !keys.has(key)));
         if (result.ok) {
@@ -126,22 +136,27 @@ export function QuickAttendance({ municipalityId, requests, requestTypes, today,
   return (
     <section className="tw:grid tw:min-w-0 tw:gap-3" aria-label="Atendimento rápido">
       <div className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2">
-        <strong>{rows.length} {rows.length === 1 ? "animal" : "animais"} com procedimentos agendados</strong>
+        <strong aria-live="polite">{rows.length} {rows.length === 1 ? "animal pronto" : "animais prontos"} para procedimento</strong>
         <div className="tw:flex tw:flex-wrap tw:gap-2">
-          <Button variant="outline" disabled={busy || refreshing} onClick={() => void refresh()}>{refreshing ? "Atualizando..." : "Atualizar lista"}</Button>
-          <Button variant="outline" disabled={busy || refreshing || !ready.length} onClick={() => {
-            const alreadySelected = ready.every(({ row }) => selected.includes(row.key));
-            setSelected(alreadySelected ? [] : ready.map(({ row }) => row.key));
-          }}>{ready.length > 0 && batch.length === ready.length ? "Limpar seleção" : "Selecionar prontos"}</Button>
+          <Button variant="icon" title="Atualizar lista" aria-label={refreshing ? "Atualizando procedimentos" : "Atualizar lista"}
+            disabled={busy || refreshing} onClick={() => void refresh()}><RefreshCw size={18} aria-hidden="true" /></Button>
           <Button disabled={busy || refreshing || !batch.length} onClick={() => setConfirming(true)}>Finalizar ({batch.length})</Button>
         </div>
       </div>
       {message && <p role="status" className="tw:m-0 tw:text-sm">{message}</p>}
-      {!rows.length && <Card className="tw:p-4"><EmptyState title="Nenhum procedimento agendado" text="Confira os filtros de Solicitações." /></Card>}
-      {rows.map((row) => <QuickAttendanceRow key={row.key} row={row} draft={drafts[row.key] || initialQuickDraft(row)}
+      {!rows.length && <Card className="tw:p-4"><EmptyState title="Nenhum animal pronto para procedimento" text="Registre a chegada e o peso aferido em Solicitações → Hoje ou revise os filtros." /></Card>}
+      {rows.length > 0 && <DataGrid label="Procedimento" className="quick-attendance-table" columns={[
+        <span className="data-grid-identity" key="protocol"><input type="checkbox" aria-label="Selecionar animais prontos para finalizar"
+          ref={(input) => { if (input) input.indeterminate = batch.length > 0 && !allReadySelected; }} checked={allReadySelected}
+          disabled={busy || refreshing || !ready.length}
+          onChange={(event) => setSelected(event.target.checked ? ready.map(({ row }) => row.key) : [])} />Protocolo</span>,
+        "Animal", "Procedimento", "Medicamento", "Peso (kg)", "Dose", "Número do microchip", "Ações",
+      ]}>{rows.map((row) => <QuickAttendanceRow key={row.key} row={row} draft={drafts[row.key] || initialQuickDraft(row)}
         options={options} busy={busy || refreshing} selected={batch.some(({ row: item }) => item.key === row.key)} error={errors[row.key]}
         onSelect={(checked) => setSelected((current) => checked ? [...new Set([...current, row.key])] : current.filter((key) => key !== row.key))}
-        onChange={(draft) => change(row, draft)} onOpen={() => onOpen(row.request)} />)}
+        onChange={(draft) => change(row, draft)} onOpen={() => onOpen(row.request)} onClinicalDetails={() => setClinicalKey(row.key)} />)}</DataGrid>}
+      {clinical && <QuickAttendanceClinical key={clinical.key} row={clinical} requestTypes={requestTypes} municipality={municipality}
+        professional={professional} canIssuePrescription={canIssuePrescription} onSave={onSave} onClose={() => setClinicalKey("")} />}
       {confirming && <ConfigDialogBackdrop>
         <Card className="config-modal compact config-environment-modal" role="dialog" aria-modal="true" aria-label="Confirmar atendimentos">
           <ModalHeader title="Confirmar atendimentos" onClose={() => setConfirming(false)} />

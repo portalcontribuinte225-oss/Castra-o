@@ -25,12 +25,6 @@ export interface ProcedureTarget {
   requestTypeId: string;
 }
 
-export interface HealthDraft {
-  conditions: string;
-  allergies: string;
-  microchip: string;
-}
-
 // The procedure endpoint is the boundary to the saved health record.
 export type HealthEdit = { animalIndex: number; doencas?: string; alergias?: string; microchip?: string };
 export interface ClinicalBatch {
@@ -52,6 +46,8 @@ export interface PrescriptionDraft {
 
 export type ProcedureOperation =
   | { action: typeof ProcedureAction.QUICK_ATTENDANCE; data: { visits: QuickVisit[] } }
+  | { action: typeof ProcedureAction.REGISTER_ARRIVAL; data: ReceptionTarget }
+  | { action: typeof ProcedureAction.RECORD_WEIGHT; data: ReceptionTarget & { weight: string } }
   | { action: typeof ProcedureAction.SAVE | typeof ProcedureAction.CLOSE; data: ClinicalBatch }
   | { action: typeof ProcedureAction.NO_SHOW; data: { results: ProcedureTarget[] } }
   | { action: typeof ProcedureAction.CONFIRM_SCHEDULE }
@@ -63,5 +59,10 @@ export type ProcessActionResult = { ok: true } | { ok: false; message: string; c
 
 export type ProcessProcedure = AnyRecord & { requestTypeId: string; status: string; name: string; schedule?: AppointmentSlot | null };
 export type ProcessAnimal = AnyRecord & { procedures: ProcessProcedure[] };
+
+export type ReceptionTarget = { animalIndex: number; slotKey: string };
+export type ReceptionVisit = ReceptionTarget & { animal: ProcessAnimal; animalId: string; schedule: AppointmentSlot;
+  procedures: ProcessProcedure[]; weight: string; record?: { arrivedAt: string; weight?: string } };
+export type ReceiveAction = (request: AnyRecord, operation: ProcedureOperation, title: string) => Promise<ProcessActionResult>;
 
 export const procedureTargetKey = ({ animalIndex, requestTypeId }: ProcedureTarget) => JSON.stringify([animalIndex, requestTypeId]);

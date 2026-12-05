@@ -31,7 +31,8 @@ router.get("/", auth, async (req, res) => {
       return res.status(403).json({ error: "Sem permissão para consultar estas solicitações." });
     }
     const rows = await listRequestRows(pool, req.user, { summary });
-    const visible = rows.map((row) => visibleRequest(row, req.user));
+    const reception = !summary || await userHasWorkspaceMenu(req.user, pickMunicipalityId(req), WorkspaceMenu.REQUESTS);
+    const visible = rows.map((row) => visibleRequest(row, req.user, { reception }));
     const catalogs = await loadDocumentReviewSettings(visible.filter(needsDocumentReviewSettings).map((row) => row.municipality_id));
     res.set("Cache-Control", "no-store").json(visible.map((request) => {
       const result = withDocumentReviewState(request, catalogs.get(request.municipality_id), { verifyContent: !summary });

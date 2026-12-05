@@ -1,16 +1,14 @@
-import { Plus, X } from "lucide-react";
+import { Fragment } from "react";
+import { ClipboardPlus, Plus, X } from "lucide-react";
 import { DOSE_UNITS, MEDICATION_DECIMAL_MAX_LENGTH } from "../../../shared/medication-settings-contract.js";
-import { attendanceWeight, MAX_ATTENDANCE_MEDICATIONS } from "../../../shared/quick-attendance-contract.js";
+import { MAX_ATTENDANCE_MEDICATIONS } from "../../../shared/quick-attendance-contract.js";
 import { displayScheduleDate } from "../../../shared/schedule-contract.js";
 import { Button } from "../../components/button";
-import { Card } from "../../components/card";
+import { Input, fieldControlStyle } from "../../components/input";
 import { MultiSelectDropdown } from "../../components/multi-select-dropdown";
-import { ConfigField, ConfigSelectField, configFieldStyle } from "../../components/ui";
-import { changeQuickWeight, chipSelected, initialQuickDraft, medicationValue, quickMedications, quickVisit, requestVersion, selectedQuickProcedures } from "./quick-attendance-model";
+import { chipSelected, medicationValue, quickMedications, quickVisit, requestVersion, reviewQuickDraft, selectedQuickProcedures } from "./quick-attendance-model";
 import type { MedicationDraft, QuickDraft, QuickOptions, QuickRow } from "./quick-attendance-model";
 import type { MedicationUnit } from "../medication-settings/medication-types";
-
-const units = [{ value: "", label: "Unidade" }, ...DOSE_UNITS.map((value) => ({ value, label: value }))];
 
 interface Props {
   row: QuickRow;
@@ -22,99 +20,111 @@ interface Props {
   onSelect: (checked: boolean) => void;
   onChange: (draft: QuickDraft) => void;
   onOpen: () => void;
+  onClinicalDetails: () => void;
 }
 
-export function QuickAttendanceRow({ row, draft, options, selected, busy, error, onSelect, onChange, onOpen }: Props) {
+function emptyMedication(medicationId = ""): MedicationDraft {
+  return { id: crypto.randomUUID(), medicationId, manual: false, quantity: "", unit: "", review: false };
+}
+
+export function QuickAttendanceRow({ row, draft, options, selected, busy, error, onSelect, onChange, onOpen, onClinicalDetails }: Props) {
   const name = row.animal.name || `Animal ${row.animalIndex + 1}`;
   const stale = draft.requestVersion !== requestVersion(row.request);
-  const medications = [{ value: "", label: "Selecione" }, ...options.medications.map(({ id, name: label }) => ({ value: id, label }))];
+  const disabled = busy || stale || Boolean(row.blocked);
   const entries = quickMedications(row, draft, options);
   const selectedProcedures = selectedQuickProcedures(row, draft);
   const [date, time] = row.appointment.split(" ");
   const appointment = [displayScheduleDate(date), time].filter(Boolean).join(" · ");
-  const weightReady = Boolean(attendanceWeight(draft.weight));
-  const visibleMedications = entries.filter((item) => weightReady || !item.routine || item.manual);
-  const pendingRoutine = entries.length - visibleMedications.length;
+  const exceedsLimit = entries.length > MAX_ATTENDANCE_MEDICATIONS;
+
   function patchMedication(item: MedicationDraft, patch: Partial<MedicationDraft>) {
-    onChange({ ...draft, medications: [...draft.medications.filter(({ id }) => id !== item.id), { ...item, ...patch }] });
+    const previous = draft.medications.find(({ id }) => id === item.id);
+    const next = { ...item, ...patch };
+    onChange({ ...draft, medications: previous ? draft.medications.map((entry) => entry.id === item.id ? next : entry) : [...draft.medications, next] });
   }
 
-  return (
-    <Card className="tw:grid tw:min-w-0 tw:gap-3 tw:p-3">
-      <header className="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
-        <label className="tw:flex tw:items-center tw:gap-2 tw:text-sm tw:font-semibold">
-          <input type="checkbox" checked={selected} onChange={(event) => onSelect(event.target.checked)}
-            disabled={busy || !quickVisit(row, draft, options)} aria-label={`Selecionar ${name} para finalizar`} />
-          {name}
-        </label>
-        <Button variant="outline" onClick={onOpen} disabled={busy} aria-label={`Abrir solicitação #${row.request.protocol}`}>#{row.request.protocol}</Button>
-        {appointment && <span className="tw:text-sm tw:text-ui-muted">{appointment}</span>}
-      </header>
-      {row.blocked && <p className="tw:m-0 tw:text-sm tw:text-ui-muted">{row.blocked}</p>}
-      {stale && <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
-        <span role="status" className="tw:text-sm">A solicitação mudou. Revise a versão atual.</span>
-        <Button variant="outline" disabled={busy} onClick={() => onChange(initialQuickDraft(row))}>Revisar versão atual</Button>
-      </div>}
-      <fieldset disabled={busy || stale || Boolean(row.blocked)} className="tw:m-0 tw:grid tw:min-w-0 tw:gap-3 tw:border-0 tw:p-0">
-        <div className="tw:grid tw:items-end tw:gap-2 tw:min-[760px]:grid-cols-[minmax(0,2fr)_minmax(7rem,1fr)_minmax(9rem,1fr)]">
-          <div className={configFieldStyle}>
-            <span>Procedimentos realizados</span>
-            <MultiSelectDropdown label={`Procedimentos de ${name}`} emptyText="Nenhum procedimento agendado."
-              placeholder="Selecione" items={row.procedures.map(({ requestTypeId: id, name: label, schedule }) =>
-                ({ id, label, detail: [displayScheduleDate(schedule?.date), schedule?.slotTime].filter(Boolean).join(" · ") }))}
-              selectedIds={selectedProcedures.map(({ requestTypeId }) => requestTypeId)} onChange={(requestTypeIds) => onChange({ ...draft, requestTypeIds })} />
-          </div>
-          <ConfigField label="Peso aferido (kg)" inputMode="decimal" value={draft.weight} maxLength={MEDICATION_DECIMAL_MAX_LENGTH}
-            onChange={(weight) => onChange(changeQuickWeight(draft, weight))} />
-          {chipSelected(row, draft) && <ConfigField label="Número do microchip" value={draft.microchip} maxLength={32}
-            onChange={(microchip) => onChange({ ...draft, microchip: microchip.toUpperCase() })} />}
-        </div>
-        {pendingRoutine > 0 && <span className="tw:text-sm tw:text-ui-muted">
-          {pendingRoutine === 1 ? "1 medicamento de rotina após a pesagem" : `${pendingRoutine} medicamentos de rotina após a pesagem`}
-        </span>}
-        {visibleMedications.map((item) => {
-          const { medication, quantity, unit, suggestion, catalogChanged, requiresReview } = medicationValue(row, draft, item, options);
-          const unavailable = Boolean(item.medicationId && !medication);
-          const medicationOptions = unavailable ? [...medications, { value: item.medicationId, label: "Medicamento indisponível" }] : medications;
-          const manualEdit = { manual: true, review: false, reviewedMedicationVersion: item.manual ? item.reviewedMedicationVersion : medication?.version };
-          return (
-            <div key={item.id} className="tw:grid tw:gap-2 tw:border-t tw:border-card-border tw:pt-2">
-              <div className="tw:grid tw:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] tw:items-end tw:gap-2 tw:min-[760px]:grid-cols-[minmax(0,2fr)_minmax(7rem,1fr)_minmax(6rem,.65fr)_auto]">
-                <div className="tw:col-span-full tw:min-[760px]:col-span-1">
-                  <ConfigSelectField label="Medicamento" value={item.medicationId} options={medicationOptions} disabled={item.routine} onChange={(medicationId) =>
-                    patchMedication(item, { medicationId, manual: false, quantity: "", unit: "", review: false, reviewedMedicationVersion: undefined })} />
-                </div>
-                <ConfigField label="Dose" value={quantity.replace(".", ",")} inputMode="decimal" maxLength={MEDICATION_DECIMAL_MAX_LENGTH}
-                  disabled={!medication} invalid={requiresReview || unavailable}
-                  onChange={(value) => patchMedication(item, { ...manualEdit, quantity: value, unit })} />
-                <ConfigSelectField label="Unidade" value={unit} options={units} disabled={!medication}
-                  onChange={(value: MedicationUnit | "") => patchMedication(item, { ...manualEdit, quantity, unit: value })} />
-                <Button variant="iconDanger" aria-label="Remover medicamento" onClick={() =>
-                  onChange({ ...draft, medications: draft.medications.filter(({ id }) => id !== item.id),
-                    dismissed: item.routine ? [...draft.dismissed, item.medicationId] : draft.dismissed })}><X size={15} aria-hidden="true" /></Button>
-              </div>
-              {unavailable ? <span className="field-error-message">O medicamento está indisponível. Revise o item antes de finalizar.</span>
-              : requiresReview ? <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
-                <span className="field-error-message">{catalogChanged ? "O cadastro do medicamento mudou. Confira a dose e a unidade." : "O peso mudou. Revise a dose manual."}</span>
-                <Button variant="outline" disabled={!quantity || !unit} onClick={() =>
-                  patchMedication(item, { review: false, reviewedMedicationVersion: medication?.version })}>Confirmar dose manual</Button>
-              </div> : item.medicationId && <small className="tw:text-ui-muted">
-                {item.manual ? "Dose manual" : suggestion ? "Dose sugerida" : weightReady
-                  ? "Sugestão indisponível. Informe a dose e a unidade." : "Informe o peso para ver a sugestão."}
-              </small>}
-            </div>
-          );
-        })}
-        {entries.length > MAX_ATTENDANCE_MEDICATIONS && <span className="field-error-message" role="alert">
-          Revise os medicamentos. O atendimento aceita até {MAX_ATTENDANCE_MEDICATIONS} itens.
-        </span>}
-        <Button variant="outline" className="tw:justify-self-start" disabled={!options.medications.length || entries.length >= MAX_ATTENDANCE_MEDICATIONS}
-          onClick={() => onChange({ ...draft, medications: [...draft.medications,
-            { id: crypto.randomUUID(), medicationId: "", manual: false, quantity: "", unit: "", review: false }] })}>
-          <Plus size={15} aria-hidden="true" /> Medicamento
-        </Button>
-      </fieldset>
+  function chooseMedication(item: MedicationDraft | undefined, medicationId: string) {
+    if (item && !medicationId) {
+      removeMedication(item);
+    } else if (item) {
+      patchMedication(item, { medicationId, manual: false, quantity: "", unit: "", review: false, reviewedMedicationVersion: undefined });
+    } else if (medicationId) {
+      onChange({ ...draft, medications: [...draft.medications, emptyMedication(medicationId)] });
+    }
+  }
+
+  function removeMedication(item: MedicationDraft) {
+    onChange({ ...draft, medications: draft.medications.filter(({ id }) => id !== item.id),
+      dismissed: item.routine ? [...draft.dismissed, item.medicationId] : draft.dismissed });
+  }
+
+  return <tbody>
+    {(entries.length ? entries : [undefined]).map((item, index) => {
+      const primary = index === 0;
+      const dose = item && medicationValue(row, draft, item, options);
+      const medication = dose?.medication;
+      const unavailable = Boolean(item?.medicationId && !medication);
+      const quantity = dose?.quantity || "";
+      const unit = dose?.unit || "";
+      const manualEdit = { manual: true, review: item?.review || Boolean(dose?.requiresReview),
+        reviewedMedicationVersion: item?.manual ? item.reviewedMedicationVersion : medication?.version };
+      const doseLabel = item?.manual ? "Dose manual" : dose?.suggestion ? "Dose sugerida" : "Dose";
+      return <Fragment key={primary ? "primary" : item?.id}>
+        <tr className={primary ? undefined : "quick-attendance-extra"}>
+          {primary ? <>
+            <td><div className="data-grid-identity">
+              <input type="checkbox" checked={selected} onChange={(event) => onSelect(event.target.checked)}
+                disabled={disabled || !quickVisit(row, draft, options)} aria-label={`Selecionar ${name} para finalizar`} />
+              <button type="button" className="data-grid-link" onClick={onOpen} disabled={busy} aria-label={`Abrir solicitação #${row.request.protocol}`}>#{row.request.protocol}</button>
+            </div></td>
+            <td><strong>{name}</strong><div className="tw:text-ui-muted">{appointment}</div></td>
+            <td><MultiSelectDropdown label={`Procedimentos de ${name}`} emptyText="Nenhum procedimento agendado" placeholder="Selecione" disabled={disabled} inlinePanel
+              items={row.procedures.map(({ requestTypeId: id, name: label }) => ({ id, label }))}
+              selectedIds={selectedProcedures.map(({ requestTypeId }) => requestTypeId)} onChange={(requestTypeIds) => onChange({ ...draft, requestTypeIds })} /></td>
+          </> : <td colSpan={3} />}
+          <td><select className={fieldControlStyle} aria-label={`Medicamento ${index + 1} de ${name}`} value={item?.medicationId || ""}
+            disabled={disabled || Boolean(item?.routine) || (!options.medications.length && !unavailable)} onChange={(event) => chooseMedication(item, event.target.value)}>
+            <option value="">Sem medicamento</option>
+            {options.medications.map(({ id, name: label }) => <option key={id} value={id}>{label}</option>)}
+            {unavailable && <option value={item?.medicationId}>Medicamento indisponível</option>}
+          </select></td>
+          <td>{primary && <span title={stale ? "Peso atual na recepção" : "Peso aferido na recepção"}>{row.weight.replace(".", ",")}</span>}</td>
+          <td><div className="quick-attendance-dose">
+            <Input aria-label={`Dose ${index + 1} de ${name}`} title={doseLabel} value={quantity.replace(".", ",")} inputMode="decimal"
+              maxLength={MEDICATION_DECIMAL_MAX_LENGTH} disabled={disabled || !medication} aria-invalid={dose?.requiresReview || unavailable}
+              onChange={(event) => item && patchMedication(item, { ...manualEdit, quantity: event.target.value, unit })} />
+            <select className={fieldControlStyle} aria-label={`Unidade da dose ${index + 1} de ${name}`} value={unit} disabled={disabled || !medication}
+              onChange={(event) => item && patchMedication(item, { ...manualEdit, quantity, unit: event.target.value as MedicationUnit | "" })}>
+              <option value="">—</option>
+              {DOSE_UNITS.map((value) => <option key={value} value={value}>{value}</option>)}
+            </select>
+          </div></td>
+          <td>{primary && <Input aria-label={`Número do microchip de ${name}`} value={chipSelected(row, draft) ? draft.microchip : ""}
+            maxLength={32} disabled={disabled || !chipSelected(row, draft)} onChange={(event) => onChange({ ...draft, microchip: event.target.value.toUpperCase() })} />}</td>
+          <td><div className="data-grid-actions quick-attendance-actions">
+            {primary && <Button variant="icon" title="Adicionar medicamento" aria-label={`Adicionar medicamento para ${name}`} disabled={disabled || !options.medications.length || entries.length >= MAX_ATTENDANCE_MEDICATIONS}
+              onClick={() => onChange({ ...draft, medications: [...draft.medications, emptyMedication()] })}><Plus size={16} aria-hidden="true" /></Button>}
+            <Button variant="iconDanger" title="Remover medicamento" aria-label={`Remover medicamento ${index + 1} de ${name}`} disabled={disabled || !item}
+              onClick={() => item && removeMedication(item)}><X size={16} aria-hidden="true" /></Button>
+            {primary && <Button variant="icon" title="Saúde e receita" aria-label={`Saúde e receita de ${name}`} disabled={disabled}
+              onClick={onClinicalDetails}><ClipboardPlus size={17} aria-hidden="true" /></Button>}
+          </div></td>
+        </tr>
+        {(unavailable || dose?.requiresReview) && <tr className="quick-attendance-feedback"><td colSpan={8}>
+          {unavailable ? <span className="field-error-message">Medicamento indisponível. Revise o item antes de finalizar.</span>
+            : <div className="data-grid-actions">
+              <span className="field-error-message">{dose?.catalogChanged ? "O cadastro do medicamento mudou. Confira a dose e a unidade." : "O peso mudou. Revise a dose manual."}</span>
+              <Button variant="outline" disabled={disabled || !quantity || !unit} onClick={() => item && patchMedication(item, { review: false, reviewedMedicationVersion: medication?.version })}>Confirmar dose manual</Button>
+            </div>}
+        </td></tr>}
+      </Fragment>;
+    })}
+    {(row.blocked || stale || error || exceedsLimit) && <tr className="quick-attendance-feedback"><td colSpan={8}>
+      {row.blocked && <p className="tw:m-0 tw:text-ui-muted">{row.blocked}</p>}
+      {stale && <div className="data-grid-actions"><span role="status">A solicitação mudou. Revise a versão atual.</span>
+        <Button variant="outline" disabled={busy} onClick={() => onChange(reviewQuickDraft(row, draft))}>Revisar versão atual</Button></div>}
+      {exceedsLimit && <p className="field-error-message" role="alert">Revise os medicamentos. O atendimento aceita até {MAX_ATTENDANCE_MEDICATIONS} itens.</p>}
       {error && <p className="form-error" role="alert">{error}</p>}
-    </Card>
-  );
+    </td></tr>}
+  </tbody>;
 }

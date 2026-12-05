@@ -14,6 +14,7 @@ interface MultiSelectDropdownProps {
   invalid?: boolean;
   errorText?: string;
   emptyText: string;
+  disabled?: boolean;
   disableWhenEmpty?: boolean;
   inlinePanel?: boolean;
   // What the closed field shows instead of the chosen labels, such as "Situação (2)".
@@ -27,7 +28,7 @@ interface MultiSelectDropdownProps {
 // The ids come back in the order they were chosen.
 export function MultiSelectDropdown({
   label, placeholder, items, selectedIds, onChange, invalid = false, errorText = "", emptyText,
-  disableWhenEmpty = false, inlinePanel = false, summary, onClear,
+  disabled = false, disableWhenEmpty = false, inlinePanel = false, summary, onClear,
 }: MultiSelectDropdownProps) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -58,6 +59,7 @@ export function MultiSelectDropdown({
   const empty = items.length === 0;
   if (empty && !disableWhenEmpty) return <p className="scroll-checklist-empty" role="status">{emptyText}</p>;
   const chosen = summary ?? selectedIds.map((id) => items.find((item) => item.id === id)?.label).filter(Boolean).join(", ");
+  const panelOpen = open && !empty && !disabled;
 
   return (
     <div className={`multi-select${invalid ? " is-invalid" : ""}`} ref={rootRef}>
@@ -67,15 +69,15 @@ export function MultiSelectDropdown({
           type="button"
           className="multi-select-trigger"
           aria-label={`${label}: ${empty ? emptyText : chosen || placeholder}`}
-          disabled={empty}
-          aria-expanded={open && !empty}
+          disabled={empty || disabled}
+          aria-expanded={panelOpen}
           aria-controls={panelId}
           onClick={() => setOpen(!open)}
         >
           <span className={chosen ? "multi-select-value" : "multi-select-value is-placeholder"}>{chosen || placeholder}</span>
-          <ChevronDown size={16} aria-hidden="true" className={open ? "is-open" : ""} />
+          <ChevronDown size={16} aria-hidden="true" className={panelOpen ? "is-open" : ""} />
         </button>
-        {open && !empty && <MultiSelectPanel id={panelId} label={label} items={items} selectedIds={selectedIds} onChange={onChange} onClear={onClear} inline={inlinePanel} />}
+        {panelOpen && <MultiSelectPanel id={panelId} label={label} items={items} selectedIds={selectedIds} onChange={onChange} onClear={onClear} inline={inlinePanel} />}
       </div>
       {invalid && errorText && <small className="field-error-message">{errorText}</small>}
     </div>

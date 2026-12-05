@@ -5,7 +5,8 @@ import requestsRouter from "../src/routes/requests.js";
 import { pool } from "../src/db/index.js";
 import { CLOSED_WITHOUT_ATTENDANCE, ProcedureAction, ProcedureActionErrorCode, ProcedureStatus, deriveRequestStatus, resolveRequestProcedures } from "../../shared/request-procedure-contract.js";
 import { DocumentSequence, documentNumberYear } from "../../shared/document-number-contract.js";
-import { allocateScheduleAvailability, buildScheduleOccurrences, requestScheduleBookings } from "../../shared/schedule-contract.js";
+import { allocateScheduleAvailability, buildScheduleOccurrences, requestScheduleBookings, scheduleLocalDate } from "../../shared/schedule-contract.js";
+import { RECEPTION_WORKFLOW_KEY, receptionVisits } from "../../shared/request-reception-contract.js";
 import { NO_SHOW_CANCEL_REASON } from "../../shared/notification-contract.js";
 import { REQUEST_CONTACT_CPF_KEY, RequestOrigin, RequestStatus } from "../../shared/request-contract.js";
 import { RequestHistoryEvent } from "../../shared/request-history-contract.js";
@@ -21,12 +22,14 @@ import { DoseUnit, MEDICATION_SETTINGS_CONFIG_KEY } from "../../shared/medicatio
 import { AttendanceDoseSource } from "../../shared/quick-attendance-contract.js";
 import { REQUESTS_MENU_ITEM } from "../../shared/staff-notifications-contract.js";
 import { WORKSPACE_ACTION_FIELD, WorkspaceAction, WorkspaceMenu } from "../../shared/config-permission-contract.js";
+import { visibleRequest } from "../src/services/request-visibility.js";
 
 const MUNICIPALITY_ID = "11111111-1111-4111-8111-111111111111";
 const OTHER_MUNICIPALITY_ID = "22222222-2222-4222-8222-222222222222";
 const REQUEST_ID = "33333333-3333-4333-8333-333333333333";
 const DAY_ID = "77777777-7777-4777-8777-777777777777";
 const ANIMAL_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const SECOND_ANIMAL_ID = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 const MEDICATION_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const STAFF = { id: "44444444-4444-4444-8444-444444444444", role: "admin_municipal", municipalityId: MUNICIPALITY_ID, name: "Veterinária", professionalRegistry: "CRMV 1234" };
 const TUTOR = { id: "55555555-5555-4555-8555-555555555555", role: "tutor", municipalityId: MUNICIPALITY_ID };
@@ -103,11 +106,14 @@ async function fixture(t, existing, { requiredDocument = false, requiredDocument
       counters.prescription += 1;
       return { rows: [{ seq: counters.prescription }] };
     }
-    if (quick && sql.includes("SELECT a.* FROM animals a WHERE")) {
-      assert.deepEqual(values, [ANIMAL_ID, MUNICIPALITY_ID]);
-      return { rows: [{ id: ANIMAL_ID, status: "ATIVO", species: "Canino" }] };
+    if (sql.includes("SELECT a.* FROM animals a WHERE")) {
+      assert.equal(values[1], MUNICIPALITY_ID);
+      assert.ok([ANIMAL_ID, SECOND_ANIMAL_ID].includes(values[0]));
+      return { rows: [{ id: values[0], status: "ATIVO", species: "Canino" }] };
     }
-    if (quick && sql.includes("INSERT INTO animal_records")) {
+    if (sql.startsWith("SELECT id FROM animals WHERE microchip=") || sql.startsWith("INSERT INTO audit_logs")) return { rows: [] };
+    if (sql.startsWith("UPDATE animals SET microchip=")) return { rows: [{ id: values[0], microchip: values[1] }] };
+    if (sql.includes("INSERT INTO animal_records")) {
       if (values[3] !== AnimalRecordType.CLINICAL_VISIT) return { rows: [] };
       if (failClinicalVisit) throw new Error("Clinical visit write failed");
       assert.deepEqual([values[1], values[2], values[5], values[6]], [ANIMAL_ID, MUNICIPALITY_ID, STAFF.id, REQUEST_ID]);
@@ -160,10 +166,49 @@ async function fixture(t, existing, { requiredDocument = false, requiredDocument
 
 const statusesOf = (row) => row.animals.map((animal) => animal.procedures.map((procedure) => procedure.status));
 
-function quickRequest(overrides = {}) {
-  return twoAnimalRequest({ status: "AGENDADA", updated_at: "2026-11-02T00:00:00Z",
-    animals: [{ id: ANIMAL_ID, name: "Bidu", species: "Canino", requestTypeIds: ["castration"] }], ...overrides });
+function weighVisits(row) {
+  row.workflow_data[RECEPTION_WORKFLOW_KEY] = receptionVisits(row, resolveRequestProcedures(row, REQUEST_TYPES))
+    .map(({ animalId, slotKey }) => ({ animalId, slotKey, arrivedAt: "2026-11-02T10:00:00Z", weight: "8.5" }));
+  return row;
 }
+
+function quickRequest(overrides = {}) {
+  return weighVisits(twoAnimalRequest({ status: "AGENDADA", updated_at: "2026-11-02T00:00:00Z",
+    animals: [{ id: ANIMAL_ID, name: "Bidu", species: "Canino", requestTypeIds: ["castration"] }], ...overrides }));
+}
+
+test("reception releases only the animal received and weighed for the confirmed visit", async (t) => {
+  const existing = quickRequest({ schedule_date: scheduleLocalDate(), animals: [
+    { id: ANIMAL_ID, name: "Bidu", requestTypeIds: ["castration"] },
+    { id: SECOND_ANIMAL_ID, name: "Mel", requestTypeIds: ["castration"] },
+  ] });
+  delete existing.workflow_data[RECEPTION_WORKFLOW_KEY];
+  const { call, row, clinicalVisits } = await fixture(t, existing, { quick: true });
+  const [visit] = receptionVisits(existing, resolveRequestProcedures(existing, REQUEST_TYPES));
+  const data = { animalIndex: 0, slotKey: visit.slotKey };
+  const receive = { action: ProcedureAction.REGISTER_ARRIVAL, data };
+  const weigh = { action: ProcedureAction.RECORD_WEIGHT, data: { ...data, weight: "8,5" } };
+  const initialVersion = row().updated_at;
+  assert.equal((await call(receive, { user: TUTOR })).status, 403);
+  assert.equal((await call(receive, { user: { ...STAFF, municipalityId: OTHER_MUNICIPALITY_ID } })).status, 404);
+  assert.equal((await call({ status: RequestStatus.COMPLETED }, { method: "PATCH", path: `/requests/${REQUEST_ID}` })).status, 409);
+  assert.equal((await call(weigh)).status, 409);
+  assert.equal((await call(quickInput())).status, 409);
+  assert.equal((await call(receive)).status, 200);
+  assert.equal((await call(receive)).status, 200);
+  assert.equal(row().history.filter(({ event }) => event === RequestHistoryEvent.ARRIVAL_REGISTERED).length, 1);
+  assert.equal((await call(quickInput())).status, 409);
+  assert.equal((await call({ ...weigh, expectedUpdatedAt: initialVersion })).status, 409);
+  assert.equal((await call(weigh)).status, 200);
+  assert.equal(row().workflow_data[RECEPTION_WORKFLOW_KEY][0].weight, "8.5");
+  assert.equal(row().workflow_data[RECEPTION_WORKFLOW_KEY].length, 1);
+  assert.equal(visibleRequest(row(), TUTOR).workflow_data[RECEPTION_WORKFLOW_KEY], undefined);
+  assert.equal(visibleRequest(row(), TUTOR).history.some(({ event }) => event === RequestHistoryEvent.WEIGHT_RECORDED), false);
+  assert.equal((await call({ action: ProcedureAction.QUICK_ATTENDANCE, data: { visits: [{ ...quickInput().data.visits[0], weight: "9" }] } })).status, 409);
+  assert.equal((await call(quickInput())).status, 200);
+  assert.equal(clinicalVisits[0].weightKg, 8.5);
+  assert.equal(row().animals[1].procedures[0].status, ProcedureStatus.SCHEDULED);
+});
 
 const quickInput = (medication = {}) => ({
   action: ProcedureAction.QUICK_ATTENDANCE,
@@ -312,12 +357,16 @@ const patch = { method: "PATCH", path: `/requests/${REQUEST_ID}` };
 const close = { action: ProcedureAction.CLOSE };
 
 test("an internal request confirms without document review and records results and closure independently", async (t) => {
-  const { call, row } = await fixture(t, twoAnimalRequest(), { vacancies: 2, requiredDocument: true });
+  const existing = twoAnimalRequest();
+  existing.animals[0].id = ANIMAL_ID;
+  existing.animals[1].id = SECOND_ANIMAL_ID;
+  const { call, row } = await fixture(t, existing, { vacancies: 2, requiredDocument: true });
   assert.equal((await call(confirm)).status, 200);
   assert.deepEqual(statusesOf(row()), [[ProcedureStatus.SCHEDULED, ProcedureStatus.SCHEDULED], [ProcedureStatus.SCHEDULED, ProcedureStatus.SCHEDULED]]);
   assert.deepEqual(requestScheduleBookings(row()), [{ date: FUTURE_DATE, occurrenceKey: `day:${DAY_ID}`, slotTime: "08:00", count: 2, exactSlot: true }]);
   assert.equal((await call(confirm)).status, 409);
   assert.equal(row().history.filter(({ title }) => title === "Agendamento confirmado").length, 1);
+  weighVisits(row());
   const outcomes = await call({ action: ProcedureAction.SAVE, data: {
     results: [target(0, "castration"), target(0, "microchip"), target(1, "castration"), target(1, "microchip")],
     health: [{ animalIndex: 0, microchip: "abc1234", doencas: "Displasia" }, { animalIndex: 1, microchip: "xyz7890" }],
@@ -336,7 +385,7 @@ test("an internal request confirms without document review and records results a
 });
 
 test("finishing can save the marked procedures in the same operation", async (t) => {
-  const existing = twoAnimalRequest({ status: "AGENDADA", animals: [{ name: "Bidu", requestTypeIds: ["castration"] }] });
+  const existing = weighVisits(twoAnimalRequest({ status: "AGENDADA", animals: [{ id: ANIMAL_ID, name: "Bidu", requestTypeIds: ["castration"] }] }));
   const { call, row } = await fixture(t, existing);
   assert.equal((await call(close)).status, 409);
   assert.equal((await call({ ...close, data: { results: [target(0, "castration")] } })).status, 200);
@@ -346,7 +395,7 @@ test("finishing can save the marked procedures in the same operation", async (t)
 });
 
 test("a scheduled legacy request with an identifiable procedure can record its result and close", async (t) => {
-  const existing = twoAnimalRequest({ status: RequestStatus.SCHEDULED, request_type: "Castracao", animals: [{ name: "Bidu" }] });
+  const existing = weighVisits(twoAnimalRequest({ status: RequestStatus.SCHEDULED, request_type: "Castracao", animals: [{ id: ANIMAL_ID, name: "Bidu" }] }));
   const { call, row } = await fixture(t, existing);
   assert.equal((await call({ ...close, data: { results: [target(0, "castration")] } })).status, 200);
   assert.equal(row().status, RequestStatus.COMPLETED);
@@ -372,9 +421,13 @@ test("absence and removal conserve the booking until the animal has no open proc
 });
 
 test("an invalid batch and a stale screen leave the saved operation intact", async (t) => {
-  const { call, row } = await fixture(t, twoAnimalRequest({ updated_at: "2026-11-01T00:00:00.000Z" }));
+  const existing = twoAnimalRequest({ updated_at: "2026-11-01T00:00:00.000Z" });
+  existing.animals[0].id = ANIMAL_ID;
+  existing.animals[1].id = SECOND_ANIMAL_ID;
+  const { call, row } = await fixture(t, existing);
   const originalVersion = row().updated_at;
   assert.equal((await call(confirm)).status, 200);
+  weighVisits(row());
   const saved = structuredClone(row());
   const batch = { action: ProcedureAction.SAVE, data: {
     results: [target(0, "castration"), target(1, "microchip")],
@@ -388,11 +441,15 @@ test("an invalid batch and a stale screen leave the saved operation intact", asy
 });
 
 test("an internal group reschedule moves every open procedure without document review and retains the original date", async (t) => {
-  const { call, row } = await fixture(t, twoAnimalRequest({ status: "AGENDADA" }), { vacancies: 2, requiredDocument: true });
+  const existing = twoAnimalRequest({ status: "AGENDADA" });
+  existing.animals[0].id = ANIMAL_ID;
+  existing.animals[1].id = SECOND_ANIMAL_ID;
+  const { call, row } = await fixture(t, weighVisits(existing), { vacancies: 2, requiredDocument: true });
   assert.equal((await call(reschedule)).status, 200);
   assert.deepEqual(row().animals.flatMap((animal) => animal.procedures.map((item) => item.schedule.date)), Array(4).fill(LATER_DATE));
   assert.deepEqual(row().workflow_data.procedureScheduleDates, [LATER_DATE]);
   assert.equal(row().workflow_data.requestedSchedule.date, FUTURE_DATE);
+  assert.equal(row().workflow_data[RECEPTION_WORKFLOW_KEY], undefined);
   assert.equal(requestScheduleBookings(row())[0].count, 2);
   assert.match(row().history.at(-1).notes, /Pedido do tutor/);
   assert.equal((await call(reschedule)).status, 409);

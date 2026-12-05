@@ -1,4 +1,5 @@
-import { isClosedRequest, isMicrochipProcedure, needsProcedureAssignment, ProcedureStatus, resolveRequestProcedures } from "../../../shared/request-procedure-contract.js";
+import { isClosedRequest, isMicrochipProcedure, needsProcedureAssignment, resolveRequestProcedures } from "../../../shared/request-procedure-contract.js";
+import { receptionVisits } from "../../../shared/request-reception-contract.js";
 import { AttendanceDoseSource, MAX_ATTENDANCE_MEDICATIONS, attendanceWeight, isRoutineMedication, suggestAttendanceDose } from "../../../shared/quick-attendance-contract.js";
 import { positiveMedicationDecimal } from "../../../shared/medication-settings-contract.js";
 import { scheduleDate } from "../../../shared/schedule-contract.js";
@@ -30,6 +31,7 @@ export interface QuickRow {
   animalIndex: number;
   procedures: ProcessProcedure[];
   appointment: string;
+  weight: string;
   blocked: string;
 }
 
@@ -38,24 +40,24 @@ export const requestVersion = (request: AnyRecord) => request.updated_at || requ
 export function quickRows(requests: AnyRecord[], types: AnyRecord[], today = ""): QuickRow[] {
   return requests.flatMap((request) => {
     if (isClosedRequest(request)) return [];
-    return resolveRequestProcedures(request, types).flatMap((animal: ProcessAnimal, animalIndex) => {
-      const procedures = animal.procedures.filter(({ status, schedule }) => status === ProcedureStatus.SCHEDULED
-        && (!today || scheduleDate(schedule?.date) === scheduleDate(today)));
-      if (!procedures.length) return [];
-      const appointment = procedures.map(({ schedule }) => `${scheduleDate(schedule?.date)} ${schedule?.slotTime || ""}`).sort()[0];
-      const animalId = animal.id || (animalIndex === 0 ? request.animal_id : "");
-      const blocked = !animalId ? "Confira o vínculo do animal no atendimento completo."
-        : needsProcedureAssignment(request) ? "Atribua um setor e um responsável no atendimento completo." : "";
-      return [{ key: `${request.id}:${animalIndex}:${animalId}`, request, animal, animalIndex, procedures, appointment, blocked }];
-    });
+    return receptionVisits(request, resolveRequestProcedures(request, types))
+      .filter(({ weight, schedule }) => weight && (!today || scheduleDate(schedule.date) === scheduleDate(today)))
+      .map(({ animal, animalId, animalIndex, slotKey, procedures, schedule, weight }) => ({
+        key: JSON.stringify([request.id, animalId, slotKey]), request, animal, animalIndex, procedures, weight,
+        appointment: `${scheduleDate(schedule.date)} ${schedule.slotTime || ""}`,
+        blocked: needsProcedureAssignment(request) ? "Defina o setor e o responsável na solicitação." : "",
+      }));
   }).sort((a, b) => a.appointment.localeCompare(b.appointment));
 }
 
 export function initialQuickDraft(row: QuickRow): QuickDraft {
-  const firstDate = row.appointment.slice(0, 10).trim();
-  const firstDayProcedures = row.procedures.filter(({ schedule }) => scheduleDate(schedule?.date) === firstDate);
-  return { requestVersion: requestVersion(row.request), weight: "", requestTypeIds: firstDayProcedures.map(({ requestTypeId }) => requestTypeId),
-    microchip: firstDayProcedures.find(({ name }) => isMicrochipProcedure(name))?.microchip || "", medications: [], dismissed: [] };
+  return { requestVersion: requestVersion(row.request), weight: row.weight, requestTypeIds: row.procedures.map(({ requestTypeId }) => requestTypeId),
+    microchip: row.procedures.find(({ name }) => isMicrochipProcedure(name))?.microchip || "", medications: [], dismissed: [] };
+}
+
+export function reviewQuickDraft(row: QuickRow, draft: QuickDraft): QuickDraft {
+  const requestTypeIds = selectedQuickProcedures(row, draft).map(({ requestTypeId }) => requestTypeId);
+  return { ...changeQuickWeight(draft, row.weight), requestTypeIds, requestVersion: requestVersion(row.request) };
 }
 
 export function selectedQuickProcedures(row: QuickRow, draft: QuickDraft) {
@@ -99,7 +101,7 @@ export function quickVisit(row: QuickRow, draft: QuickDraft, options: QuickOptio
   const procedures = selectedQuickProcedures(row, draft);
   const requiresChip = procedures.some(({ name }) => isMicrochipProcedure(name));
   const microchip = requiresChip ? draft.microchip.trim().toUpperCase() : "";
-  if (!weight || !procedures.length || (requiresChip && !/^[A-Z0-9]{4,32}$/.test(microchip))) return null;
+  if (!weight || weight !== row.weight || !procedures.length || (requiresChip && !/^[A-Z0-9]{4,32}$/.test(microchip))) return null;
   const medications: AppliedMedication[] = [];
   const entries = quickMedications(row, draft, options);
   if (entries.length > MAX_ATTENDANCE_MEDICATIONS) return null;

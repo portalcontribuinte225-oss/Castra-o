@@ -2,6 +2,7 @@ import {
   MAX_HEALTH_TEXT, MAX_PRESCRIPTION_TEXT, MAX_PROCEDURE_BATCH, MAX_PROCEDURE_NOTE, MAX_PROFESSIONAL_TEXT, ProcedureAction,
 } from "../../../../shared/request-procedure-contract.js";
 import { scheduleDate } from "../../../../shared/schedule-contract.js";
+import { attendanceWeight } from "../../../../shared/quick-attendance-contract.js";
 import { parseQuickAttendance } from "./quick-attendance.js";
 
 function invalid(message) {
@@ -85,11 +86,18 @@ export function parseProcedureActionInput(body, professional) {
     return operation;
   }
   const data = object(body.data) ? body.data : {};
+  if (action === ProcedureAction.REGISTER_ARRIVAL || action === ProcedureAction.RECORD_WEIGHT) {
+    const visit = { animalIndex: animalIndex(data.animalIndex), slotKey: text(data.slotKey, 600, "O horário", true) };
+    if (action === ProcedureAction.REGISTER_ARRIVAL) return { ...operation, ...visit };
+    const weight = attendanceWeight(data.weight);
+    if (!weight) invalid("Informe um peso aferido válido em kg.");
+    return { ...operation, ...visit, weight };
+  }
   if (action === ProcedureAction.QUICK_ATTENDANCE) {
     const visits = parseQuickAttendance(data);
     return { ...operation, visits,
       results: visits.flatMap(({ animalIndex, requestTypeIds }) => requestTypeIds.map((requestTypeId) => ({ animalIndex, requestTypeId }))),
-      health: visits.filter(({ microchip }) => microchip).map(({ animalIndex, microchip }) => ({ animalIndex, microchip })) };
+      health: [] };
   }
   if (action === ProcedureAction.RESCHEDULE) return { ...operation, schedule: readSchedule(data) };
   if (action === ProcedureAction.REMOVE) return { ...operation, target: target(data.target), reason: text(data.reason, MAX_PROCEDURE_NOTE, "O motivo da remoção", true) };

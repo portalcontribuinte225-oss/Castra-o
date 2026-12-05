@@ -32,6 +32,8 @@ export function AgendaView({
   patchRequest,
   runProcedureAction,
   currentUser,
+  canManageRequest = canEditRequests(currentUser?.role),
+  canRegisterProcedure = canManageRequest,
   showToast,
   requestTypes = [],
   documentTypes = [],
@@ -156,7 +158,8 @@ export function AgendaView({
       key={preview.id}
       preview={preview}
       onRetry={retryPreview}
-      readOnly={!canEditRequests(currentUser?.role)}
+      readOnly={!canManageRequest}
+      canRegisterProcedure={canRegisterProcedure}
       neighborhoods={neighborhoods}
       onTutorSaved={(request) => updatePreviewTutor(request, refreshRequests)}
       requestTypes={requestTypes}
@@ -164,7 +167,6 @@ export function AgendaView({
       sectors={activeSectors}
       users={activeUsers}
       municipalities={municipalities}
-      currentUserName={currentUser?.name || ""}
       currentUserId={currentUser?.id || ""}
       returnFocus={processReturnFocus.current}
       onClose={closeProcess}

@@ -32,8 +32,9 @@ async function saveProcedureAction(client, { request, input, user, settings, pro
   const animals = resolveRequestProcedures(request, settings.requestTypes);
   const quick = input.action === ProcedureAction.QUICK_ATTENDANCE;
   const visits = quick ? await prepareQuickAttendance(client, { request, animals, visits: input.visits, user, professional }) : [];
-  const { events, outcomes, previousSchedule, closed: close } = await applyProcedureAction(client, { request, animals, input, user, settings });
-  const state = deriveProcedureRequestState(request, animals, { close });
+  const { request: updatedRequest, events, outcomes, previousSchedule, closed: close } = await applyProcedureAction(client, { request, animals, input, user, settings });
+  if (!events.length) return { request, outcomes, closed: close };
+  const state = deriveProcedureRequestState(updatedRequest, animals, { close });
   if (!Object.hasOwn(state.workflow, REQUESTED_SCHEDULE_KEY)) state.workflow[REQUESTED_SCHEDULE_KEY] = scheduleFromRequest(request);
   let tags = request.tags || [];
   if (input.action === ProcedureAction.RESCHEDULE) {
@@ -113,6 +114,9 @@ export async function handleProcedureAction(req, res) {
     committed = true;
     client.release();
     client = null;
+    if (input.action === ProcedureAction.REGISTER_ARRIVAL || input.action === ProcedureAction.RECORD_WEIGHT) {
+      return res.json(withDocumentReviewState(visibleRequest(saved, req.user), settings));
+    }
     const notificationFeedback = await notifyRequestChanges(request, saved, {
       appendHistory: appendRequestHistory, procedureAction: input.action === ProcedureAction.QUICK_ATTENDANCE
         ? (result.closed ? ProcedureAction.CLOSE : ProcedureAction.SAVE) : input.action, outcomes: result.outcomes,
