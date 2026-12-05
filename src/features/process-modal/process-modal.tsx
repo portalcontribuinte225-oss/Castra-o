@@ -53,6 +53,7 @@ interface ProcessModalProps {
   users?: AnyRecord[];
   municipalities?: AnyRecord[];
   currentUserId?: string;
+  initialTab?: ProcessTab.ANIMALS;
   returnFocus?: HTMLElement | null;
   onClose: () => void;
   onTutorSaved?: (request: AnyRecord) => void | Promise<void>;
@@ -97,7 +98,7 @@ function AppointmentSummary({ requested, current, status, tone }: { requested: A
 
 export function ProcessModal({ request, readOnly = true, canRegisterProcedure = !readOnly, canViewHistory = !readOnly,
   neighborhoods = [], requestTypes = [], documentTypes = [], sectors = [], users = [], municipalities = [],
-  currentUserId = "", returnFocus, onClose, onTutorSaved, onAssign, onRejectProcess, onConfirmSpecial,
+  currentUserId = "", initialTab, returnFocus, onClose, onTutorSaved, onAssign, onRejectProcess, onConfirmSpecial,
   onProcedureAction, onUpdateDocuments }: ProcessModalProps) {
   const workflow = request.workflow_data || request.workflowData || {};
   const municipality = municipalities.find((item) => item.id === request.municipalityId) || null;
@@ -108,7 +109,7 @@ export function ProcessModal({ request, readOnly = true, canRegisterProcedure = 
   const SpecialSection = getSpecialRequestSection(request);
   const internal = request.origin === RequestOrigin.INTERNAL;
   const kind = normalizeRequestType(request.request_type || request.type);
-  const [tab, setTab] = useState(SpecialSection ? ProcessTab.ANIMALS : ProcessTab.ATTACHMENTS);
+  const [tab, setTab] = useState<ProcessTab>(initialTab ?? (SpecialSection ? ProcessTab.ANIMALS : ProcessTab.ATTACHMENTS));
   const [tutorVisited, setTutorVisited] = useState(false);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [actionError, setActionError] = useState<{ dialog: Dialog | null; message: string } | null>(null);

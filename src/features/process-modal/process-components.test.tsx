@@ -92,6 +92,14 @@ describe("ProcessModal", () => {
     expect(html).not.toContain("Ver procedimentos");
   });
 
+  it("opens the animals tab when the reception shortcut requests it", () => {
+    const request = normalizeRequest(pendingRequest);
+    const preview = { id: request.id, protocol: request.protocol, status: ProcessPreviewStatus.READY as const, request };
+    const html = renderToStaticMarkup(<ProcessPreviewModal preview={preview} initialTab={ProcessTab.ANIMALS} onRetry={noop} onClose={noop} />);
+    expect(html).toMatch(/aria-selected="true"[^>]*>Animais da solicitação/);
+    expect(html).toContain('aria-label="Animais da solicitação"');
+  });
+
   it("blocks confirmation and explains missing required documents or a missing assignee", () => {
     const documents = renderToStaticMarkup(<ProcessModal request={pendingRequest}
       requestTypes={[{ id: "castration", name: "Castração", documents: [{ id: "identity", name: "Identidade", required: true }] }]}

@@ -30,6 +30,7 @@
 
 .data-grid-table td { border-top: 1px solid var(--ui-border); }
 .data-grid-table tbody tr:hover { background: var(--ui-page); }
+.data-grid-openable-row { cursor: pointer; }
 
 .data-grid-link {
   padding: 3px 0;

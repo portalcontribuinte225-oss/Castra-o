@@ -39,6 +39,7 @@ import { AccessRequestsView } from "./features/access-requests/access-requests-v
 import { AgendaView } from "./features/agenda/agenda-view";
 import { canEditRequests, useRequestActions } from "./features/request-actions/request-actions";
 import { ProcessPreviewModal } from "./features/process-modal/process-modal";
+import { ProcessTab } from "./features/process-modal/process-labels";
 import { ReportsView } from "./features/reports/reports-view";
 import { ActiveFiltersBar } from "./features/request-filters/active-filters-bar";
 import { StaffNotificationBell } from "./features/staff-notifications/staff-notification-bell";
@@ -54,7 +55,7 @@ import type { RequestListFilters } from "./features/request-filters/request-filt
 import { RequestFiltersDrawer } from "./features/request-filters/request-filters-drawer";
 import { RequestFiltersToolbar } from "./features/request-filters/request-filters-toolbar";
 import { DataGrid } from "./components/data-grid";
-import { RequestReceptionCell } from "./features/process-modal/request-reception-cell";
+import { RegisterArrivalButton } from "./features/process-modal/register-arrival-button";
 import {
   buildRequestFilterResults,
   requestFiltersReducer,
@@ -1197,6 +1198,7 @@ function AdminDashboard({
   // The filters panel edits a draft; null means the panel is closed.
   const [filtersDraft, setFiltersDraft] = useState<RequestListFilters | null>(null);
   const [createRequestOpen, setCreateRequestOpen] = useState(false);
+  const [previewTab, setPreviewTab] = useState<ProcessTab.ANIMALS>();
   // The request just made at the counter: the modal shows its last screen until it is closed.
   const [createdRequest, setCreatedRequest] = useState<AnyRecord | null>(null);
   function closeCreateRequest() {
@@ -1209,7 +1211,7 @@ function AdminDashboard({
 
   const {
     preview,
-    openRequest: openRequestPreview,
+    openRequest,
     openLoadedRequest,
     retryPreview,
     closePreview: closeRequestPreview,
@@ -1223,8 +1225,14 @@ function AdminDashboard({
     confirmSpecialRequest,
   } = useRequestActions({ patchRequest, runProcedureAction, currentUser, teams, showToast });
 
+  function openRequestPreview(request: AnyRecord, tab?: ProcessTab.ANIMALS) {
+    setPreviewTab(tab);
+    openRequest(request);
+  }
+
   useEffect(() => {
     if (!notificationRequest) return;
+    setPreviewTab(undefined);
     openLoadedRequest(notificationRequest);
     setNotificationRequest(null);
   }, [notificationRequest, openLoadedRequest, setNotificationRequest]);
@@ -1320,15 +1328,18 @@ function AdminDashboard({
         ) : <DataGrid label="Solicitações" columns={["Protocolo", "Tutor", "Animal", "Tipo", "Responsável", "Agenda", "Status", ...(canManageRequest ? ["Ações"] : [])]}><tbody>
         {activeRequests.map((request) => {
           const isAccessRequest = request.__source === ACCESS_REQUEST_SOURCE;
-          function openCard() {
+          function openRow() {
             if (isAccessRequest) setActive?.("credenciamento");
             else openRequestPreview(request);
           }
           // Each municipality counts its own protocols: when the list mixes municipalities, the protocol says which one it is.
           const protocol = mixedMunicipalities && !isAccessRequest ? `#${request.protocol} · ${getMunicipalityLabel(request.municipalityId, municipalities)}` : `#${request.protocol}`;
           return (
-            <tr key={request.id}>
-              <td><button type="button" className="data-grid-link" aria-label={`Abrir solicitação #${request.protocol}`} onClick={openCard}>{protocol}</button></td>
+            <tr key={request.id} className="data-grid-openable-row" onClick={openRow}>
+              <td><button type="button" className="data-grid-link" aria-label={`Abrir solicitação #${request.protocol}`} onClick={(event) => {
+                event.stopPropagation();
+                openRow();
+              }}>{protocol}</button></td>
               <td>{displayText(request.tutor)}</td>
               <td>{request.animals.map((animal) => displayText(animal.name)).join(", ") || "Animal não informado"}</td>
               <td>{isAccessRequest ? "Credenciamento" : requestTypeLabel(request)}</td>
@@ -1348,8 +1359,9 @@ function AdminDashboard({
                   </span>
                 )}
               </span></td>
-              {canManageRequest && <td>{isAccessRequest ? "—" : <RequestReceptionCell request={request} requestTypes={requestTypes} todayOnly={requestFilters.todayOnly}
-                onOpen={openCard} onSave={applyProcedureAction} />}</td>}
+              {canManageRequest && <td>{!isAccessRequest && <RegisterArrivalButton request={request} requestTypes={requestTypes} today={today}
+                onChooseVisit={() => openRequestPreview(request, ProcessTab.ANIMALS)} onSave={applyProcedureAction}
+                onError={(detail) => showToast?.({ title: "Não foi possível registrar a chegada", tone: "warning", detail })} />}</td>}
             </tr>
           );
         })}
@@ -1377,6 +1389,7 @@ function AdminDashboard({
         <ProcessPreviewModal
           key={preview.id}
           preview={preview}
+          initialTab={previewTab}
           onRetry={retryPreview}
           readOnly={!canManageRequest}
           canRegisterProcedure={canRegisterProcedure}
