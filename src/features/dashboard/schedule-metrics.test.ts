@@ -4,7 +4,7 @@ import { LEGACY_REJECTION_CANCEL_REASON, RequestStatus } from "../../../shared/r
 import { ProcedureStatus } from "../../../shared/request-procedure-contract.js";
 import { DashboardPeriod, periodRange } from "./dashboard-period";
 import { TEST_NOW, testRequest } from "./dashboard-test-requests";
-import { NO_TIME_LABEL, dayUsages, entryMatrix, noShowCount, noShowsByTime, occupancyByLocation, occupancyByTime, occupancyByWeekday, scheduleSummary } from "./schedule-metrics";
+import { dayUsages, entryMatrix, noShowCount, noShowsByTime, occupancyByLocation, occupancyByTime, occupancyByWeekday, scheduleSummary } from "./schedule-metrics";
 
 const range = periodRange(DashboardPeriod.LAST_30_DAYS, { from: "", to: "" }, TEST_NOW);
 
@@ -23,7 +23,24 @@ describe("dashboard agenda", () => {
     const [usage] = dayUsages(days, requests, [], TEST_NOW);
     expect(usage.used).toBe(3);
     expect(usage.slots.map((slot) => slot.used)).toEqual([2, 1]);
-    expect(occupancyByTime([usage]).map((item) => [item.label, item.value])).toEqual([["08:00", 50], ["10:00", 50]]);
+    const byTime = occupancyByTime([usage]);
+    expect(byTime[8].value).toBe(50);
+    expect(byTime[10].value).toBe(50);
+  });
+
+  it("weights slots within each hour by capacity across days and distinguishes zero occupancy from no schedule", () => {
+    const days = [
+      agendaDay("10/11/2026", [{ time: "08:00", vacancies: 2 }, { time: "08:45", vacancies: 5 }]),
+      agendaDay("11/11/2026", [{ time: "08:15", vacancies: 3 }, { time: "09:00", vacancies: 4 }]),
+    ];
+    const requests = [testRequest({ status: "AGENDADA", preferredSchedule: "10/11/2026", scheduleSlotTime: "08:00", animals: twoAnimals })];
+    const byTime = occupancyByTime(dayUsages(days, requests, [], TEST_NOW));
+
+    expect(byTime).toHaveLength(24);
+    expect(byTime[0]).toMatchObject({ label: "00h", value: null });
+    expect(byTime[8]).toEqual({ label: "08h", value: 20, detail: "Ocupadas: 2 de 10 vagas" });
+    expect(byTime[9]).toEqual({ label: "09h", value: 0, detail: "Ocupadas: 0 de 4 vagas" });
+    expect(byTime[23]).toMatchObject({ label: "23h", value: null });
   });
 
   it("measures the occupancy on the days that already came and finds the places still free from today on", () => {
@@ -92,14 +109,42 @@ describe("dashboard agenda", () => {
     expect(occupancyByLocation(dayUsages([monday], []))).toEqual([]);
   });
 
-  it("measures the no-shows per agenda time, the visits without a time last", () => {
+  it("ranks units by their occupancy rate, breaking ties by name, and displays capacity", () => {
+    const usages = dayUsages([
+      agendaDay("10/11/2026", [{ time: "08:00", vacancies: 10 }], "Unidade Z"),
+      agendaDay("11/11/2026", [{ time: "08:00", vacancies: 4 }], "Unidade B"),
+      agendaDay("12/11/2026", [{ time: "08:00", vacancies: 2 }], "Unidade A"),
+    ], [
+      testRequest({ status: "AGENDADA", preferredSchedule: "10/11/2026", animals: twoAnimals }),
+      testRequest({ status: "AGENDADA", preferredSchedule: "11/11/2026", animals: twoAnimals }),
+      testRequest({ status: "AGENDADA", preferredSchedule: "12/11/2026" }),
+    ], [], TEST_NOW);
+    expect(occupancyByLocation(usages).map(({ label, barLabel }) => [label, barLabel])).toEqual([
+      ["Unidade A", "50% · 1 de 2 vagas"],
+      ["Unidade B", "50% · 2 de 4 vagas"],
+      ["Unidade Z", "20% · 2 de 10 vagas"],
+    ]);
+  });
+
+  it("counts no-shows by scheduled hour and request, with completed visits in the denominator", () => {
+    const noShow = { status: "CANCELADA", preferredSchedule: "10/11/2026", workflow_data: { cancelReason: NO_SHOW_CANCEL_REASON } };
     const requests = [
       testRequest({ status: "REALIZADA", preferredSchedule: "10/11/2026", scheduleSlotTime: "08:00" }),
-      testRequest({ status: "CANCELADA", preferredSchedule: "10/11/2026", scheduleSlotTime: "08:00", workflow_data: { cancelReason: NO_SHOW_CANCEL_REASON } }),
+      testRequest({ ...noShow, scheduleSlotTime: "08:45", animals: twoAnimals, updatedAt: "2026-11-16T15:00:00" }),
+      testRequest({ ...noShow, scheduleSlotTime: "00:00" }),
+      testRequest({ ...noShow, scheduleSlotTime: "25:00" }),
+      testRequest({ ...noShow, scheduleSlotTime: "08:15", preferredSchedule: "10/10/2026" }),
+      testRequest({ status: "CANCELADA", preferredSchedule: "10/11/2026", scheduleSlotTime: "08:15" }),
       testRequest({ status: "REALIZADA", preferredSchedule: "11/11/2026" }),
     ];
-    expect(noShowsByTime(requests, range).map((item) => [item.label, item.value])).toEqual([["08:00", 50], [NO_TIME_LABEL, 0]]);
-    expect(noShowCount(requests, range)).toBe(1);
+    const { hours, withoutTime } = noShowsByTime(requests, range);
+
+    expect(hours).toHaveLength(24);
+    expect(hours[0]).toMatchObject({ label: "00h", value: 1 });
+    expect(hours[8]).toEqual({ label: "08h", value: 1, detail: "2 agendamentos com resultado · Taxa de faltas: 50%" });
+    expect(hours[23]).toEqual({ label: "23h", value: 0, detail: "0 agendamentos com resultado" });
+    expect(withoutTime).toEqual({ label: "Sem horário", value: 1, detail: "2 agendamentos com resultado · Taxa de faltas: 50%" });
+    expect(noShowCount(requests, range)).toBe(3);
   });
 
   it("places each request of the period on its weekday and two-hour band, skipping dates without a time", () => {

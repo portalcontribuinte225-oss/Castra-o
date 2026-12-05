@@ -21,6 +21,9 @@ interface CategoryBarChartProps {
   format?: (value: number) => string;
   // The top of the value scale when it is fixed, as 100 for shares.
   maxValue?: number;
+  hourly?: boolean;
+  missingValueLabel?: string;
+  barLabelKey?: string;
 }
 
 const COLUMNS_HEIGHT = 240;
@@ -29,48 +32,61 @@ const GROUPED_ROW_HEIGHT = 56;
 const MAX_LABELLED_BARS = 12;
 const MAX_CATEGORY_CHARS = 22;
 
-function shortLabel(value: unknown): string {
+function shortLabel(value: unknown, maxChars = MAX_CATEGORY_CHARS): string {
   const text = String(value ?? "");
-  return text.length > MAX_CATEGORY_CHARS ? `${text.slice(0, MAX_CATEGORY_CHARS - 1)}…` : text;
+  return text.length > maxChars ? `${text.slice(0, maxChars - 1)}…` : text;
 }
 
 // Columns (categories along the bottom) or bars (categories down the side, for long names): thin marks capped at 24px with
 // rounded data ends, the value at the tip while there are few, and a tooltip on each mark.
-export function CategoryBarChart({ data, series, caption, layout = BarLayout.COLUMNS, format = formatNumber, maxValue }: CategoryBarChartProps) {
-  if (!data.some((row) => series.some((item) => Number(row[item.key]) > 0))) return <ChartEmpty />;
+export function CategoryBarChart({ data, series, caption, layout = BarLayout.COLUMNS, format = formatNumber, maxValue, hourly = false, missingValueLabel, barLabelKey }: CategoryBarChartProps) {
+  const hasPositiveValues = data.some((row) => series.some((item) => Number(row[item.key]) > 0));
+  if (!data.length || (!hasPositiveValues && !hourly && !barLabelKey)) return <ChartEmpty />;
   const bars = layout === BarLayout.BARS;
   // While every bar carries its value at the tip, the value axis and its grid would only repeat it.
-  const labelled = data.length <= MAX_LABELLED_BARS;
+  const labelled = Boolean(barLabelKey) || (!hourly && data.length <= MAX_LABELLED_BARS);
   // Bars never get shorter than columns, so two panels side by side keep the same height.
   const rowsHeight = data.length * (series.length > 1 ? GROUPED_ROW_HEIGHT : BAR_ROW_HEIGHT) + (labelled ? 24 : 48);
   const height = bars ? Math.max(COLUMNS_HEIGHT, rowsHeight) : COLUMNS_HEIGHT;
+  const categoryWidth = barLabelKey ? 110 : 170;
   const longest = Math.max(...data.map((row) => shortLabel(row.label).length));
+  const rightMargin = barLabelKey ? Math.max(...data.map((row) => String(row[barLabelKey]).length)) * 6 + 12 : bars ? 48 : 8;
   const valueAxis = {
     type: "number" as const,
-    domain: [0, maxValue ?? "auto"] as [number, number | "auto"],
+    domain: [0, maxValue ?? (hasPositiveValues ? "auto" : 1)] as [number, number | "auto"],
     allowDecimals: false,
     tickLine: false,
     axisLine: false,
     tick: AXIS_TICK,
     tickFormatter: (value: unknown) => format(Number(value)),
   };
-  const categoryAxis = { type: "category" as const, dataKey: "label", tickLine: false, axisLine: { stroke: "var(--dash-axis)" }, tick: AXIS_TICK, tickFormatter: shortLabel };
+  const categoryAxis = {
+    type: "category" as const,
+    dataKey: "label",
+    tickLine: false,
+    axisLine: { stroke: "var(--dash-axis)" },
+    tick: AXIS_TICK,
+    tickFormatter: (value: unknown) => shortLabel(value, barLabelKey ? 15 : MAX_CATEGORY_CHARS),
+  };
   return (
     <figure className="dash-chart">
       {series.length > 1 && <ChartLegend items={series.map((item, slot) => ({ label: item.label, color: seriesColor(slot) }))} />}
       <ResponsiveContainer width="100%" height={height}>
-        <BarChart data={data} layout={bars ? "vertical" : "horizontal"} margin={{ top: 16, right: bars ? 48 : 8, bottom: 0, left: 0 }} barGap={2}>
+        <BarChart data={data} layout={bars ? "vertical" : "horizontal"} margin={{ top: 16, right: rightMargin, bottom: 0, left: 0 }} barGap={2}>
           {!labelled && <CartesianGrid horizontal={!bars} vertical={bars} stroke="var(--dash-grid)" />}
-          {bars ? <XAxis {...valueAxis} hide={labelled} /> : <XAxis {...categoryAxis} interval={0} />}
-          {bars ? <YAxis {...categoryAxis} width={Math.min(170, Math.max(56, longest * 7 + 12))} /> : <YAxis {...valueAxis} width={44} hide={labelled} />}
+          {bars ? <XAxis {...valueAxis} hide={labelled} /> : <XAxis {...categoryAxis} interval={hourly ? "preserveStartEnd" : 0} minTickGap={hourly ? 6 : undefined} />}
+          {bars ? <YAxis {...categoryAxis} width={Math.min(categoryWidth, Math.max(56, longest * 7 + 12))} /> : <YAxis {...valueAxis} width={44} hide={labelled} />}
           <Tooltip
             cursor={{ fill: "var(--dash-hover)" }}
-            content={(props) => <ChartTooltip active={props.active} payload={props.payload} label={props.label} format={format} />}
+            filterNull={missingValueLabel === undefined}
+            content={(props) => <ChartTooltip active={props.active} payload={props.payload} label={props.label} format={format} missingValueLabel={missingValueLabel} />}
           />
           {series.map((item, slot) => (
-            <Bar key={item.key} dataKey={item.key} name={item.label} fill={seriesColor(slot)} maxBarSize={24} radius={bars ? [0, 4, 4, 0] : [4, 4, 0, 0]}>
+            <Bar key={item.key} dataKey={item.key} name={item.label} fill={seriesColor(slot)} maxBarSize={24} radius={bars ? [0, 4, 4, 0] : [4, 4, 0, 0]}
+              minPointSize={missingValueLabel ? (value) => value === 0 ? 2 : 0 : undefined}>
               {labelled && (
-                <LabelList dataKey={item.key} position={bars ? "right" : "top"} formatter={(value) => format(Number(value))} fill="var(--type-color-secondary)" fontSize={12} />
+                <LabelList dataKey={barLabelKey ?? item.key} position={bars ? "right" : "top"}
+                  formatter={barLabelKey ? undefined : (value) => format(Number(value))} fill="var(--type-color-secondary)" fontSize={barLabelKey ? 11 : 12} />
               )}
             </Bar>
           ))}
@@ -78,8 +94,16 @@ export function CategoryBarChart({ data, series, caption, layout = BarLayout.COL
       </ResponsiveContainer>
       <ChartTable
         caption={caption}
-        columns={["Categoria", ...series.map((item) => item.label)]}
-        rows={data.map((row) => [String(row.label), ...series.map((item) => format(Number(row[item.key] || 0)))])}
+        columns={["Categoria", ...series.map((item) => item.label), ...(hourly ? ["Detalhes"] : [])]}
+        rows={data.map((row) => [
+          String(row.label),
+          ...series.map((item) => {
+            if (barLabelKey) return String(row[barLabelKey]);
+            const value = row[item.key];
+            return value == null && missingValueLabel ? missingValueLabel : format(Number(value || 0));
+          }),
+          ...(hourly ? [String(row.detail ?? "")] : []),
+        ])}
       />
     </figure>
   );

@@ -22,6 +22,7 @@ import { ChartPanel } from "../charts/chart-panel";
 import { HeatMatrix } from "../charts/heat-matrix";
 
 const SHARE_SERIES = [{ key: "value", label: "Ocupação" }];
+const NO_SHOW_SERIES = [{ key: "value", label: "Faltas" }];
 
 export function ScheduleTab({ data }: { data: DashboardData }) {
   const { requests, scheduleDays, scheduleRules, range, now } = data;
@@ -54,18 +55,23 @@ export function ScheduleTab({ data }: { data: DashboardData }) {
         <ChartPanel wide title="Ocupação de cada dia" subtitle="Cada dia de agenda colorido por quanto das vagas foi ocupado.">
           <CalendarHeat days={calendar} />
         </ChartPanel>
-        <ChartPanel title="Ocupação por horário" subtitle="Qual horário da agenda é mais disputado.">
-          <CategoryBarChart data={byTime} series={SHARE_SERIES} layout={BarLayout.BARS} format={formatPercent} maxValue={100} caption="Ocupação das vagas por horário" />
+        <ChartPanel wide title="Ocupação por horário" subtitle="Percentual de vagas ocupadas a cada hora do dia.">
+          <CategoryBarChart hourly data={byTime} series={SHARE_SERIES} format={formatPercent} maxValue={100} missingValueLabel="Sem agenda" caption="Ocupação das vagas por horário" />
         </ChartPanel>
-        <ChartPanel title="Faltas por horário" subtitle="Em que horário mais tutores agendados não vieram.">
-          <CategoryBarChart data={noShows} series={[{ key: "value", label: "Faltas" }]} format={formatPercent} maxValue={100} caption="Parte dos agendamentos sem comparecimento, por horário" />
+        <ChartPanel wide title="Faltas por horário" subtitle="Quantidade de faltas pela hora agendada.">
+          <CategoryBarChart hourly data={noShows.hours} series={NO_SHOW_SERIES} caption="Quantidade de faltas por horário" />
+          {noShows.withoutTime && (
+            <p className="tw:m-0 tw:border-t tw:border-card-border tw:pt-3 tw:text-sm tw:text-ui-muted">
+              <strong>{noShows.withoutTime.label}</strong> · {pluralize(noShows.withoutTime.value, "falta", "faltas")} · {noShows.withoutTime.detail}
+            </p>
+          )}
         </ChartPanel>
         <ChartPanel title="Ocupação por dia da semana" subtitle="Que dia da semana rende mais.">
           <CategoryBarChart data={byWeekday} series={SHARE_SERIES} format={formatPercent} maxValue={100} caption="Ocupação das vagas por dia da semana" />
         </ChartPanel>
         {byLocation.length > 0 && (
-          <ChartPanel title="Ocupação por local" subtitle="Que local precisa de mais vagas.">
-            <CategoryBarChart data={byLocation} series={SHARE_SERIES} layout={BarLayout.BARS} format={formatPercent} maxValue={100} caption="Ocupação das vagas por local" />
+          <ChartPanel title="Ocupação por unidade de atendimento" subtitle="Percentual e total de vagas ocupadas em cada unidade.">
+            <CategoryBarChart data={byLocation} series={SHARE_SERIES} layout={BarLayout.BARS} format={formatPercent} maxValue={100} barLabelKey="barLabel" caption="Ocupação das vagas por unidade de atendimento" />
           </ChartPanel>
         )}
         <ChartPanel wide title="Quando as solicitações chegam" subtitle="Dia da semana e horário em que as solicitações do período foram registradas.">

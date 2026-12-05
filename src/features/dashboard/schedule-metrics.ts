@@ -2,10 +2,10 @@ import type { AnyRecord } from "../../types";
 import { groupBy } from "../../group-by";
 import { parseAnyDate } from "../../analytics";
 import { getItemMunicipalityId } from "../../domain";
-import { allocateScheduleBookings, buildScheduleOccurrences, requestScheduleBookings, scheduleDate } from "../../../shared/schedule-contract.js";
+import { allocateScheduleBookings, buildScheduleOccurrences, requestScheduleBookings, scheduleDate, scheduleSlotTime } from "../../../shared/schedule-contract.js";
 import type { ChartItem, MatrixData } from "./dashboard-data";
 import { isInRange, startOfDay, toInputDate, type PeriodRange } from "./dashboard-period";
-import { WEEKDAY_NAMES, WEEKDAY_SHORT_NAMES, formatNumber, pluralize } from "./dashboard-format";
+import { WEEKDAY_NAMES, WEEKDAY_SHORT_NAMES, formatNumber, formatPercent, pluralize } from "./dashboard-format";
 import { percent, sum } from "./metric-math";
 import { arrivedInRange, closedInRange, isCompletedRequest, isNoShowRequest, isProcedureRequestRecord } from "./request-outcome";
 
@@ -33,8 +33,9 @@ export interface ScheduleSummary {
   nextOpenDay: { dateText: string; remaining: number } | null;
 }
 
-export const NO_TIME_LABEL = "Sem horário";
+const NO_TIME_LABEL = "Sem horário";
 const NO_LOCATION_LABEL = "Local não informado";
+const DAY_HOURS = Array.from({ length: 24 }, (_, hour) => `${String(hour).padStart(2, "0")}h`);
 // Monday first, as the agenda shows the week.
 const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
 const HOUR_BAND = 2;
@@ -100,12 +101,21 @@ export function noShowCount(requests: AnyRecord[], range: PeriodRange): number {
   return closedInRange(requests, range).filter(isNoShowRequest).length;
 }
 
-function occupancyItem(label: string, used: number, vacancies: number): ChartItem {
-  return { label, value: percent(used, vacancies) ?? 0, detail: `Vagas ocupadas: ${formatNumber(used)} de ${formatNumber(vacancies)}` };
+interface OccupancyTotal {
+  used: number;
+  vacancies: number;
 }
 
-function occupancyBy(usages: DayUsage[], keyOf: (slot: SlotUsage, day: DayUsage) => string): Map<string, { used: number; vacancies: number }> {
-  const totals = new Map<string, { used: number; vacancies: number }>();
+function vacanciesLabel({ used, vacancies }: OccupancyTotal): string {
+  return `${formatNumber(used)} de ${formatNumber(vacancies)} vagas`;
+}
+
+function occupancyItem(label: string, total: OccupancyTotal) {
+  return { label, value: percent(total.used, total.vacancies), detail: `Ocupadas: ${vacanciesLabel(total)}` };
+}
+
+function occupancyBy(usages: DayUsage[], keyOf: (slot: SlotUsage, day: DayUsage) => string): Map<string, OccupancyTotal> {
+  const totals = new Map<string, OccupancyTotal>();
   usages.forEach((day) => day.slots.forEach((slot) => {
     const key = keyOf(slot, day);
     const total = totals.get(key) || { used: 0, vacancies: 0 };
@@ -114,51 +124,67 @@ function occupancyBy(usages: DayUsage[], keyOf: (slot: SlotUsage, day: DayUsage)
   return totals;
 }
 
-export function occupancyByTime(usages: DayUsage[]): ChartItem[] {
-  return [...occupancyBy(usages, (slot) => slot.time)]
-    .sort(([left], [right]) => left.localeCompare(right))
-    .map(([time, total]) => occupancyItem(time, total.used, total.vacancies));
+function scheduledHour(value: unknown): string {
+  const time = scheduleSlotTime(String(value ?? "").trim());
+  return time ? `${time.slice(0, 2)}h` : NO_TIME_LABEL;
+}
+
+export function occupancyByTime(usages: DayUsage[]) {
+  const totals = occupancyBy(usages, (slot) => scheduledHour(slot.time));
+  return DAY_HOURS.map((hour) => occupancyItem(hour, totals.get(hour) ?? { used: 0, vacancies: 0 }));
 }
 
 export function occupancyByWeekday(usages: DayUsage[]): ChartItem[] {
   const totals = occupancyBy(usages, (_slot, day) => String(day.date.getDay()));
   return WEEK_ORDER
-    .filter((weekday) => totals.has(String(weekday)))
-    .map((weekday) => {
-      const total = totals.get(String(weekday)) as { used: number; vacancies: number };
-      return occupancyItem(WEEKDAY_SHORT_NAMES[weekday], total.used, total.vacancies);
+    .flatMap((weekday) => {
+      const total = totals.get(String(weekday));
+      if (!total) return [];
+      const item = occupancyItem(WEEKDAY_SHORT_NAMES[weekday], total);
+      return [{ ...item, value: item.value ?? 0 }];
     });
 }
 
 // Only when the agenda uses more than one place; with a single place the chart would repeat the overall occupancy.
-export function occupancyByLocation(usages: DayUsage[]): ChartItem[] {
+export function occupancyByLocation(usages: DayUsage[]) {
   const totals = occupancyBy(usages, (_slot, day) => day.location || NO_LOCATION_LABEL);
   if (totals.size < 2) return [];
   return [...totals]
-    .sort(([, left], [, right]) => right.vacancies - left.vacancies)
-    .map(([location, total]) => occupancyItem(location, total.used, total.vacancies));
+    .sort(([leftName, left], [rightName, right]) =>
+      right.used / (right.vacancies || 1) - left.used / (left.vacancies || 1) || leftName.localeCompare(rightName, "pt-BR"))
+    .map(([location, total]) => {
+      const item = occupancyItem(location, total);
+      const value = item.value ?? 0;
+      return { ...item, value, barLabel: `${formatPercent(value)} · ${vacanciesLabel(total)}` };
+    });
 }
 
-// The share of the visits of the period whose tutor did not come, per agenda time.
-export function noShowsByTime(requests: AnyRecord[], range: PeriodRange): ChartItem[] {
-  const totals = new Map<string, { visits: number; noShows: number }>();
-  closedInRange(requests, range)
-    .filter((request) => isProcedureRequestRecord(request) && (isCompletedRequest(request) || isNoShowRequest(request))).forEach((request) => {
-    const time = String(request.scheduleSlotTime || "").trim() || NO_TIME_LABEL;
-    const total = totals.get(time) || { visits: 0, noShows: 0 };
-    totals.set(time, { visits: total.visits + 1, noShows: total.noShows + (isNoShowRequest(request) ? 1 : 0) });
-  });
-  return [...totals]
-    .sort(([left], [right]) => {
-      if (left === NO_TIME_LABEL) return 1;
-      if (right === NO_TIME_LABEL) return -1;
-      return left.localeCompare(right);
-    })
-    .map(([time, total]) => ({
-      label: time,
-      value: percent(total.noShows, total.visits) ?? 0,
-      detail: `Faltaram ${formatNumber(total.noShows)} de ${pluralize(total.visits, "agendamento", "agendamentos")}`,
-    }));
+interface VisitTotal {
+  visits: number;
+  noShows: number;
+}
+
+function noShowsItem(label: string, { visits, noShows }: VisitTotal) {
+  const rate = percent(noShows, visits);
+  const denominator = pluralize(visits, "agendamento com resultado", "agendamentos com resultado");
+  return { label, value: noShows, detail: rate === null ? denominator : `${denominator} · Taxa de faltas: ${formatPercent(rate)}` };
+}
+
+export function noShowsByTime(requests: AnyRecord[], range: PeriodRange) {
+  const totals = new Map<string, VisitTotal>();
+  for (const request of closedInRange(requests, range)) {
+    if (!isProcedureRequestRecord(request)) continue;
+    const noShow = isNoShowRequest(request);
+    if (!noShow && !isCompletedRequest(request)) continue;
+    const hour = scheduledHour(request.scheduleSlotTime);
+    const total = totals.get(hour) ?? { visits: 0, noShows: 0 };
+    totals.set(hour, { visits: total.visits + 1, noShows: total.noShows + Number(noShow) });
+  }
+  const withoutTime = totals.get(NO_TIME_LABEL);
+  return {
+    hours: DAY_HOURS.map((hour) => noShowsItem(hour, totals.get(hour) ?? { visits: 0, noShows: 0 })),
+    withoutTime: withoutTime ? noShowsItem(NO_TIME_LABEL, withoutTime) : null,
+  };
 }
 
 // The moment a request was registered, only when the stored value carries a time: a bare date would pile every older

@@ -94,6 +94,28 @@ describe("dashboard tabs", () => {
     ];
     const html = renderToStaticMarkup(<ScheduleTab data={dashboardData({ scheduleDays })} />);
     expect(html).toContain("0 de 11 vagas ocupadas");
+    expect(html).toContain("Ocupação por unidade de atendimento");
+    expect(html).toContain("0% · 0 de 4 vagas");
+    expect(html).toContain("0% · 0 de 7 vagas");
+  });
+
+  it("keeps both hourly axes accessible and distinguishes missing capacity, zero occupancy, and unscheduled no-shows", () => {
+    const date = "12/11/2026";
+    const scheduleDays = [
+      { id: "agenda-icara", date, locationName: "Unidade A", slots: [{ time: "08:00", vacancies: 4 }] },
+    ];
+    const requests = ["10:45", ""].map((scheduleSlotTime) => testRequest({
+      status: "CANCELADA", preferredSchedule: "13/11/2026", scheduleSlotTime, workflow_data: { cancelReason: NO_SHOW_CANCEL_REASON },
+    }));
+    const html = renderToStaticMarkup(<ScheduleTab data={dashboardData({ scheduleDays, requests })} />);
+
+    expect(html.match(/>00h<\/th>/g)).toHaveLength(2);
+    expect(html.match(/>23h<\/th>/g)).toHaveLength(2);
+    expect(html).toContain(">00h</th><td>Sem agenda</td>");
+    expect(html).toContain(">08h</th><td>0%</td><td>Ocupadas: 0 de 4 vagas</td>");
+    expect(html).toContain(">10h</th><td>1</td><td>1 agendamento com resultado · Taxa de faltas: 100%</td>");
+    expect(html).toContain("<strong>Sem horário</strong> · 1 falta");
+    expect(html).not.toContain("Ocupação por unidade de atendimento");
   });
 
   it("renders same-day completion as zero days in the time chart", () => {
