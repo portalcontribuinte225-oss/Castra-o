@@ -20,9 +20,10 @@ export async function assertQuickAttendanceAccess(user, municipalityId, professi
     clinicalRecordAccess(user, municipalityId, database),
     readMunicipalityPermissions(municipalityId, database),
   ]);
-  if (!clinical.write || !requestsMenuAllowed(user, permissions) || !professional?.name?.trim() || !professional?.registry?.trim()) {
-    throw httpError(403, "O atendimento rápido exige acesso a Solicitações, permissão de registro clínico e CRMV cadastrado.");
+  if (!clinical.write || !requestsMenuAllowed(user, permissions)) {
+    throw httpError(403, "O atendimento rápido exige acesso a Solicitações e permissão de registro clínico.");
   }
+  if (!professional?.name?.trim()) throw httpError(403, "Cadastre o nome do profissional para registrar um atendimento.");
 }
 
 export async function quickAttendanceOptions(municipalityId, database) {
@@ -110,7 +111,7 @@ export async function prepareQuickAttendance(client, { request, animals, visits,
     });
     prepared.push({ id: randomUUID(), animalId, municipalityId, userId: user.id, requestId: request.id,
       visit: { weightKg: Number(weight), medications: clinicalMedications, vaccines: [], requestTypeIds, professionalName: professional.name,
-        professionalRegistry: professional.registry } });
+        professionalRegistry: professional.registry?.trim() || undefined } });
   }
   return prepared;
 }

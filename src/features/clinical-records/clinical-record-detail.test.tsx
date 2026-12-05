@@ -6,12 +6,12 @@ import { ClinicalRecordDetail } from "./clinical-record-detail";
 
 vi.mock("../animal-services/use-animal-history", () => ({ useAnimalHistory: vi.fn() }));
 
-function renderWithMedications(medications: AnimalHistory["medications"]) {
+function renderWithMedications(medications: AnimalHistory["medications"], canWrite = false) {
   vi.mocked(useAnimalHistory).mockReturnValue({
     record: {
       animal: { id: "animal-a", name: "Animal exemplo" }, tutor: null,
       formerTutors: [], procedures: [], receipts: [], medications, documents: [],
-      nextSchedule: null, latestProcedure: null, canWrite: false, history: [], nextCursor: null,
+      nextSchedule: null, latestProcedure: null, canWrite, history: [], nextCursor: null,
     },
     error: "", pageError: "", loading: false, loadingMore: false,
     loadMore: vi.fn(), retry: vi.fn(),
@@ -30,4 +30,9 @@ it("lists a saved medication alongside procedures, prescriptions and documents w
 
 it("shows an empty state for a record without saved medications", () => {
   expect(renderWithMedications([])).toContain("Nenhum medicamento registrado.");
+});
+
+it("shows the register action only with write permission", () => {
+  expect(renderWithMedications([], true)).toContain("Registrar atendimento");
+  expect(renderWithMedications([], false)).not.toContain("Registrar atendimento");
 });

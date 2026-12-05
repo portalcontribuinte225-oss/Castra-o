@@ -26,7 +26,7 @@ function medicationEndpoint(action, fallback) {
 }
 
 router.get("/", medicationEndpoint(
-  (_req, municipalityId, professional) => loadMedicationCatalog(municipalityId, professional),
+  (req, municipalityId) => loadMedicationCatalog(municipalityId, req.user),
   "Não foi possível carregar os medicamentos.",
 ));
 router.put("/:id", medicationEndpoint(

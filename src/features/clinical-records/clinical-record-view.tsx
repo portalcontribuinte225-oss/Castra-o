@@ -70,15 +70,15 @@ function ClinicalAnimalGrid({ query, municipalityId, onOpen }: {
   </section>;
 }
 
-export function ClinicalRecordView({ globalSearch = "", selectedMunicipalityId = "", municipalities = [], currentUser, selectedAnimalId, onSelectAnimal }: {
-  globalSearch?: string; selectedMunicipalityId?: string; municipalities?: AnyRecord[]; currentUser?: { professionalRegistry?: string };
+export function ClinicalRecordView({ globalSearch = "", selectedMunicipalityId = "", municipalities = [], selectedAnimalId, onSelectAnimal }: {
+  globalSearch?: string; selectedMunicipalityId?: string; municipalities?: AnyRecord[];
   selectedAnimalId: string; onSelectAnimal: (id: string) => void;
 }) {
   if (!selectedMunicipalityId) return <EmptyState title="Selecione um município" text="Escolha a prefeitura no filtro do topo." />;
   const municipality = municipalities.find((row) => row.id === selectedMunicipalityId) || null;
   if (selectedAnimalId) return <ClinicalRecordDetail
     key={selectedAnimalId} animalId={selectedAnimalId} municipalityId={selectedMunicipalityId} municipality={municipality}
-    professionalRegistry={currentUser?.professionalRegistry} onBack={() => onSelectAnimal("")} />;
+    onBack={() => onSelectAnimal("")} />;
   return <ClinicalAnimalGrid key={selectedMunicipalityId} query={globalSearch} municipalityId={selectedMunicipalityId}
     onOpen={onSelectAnimal} />;
 }

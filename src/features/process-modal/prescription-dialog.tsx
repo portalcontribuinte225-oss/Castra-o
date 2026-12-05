@@ -39,7 +39,7 @@ export function PrescriptionDialog({ request, animals, municipality, defaultProf
   const records = issuedPrescriptions(animals);
   const changed = drafts.map((draft) => ({ ...draft, text: draft.text.trim(), professionalName: draft.professionalName.trim(), professionalRegistry: draft.professionalRegistry.trim() }))
     .filter((draft, index) => JSON.stringify(draft) !== JSON.stringify(initial[index]) && (draft.text || initial[index].text));
-  const valid = changed.length > 0 && changed.every((draft) => !draft.text || Boolean(draft.professionalName && draft.professionalRegistry));
+  const valid = changed.length > 0 && changed.every((draft) => !draft.text || Boolean(draft.professionalName));
   const disabled = busy || exporting;
 
   function change(index: number, patch: Partial<PrescriptionFields>) {
@@ -87,7 +87,7 @@ export function PrescriptionDialog({ request, animals, municipality, defaultProf
             </label>
             {(draft.text || initial[index].text) && <div className="two-column-fields">
               <ConfigField className="prm-field" label="Profissional responsável" value={draft.professionalName} maxLength={MAX_PROFESSIONAL_TEXT} readOnly />
-              <ConfigField className="prm-field" label="Registro profissional" value={draft.professionalRegistry} maxLength={MAX_PROFESSIONAL_TEXT} readOnly />
+              {draft.professionalRegistry && <ConfigField className="prm-field" label="Registro profissional" value={draft.professionalRegistry} maxLength={MAX_PROFESSIONAL_TEXT} readOnly />}
             </div>}
           </fieldset>
         );
@@ -103,7 +103,6 @@ export function PrescriptionDialog({ request, animals, municipality, defaultProf
           </ul>
         </div>
       )}
-      {!readOnly && !defaultProfessionalRegistry && <p className="helper-text">Cadastre seu CRMV para emitir receitas.</p>}
       {error && <p role="alert" className="form-error">{error}</p>}
     </ProcessDialog>
   );

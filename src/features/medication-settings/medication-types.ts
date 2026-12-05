@@ -15,7 +15,7 @@ export interface MedicationRuleInput {
 }
 
 export interface MedicationRule extends MedicationRuleInput {
-  approval: { userId: string; registry: string; at: string } | null;
+  approval: { userId: string; registry?: string; at: string } | null;
 }
 
 export interface MedicationInput {

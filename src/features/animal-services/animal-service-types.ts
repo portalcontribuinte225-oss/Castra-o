@@ -28,7 +28,7 @@ export interface ClinicalVisitInput {
 export interface ClinicalVisit extends Omit<ClinicalVisitInput, "weight"> {
   weightKg: number | null;
   professionalName: string;
-  professionalRegistry: string;
+  professionalRegistry?: string;
 }
 
 export interface AnimalHistoryItem {

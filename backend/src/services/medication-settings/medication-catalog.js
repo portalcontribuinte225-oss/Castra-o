@@ -28,20 +28,13 @@ export async function loadMedicationOptions(municipalityId, database) {
   return { species, breeds, procedures };
 }
 
-async function approverRegistry(municipalityId, { user, registry }, database) {
-  const value = typeof registry === "string" ? registry.trim() : "";
-  if (!value) return "";
-  const { write } = await clinicalRecordAccess(user, municipalityId, database);
-  return write ? value : "";
-}
-
-export async function loadMedicationCatalog(municipalityId, professional, database = pool) {
-  const [medications, options, registry] = await Promise.all([
+export async function loadMedicationCatalog(municipalityId, user, database = pool) {
+  const [medications, options, clinical] = await Promise.all([
     readConfigValue(MEDICATION_SETTINGS_CONFIG_KEY, municipalityId, database),
     loadMedicationOptions(municipalityId, database),
-    approverRegistry(municipalityId, professional, database),
+    clinicalRecordAccess(user, municipalityId, database),
   ]);
-  return { medications: medications ?? [], ...options, canApprove: Boolean(registry) };
+  return { medications: medications ?? [], ...options, canApprove: clinical.write };
 }
 
 async function updateMedication(municipalityId, id, version, update, { database, audit }, changes) {
@@ -93,8 +86,9 @@ function sameSelection(left, right) {
 }
 
 export async function approveMedicationRules(municipalityId, id, input, professional, { audit, database = pool }) {
-  const registry = await approverRegistry(municipalityId, professional, database);
-  if (!registry) throw httpError(403, "A aprovação exige permissão de registro clínico e CRMV cadastrado.");
+  const { write } = await clinicalRecordAccess(professional.user, municipalityId, database);
+  if (!write) throw httpError(403, "A aprovação exige permissão de registro clínico.");
+  const registry = professional.registry?.trim() || undefined;
   const ruleIds = input?.ruleIds;
   if (!Array.isArray(ruleIds) || !ruleIds.length || ruleIds.length > MAX_MEDICATION_RULES
     || ruleIds.some((ruleId) => !isUuid(ruleId)) || new Set(ruleIds).size !== ruleIds.length || input.version === null) {

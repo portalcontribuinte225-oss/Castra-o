@@ -131,26 +131,36 @@ test("staff history exposes medications from visits outside the visible timeline
   assert.deepEqual(res.value.medications, [medication]);
 });
 
-test("records clinical authorship from the authenticated account and rejects missing CRMV", async (t) => {
+test("records clinical authorship from the authenticated account with or without CRMV", async (t) => {
+  const recorded = [];
   mockPool(t, async (sql, values) => {
     if (sql.includes("FROM config")) return { rows: [{ value: permissionValue(values[0]) }] };
     if (sql.includes("SELECT a.* FROM animals a WHERE")) return { rows: [{ id: ANIMAL }] };
     if (sql.includes("INSERT INTO animal_records")) {
       const [id, animalId, city, type, data, actor] = values;
-      assert.deepEqual([id, animalId, city, type, actor], [EVENT, ANIMAL, CITY, AnimalRecordType.CLINICAL_VISIT, USER]);
-      assert.equal(JSON.parse(data).professionalRegistry, "CRMV-SC 123");
-      assert.equal(JSON.parse(data).weightKg, 9.8);
-      return { rows: [{ id: EVENT }] };
+      assert.deepEqual([animalId, city, type, actor], [ANIMAL, CITY, AnimalRecordType.CLINICAL_VISIT, USER]);
+      recorded.push(JSON.parse(data));
+      return { rows: [{ id }] };
     }
     return { rows: [] };
   });
   const req = { user: staff, authUser: { name: "Veterinária" }, query: {}, params: { id: ANIMAL },
     body: { visitId: EVENT, weight: "9,8", municipalityId: OTHER, professionalRegistry: "forged" } };
-  await assert.rejects(recordClinicalVisit(req, response()), { status: 409 });
-  req.authUser.professional_registry = "CRMV-SC 123";
-  const res = response();
-  await recordClinicalVisit(req, res);
-  assert.equal(res.code, 201);
+  await assert.rejects(recordClinicalVisit({ ...req, user: { ...staff, id: SECOND },
+    authUser: { ...req.authUser, professional_registry: "CRMV-SC 123" } }, response()), { status: 403 });
+  const withoutRegistry = response();
+  await recordClinicalVisit(req, withoutRegistry);
+  assert.equal(withoutRegistry.code, 201);
+  assert.equal(Object.hasOwn(recorded[0], "professionalRegistry"), false);
+
+  const withRegistry = response();
+  await recordClinicalVisit({ ...req, authUser: { ...req.authUser, professional_registry: "CRMV-SC 123" },
+    body: { ...req.body, visitId: SECOND } }, withRegistry);
+  assert.equal(withRegistry.code, 201);
+  assert.equal(recorded[1].professionalRegistry, "CRMV-SC 123");
+  assert.deepEqual(recorded.map(({ professionalName, weightKg }) => ({ professionalName, weightKg })), [
+    { professionalName: "Veterinária", weightKg: 9.8 }, { professionalName: "Veterinária", weightKg: 9.8 },
+  ]);
   assert.throws(() => clinicalVisitInput({ medications: [{ dose: "10" }] }), { status: 400 });
 });
 

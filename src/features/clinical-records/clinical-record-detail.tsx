@@ -11,8 +11,8 @@ import type { AnimalHistoryDocument } from "../animal-services/animal-service-ty
 import { useAnimalHistory } from "../animal-services/use-animal-history";
 import { ClinicalVisitForm } from "./clinical-visit-form";
 
-export function ClinicalRecordDetail({ animalId, municipalityId, municipality, professionalRegistry, onBack }: {
-  animalId: string; municipalityId: string; municipality: AnyRecord | null; professionalRegistry?: string; onBack: () => void;
+export function ClinicalRecordDetail({ animalId, municipalityId, municipality, onBack }: {
+  animalId: string; municipalityId: string; municipality: AnyRecord | null; onBack: () => void;
 }) {
   const state = useAnimalHistory(animalId, municipalityId);
   const [writing, setWriting] = useState(false);
@@ -54,9 +54,8 @@ export function ClinicalRecordDetail({ animalId, municipalityId, municipality, p
     {record && <>
       <AnimalHistoryIdentity record={record} action={<div className="tw:flex tw:flex-wrap tw:gap-2">
         <Button variant="outline" disabled={exporting} onClick={() => void exportRecord()}>{exporting ? "Gerando PDF..." : "Baixar prontuário"}</Button>
-        {record.canWrite && professionalRegistry && !writing && <Button onClick={() => setWriting(true)}>Registrar atendimento</Button>}
+        {record.canWrite && !writing && <Button onClick={() => setWriting(true)}>Registrar atendimento</Button>}
       </div>} />
-      {record.canWrite && !professionalRegistry && <p className="helper-text">Cadastre seu CRMV para registrar atendimentos.</p>}
       {error && <p role="alert" className="form-error">{error}</p>}
       {writing && <ClinicalVisitForm animalId={animalId} municipalityId={municipalityId}
         onCancel={() => setWriting(false)} onSaved={() => { setWriting(false); state.retry(); }} />}

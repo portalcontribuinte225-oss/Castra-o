@@ -148,24 +148,25 @@ async function fixture(t) {
   return { access, audit, editor, clinician, noRegistry, denied, tutor, groups, failAudit: () => { failAudit = true; } };
 }
 
-test("the authenticated catalog uses the session municipality and restricts approval to clinicians with a registry", async (t) => {
+test("the authenticated catalog scopes the municipality and allows approval with clinical permission regardless of CRMV", async (t) => {
   const { access, editor, clinician, denied, tutor, noRegistry, audit } = await fixture(t);
   assert.equal((await access("GET", "/medications")).status, 401);
   for (const token of [denied.token, tutor]) assert.equal((await access("GET", "/medications", token)).status, 403);
   const catalog = await (await access("GET", `/medications?municipalityId=${OTHER}`, editor.token)).json();
   assert.deepEqual(catalog.species, species);
   assert.equal(catalog.canApprove, false);
+  const clinicalCatalog = await (await access("GET", "/medications", noRegistry.token)).json();
+  assert.equal(clinicalCatalog.canApprove, true);
   const path = `/medications/${randomUUID()}`;
   assert.equal((await access("PUT", path, editor.token, draft([rule({ speciesIds: ["foreign"] })]))).status, 400);
   const inputRule = rule({ approval: { userId: "untrusted" } });
-  const response = await access("PUT", `${path}?municipalityId=${OTHER}`, editor.token, draft([inputRule]));
+  const secondRule = rule({ breedIds: ["poodle"] });
+  const response = await access("PUT", `${path}?municipalityId=${OTHER}`, editor.token, draft([inputRule, secondRule]));
   assert.equal(response.status, 200);
   const saved = await response.json();
   assert.equal(saved.rules[0].approval, null);
   const approve = { version: saved.version, ruleIds: [inputRule.id], registry: "UNTRUSTED" };
-  for (const token of [editor.token, noRegistry.token]) {
-    assert.equal((await access("POST", `${path}/approval`, token, approve)).status, 403);
-  }
+  assert.equal((await access("POST", `${path}/approval`, editor.token, approve)).status, 403);
   const approvedResponse = await access("POST", `${path}/approval`, clinician.token, approve);
   assert.equal(approvedResponse.status, 200);
   const approved = await approvedResponse.json();
@@ -174,6 +175,14 @@ test("the authenticated catalog uses the session municipality and restricts appr
   assert.ok(Number.isFinite(Date.parse(approved.rules[0].approval.at)));
   assert.equal(audit[1][2], CITY);
   assert.deepEqual(JSON.parse(audit[1][6]), { operation: "approve", ruleIds: [inputRule.id], version: 2 });
+  const secondResponse = await access("POST", `${path}/approval`, noRegistry.token, {
+    version: approved.version, ruleIds: [secondRule.id], registry: "UNTRUSTED",
+  });
+  assert.equal(secondResponse.status, 200);
+  const secondApproval = (await secondResponse.json()).rules[1].approval;
+  assert.equal(secondApproval.userId, noRegistry.id);
+  assert.equal(Object.hasOwn(secondApproval, "registry"), false);
+  assert.ok(Number.isFinite(Date.parse(secondApproval.at)));
   assert.equal((await access("GET", `/config/${encodeURIComponent(MEDICATION_SETTINGS_CONFIG_KEY)}?municipalityId=${CITY}`)).status, 404);
 });
 

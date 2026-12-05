@@ -41,6 +41,16 @@ describe("the veterinary prescription", () => {
     expect(text).not.toContain("Dr(a). Dra. Beatriz");
   });
 
+  it("prints the professional's name and signature when there is no registry", async () => {
+    const { dataUrl } = await createPrescriptionPdfDocument(request, [{
+      prescription: { ...prescription, professionalRegistry: undefined }, animal,
+    }], municipality);
+    const text = (await pdfPagesText(dataUrlBytes(dataUrl)))[0].join("\n");
+    expect(text).toContain("Dr(a). Beatriz Souza");
+    expect(text).toContain("Assinatura do profissional");
+    expect(text).not.toContain("CRMV");
+  });
+
   it("keeps each number, animal and optional procedure in the unified PDF", async () => {
     const { dataUrl, fileName } = await createPrescriptionPdfDocument(request, [
       { prescription, animal, procedureName: "Castração" },
@@ -85,6 +95,8 @@ describe("the prescription dialog", () => {
     const html = render(undefined, false);
     expect(html).toContain("Geral do animal");
     expect(button(html, "Salvar receitas")).toContain(" disabled=");
-    expect(render({ text: "Orientação cadastrada" }, false)).toContain('value="Operador atual"');
+    const draft = render({ text: "Orientação cadastrada" }, false);
+    expect(draft).toContain('value="Operador atual"');
+    expect(draft).not.toContain("Registro profissional");
   });
 });

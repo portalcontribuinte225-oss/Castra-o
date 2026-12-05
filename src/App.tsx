@@ -2,7 +2,7 @@ import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useStat
 import { api } from "./api";
 import {
   Activity, BarChart3, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, HeartHandshake,
-  KeyRound, LayoutDashboard, ListChecks, LogOut, MapPin, Menu, MessageCircle, Plus, ClipboardList, Search, Settings, ShieldCheck, X,
+  KeyRound, LayoutDashboard, ListChecks, LogOut, MapPin, Menu, MessageCircle, Plus, ClipboardList, Search, Settings, ShieldCheck,
 } from "lucide-react";
 import "./styles.css";
 import type { AnyRecord } from "./types";
@@ -13,13 +13,14 @@ import {
   initialMunicipalities, initialRequestTypes, initialSizes, initialSpecies, initialTeams,
   normalizeDocumentType, normalizeRequest, requestResultLabel, requestTypeLabel, textToCriteriaList, triageStatusTone,
 } from "./domain";
-import { ConfigActiveToggle, ConfigField, ConfigRow, ConfigSectionHeader, ConfigStatusFilter, configTextareaStyle, EmptyState, InfoTile, ModalHeader, PanelHeader, StatusBadge } from "./components/ui";
+import { ConfigActiveToggle, ConfigField, ConfigRow, ConfigSectionHeader, ConfigSelectField, ConfigStatusFilter, configFieldStyle, configTextareaStyle, EmptyState, InfoTile, ModalHeader, PanelHeader, StatusBadge } from "./components/ui";
 import { Button } from "./components/button";
 import { Card } from "./components/card";
 import { CloseButton } from "./components/close-button";
 import { ConfigDialogBackdrop } from "./components/config-dialog";
 import { Input } from "./components/input";
 import { useModalFocus } from "./components/modal-focus";
+import { MultiSelectDropdown } from "./components/multi-select-dropdown";
 import { useMediaQuery } from "./components/use-media-query";
 import { WorkspaceMobileNavigation } from "./components/workspace-mobile-navigation";
 import { ToastContainer } from "./components/toast-container";
@@ -991,7 +992,7 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
             adoptionAnimals={scopedAdoptionAnimals}
             setAdoptionAnimals={setAdoptionAnimals}
             currentUser={currentUser}
-            canQuickAttend={canReadClinicalRecord && canUsePermissions && Boolean(currentUser.professionalRegistry)
+            canQuickAttend={canReadClinicalRecord && canUsePermissions
               && currentPermissionGroup.allowedConfigItems?.includes(ClinicalRecordPermission.WRITE)}
             scheduleDays={scopedScheduleDays}
             requestTypes={scopedRequestTypes}
@@ -1730,7 +1731,6 @@ function ConfigView({
     });
     return () => controller.abort();
   }, [userModal, editingTeamUserId]);
-  const [sectorPickerOpen, setSectorPickerOpen] = useState(false);
   const [userSaveError, setUserSaveError] = useState("");
   const [aiSaveStatus, setAiSaveStatus] = useState("");
   const configCurrentTeamUser = (teams.users || []).find((user) => currentUser?.id && user.id === currentUser.id);
@@ -2362,13 +2362,10 @@ function ConfigView({
   const filteredSectors = filterByConfigStatus(dedupeMunicipalityItems(teams.sectors || []));
   const filteredTeamUsers = filterByConfigStatus(dedupeMunicipalityItems(teams.users || []));
   const filteredPermissionGroups = filterByConfigStatus(permissionGroups);
-  const activeTeamSectors = dedupeMunicipalityItems(teams.sectors || []).filter((sector) =>
+  const teamSectorOptions = dedupeMunicipalityItems(teams.sectors || []).filter((sector) =>
     sector.active !== false
     && (!newTeamUser.municipalityId || getItemMunicipalityId(sector) === newTeamUser.municipalityId)
-  );
-  const selectedTeamSectorIds = newTeamUser.sectorIds || [];
-  const selectedTeamSectors = activeTeamSectors.filter((sector) => selectedTeamSectorIds.includes(sector.id));
-  const availableTeamSectors = activeTeamSectors.filter((sector) => !selectedTeamSectorIds.includes(sector.id));
+  ).map((sector) => ({ id: sector.id, label: sector.name }));
   const sectorModalMunicipalityId = editingSectorMunicipalityId || configMunicipalityScopeId;
   const sectorModalUsers = dedupeMunicipalityItems(teams.users || []).filter((user) =>
     user.active !== false
@@ -2874,7 +2871,7 @@ function ConfigView({
             <ModalHeader
               appearance="config"
               title={editingTeamUserId ? "Editar usuário" : "Criar usuário"}
-              onClose={() => { if (!savingTeamUser) { setUserModal(false); setEditingTeamUserId(null); setSectorPickerOpen(false); setUserSaveError(""); } }}
+              onClose={() => { if (!savingTeamUser) { setUserModal(false); setEditingTeamUserId(null); setUserSaveError(""); } }}
               actions={
                 <ConfigActiveToggle
                   checked={newTeamUser.active !== false}
@@ -2882,56 +2879,51 @@ function ConfigView({
                 />
               }
             />
-            <div className="config-management-body">
-              <ConfigField label="Nome" value={newTeamUser.name} placeholder="Nome completo" onChange={(value) => setNewTeamUser((c) => ({ ...c, name: value }))} />
-              <ConfigField label="Email" value={newTeamUser.email} placeholder="email@dominio.com" onChange={(value) => setNewTeamUser((c) => ({ ...c, email: value }))} />
-              <div className="tw:grid tw:min-w-0 tw:gap-1.5 tw:text-sm" role="group" aria-labelledby="config-user-sectors-label">
-                <span id="config-user-sectors-label" className="tw:font-medium">Setores vinculados</span>
-                <div className="sector-input-box">
-                  {selectedTeamSectors.map((sector) => (
-                    <span className="sector-tag" key={`${getItemMunicipalityId(sector)}:${sector.id}`}>
-                      {sector.name}
-                      <button
-                        type="button"
-                        aria-label={`Remover ${sector.name}`}
-                        onClick={() => setNewTeamUser((current) => ({
-                          ...current,
-                          sectorIds: (current.sectorIds || []).filter((id) => id !== sector.id),
-                        }))}
-                      >
-                        <X size={11} aria-hidden="true" />
-                      </button>
-                    </span>
-                  ))}
-                  <Button variant="outline" aria-label="Adicionar setor" onClick={() => setSectorPickerOpen(true)}>
-                    <Plus size={14} aria-hidden="true" />
-                  </Button>
-                </div>
+            <div className="config-management-body config-user-fields">
+              <div className="config-user-field-pair">
+                <ConfigField label={<>Nome<span className="required-asterisk" aria-hidden="true">*</span></>} required
+                  value={newTeamUser.name} placeholder="Nome completo" onChange={(name) => setNewTeamUser((current) => ({ ...current, name }))} />
+                <ConfigField label="Nº de matrícula" value={newTeamUser.matricula} placeholder="Ex: 00123"
+                  onChange={(matricula) => setNewTeamUser((current) => ({ ...current, matricula }))} />
               </div>
-              <ConfigField label="N° Matrícula" value={newTeamUser.matricula} placeholder="Ex: 00123" onChange={(value) => setNewTeamUser((c) => ({ ...c, matricula: value }))} />
-              <ConfigField label="CRMV" value={newTeamUser.professionalRegistry ?? ""} placeholder="Ex: CRMV-SC 12345"
-                maxLength={40} disabled={newTeamUser.professionalRegistry === undefined}
-                onChange={(professionalRegistry) => setNewTeamUser((current) => ({ ...current, professionalRegistry }))} />
-              {registryLoadError && <p role="alert" className="form-error">{registryLoadError}</p>}
-              <ConfigField label="Cargo" value={newTeamUser.cargo} placeholder="Ex: Veterinário, Coordenador..." onChange={(value) => setNewTeamUser((c) => ({ ...c, cargo: value }))} />
-              <label className="field">
-                <span>Grupo de permissão</span>
-                <select
-                  value={newTeamUser.permissionGroupId || ""}
-                  onChange={(event) => setNewTeamUser((current) => ({ ...current, permissionGroupId: event.target.value }))}
-                >
-                  <option value="">Sem grupo</option>
-                  {permissionGroups
+              <ConfigField label={<>E-mail<span className="required-asterisk" aria-hidden="true">*</span></>} type="email" required
+                value={newTeamUser.email} placeholder="email@dominio.com" onChange={(email) => setNewTeamUser((current) => ({ ...current, email }))} />
+              <div className={configFieldStyle}>
+                <span>Setores vinculados</span>
+                <MultiSelectDropdown
+                  label="Setores vinculados"
+                  placeholder={teamSectorOptions.length ? "Selecione os setores" : "Nenhum setor ativo"}
+                  emptyText="Nenhum setor ativo"
+                  items={teamSectorOptions}
+                  selectedIds={newTeamUser.sectorIds}
+                  onChange={(sectorIds) => setNewTeamUser((current) => ({ ...current, sectorIds }))}
+                  disableWhenEmpty
+                />
+              </div>
+              <ConfigSelectField label="Grupo de permissão" value={newTeamUser.permissionGroupId || ""}
+                options={[
+                  { value: "", label: "Sem grupo" },
+                  ...permissionGroups
                     .filter((group) => group.active !== false)
                     .filter((group) => !newTeamUser.municipalityId || !getItemMunicipalityId(group) || getItemMunicipalityId(group) === newTeamUser.municipalityId)
-                    .map((group) => (
-                      <option key={group.id} value={group.id}>{group.name}</option>
-                    ))}
-                </select>
-              </label>
+                    .map((group) => ({ value: group.id, label: group.name })),
+                ]}
+                onChange={(permissionGroupId) => setNewTeamUser((current) => ({ ...current, permissionGroupId }))} />
+              <div className="config-user-field-pair">
+                <ConfigField label="Cargo" value={newTeamUser.cargo} placeholder="Ex: Veterinário, Coordenador..."
+                  onChange={(cargo) => setNewTeamUser((current) => ({ ...current, cargo }))} />
+                <div className="tw:grid tw:min-w-0 tw:gap-1.5">
+                  <ConfigField label="CRMV" value={newTeamUser.professionalRegistry ?? ""} placeholder="CRMV-SC 12345"
+                    maxLength={40} disabled={newTeamUser.professionalRegistry === undefined}
+                    aria-describedby={registryLoadError ? "config-user-registry-error" : undefined}
+                    onChange={(professionalRegistry) => setNewTeamUser((current) => ({ ...current, professionalRegistry }))} />
+                  {registryLoadError && <p id="config-user-registry-error" role="alert" className="form-error">{registryLoadError}</p>}
+                </div>
+              </div>
               <ConfigField
-                label="Senha de login"
+                label={<>Senha de login{!editingTeamUserId && <span className="required-asterisk" aria-hidden="true">*</span>}</>}
                 type="password"
+                required={!editingTeamUserId}
                 autoComplete="new-password"
                 value={newTeamUser.senha}
                 placeholder={editingTeamUserId ? "Preencha apenas se quiser alterar" : "Senha inicial"}
@@ -2944,30 +2936,6 @@ function ConfigView({
                 {savingTeamUser ? "Salvando..." : editingTeamUserId ? "Salvar" : "Criar usuário"}
               </Button>
             </footer>
-          </Card>
-        </ConfigDialogBackdrop>
-      )}
-
-      {userModal && sectorPickerOpen && (
-        <ConfigDialogBackdrop>
-          <Card className="sector-picker-modal tw:max-h-[calc(100dvh-32px)] tw:grid-rows-[auto_minmax(0,1fr)] tw:overflow-hidden" role="dialog" aria-modal="true" aria-label="Adicionar setor">
-            <ModalHeader appearance="config" title="Adicionar setor" onClose={() => setSectorPickerOpen(false)} />
-            <div className="tw:grid tw:min-h-0 tw:gap-1.5 tw:overflow-auto tw:p-1">
-              {availableTeamSectors.length === 0 && <small className="tw:py-2 tw:text-ui-muted" role="status">Todos os setores ativos já estão vinculados.</small>}
-              {availableTeamSectors.map((sector) => (
-                <Button
-                  key={`${getItemMunicipalityId(sector)}:${sector.id}`}
-                  variant="outline"
-                  className="tw:justify-start"
-                  onClick={() => {
-                    setNewTeamUser((current) => ({ ...current, sectorIds: [...(current.sectorIds || []), sector.id] }));
-                    setSectorPickerOpen(false);
-                  }}
-                >
-                  {sector.name}
-                </Button>
-              ))}
-            </div>
           </Card>
         </ConfigDialogBackdrop>
       )}

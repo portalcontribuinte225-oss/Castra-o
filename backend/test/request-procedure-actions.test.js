@@ -171,12 +171,13 @@ test("quick attendance validates permissions, dose revisions and persists a visi
   const existing = quickRequest();
   const { call, row, clinicalVisits } = await fixture(t, existing, { quick: true });
   const options = "/requests/quick-attendance/options";
-  const noRegistry = { ...STAFF, professionalRegistry: "" };
-  assert.equal((await call({}, { method: "GET", path: options, user: noRegistry })).status, 403);
+  const withoutClinicalPermission = { ...STAFF, id: TUTOR.id, role: "analista" };
+  assert.equal((await call({}, { method: "GET", path: options, user: withoutClinicalPermission })).status, 403);
   const catalog = await call({}, { method: "GET", path: `${options}?municipalityId=${OTHER_MUNICIPALITY_ID}` });
   assert.equal(catalog.status, 200);
   assert.equal(catalog.body.medications[0].rules[0].approval, undefined);
-  assert.equal((await call(quickInput(), { user: noRegistry })).status, 403);
+  assert.equal((await call(quickInput(), { user: withoutClinicalPermission })).status, 403);
+  assert.equal((await call(quickInput(), { user: { ...STAFF, municipalityId: OTHER_MUNICIPALITY_ID } })).status, 404);
   assert.equal((await call(quickInput({ version: 1 }))).status, 409);
   assert.equal((await call(quickInput({ quantity: "1" }))).status, 409);
   assert.equal(clinicalVisits.length, 0);
@@ -189,6 +190,17 @@ test("quick attendance validates permissions, dose revisions and persists a visi
   assert.equal(clinicalVisits[0].medications[0].dose, "0.85 mg");
   assert.equal((await call({ ...quickInput(), expectedUpdatedAt: existing.updated_at })).status, 409);
   assert.equal(clinicalVisits.length, 1);
+});
+
+test("quick attendance remains available to staff with clinical permission and no CRMV", async (t) => {
+  const { call, clinicalVisits } = await fixture(t, quickRequest(), { quick: true });
+  const user = { ...STAFF, professionalRegistry: "" };
+  const options = await call({}, { method: "GET", path: "/requests/quick-attendance/options", user });
+  assert.equal(options.status, 200);
+  const saved = await call(quickInput(), { user });
+  assert.equal(saved.status, 200);
+  assert.equal(clinicalVisits[0].professionalName, STAFF.name);
+  assert.equal(Object.hasOwn(clinicalVisits[0], "professionalRegistry"), false);
 });
 
 test("a failed clinical write rolls back the procedure and the visit", async (t) => {
@@ -591,4 +603,20 @@ test("unified recipes support general prescriptions, archive revisions and block
   ]);
   assert.equal((await save({ animalIndex: 1, text: "" })).status, 200);
   assert.equal(row().animals[1].prescriptions.every(({ archived }) => archived), true);
+});
+
+test("prescriptions use the issuing account and can omit the professional registry", async (t) => {
+  const { call } = await fixture(t, twoAnimalRequest({ status: "AGENDADA" }));
+  const input = { action: ProcedureAction.PRESCRIPTION, data: { prescriptions: [{
+    animalIndex: 0, text: "Orientações registradas.", professionalRegistry: "CRMV NÃO VERIFICADO",
+  }] } };
+  assert.equal((await call(input, { user: { ...TUTOR, professionalRegistry: STAFF.professionalRegistry } })).status, 403);
+  assert.equal((await call(input, { user: { ...STAFF, municipalityId: OTHER_MUNICIPALITY_ID } })).status, 404);
+
+  const issued = await call(input, { user: { ...STAFF, professionalRegistry: "" } });
+  assert.equal(issued.status, 200);
+  const [prescription] = issued.body.animals[0].prescriptions;
+  assert.equal(prescription.professionalName, STAFF.name);
+  assert.equal(prescription.issuedBy, STAFF.id);
+  assert.equal(Object.hasOwn(prescription, "professionalRegistry"), false);
 });

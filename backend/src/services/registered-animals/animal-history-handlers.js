@@ -118,8 +118,8 @@ export async function recordClinicalVisit(req, res) {
   const { municipalityId } = audience;
   const { id } = req.params;
   const professionalName = req.authUser?.name;
-  const professionalRegistry = req.authUser?.professional_registry;
-  if (!professionalRegistry || !professionalName) throw authError(409, "Cadastre seu CRMV para registrar um atendimento.");
+  const professionalRegistry = req.authUser?.professional_registry?.trim() || undefined;
+  if (!professionalName) throw authError(409, "Cadastre o nome do profissional para registrar um atendimento.");
   const eventId = req.body?.visitId;
   if (!validUuid(eventId)) throw authError(400, "Identificador do atendimento inválido.");
   await withAuthTransaction(async (client) => {

@@ -622,6 +622,22 @@ button:disabled {
   background: #ffffff;
 }
 
+.config-user-fields {
+  container: config-user-form / inline-size;
+}
+
+.config-user-field-pair {
+  display: grid;
+  align-items: start;
+  gap: 12px;
+}
+
+@container config-user-form (min-width: 365px) {
+  .config-user-field-pair {
+    grid-template-columns: minmax(0, 1fr) minmax(145px, 0.38fr);
+  }
+}
+
 :is(.sector-switch-input, .permission-switch-input) {
   position: absolute;
   opacity: 0;
@@ -2607,63 +2623,6 @@ main {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
-}
-
-
-.sector-input-box {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  align-items: center;
-  border: 1px solid #d0dde6;
-  border-radius: 8px;
-  padding: 8px 10px;
-  min-height: 44px;
-  background: #fff;
-}
-
-
-.sector-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  background: #eff8ff;
-  border: 1px solid #bae0f5;
-  border-radius: 6px;
-  padding: 3px 6px 3px 10px;
-  font-size: 0.85rem;
-  color: var(--ink);
-  font-weight: 500;
-}
-
-
-.sector-tag button {
-  border: none;
-  background: none;
-  padding: 2px;
-  cursor: pointer;
-  color: var(--muted);
-  display: inline-grid;
-  place-items: center;
-  border-radius: 50%;
-  transition: background 0.1s, color 0.1s;
-}
-
-
-.sector-tag button:hover {
-  background: #fecaca;
-  color: #dc2626;
-}
-
-
-.sector-picker-modal {
-  background: #fff;
-  border-radius: 14px;
-  padding: 24px;
-  max-width: 90vw;
-  display: grid;
-  gap: 14px;
-  box-shadow: 0 8px 40px rgba(0, 0, 0, 0.18);
 }
 
 
@@ -6003,7 +5962,7 @@ form textarea:where(:not([data-ui-input])):focus,
 }
 
 
-.modal-backdrop > :is(.document-preview-modal, .adoption-form-modal, .adoption-confirm-modal, .public-request-details-modal, .sector-picker-modal) > .modal-header {
+.modal-backdrop > :is(.document-preview-modal, .adoption-form-modal, .adoption-confirm-modal, .public-request-details-modal) > .modal-header {
   position: relative;
   top: auto;
   min-height: 0;
@@ -6325,7 +6284,6 @@ form textarea:where(:not([data-ui-input])):focus,
 
 
 .adoption-confirm-modal,
-.sector-picker-modal,
 .auth-modal {
   width: min(520px, calc(100vw - 40px));
 }

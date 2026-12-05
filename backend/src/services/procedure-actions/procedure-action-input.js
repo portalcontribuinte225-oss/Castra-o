@@ -67,7 +67,7 @@ function prescription(value, professional) {
   return {
     animalIndex: index, text: content, requestTypeId: text(value.requestTypeId, 200, "Procedimento") || "",
     professionalName: text(professional?.name, MAX_PROFESSIONAL_TEXT, "O nome do profissional cadastrado", true),
-    professionalRegistry: text(professional?.registry, MAX_PROFESSIONAL_TEXT, "O CRMV cadastrado", true),
+    professionalRegistry: professional?.registry?.trim() || undefined,
   };
 }
 
