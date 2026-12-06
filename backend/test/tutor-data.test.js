@@ -82,12 +82,12 @@ test("a staff save sends one notice to the prior verified contact after commit",
   assert.equal(saved.body.tutor.email, "maria@example.test");
   assert.equal(fixture.messages.length, 1);
   const [message] = fixture.messages;
-  assert.equal(message.template_id, `test-${AuthPurpose.TUTOR_DATA_UPDATED}`);
+  assert.equal(message.template_id, "test-template");
   assert.equal(message.template_params.to_email, tutor.profile_email);
-  assert.equal(message.template_params.to_name, tutor.name);
+  assert.equal(message.template_params.greeting, `Olá, ${tutor.name}.`);
+  assert.equal(message.template_params.subject, "Seus dados foram atualizados");
   assert.equal(message.template_params.department_name, "Test Department");
-  assert.equal(Object.hasOwn(message.template_params, "changed_fields"), false);
-  assert.equal(Object.hasOwn(message.template_params, "code"), false);
+  assert.equal(message.template_params.code, "");
 
   const saveCalls = fixture.calls.slice(beforeSave);
   const committedAt = saveCalls.findIndex(({ sql }) => sql === "COMMIT");

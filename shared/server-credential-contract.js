@@ -3,6 +3,7 @@ export const ServerCredential = Object.freeze({
   APP_PUBLIC_URL: "APP_PUBLIC_URL",
   SMS_TOKEN: "SMS_TOKEN",
   EMAILJS_SERVICE_ID: "EMAILJS_SERVICE_ID",
+  EMAILJS_TEMPLATE_ID: "EMAILJS_TEMPLATE_ID",
   EMAILJS_PUBLIC_KEY: "EMAILJS_PUBLIC_KEY",
   EMAILJS_PRIVATE_KEY: "EMAILJS_PRIVATE_KEY",
   // The WhatsApp Flow's endpoint: the App Secret checks the Meta's signature, the private key (PEM) opens its requests.

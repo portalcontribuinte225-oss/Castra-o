@@ -12,7 +12,7 @@ export function isGlobalRole(role = "") {
   return ["master", "suporte"].includes(normalizeText(role));
 }
 
-// The platform owner: the only role that edits the e-mail account and templates shared by every municipality.
+// The platform owner: in the integration tabs, the only role that edits the message contracts and the platform settings.
 export function isMasterRole(role = "") {
   return normalizeText(role) === "master";
 }

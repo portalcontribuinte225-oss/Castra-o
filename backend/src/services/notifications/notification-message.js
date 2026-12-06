@@ -8,7 +8,7 @@ const requestTypeNames = new Map([
   [RequestKind.DEATH, "comunicação de óbito"],
   [RequestKind.TRANSFER, "troca de tutor"],
 ]);
-const rejectionGuidance = "Se tiver dúvidas, fale com a equipe do município.";
+export const rejectionGuidance = "Se tiver dúvidas, fale com a equipe do município.";
 const whatsappFieldDefaults = Object.freeze({
   [NoticeField.SCHEDULE_DATE]: "data a confirmar",
   [NoticeField.SCHEDULE_TIME]: "hora a confirmar",

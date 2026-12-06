@@ -1,10 +1,10 @@
 import { Router } from "express";
 import { sendFailure } from "./route-failure.js";
-import { auth, requireConfigItem, requireMaster } from "../middleware/auth.js";
+import { auth, requireConfigItem } from "../middleware/auth.js";
 import { isUuid } from "../repositories/request-tracking.js";
 import { auditCtx } from "../services/audit.js";
 import { getEmailSettings } from "../services/email-settings.js";
-import { saveEmailTemplateIds, setEmailUseActive } from "../services/email-templates.js";
+import { setEmailUseActive } from "../services/email-uses.js";
 import { isMasterUser, pickMunicipalityId } from "../tenant.js";
 import { IntegrationConfigItem } from "../../../shared/config-permission-contract.js";
 
@@ -24,34 +24,24 @@ function municipalityOf(req, { required }) {
   return municipalityId;
 }
 
-// The master sees the account and the template ids; everyone else with the permission only the municipal view.
-async function respondWithSettings(req, res, municipalityId) {
-  res.set("Cache-Control", "no-store").json(await getEmailSettings({ municipalityId, master: isMasterUser(req.user) }));
+async function respondWithSettings(res, municipalityId) {
+  res.set("Cache-Control", "no-store").json(await getEmailSettings({ municipalityId }));
 }
 
+// The master may look at the platform without a municipality; everyone else with the permission sees one municipality.
 router.get("/settings", requireEmailItem, async (req, res) => {
   try {
-    await respondWithSettings(req, res, municipalityOf(req, { required: !isMasterUser(req.user) }));
+    await respondWithSettings(res, municipalityOf(req, { required: !isMasterUser(req.user) }));
   } catch (error) {
     sendFailure(res, error, "Não foi possível consultar a integração de e-mail.");
   }
 });
 
-router.put("/templates", requireMaster, async (req, res) => {
-  try {
-    const municipalityId = municipalityOf(req, { required: false });
-    await saveEmailTemplateIds({ patch: req.body?.templates, audit: auditCtx(req) });
-    await respondWithSettings(req, res, municipalityId);
-  } catch (error) {
-    sendFailure(res, error, "Não foi possível salvar os templates de e-mail.");
-  }
-});
-
-router.put("/templates/active", requireEmailItem, async (req, res) => {
+router.put("/uses/active", requireEmailItem, async (req, res) => {
   try {
     const municipalityId = municipalityOf(req, { required: true });
     await setEmailUseActive({ municipalityId, use: req.body?.use, active: req.body?.active, audit: auditCtx(req) });
-    await respondWithSettings(req, res, municipalityId);
+    await respondWithSettings(res, municipalityId);
   } catch (error) {
     sendFailure(res, error, "Não foi possível alterar a mensagem de e-mail.");
   }

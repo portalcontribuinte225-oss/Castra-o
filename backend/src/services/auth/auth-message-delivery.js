@@ -1,10 +1,10 @@
 import { AuthCodeAction, AuthPurpose, AUTH_CHALLENGE_SECONDS, isAuthCode } from "../../../../shared/auth-contract.js";
 import { NotificationChannel, DeliveryStatus, DeliveryCode } from "../../../../shared/notification-contract.js";
-import { EmailVariable } from "../../../../shared/email-uses-contract.js";
 import { WhatsappTemplateField } from "../../../../shared/whatsapp-templates-contract.js";
-import { sendEmailTemplate } from "../email.js";
+import { sendEmail } from "../email.js";
 import { loadEmailIdentityParams } from "../email-identity.js";
-import { resolveEmailTemplate } from "../email-templates.js";
+import { buildAccessEmail } from "../email-message.js";
+import { resolveEmailUse } from "../email-uses.js";
 import { getMunicipalityWhatsappConfig, getRuntimeConfig, sendWhatsappTemplateComponents, toE164Brazil } from "../whatsapp.js";
 import { isWhatsappReady, usesWhatsapp } from "../whatsapp-credentials.js";
 import { resolveActiveTemplate } from "../whatsapp-active-templates.js";
@@ -74,29 +74,20 @@ async function tryWhatsapp(input, dependencies) {
   return safeResult(input.purpose, channel, sent);
 }
 
-// `platform` is the staff recovery with no municipality: it uses the platform template, has no municipal switch and spends no contract.
+// `platform` is the staff recovery with no municipality: it has no municipal switch, no municipal identity and spends no contract.
 async function tryEmail(input, dependencies, { platform = false } = {}) {
   const municipalityId = platform ? null : input.municipalityId;
-  const resolved = await dependencies.resolveEmailTemplate({ municipalityId, use: input.purpose });
+  const resolved = await dependencies.resolveEmailUse({ municipalityId, use: input.purpose });
   if (!resolved.ok) return unavailable(input.purpose, NotificationChannel.EMAIL, resolved.code);
   if (isCodeExpired(input)) return unavailable(input.purpose, NotificationChannel.EMAIL, DeliveryCode.PREPARATION_FAILED);
   const identity = await dependencies.loadEmailIdentity(municipalityId);
   if (municipalityId && !(await dependencies.consumeQuota(NotificationChannel.EMAIL, municipalityId)).allowed) {
     return unavailable(input.purpose, NotificationChannel.EMAIL, DeliveryCode.QUOTA_UNAVAILABLE);
   }
-  const fields = {};
-  if (input.purpose === AuthPurpose.CONTACT_CHANGED) fields[EmailVariable.CHANGED_FIELDS] = changedFieldsText(input);
-  if (Object.hasOwn(AuthCodeAction, input.purpose)) {
-    fields[EmailVariable.CODE] = input.code;
-    fields[EmailVariable.VALIDITY_MINUTES] = codeMinutes(input.expiresAt);
-  }
-  const sent = await dependencies.sendEmail({
-    toEmail: input.email,
-    use: input.purpose,
-    templateId: resolved.templateId,
-    templateParams: { ...identity, [EmailVariable.TO_NAME]: input.user?.name, ...fields },
-    expiresAt: input.expiresAt,
+  const message = buildAccessEmail(input.purpose, {
+    name: input.user?.name, code: input.code, minutes: codeMinutes(input.expiresAt), changedFields: changedFieldsText(input),
   });
+  const sent = await dependencies.sendEmail({ toEmail: input.email, message: { ...identity, ...message }, expiresAt: input.expiresAt });
   return safeResult(input.purpose, NotificationChannel.EMAIL, sent);
 }
 
@@ -126,9 +117,9 @@ async function tryPhone(input, dependencies) {
 // Destinations come from the auth use case, never request followUp or arbitrary fallback contacts.
 export async function deliverAuthMessage(input, overrides = {}) {
   const dependencies = { loadWhatsappConfig: getMunicipalityWhatsappConfig,
-    consumeQuota: checkAndConsumeQuota, sendEmail: sendEmailTemplate, sendWhatsapp: sendWhatsappTemplateComponents,
+    consumeQuota: checkAndConsumeQuota, sendEmail, sendWhatsapp: sendWhatsappTemplateComponents,
     resolveTemplate: resolveActiveTemplate, markTemplateStatus: markCatalogTemplateStatus,
-    resolveEmailTemplate, loadEmailIdentity: loadEmailIdentityParams,
+    resolveEmailUse, loadEmailIdentity: loadEmailIdentityParams,
     sendSms: sendSmsUse, ...overrides };
   const { purpose } = input;
   const globalStaffReset = purpose === AuthPurpose.PASSWORD_RESET && !input.municipalityId && isGlobalUser(input.user);

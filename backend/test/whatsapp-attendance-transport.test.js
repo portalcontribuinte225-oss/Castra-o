@@ -129,7 +129,7 @@ function noticeFixture(recordWhatsappNotice) {
     markTemplateStatus: async () => {},
     consumeQuota: async () => ({ allowed: true }),
     sendWhatsapp: async () => ({ status: DeliveryStatus.SENT, wamid: "wamid.notice" }),
-    resolveEmailTemplate: async () => ({ ok: false, code: DeliveryCode.CHANNEL_DISABLED }),
+    resolveEmailUse: async () => ({ ok: false, code: DeliveryCode.CHANNEL_DISABLED }),
     sendSms: async () => ({ status: DeliveryStatus.SKIPPED, code: DeliveryCode.CHANNEL_DISABLED }),
     recordWhatsappNotice,
   };

@@ -3,33 +3,31 @@ import assert from "node:assert/strict";
 import { createEmailSender } from "../src/services/email.js";
 import { sendWhatsappTemplateComponents } from "../src/services/whatsapp.js";
 import { buildBodyComponents } from "../src/services/notifications/whatsapp-template-parameters.js";
-import { DeliveryStatus, DeliveryCode, NotificationEvent } from "../../shared/notification-contract.js";
+import { DeliveryStatus, DeliveryCode } from "../../shared/notification-contract.js";
+import { EmailVariable } from "../../shared/email-uses-contract.js";
 import { clearServerCredentials, TEST_EMAIL_CREDENTIALS, useServerCredentials } from "./fixtures/server-credentials.js";
 
 clearServerCredentials();
 
-const emailAccount = { serviceId: "test-service", publicKey: "test-public", privateKey: "test-private" };
+const emailAccount = { serviceId: "test-service", templateId: "test-template", publicKey: "test-public", privateKey: "test-private" };
 const loadAccount = async () => emailAccount;
-const emailInput = { toEmail: "citizen@example.com", use: NotificationEvent.COMPLETED, templateId: "notice-template", templateParams: { protocol: "1/2026" } };
+const emailInput = { toEmail: "citizen@example.com", message: { subject: "Seu atendimento foi concluído", paragraphs: ["Seu atendimento foi concluído."] } };
 
-test("EmailJS uses the selected template, recipient and only the variables of its use", async () => {
+test("EmailJS uses the account's single template, the recipient and every variable of the template, and nothing else", async () => {
   const sender = createEmailSender({ loadAccount, fetchImpl: async (_url, options) => {
     const body = JSON.parse(options.body);
-    assert.equal(body.template_id, "notice-template");
-    assert.equal(body.template_params.protocol, "1/2026");
+    assert.equal(body.template_id, "test-template");
+    assert.deepEqual(Object.keys(body.template_params), Object.values(EmailVariable));
     assert.equal(body.template_params.to_email, "citizen@example.com");
-    assert.equal(body.template_params.schedule_date, undefined);
-    assert.equal(body.template_params.subject, undefined);
-    assert.equal(body.template_params.message, undefined);
+    assert.equal(body.template_params.subject, "Seu atendimento foi concluído");
+    assert.deepEqual(body.template_params.paragraphs, ["Seu atendimento foi concluído."]);
+    assert.equal(body.template_params.code, "");
+    assert.equal(body.template_params.details, "");
     assert.equal(body.template_params.internal_token, undefined);
-    assert.equal(body.template_params.to_name, "");
     assert.ok(options.signal instanceof AbortSignal);
     return { ok: true };
   } });
-  const result = await sender({ ...emailInput, templateParams: {
-    ...emailInput.templateParams, to_email: "other@example.com", schedule_date: "20/11/2026", subject: "Old subject",
-    message: "Old message", internal_token: "secret-key",
-  } });
+  const result = await sender({ ...emailInput, message: { ...emailInput.message, to_email: "other@example.com", internal_token: "secret-key" } });
   assert.equal(result.status, DeliveryStatus.SENT);
 });
 
@@ -51,12 +49,11 @@ test("EmailJS gate reserves at most one next slot with a bounded wait", async ()
   assert.equal(sent, 3);
 });
 
-test("missing email credentials, template or known use never call a provider", async () => {
+test("a missing account or an invalid recipient never calls a provider", async () => {
   const sender = createEmailSender({ loadAccount: async () => ({}), fetchImpl: async () => { assert.fail("provider must not be contacted"); } });
   assert.equal((await sender(emailInput)).status, DeliveryStatus.SKIPPED);
   const configured = createEmailSender({ loadAccount, fetchImpl: async () => { assert.fail("provider must not be contacted"); } });
-  assert.equal((await configured({ ...emailInput, templateId: "" })).status, DeliveryStatus.SKIPPED);
-  assert.equal((await configured({ ...emailInput, use: "unknown" })).code, DeliveryCode.NOT_CONFIGURED);
+  for (const toEmail of ["", "not-an-email"]) assert.equal((await configured({ ...emailInput, toEmail })).code, DeliveryCode.INVALID_RECIPIENT, toEmail);
 });
 
 test("email errors and rate limits never return raw provider bodies", async () => {
@@ -131,14 +128,14 @@ test("WhatsApp maps provider template errors to a safe code and reports the temp
   assert.equal(other.templateStatus, undefined);
 });
 
-test("EmailJS sends with the account of the server's variables, always with the private key", async (t) => {
+test("EmailJS sends with the account and the template of the server's variables, always with the private key", async (t) => {
   const bodies = [];
   const fetchImpl = async (_url, options) => { bodies.push(JSON.parse(options.body)); return { ok: true }; };
   await createEmailSender({ loadAccount, fetchImpl })(emailInput);
-  useServerCredentials(t, { ...TEST_EMAIL_CREDENTIALS, EMAILJS_SERVICE_ID: "env-service" });
+  useServerCredentials(t, { ...TEST_EMAIL_CREDENTIALS, EMAILJS_SERVICE_ID: "env-service", EMAILJS_TEMPLATE_ID: "env-template" });
   await createEmailSender({ fetchImpl })(emailInput);
-  assert.deepEqual([bodies[0].service_id, bodies[0].user_id, bodies[0].accessToken], ["test-service", "test-public", "test-private"]);
-  assert.deepEqual([bodies[1].service_id, bodies[1].user_id, bodies[1].accessToken], ["env-service", "test-public", "test-private"]);
+  assert.deepEqual([bodies[0].service_id, bodies[0].template_id, bodies[0].user_id, bodies[0].accessToken], ["test-service", "test-template", "test-public", "test-private"]);
+  assert.deepEqual([bodies[1].service_id, bodies[1].template_id, bodies[1].user_id, bodies[1].accessToken], ["env-service", "env-template", "test-public", "test-private"]);
 });
 
 test("an incomplete account, the private key included, never reaches the provider", async () => {

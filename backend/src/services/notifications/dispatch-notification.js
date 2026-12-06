@@ -1,5 +1,4 @@
 import { NotificationEvent, NotificationChannel, NotificationLabel, DeliveryStatus, DeliveryCode } from "../../../../shared/notification-contract.js";
-import { EmailVariable } from "../../../../shared/email-uses-contract.js";
 import { WhatsappTemplateField } from "../../../../shared/whatsapp-templates-contract.js";
 import { getMunicipalityWhatsappConfig, getRuntimeConfig, sendWhatsappTemplateComponents, toE164Brazil } from "../whatsapp.js";
 import { isWhatsappReady, usesWhatsapp } from "../whatsapp-credentials.js";
@@ -7,11 +6,12 @@ import { resolveActiveTemplate } from "../whatsapp-active-templates.js";
 import { markCatalogTemplateStatus } from "../whatsapp-catalog.js";
 import { sendResolvedTemplate } from "../whatsapp-template-sender.js";
 import { checkAndConsumeQuota } from "../message-quota.js";
-import { sendEmailTemplate } from "../email.js";
+import { sendEmail } from "../email.js";
 import { loadEmailIdentityParams } from "../email-identity.js";
-import { resolveEmailTemplate } from "../email-templates.js";
+import { buildNoticeEmail } from "../email-message.js";
+import { resolveEmailUse } from "../email-uses.js";
 import { sendSmsUse } from "../sms-integration-settings.js";
-import { buildWhatsappNoticeText, notificationRequestFields, notificationSchedule, rejectionNoticeFields } from "./notification-message.js";
+import { buildWhatsappNoticeText, notificationSchedule, rejectionNoticeFields } from "./notification-message.js";
 import { buildBodyComponents, renderTemplateBody } from "./whatsapp-template-parameters.js";
 import { recordWhatsappNotice } from "../whatsapp-attendance/attendance-notices.js";
 import { deliveryFailure, knownDeliveryCode } from "./delivery-result.js";
@@ -78,18 +78,13 @@ async function tryWhatsapp({ event, request, followUp }, dependencies) {
 async function tryEmail({ event, request, followUp }, dependencies) {
   if (!followUp.email) return null;
   const channel = NotificationChannel.EMAIL;
-  const resolved = await dependencies.resolveEmailTemplate({ municipalityId: request.municipality_id, use: event });
+  const resolved = await dependencies.resolveEmailUse({ municipalityId: request.municipality_id, use: event });
   if (!resolved.ok && resolved.code === DeliveryCode.CHANNEL_DISABLED) return null;
   if (!resolved.ok) return { event, channel, ...deliveryFailure(DeliveryStatus.SKIPPED, resolved.code) };
-  const identityParams = await dependencies.loadEmailIdentity(request.municipality_id);
+  const identity = await dependencies.loadEmailIdentity(request.municipality_id);
   const quota = await dependencies.consumeQuota(channel, request.municipality_id);
   if (!quota.allowed) return { event, channel, ...deliveryFailure(DeliveryStatus.SKIPPED, DeliveryCode.QUOTA_UNAVAILABLE) };
-  const transport = await dependencies.sendEmail({
-    toEmail: followUp.email,
-    use: event,
-    templateId: resolved.templateId,
-    templateParams: { ...identityParams, ...notificationRequestFields(request), [EmailVariable.TO_NAME]: request.tutor_name },
-  });
+  const transport = await dependencies.sendEmail({ toEmail: followUp.email, message: { ...identity, ...buildNoticeEmail(event, request) } });
   return sanitizedTransportResult(event, channel, transport);
 }
 
@@ -122,8 +117,8 @@ export async function dispatchNotification({ event, request }, overrides = {}) {
     markTemplateStatus: markCatalogTemplateStatus,
     consumeQuota: checkAndConsumeQuota,
     sendWhatsapp: sendWhatsappTemplateComponents,
-    sendEmail: sendEmailTemplate,
-    resolveEmailTemplate,
+    sendEmail,
+    resolveEmailUse,
     loadEmailIdentity: loadEmailIdentityParams,
     sendSms: sendSmsUse,
     recordWhatsappNotice,

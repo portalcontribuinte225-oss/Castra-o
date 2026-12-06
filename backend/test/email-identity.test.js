@@ -23,8 +23,11 @@ function fixture(municipality = town) {
   return fakeEmailDatabase({ municipalities: { [MUNICIPALITY]: municipality } });
 }
 
+const PLATFORM = { sender_name: "CastraGestão Animal" };
+
 test("the municipality identity becomes trimmed template variables with versioned public links to the brasão and the department logo", async () => {
   assert.deepEqual(await loadEmailIdentityParams(MUNICIPALITY, { database: fixture(), env: ENV }), {
+    sender_name: "Animal Department",
     municipality_name: "Test Town",
     municipality_brasao_url: link("brasao"),
     department_name: "Animal Department",
@@ -48,11 +51,17 @@ test("an image the municipality does not keep has an empty link, without the pub
   assert.equal(noAddress.department_name, "Animal Department");
 });
 
-test("no municipality, an unknown one or an unreadable database yield empty identity, never an error or another municipality", async () => {
-  assert.deepEqual(await loadEmailIdentityParams(null, { database: fixture(), env: ENV }), {});
-  assert.deepEqual(await loadEmailIdentityParams(OTHER, { database: fixture(), env: ENV }), {});
+test("the sender is the department, else the municipality", async () => {
+  const params = await loadEmailIdentityParams(MUNICIPALITY, { database: fixture({ ...town, department_name: "  " }), env: ENV });
+  assert.equal(params.sender_name, "Test Town");
+  assert.equal(params.department_name, "");
+});
+
+test("no municipality, an unknown one or an unreadable database yield only the platform as sender, never an error or another municipality", async () => {
+  assert.deepEqual(await loadEmailIdentityParams(null, { database: fixture(), env: ENV }), PLATFORM);
+  assert.deepEqual(await loadEmailIdentityParams(OTHER, { database: fixture(), env: ENV }), PLATFORM);
   const broken = { query: async () => { throw new Error("database secret detail"); } };
-  assert.deepEqual(await loadEmailIdentityParams(MUNICIPALITY, { database: broken }), {});
+  assert.deepEqual(await loadEmailIdentityParams(MUNICIPALITY, { database: broken }), PLATFORM);
 });
 
 test("values are bounded so a long registration cannot flood a template", async () => {

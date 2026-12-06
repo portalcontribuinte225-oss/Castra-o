@@ -43,7 +43,7 @@ test("discovery token and option IDs bind account revisions, context, expiry and
 test("availability lists unverified cadastral contacts only with active configured channels and does not consume quota", async (t) => {
   secret(t);
   const user = authUser({ profile_phone: "48999991234" });
-  const deps = { resolveEmail: async () => ({ ok: true, templateId: "reset" }), loadWhatsapp: async () => ({ tokenVariable: "WHATSAPP_TOKEN_TEST", phoneNumberId: "test" }),
+  const deps = { resolveEmail: async () => ({ ok: true }), loadWhatsapp: async () => ({ tokenVariable: "WHATSAPP_TOKEN_TEST", phoneNumberId: "test" }),
     resolveTemplate: async () => ({ ok: true }), quotaAvailable: async () => true, smsAvailable: async () => ({ available: true }) };
   const options = await getRecoveryOptions(user, createRecoveryToken(user), deps);
   assert.deepEqual(options.map(item => item.channel), Object.values(NotificationChannel));
@@ -116,11 +116,12 @@ test("discovery sends nothing; explicit choice sends one code, enforces cooldown
   assert.equal(f.messages.length, 1); assert.equal(f.messages[0].template_params.to_email, user.profile_email);
   assert.equal(new Date(sent.body.expiresAt) - new Date(sent.body.retryAt), 540000);
   assert.equal((await f.request("/auth/forgot-password", { method: "POST", body })).status, 429);
-  const { code, validity_minutes: validity, ...identity } = f.messages[0].template_params;
+  const { code, paragraphs, greeting, sender_name: sender } = f.messages[0].template_params;
+  assert.equal(f.messages[0].template_id, "test-template");
   assert.match(code, /^\d{6}$/);
-  assert.equal(validity, "10");
-  assert.deepEqual(Object.keys(identity), ["to_email", "to_name", "municipality_name", "municipality_brasao_url", "department_name",
-    "department_logo_url", "municipality_contact", "municipality_email"]);
+  assert.match(paragraphs[0], /vale por 10 minutos/);
+  assert.equal(greeting, `Olá, ${user.name}.`);
+  assert.equal(sender, "Test Department");
   assert.deepEqual(sent.body.delivery, [{ channel: NotificationChannel.EMAIL, status: "sent" }]);
   assert.equal(Object.hasOwn(sent.body, "code"), false);
   assert.equal((await f.request("/auth/reset-password", { method: "POST", body: { ...context, challengeId: sent.body.challengeId,

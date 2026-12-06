@@ -31,9 +31,10 @@ export function useServerCredentials(t, values) {
   });
 }
 
-// A complete fake EmailJS account and public address, as the e-mail tests need.
+// A complete fake EmailJS account, with its single template, as the e-mail tests need.
 export const TEST_EMAIL_CREDENTIALS = Object.freeze({
   [ServerCredential.EMAILJS_SERVICE_ID]: "test-service",
+  [ServerCredential.EMAILJS_TEMPLATE_ID]: "test-template",
   [ServerCredential.EMAILJS_PUBLIC_KEY]: "test-public",
   [ServerCredential.EMAILJS_PRIVATE_KEY]: "test-private",
 });

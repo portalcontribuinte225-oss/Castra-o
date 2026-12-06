@@ -13,7 +13,6 @@ process.env.WHATSAPP_TOKEN_TEST = "fake-whatsapp-token";
 
 function fixture() {
   const calls = [];
-  const emailTemplates = Object.fromEntries(Object.values(AuthPurpose).map((purpose) => [purpose, `email_${purpose}`]));
   const input = { purpose: AuthPurpose.PASSWORD_RESET, municipalityId: "municipality-a", user: { name: "Tutor" },
     email: "tutor@example.test", phone: "48999999999", emailVerified: true, phoneVerified: true, code: "012345",
     channel: NotificationChannel.WHATSAPP, expiresAt: new Date(Date.now() + 600000) };
@@ -23,16 +22,15 @@ function fixture() {
     markTemplateStatus: async (...args) => { calls.push(["mark", ...args]); },
     consumeQuota: async (channel, id) => { calls.push(["quota", channel, id]); return { allowed: true }; },
     sendWhatsapp: async (...args) => { calls.push(["whatsapp", ...args]); return { status: DeliveryStatus.SENT }; },
-    resolveEmailTemplate: async ({ municipalityId, use }) => {
-      calls.push(["emailTemplate", municipalityId, use]);
-      return emailTemplates[use] ? { ok: true, templateId: emailTemplates[use] } : { ok: false, code: DeliveryCode.NOT_CONFIGURED };
-    },
+    resolveEmailUse: async ({ municipalityId, use }) => { calls.push(["emailUse", municipalityId, use]); return { ok: true }; },
     loadEmailIdentity: async (municipalityId) => { calls.push(["identity", municipalityId]); return { municipality_name: "Test Town" }; },
     sendEmail: async (value) => { calls.push(["email", value]); return { status: DeliveryStatus.SENT }; },
     sendSms: async (value) => { calls.push(["sms", value]); return { status: DeliveryStatus.SKIPPED, code: DeliveryCode.CHANNEL_DISABLED }; },
   };
-  return { input, emailTemplates, calls, dependencies };
+  return { input, calls, dependencies };
 }
+
+const notIntegrated = async () => ({ ok: false, code: DeliveryCode.NOT_CONFIGURED });
 
 test("auth recovery sends only selected WhatsApp and keeps codes outside returned results", async () => {
   const f = fixture();
@@ -81,8 +79,8 @@ test("new e-mail verification cannot be redirected to a phone or old contact", a
   assert.deepEqual(f.calls.filter(([type]) => type === "quota"), [["quota", NotificationChannel.EMAIL, "municipality-a"]]);
   const email = f.calls.find(([type]) => type === "email")[1];
   assert.equal(email.toEmail, "new@example.test");
-  assert.equal(email.use, AuthPurpose.VERIFY_EMAIL);
-  assert.equal(email.templateParams.code, "012345");
+  assert.equal(email.message.subject, "Código para confirmar seu e-mail");
+  assert.equal(email.message.code, "012345");
 });
 
 test("an e-mail spends the municipality's e-mail contract and is not sent when there is none, while the platform staff recovery spends nothing", async () => {
@@ -167,8 +165,10 @@ test("a changed contact is told by the phone chain with e-mail as the reserve", 
   const viaEmail = await deliverAuthMessage({ ...reserve.input, purpose: AuthPurpose.CONTACT_CHANGED, code: undefined, channel: undefined, changedFields: ["telefone"] }, reserve.dependencies);
   assert.deepEqual(viaEmail.map(({ channel }) => channel), [NotificationChannel.WHATSAPP, NotificationChannel.EMAIL]);
   const email = reserve.calls.find(([type]) => type === "email")[1];
-  assert.equal(email.use, AuthPurpose.CONTACT_CHANGED);
-  assert.deepEqual(email.templateParams, { to_name: "Tutor", municipality_name: "Test Town", changed_fields: "telefone" });
+  assert.deepEqual(email.message, {
+    municipality_name: "Test Town", subject: "Seus contatos foram atualizados", title: "Contato alterado", greeting: "Olá, Tutor.",
+    paragraphs: ["Os seus contatos foram atualizados: telefone.", "Se não foi você, fale com a equipe."],
+  });
 });
 
 test("the WhatsApp contact alert sends the configured fields in order", async () => {
@@ -199,8 +199,10 @@ test("the staff edit notice sends the tutor name through WhatsApp or falls back 
   assert.deepEqual(results.map(({ channel }) => channel), [NotificationChannel.WHATSAPP, NotificationChannel.EMAIL]);
   assert.deepEqual(sms, []);
   const sent = email.calls.find(([type]) => type === "email")[1];
-  assert.equal(sent.use, purpose);
-  assert.deepEqual(sent.templateParams, { to_name: "Tutor", municipality_name: "Test Town" });
+  assert.deepEqual(sent.message, {
+    municipality_name: "Test Town", subject: "Seus dados foram atualizados", title: "Dados do tutor alterados", greeting: "Olá, Tutor.",
+    paragraphs: ["A equipe atualizou os seus dados de cadastro.", "Se algo estiver errado, fale com a equipe."],
+  });
 
   const unverified = fixture();
   assert.deepEqual(await deliverAuthMessage({ ...input, phoneVerified: false, emailVerified: false }, unverified.dependencies), []);
@@ -209,7 +211,7 @@ test("the staff edit notice sends the tutor name through WhatsApp or falls back 
 
 test("a municipal e-mail use that is switched off is skipped with the channel-disabled code and nothing is sent", async () => {
   const f = fixture();
-  f.dependencies.resolveEmailTemplate = async () => ({ ok: false, code: DeliveryCode.CHANNEL_DISABLED });
+  f.dependencies.resolveEmailUse = async () => ({ ok: false, code: DeliveryCode.CHANNEL_DISABLED });
   const results = await deliverAuthMessage({ ...f.input, channel: NotificationChannel.EMAIL, phone: "" }, f.dependencies);
   assert.equal(results.length, 1);
   assert.equal(results[0].channel, NotificationChannel.EMAIL);
@@ -221,11 +223,14 @@ test("the reset e-mail supplies the code and its validity, along with the munici
   const f = fixture();
   await deliverAuthMessage({ ...f.input, channel: NotificationChannel.EMAIL, phone: "" }, f.dependencies);
   const sent = f.calls.find(([type]) => type === "email")[1];
-  assert.equal(sent.templateId, "email_password_reset");
-  assert.equal(sent.use, AuthPurpose.PASSWORD_RESET);
-  assert.deepEqual(f.calls.find(([type]) => type === "emailTemplate"), ["emailTemplate", "municipality-a", AuthPurpose.PASSWORD_RESET]);
+  assert.deepEqual(f.calls.find(([type]) => type === "emailUse"), ["emailUse", "municipality-a", AuthPurpose.PASSWORD_RESET]);
   assert.deepEqual(f.calls.find(([type]) => type === "identity"), ["identity", "municipality-a"]);
-  assert.deepEqual(sent.templateParams, { to_name: "Tutor", municipality_name: "Test Town", code: "012345", validity_minutes: "10" });
+  assert.deepEqual(sent.message, {
+    municipality_name: "Test Town", subject: "Código para redefinir sua senha", title: "Recuperação de senha", greeting: "Olá, Tutor.",
+    paragraphs: ["Use o código abaixo para redefinir sua senha. Ele vale por 10 minutos.",
+      "Não compartilhe este código. Se você não fez esse pedido, ignore este e-mail."],
+    code: "012345",
+  });
 });
 
 test("a malformed or expired recovery code never reaches any provider", async () => {
@@ -250,22 +255,22 @@ test("auth recovery failure preserves safe codes and never falls back to email",
   assert.doesNotMatch(JSON.stringify(results), /private|secret|012345|tutor@example/);
 });
 
-test("trusted global staff reset uses the platform template, with no switch and no municipality identity", async () => {
+test("trusted global staff reset goes through the same template, with no switch and no municipality identity", async () => {
   for (const role of ["master", "suporte"]) {
     const f = fixture();
     const results = await deliverAuthMessage({ ...f.input, channel: NotificationChannel.EMAIL, municipalityId: null, user: { name: "Staff", role } }, f.dependencies);
     assert.equal(results[0].status, DeliveryStatus.SENT);
     assert.equal(results[0].channel, NotificationChannel.EMAIL);
-    assert.deepEqual(f.calls.map(([type]) => type), ["emailTemplate", "identity", "email"]);
-    assert.deepEqual(f.calls[0], ["emailTemplate", null, AuthPurpose.PASSWORD_RESET]);
+    assert.deepEqual(f.calls.map(([type]) => type), ["emailUse", "identity", "email"]);
+    assert.deepEqual(f.calls[0], ["emailUse", null, AuthPurpose.PASSWORD_RESET]);
     assert.deepEqual(f.calls[1], ["identity", null]);
-    assert.equal(f.calls[2][1].templateId, "email_password_reset");
+    assert.equal(f.calls[2][1].message.subject, "Código para redefinir sua senha");
   }
 });
 
-test("staff reset has no platform template when the master has not set one", async () => {
+test("staff reset is unavailable while the e-mail account is not integrated", async () => {
   const f = fixture();
-  f.emailTemplates[AuthPurpose.PASSWORD_RESET] = "";
+  f.dependencies.resolveEmailUse = notIntegrated;
   const results = await deliverAuthMessage({ ...f.input, channel: NotificationChannel.EMAIL, municipalityId: null, user: { name: "Staff", role: "master" } }, f.dependencies);
   assert.equal(results[0].code, DeliveryCode.NOT_CONFIGURED);
   assert.equal(f.calls.some(([type]) => type === "email"), false);
@@ -310,7 +315,7 @@ test("recovery expiration during template or quota reads prevents starting email
     const f = fixture();
     f.input.expiresAt = new Date(current + 100);
     f.input.channel = delayed === "email-template" ? NotificationChannel.EMAIL : NotificationChannel.WHATSAPP;
-    if (delayed === "email-template") f.dependencies.resolveEmailTemplate = async () => { current += 101; return { ok: true, templateId: "template" }; };
+    if (delayed === "email-template") f.dependencies.resolveEmailUse = async () => { current += 101; return { ok: true }; };
     if (delayed === "whatsapp-config") f.dependencies.loadWhatsappConfig = async () => {
       current += 101; return { active: true, tokenVariable: "WHATSAPP_TOKEN_TEST", phoneNumberId: "test" };
     };
@@ -324,9 +329,9 @@ test("recovery expiration during template or quota reads prevents starting email
 test("email admission delay cannot release a recovery code that expired while waiting", async () => {
   let current = Date.now();
   let sends = 0;
-  const sender = createEmailSender({ loadAccount: async () => ({ serviceId: "test", publicKey: "test", privateKey: "test" }),
+  const sender = createEmailSender({ loadAccount: async () => ({ serviceId: "test", templateId: "test", publicKey: "test", privateKey: "test" }),
     now: () => current, wait: async (delay) => { current += delay; }, fetchImpl: async () => { sends += 1; return { ok: true }; } });
-  const input = { toEmail: "test@example.test", use: AuthPurpose.PASSWORD_RESET, templateId: "test", templateParams: { code: "123456" } };
+  const input = { toEmail: "test@example.test", message: { code: "123456" } };
   assert.equal((await sender(input)).status, DeliveryStatus.SENT);
   assert.equal((await sender({ ...input, expiresAt: new Date(current + 250) })).code, DeliveryCode.PREPARATION_FAILED);
   assert.equal(sends, 1);
@@ -341,9 +346,8 @@ test("the access code goes only by the chosen channel, to the destination the us
   assert.deepEqual(email, [{ purpose: AuthPurpose.REQUEST_TRACKING, channel: NotificationChannel.EMAIL, status: DeliveryStatus.SENT }]);
   const sent = f.calls.find(([type]) => type === "email")[1];
   assert.equal(sent.toEmail, "citizen@example.test");
-  assert.equal(sent.templateId, "email_request_tracking");
-  assert.equal(sent.use, AuthPurpose.REQUEST_TRACKING);
-  assert.equal(sent.templateParams.code, "123456");
+  assert.equal(sent.message.subject, "Código para seu primeiro acesso");
+  assert.equal(sent.message.code, "123456");
   assert.equal(f.calls.some(([type, channel]) => type === "whatsapp" || type === "sms" || (type === "quota" && channel !== NotificationChannel.EMAIL)), false);
 
   const whatsapp = fixture();
@@ -362,7 +366,7 @@ test("the access code goes only by the chosen channel, to the destination the us
   assert.equal(JSON.stringify([email, phone, text]).includes("123456"), false);
 });
 
-test("the access code needs a six digit code, a chosen channel and a configured template", async () => {
+test("the access code needs a six digit code, a chosen channel and the e-mail account integrated", async () => {
   const f = fixture();
   for (const code of [undefined, "", "12345", "1234567", "12ab56"]) {
     const [result] = await deliverAuthMessage(accessCode({ channel: NotificationChannel.EMAIL, email: "citizen@example.test", code }), f.dependencies);
@@ -371,7 +375,7 @@ test("the access code needs a six digit code, a chosen channel and a configured 
   assert.deepEqual(await deliverAuthMessage(accessCode({ channel: undefined, email: "citizen@example.test" }), f.dependencies), []);
   assert.equal(f.calls.some(([type]) => type === "email" || type === "whatsapp" || type === "sms"), false);
 
-  f.emailTemplates[AuthPurpose.REQUEST_TRACKING] = "";
+  f.dependencies.resolveEmailUse = notIntegrated;
   const [missing] = await deliverAuthMessage(accessCode({ channel: NotificationChannel.EMAIL, email: "citizen@example.test" }), f.dependencies);
   assert.equal(missing.code, DeliveryCode.NOT_CONFIGURED);
   assert.equal(f.calls.some(([type]) => type === "email"), false);

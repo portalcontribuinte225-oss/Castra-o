@@ -7,32 +7,35 @@ import { clearServerCredentials, TEST_EMAIL_CREDENTIALS, useServerCredentials } 
 
 clearServerCredentials();
 
-const { EMAILJS_SERVICE_ID, EMAILJS_PUBLIC_KEY, EMAILJS_PRIVATE_KEY, APP_PUBLIC_URL } = ServerCredential;
+const { EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, EMAILJS_PUBLIC_KEY, EMAILJS_PRIVATE_KEY, APP_PUBLIC_URL } = ServerCredential;
 const PRIVATE_KEY = "private-key-for-tests-only";
 const env = {
-  [EMAILJS_SERVICE_ID]: " service_test ", [EMAILJS_PUBLIC_KEY]: "public-key-test", [EMAILJS_PRIVATE_KEY]: ` ${PRIVATE_KEY} `,
-  [APP_PUBLIC_URL]: "https://system.example.test/some/path?x=1",
+  [EMAILJS_SERVICE_ID]: " service_test ", [EMAILJS_TEMPLATE_ID]: " template_test ", [EMAILJS_PUBLIC_KEY]: "public-key-test",
+  [EMAILJS_PRIVATE_KEY]: ` ${PRIVATE_KEY} `, [APP_PUBLIC_URL]: "https://system.example.test/some/path?x=1",
 };
 
-test("the account comes from the server's variables, trimmed, with the address kept as an origin", () => {
+test("the account and its template come from the server's variables, trimmed, with the address kept as an origin", () => {
   const account = readEmailAccount(env);
-  assert.deepEqual(account, { serviceId: "service_test", publicKey: "public-key-test", privateKey: PRIVATE_KEY, publicUrl: "https://system.example.test" });
+  assert.deepEqual(account, {
+    serviceId: "service_test", templateId: "template_test", publicKey: "public-key-test", privateKey: PRIVATE_KEY, publicUrl: "https://system.example.test",
+  });
   assert.equal(isEmailAccountConfigured(account), true);
 });
 
-test("sending needs the service, the public key and the private key; the address is optional", () => {
-  for (const name of [EMAILJS_SERVICE_ID, EMAILJS_PUBLIC_KEY, EMAILJS_PRIVATE_KEY]) {
+test("sending needs the service, the template, the public key and the private key; the address is optional", () => {
+  for (const name of [EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, EMAILJS_PUBLIC_KEY, EMAILJS_PRIVATE_KEY]) {
     assert.equal(isEmailAccountConfigured(readEmailAccount({ ...env, [name]: "" })), false, name);
   }
   assert.equal(isEmailAccountConfigured(readEmailAccount({ ...env, [APP_PUBLIC_URL]: "" })), true);
-  assert.deepEqual(readEmailAccount({}), { serviceId: "", publicKey: "", privateKey: "", publicUrl: "" });
+  assert.deepEqual(readEmailAccount({}), { serviceId: "", templateId: "", publicKey: "", privateKey: "", publicUrl: "" });
 });
 
 test("a malformed value counts as absent", () => {
-  const cases = [[EMAILJS_SERVICE_ID, "service id", "serviceId"], [EMAILJS_SERVICE_ID, "x".repeat(201), "serviceId"], [EMAILJS_PUBLIC_KEY, "has space", "publicKey"],
-    [EMAILJS_PUBLIC_KEY, "x".repeat(201), "publicKey"], [EMAILJS_PRIVATE_KEY, "has space", "privateKey"], [APP_PUBLIC_URL, "sistema.example.test", "publicUrl"],
-    [APP_PUBLIC_URL, "http://system.example.test", "publicUrl"], [APP_PUBLIC_URL, "ftp://system.example.test", "publicUrl"],
-    [APP_PUBLIC_URL, "https://user:pass@system.example.test", "publicUrl"]];
+  const cases = [[EMAILJS_SERVICE_ID, "service id", "serviceId"], [EMAILJS_SERVICE_ID, "x".repeat(201), "serviceId"],
+    [EMAILJS_TEMPLATE_ID, "template id", "templateId"], [EMAILJS_TEMPLATE_ID, "template/1", "templateId"], [EMAILJS_TEMPLATE_ID, "x".repeat(201), "templateId"],
+    [EMAILJS_PUBLIC_KEY, "has space", "publicKey"], [EMAILJS_PUBLIC_KEY, "x".repeat(201), "publicKey"], [EMAILJS_PRIVATE_KEY, "has space", "privateKey"],
+    [APP_PUBLIC_URL, "sistema.example.test", "publicUrl"], [APP_PUBLIC_URL, "http://system.example.test", "publicUrl"],
+    [APP_PUBLIC_URL, "ftp://system.example.test", "publicUrl"], [APP_PUBLIC_URL, "https://user:pass@system.example.test", "publicUrl"]];
   for (const [name, value, field] of cases) assert.equal(readEmailAccount({ ...env, [name]: value })[field], "", `${name}=${value}`);
 });
 

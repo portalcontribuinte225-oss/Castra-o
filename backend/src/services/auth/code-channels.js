@@ -3,7 +3,7 @@ import { NotificationChannel } from "../../../../shared/notification-contract.js
 import { getMunicipalityWhatsappConfig, getRuntimeConfig } from "../whatsapp.js";
 import { isWhatsappReady } from "../whatsapp-credentials.js";
 import { resolveActiveTemplate } from "../whatsapp-active-templates.js";
-import { resolveEmailTemplate } from "../email-templates.js";
+import { resolveEmailUse } from "../email-uses.js";
 import { isQuotaAvailable } from "../message-quota.js";
 import { isSmsUseAvailable } from "../sms-integration-settings.js";
 
@@ -15,7 +15,7 @@ export async function listCodeChannels(municipalityId, purpose, { email = true, 
   const database = overrides.database || pool;
   const deps = { loadWhatsapp: (id) => getMunicipalityWhatsappConfig(id, database), quotaAvailable: (channel, id) => isQuotaAvailable(channel, id, { database }),
     resolveTemplate: (id, use) => resolveActiveTemplate(id, use, database),
-    resolveEmail: (id, use) => resolveEmailTemplate({ municipalityId: id, use, database }),
+    resolveEmail: (id, use) => resolveEmailUse({ municipalityId: id, use, database }),
     smsAvailable: (id, use) => isSmsUseAvailable({ municipalityId: id, use, database }), ...overrides };
   const channels = [];
   if (email && (await deps.resolveEmail(municipalityId || null, purpose)).ok

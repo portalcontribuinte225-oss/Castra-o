@@ -5,7 +5,7 @@ import { EmailImageStatus } from "../../../shared/email-contract.js";
 import { NotificationChannel } from "../../../shared/notification-contract.js";
 import { MessageContractCard } from "../message-contract/message-contract-card";
 import { useMessageContract } from "../message-contract/use-message-contract";
-import { EmailTemplatesTable } from "./email-templates-table";
+import { EmailUsesTable } from "./email-uses-table";
 import { useEmailSettings } from "./use-email-settings";
 
 // How the identity line names the state of each image; a missing public address is said once, below the line.
@@ -15,8 +15,8 @@ const imageText: Record<string, string> = {
   [EmailImageStatus.NO_PUBLIC_URL]: "cadastrado",
 };
 
-// E-mail tab: whether the platform account is integrated (it lives in the server's variables), the municipality's contract (its switch
-// is the master's), and the templates: the master sets their ids, whoever has the e-mail permission turns the messages on or off.
+// E-mail tab: whether the platform account and its single template are integrated (they live in the server's variables), the
+// municipality's contract (its switch is the master's), and the messages, which whoever has the e-mail permission turns on or off.
 export function EmailIntegrationTab({ municipalityId, master, canManage }: { municipalityId: string; master: boolean; canManage: boolean }) {
   const email = useEmailSettings(municipalityId, master, canManage);
   const contract = useMessageContract(NotificationChannel.EMAIL, canManage ? municipalityId : "");
@@ -29,7 +29,7 @@ export function EmailIntegrationTab({ municipalityId, master, canManage }: { mun
       <PanelHeader title="E-mail" aside={settings && <IntegrationStatusBadge integrated={settings.integrated} />} />
       <div className="tw:grid tw:gap-3">
         {municipalityId && <MessageContractCard contract={contract} master={master} />}
-        <IntegrationCard title="Templates">
+        <IntegrationCard title="Mensagens">
           {email.loading && <p role="status">Carregando a integração de e-mail...</p>}
           {email.error && (
             <div role="alert">
@@ -37,7 +37,6 @@ export function EmailIntegrationTab({ municipalityId, master, canManage }: { mun
               {!email.ready && <Button variant="outline" onClick={email.retry}>Carregar novamente</Button>}
             </div>
           )}
-          {email.notice && <p className="form-success-msg" role="status">{email.notice}</p>}
           {identity && (
             <p className="tw:m-0">
               Identificação nos e-mails: <strong>{identity.name}</strong>{identity.departmentName ? ` · ${identity.departmentName}` : ""}
@@ -49,17 +48,14 @@ export function EmailIntegrationTab({ municipalityId, master, canManage }: { mun
           )}
           {settings && !municipalityId && <p className="whatsapp-note">Selecione um município para ligar ou desligar as mensagens.</p>}
           {settings && (
-            <EmailTemplatesTable
+            <EmailUsesTable
               rows={settings.uses}
-              master={master}
               municipal={settings.municipal}
-              drafts={email.drafts}
+              integrated={settings.integrated}
               busy={email.saving}
-              onEditId={email.editId}
               onToggle={email.toggle}
             />
           )}
-          {master && settings && <Button className="tw:justify-self-start" disabled={!email.dirty || email.saving} onClick={email.saveTemplates}>{email.saving ? "Salvando..." : "Salvar templates"}</Button>}
         </IntegrationCard>
       </div>
     </div>

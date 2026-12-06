@@ -1,18 +1,18 @@
 import { DeliveryStatus, DeliveryCode } from "../../../shared/notification-contract.js";
-import { EmailVariable, getEmailUse } from "../../../shared/email-uses-contract.js";
+import { EmailVariable } from "../../../shared/email-uses-contract.js";
 import { deliveryFailure } from "./notifications/delivery-result.js";
 import { isEmailAccountConfigured, readEmailAccount } from "./email-account.js";
 
-// A bounded admission gate covers both reset and notification messages using the same EmailJS account.
+// A bounded admission gate covers both reset and notification messages using the same EmailJS account. Every e-mail goes through the
+// account's single template with all of its variables: what the message does not fill goes empty.
 export function createEmailSender({ fetchImpl = (...args) => globalThis.fetch(...args), loadAccount = () => readEmailAccount(), now = Date.now, timeoutMs = 5000,
   wait = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds)),
 } = {}) {
   let lastStartedAt = -Infinity;
   let nextSlotReserved = false;
-  return async function sendEmailTemplate({ toEmail, use, templateId, templateParams, expiresAt }) {
+  return async function sendEmail({ toEmail, message, expiresAt }) {
     const account = await loadAccount();
-    const template = getEmailUse(use);
-    if (!isEmailAccountConfigured(account) || !templateId || !template) {
+    if (!isEmailAccountConfigured(account)) {
       return deliveryFailure(DeliveryStatus.SKIPPED, DeliveryCode.NOT_CONFIGURED);
     }
     if (!toEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(toEmail)) {
@@ -36,12 +36,12 @@ export function createEmailSender({ fetchImpl = (...args) => globalThis.fetch(..
       return deliveryFailure(DeliveryStatus.SKIPPED, DeliveryCode.PREPARATION_FAILED);
     }
     lastStartedAt = now();
-    const values = { ...templateParams, [EmailVariable.TO_EMAIL]: toEmail };
+    const values = { ...message, [EmailVariable.TO_EMAIL]: toEmail };
     const body = {
       service_id: account.serviceId,
-      template_id: templateId,
+      template_id: account.templateId,
       user_id: account.publicKey,
-      template_params: Object.fromEntries(template.variables.map((name) => [name, values[name] ?? ""])),
+      template_params: Object.fromEntries(Object.values(EmailVariable).map((name) => [name, values[name] ?? ""])),
       accessToken: account.privateKey,
     };
     try {
@@ -61,4 +61,4 @@ export function createEmailSender({ fetchImpl = (...args) => globalThis.fetch(..
   };
 }
 
-export const sendEmailTemplate = createEmailSender();
+export const sendEmail = createEmailSender();

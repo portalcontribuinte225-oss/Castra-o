@@ -5,7 +5,6 @@ import authRouter from "../../src/routes/auth.js";
 import { auth } from "../../src/middleware/auth.js";
 import { pool } from "../../src/db/index.js";
 import { issueSession } from "../../src/services/auth/auth-session.js";
-import { AuthPurpose } from "../../../shared/auth-contract.js";
 import { createChallenge } from "../../src/repositories/auth-challenges.js";
 import { replaceServerCredentials, TEST_EMAIL_CREDENTIALS } from "./server-credentials.js";
 
@@ -15,14 +14,10 @@ export const AUTH_TEST_PASSWORD = "current password for tests";
 const hash = await bcrypt.hash(AUTH_TEST_PASSWORD, 4);
 const clientFetch = globalThis.fetch;
 
-// One template per use and an e-mail contract for the test municipality (the fake account goes in the environment), so the e-mail path
-// of the auth routes can run end to end.
+// An e-mail contract for the test municipality (the fake account and its template go in the environment), so the e-mail path of the
+// auth routes can run end to end.
 function emailConfigs() {
-  const templates = Object.fromEntries(Object.values(AuthPurpose).map((purpose) => [purpose, `test-${purpose}`]));
-  return {
-    "email_templates:null": { templates },
-    [`email_quota:${AUTH_TEST_MUNICIPALITY}`]: { plan: 1000 },
-  };
+  return { [`email_quota:${AUTH_TEST_MUNICIPALITY}`]: { plan: 1000 } };
 }
 
 export function authUser(overrides = {}) {

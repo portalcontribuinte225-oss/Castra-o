@@ -1,11 +1,8 @@
-// One message the system can send by e-mail. Ids and variables come only for the master.
+// One message the system can send by e-mail, and whether the municipality turned it on.
 export interface EmailUseRow {
   key: string;
   kind: string;
   label: string;
-  variables?: string[];
-  templateId?: string;
-  configured: boolean;
   active: boolean;
 }
 

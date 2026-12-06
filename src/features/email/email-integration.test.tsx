@@ -13,19 +13,14 @@ vi.mock("./use-email-settings", () => ({ useEmailSettings: vi.fn() }));
 vi.mock("../message-contract/use-message-contract", () => ({ useMessageContract: vi.fn() }));
 
 const noop = vi.fn();
-const CONFIGURED_USES = 3;
-// Two of the configured uses are active.
-const rows = (master: boolean): EmailUseRow[] => emailUses.map((use, index) => ({
-  key: use.key, kind: use.kind, label: use.label, configured: index < CONFIGURED_USES, active: index < 2 || index === emailUses.length - 1,
-  ...(master ? { variables: [...use.variables], templateId: index < CONFIGURED_USES ? `tpl_${index}` : "" } : {}),
-}));
-const settingsOf = (overrides: Partial<EmailSettings> = {}, master = true): EmailSettings => ({
-  integrated: true, municipal: true, uses: rows(master),
+const ACTIVE_USES = 3;
+const rows: EmailUseRow[] = emailUses.map((use, index) => ({ key: use.key, kind: use.kind, label: use.label, active: index < ACTIVE_USES }));
+const settingsOf = (overrides: Partial<EmailSettings> = {}): EmailSettings => ({
+  integrated: true, municipal: true, uses: rows,
   identity: { name: "Test Town", departmentName: "Animal Department", brasao: EmailImageStatus.READY, departmentLogo: EmailImageStatus.READY }, ...overrides,
 });
 const emailState = (settings: EmailSettings | null, overrides = {}) => ({
-  settings, drafts: {}, dirty: false, loading: false, saving: false, error: "", notice: "", ready: Boolean(settings), retry: noop,
-  editId: noop, saveTemplates: noop, toggle: noop, ...overrides,
+  settings, loading: false, saving: false, error: "", ready: Boolean(settings), retry: noop, toggle: noop, ...overrides,
 });
 
 const contractState: MessageContract = {
@@ -37,6 +32,7 @@ const tab = (props: Partial<React.ComponentProps<typeof EmailIntegrationTab>> = 
   <EmailIntegrationTab municipalityId="municipality-a" master canManage {...props} />,
 );
 const on = (html: string) => (html.match(/aria-checked="true"/g) || []).length;
+const LOCK = /aria-label="Liga quando a conta de e-mail estiver integrada\."/g;
 
 beforeEach(() => {
   vi.mocked(useEmailSettings).mockReturnValue(emailState(settingsOf()));
@@ -53,11 +49,11 @@ describe("e-mail integration and contract", () => {
     expect(tab()).toContain("Não integrado");
   });
 
-  it("puts the contract, with its usage, right above the templates", () => {
+  it("puts the contract, with its usage, right above the messages", () => {
     const html = tab();
     expect(html).toContain("12/500");
     expect(html).toContain("Vigente");
-    expect(html.indexOf("Contrato e cota")).toBeLessThan(html.indexOf("Templates"));
+    expect(html.indexOf("Contrato e cota")).toBeLessThan(html.indexOf("Mensagens"));
     for (const gone of ["Estado da integração", "mensagens este mês", "Ativo no município", "Salvar cota", "Encerrar contrato", "Zerar cota do mês"]) expect(html).not.toContain(gone);
   });
 
@@ -72,12 +68,12 @@ describe("e-mail integration and contract", () => {
     expect(viewer).not.toContain('type="checkbox"');
   });
 
-  it("leaves the message switches to the templates, whatever the state of the contract", () => {
+  it("leaves the message switches to the account, whatever the state of the contract", () => {
     vi.mocked(useMessageContract).mockReturnValue({ ...contractState, contractOn: false, live: { ...contractState.live!, state: ContractState.OFF } });
     const html = tab({ master: false });
     expect(html).toContain("Desativado");
-    expect(html.match(/role="switch"[^>]*disabled=""/g)).toHaveLength(emailUses.length - CONFIGURED_USES);
-    expect(on(html)).toBe(2);
+    expect(html).not.toMatch(/role="switch"[^>]*disabled=""/);
+    expect(on(html)).toBe(ACTIVE_USES);
   });
 
   it("reads the contract of the e-mail channel for the municipality, and for none while the viewer cannot manage", () => {
@@ -94,69 +90,50 @@ describe("e-mail integration and contract", () => {
   });
 });
 
-describe("e-mail tab for the master", () => {
-  it("shows all messages in one table, with the ids and the variables", () => {
-    const html = tab();
-    for (const label of ["Salvar templates", "Variáveis"]) expect(html).toContain(label);
-    expect(html.match(/<tr>/g)).toHaveLength(emailUses.length + 1);
-    for (const use of emailUses) expect(html).toContain(use.label);
-    expect(html).not.toContain("Confirmação de telefone");
-    expect(html).not.toContain("Documentos");
-    expect(html).not.toContain("Avisos da solicitação");
-    expect(html).toContain("<th>ID do template</th>");
-    expect(html).toContain('value="tpl_0"');
-    expect(html).toContain("{{municipality_brasao_url}}");
-    expect(html).toContain("{{department_logo_url}}");
+describe("e-mail messages", () => {
+  it("lists every message in one table, with nothing of a template: no id, no variable, nothing to save", () => {
+    for (const master of [true, false]) {
+      const html = tab({ master });
+      expect(html.match(/<tr>/g)).toHaveLength(emailUses.length + 1);
+      for (const use of emailUses) expect(html).toContain(use.label);
+      for (const gone of ["ID do template", "Variáveis", "Salvar templates", "Cole o ID aqui", "Configurado", "Sem template", "{{"]) expect(html).not.toContain(gone);
+      expect(html).toContain("<th>Mensagem</th>");
+      expect(html).toContain("<th>Ativo</th>");
+    }
+    expect(tab()).not.toContain("Confirmação de telefone");
   });
 
-  it("keeps the ids editable without a municipality, but hides the switches", () => {
+  it("shows a switch per message, on when the municipality turned it on", () => {
+    const html = tab({ master: false });
+    expect(html.match(/<td><div class="integration-table-actions">/g)).toHaveLength(emailUses.length);
+    expect(html.match(/role="switch"/g)).toHaveLength(emailUses.length);
+    expect(on(html)).toBe(ACTIVE_USES);
+    expect((html.match(/whatsapp-switch whatsapp-switch--on/g) || []).length).toBe(ACTIVE_USES);
+    expect(html).not.toMatch(LOCK);
+  });
+
+  it("locks every switch off while the account is not integrated", () => {
+    vi.mocked(useEmailSettings).mockReturnValue(emailState(settingsOf({ integrated: false })));
+    const html = tab({ master: false });
+    expect(on(html)).toBe(0);
+    expect(html.match(/role="switch"[^>]*disabled=""/g)).toHaveLength(emailUses.length);
+    expect(html.match(LOCK)).toHaveLength(emailUses.length);
+  });
+
+  it("hides the switches without a municipality, and asks for one", () => {
     vi.mocked(useEmailSettings).mockReturnValue(emailState(settingsOf({ municipal: false, identity: null })));
     const html = tab({ municipalityId: "" });
-    expect(html).toContain("Salvar templates");
     expect(html).toContain("Selecione um município para ligar ou desligar as mensagens.");
     expect(html).not.toContain("<th>Ativo</th>");
     expect(html).not.toContain('role="switch"');
     expect(html).not.toContain("Identificação nos e-mails");
   });
 
-  it("enables the template save only with unsaved ids and while nothing is being saved", () => {
-    const disabled = tab();
-    expect(disabled).toMatch(/<button[^>]*disabled=""[^>]*>Salvar templates<\/button>/);
-    vi.mocked(useEmailSettings).mockReturnValue(emailState(settingsOf(), { dirty: true }));
-    expect(tab()).not.toMatch(/<button[^>]*disabled=""[^>]*>Salvar templates<\/button>/);
-    vi.mocked(useEmailSettings).mockReturnValue(emailState(settingsOf(), { dirty: true, saving: true }));
-    expect(tab()).toContain("Salvando...");
-  });
-});
-
-describe("e-mail tab for a municipal viewer", () => {
-  beforeEach(() => {
-    vi.mocked(useEmailSettings).mockReturnValue(emailState(settingsOf({}, false)));
-  });
-
-  it("shows neither credentials nor ids nor variables, only whether each message has a template", () => {
-    const html = tab({ master: false });
-    for (const hidden of ["Credenciais", "Service ID", "Private Key", "Salvar templates", "Variáveis", "tpl_0", "Cole o ID aqui"]) expect(html).not.toContain(hidden);
-    expect(html).toContain("<th>Template</th>");
-    expect(html.match(/Configurado/g)).toHaveLength(3);
-    expect(html.match(/Sem template/g)).toHaveLength(emailUses.length - CONFIGURED_USES);
-    expect(html).toContain("<th>Ativo</th>");
-  });
-
-  it("shows a switch per message, on only when it is both active and configured, and locks the unconfigured ones", () => {
-    const html = tab({ master: false });
-    expect(html.match(/<td><div class="integration-table-actions">/g)).toHaveLength(emailUses.length);
-    expect(html.match(/role="switch"/g)).toHaveLength(emailUses.length);
-    expect(on(html)).toBe(2);
-    expect(html.match(/aria-label="Liga quando o master configurar o template\."/g)).toHaveLength(emailUses.length - CONFIGURED_USES);
-    expect((html.match(/whatsapp-switch whatsapp-switch--on/g) || []).length).toBe(2);
-  });
-
   it("says who the e-mails identify, and whether the brasão and the department logo will appear", () => {
     const ready = tab({ master: false });
     expect(ready).toContain("<strong>Test Town</strong> · Animal Department · Brasão: cadastrado · Logo do órgão: cadastrado");
     expect(ready).not.toContain("APP_PUBLIC_URL");
-    const identity = (brasao: string, departmentLogo: string) => settingsOf({ identity: { name: "Test Town", departmentName: "", brasao, departmentLogo } }, false);
+    const identity = (brasao: string, departmentLogo: string) => settingsOf({ identity: { name: "Test Town", departmentName: "", brasao, departmentLogo } });
     vi.mocked(useEmailSettings).mockReturnValue(emailState(identity(EmailImageStatus.READY, EmailImageStatus.MISSING)));
     const noLogo = tab({ master: false });
     expect(noLogo).toContain("Brasão: cadastrado · Logo do órgão: não cadastrado ⚠");
@@ -191,10 +168,8 @@ describe("e-mail tab states", () => {
     expect(failed).not.toContain("Credenciais");
   });
 
-  it("shows the result of a save, and a failure of a switch without hiding the table", () => {
-    vi.mocked(useEmailSettings).mockReturnValue(emailState(settingsOf(), { notice: "Templates salvos. Valem para todos os municípios." }));
-    expect(tab()).toContain("Valem para todos os municípios.");
-    vi.mocked(useEmailSettings).mockReturnValue(emailState(settingsOf({}, false), { error: "Só é possível ligar mensagens com a conta de envio e o template configurados." }));
+  it("shows the failure of a switch without hiding the table", () => {
+    vi.mocked(useEmailSettings).mockReturnValue(emailState(settingsOf(), { error: "Só é possível ligar mensagens com a conta de e-mail integrada." }));
     const failed = tab({ master: false });
     expect(failed).toContain("Só é possível ligar mensagens");
     expect(failed).toContain("<table");
