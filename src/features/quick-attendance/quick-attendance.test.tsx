@@ -10,13 +10,13 @@ import type { QuickOptions } from "./quick-attendance-model";
 import { QuickAttendanceRow } from "./quick-attendance-row";
 
 const types = [{ id: "clinic", name: "Castração" }, { id: "chip", name: "Microchipagem" }];
-const rule = { id: "rule", speciesIds: ["dog"], breedIds: [], sexes: [],
+const rule = { id: "rule", speciesIds: ["dog"], sexes: [],
   referenceQuantity: "1", referenceWeightKg: "10", unit: DoseUnit.MASS };
 const medication = {
   id: "medication", name: "Amostra de teste", version: 2, procedureIds: ["clinic"],
   limits: { minimum: "", maximum: "", unit: DoseUnit.MASS }, concentration: "", rules: [rule],
 };
-const options: QuickOptions = { species: [{ id: "dog", name: "Canino" }], breeds: [{ id: "poodle", name: "Poodle", speciesId: "dog" }],
+const options: QuickOptions = { species: [{ id: "dog", name: "Canino" }],
   sexes: ["Macho", "Fêmea"], medications: [medication] };
 const request = { id: "process", request_type: "Castração, Microchipagem", origin: "INTERNA", status: "AGENDADA",
   schedule_date: "2026-12-05", updated_at: "version", protocol: "12", animals: [
@@ -140,15 +140,14 @@ it("uses approved fixed quantities and suppresses ambiguous, invalid, out-of-bou
     concentration: "2", rules: [fixed] }, row.animal, "12", options)?.quantity).toBe("0.25");
   expect(suggestAttendanceDose({ ...medication, rules: [{ ...rule, referenceWeightKg: "3" }] }, row.animal, "1", options)).toBeNull();
   expect(suggestAttendanceDose({ ...medication, rules: [rule, { ...rule, id: "another" }] }, row.animal, "12", options)).toBeNull();
-  expect(suggestAttendanceDose({ ...medication, rules: [rule, { ...rule, breedIds: ["poodle"] }] }, row.animal, "12", options)).toBeNull();
 });
 
-it("treats legacy breed values as unknown and uses the general rule only for an explicitly undefined breed", () => {
+it("excludes legacy rules and chooses between current rules by species and sex", () => {
   const specific = { ...rule, id: "breed-rule", breedIds: ["poodle"], referenceQuantity: "2" };
-  const configured = { ...medication, rules: [rule, specific] };
-  for (const breedType of ["", "Não informado", "Sem registro"]) {
-    expect(suggestAttendanceDose(configured, { ...row.animal, breedType }, "10", options)).toBeNull();
-  }
-  expect(suggestAttendanceDose(configured, { ...row.animal, breedType: "Indefinida" }, "10", options)?.quantity).toBe("1");
-  expect(suggestAttendanceDose(configured, { ...row.animal, breedType: "Definida", breedDescription: "Poodle" }, "10", options)?.quantity).toBe("2");
+  expect(suggestAttendanceDose({ ...medication, rules: [specific] }, row.animal, "10", options)).toBeNull();
+  const bySex = { ...rule, id: "sex-rule", sexes: ["Fêmea"], referenceQuantity: "3" };
+  const configured = { ...medication, rules: [rule, specific, bySex] };
+  expect(suggestAttendanceDose(configured, { ...row.animal, sex: "Fêmea" }, "10", options)?.quantity).toBe("3");
+  expect(suggestAttendanceDose(configured, { ...row.animal, sex: "Macho" }, "10", options)?.quantity).toBe("1");
+  expect(suggestAttendanceDose(configured, { ...row.animal, sex: "" }, "10", options)).toBeNull();
 });

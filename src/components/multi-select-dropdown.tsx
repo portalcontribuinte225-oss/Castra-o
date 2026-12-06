@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { ChevronDown } from "lucide-react";
 import { topModalLayer } from "./modal-focus";
 import { CHECKLIST_SEARCH_THRESHOLD, filterChecklistGroups, toggleSelection } from "./scroll-checklist";
@@ -17,6 +17,7 @@ interface MultiSelectDropdownProps {
   disabled?: boolean;
   disableWhenEmpty?: boolean;
   inlinePanel?: boolean;
+  floatingPanel?: boolean;
   // What the closed field shows instead of the chosen labels, such as "Situação (2)".
   summary?: string;
   // Offers "Limpar" at the top of the open list while something is chosen.
@@ -28,12 +29,52 @@ interface MultiSelectDropdownProps {
 // The ids come back in the order they were chosen.
 export function MultiSelectDropdown({
   label, placeholder, items, selectedIds, onChange, invalid = false, errorText = "", emptyText,
-  disabled = false, disableWhenEmpty = false, inlinePanel = false, summary, onClear,
+  disabled = false, disableWhenEmpty = false, inlinePanel = false, floatingPanel = false, summary, onClear,
 }: MultiSelectDropdownProps) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const panelId = useId();
+  const empty = items.length === 0;
+  const panelOpen = open && !empty && !disabled;
+
+  useEffect(() => {
+    const panel = panelRef.current;
+    const trigger = triggerRef.current;
+    if (!panelOpen || !floatingPanel || !trigger || !panel?.showPopover) return;
+    panel.showPopover();
+
+    function position() {
+      if (!panel || !trigger) return;
+      const anchor = trigger.getBoundingClientRect();
+      const gap = 6;
+      const margin = 8;
+      const width = Math.min(anchor.width, document.documentElement.clientWidth - 2 * margin);
+      panel.style.width = `${width}px`;
+      panel.style.maxHeight = "";
+      const height = panel.offsetHeight;
+      const below = window.innerHeight - anchor.bottom - gap - margin;
+      const above = anchor.top - gap - margin;
+      const openAbove = below < height && above > below;
+      panel.style.maxHeight = `${Math.min(height, Math.max(0, openAbove ? above : below))}px`;
+      panel.style.left = `${Math.max(margin, Math.min(anchor.left, document.documentElement.clientWidth - width - margin))}px`;
+      panel.style.top = openAbove ? "auto" : `${anchor.bottom + gap}px`;
+      panel.style.bottom = openAbove ? `${window.innerHeight - anchor.top + gap}px` : "auto";
+    }
+
+    position();
+    const closeOnScroll = (event: Event) => {
+      if (!(event.target instanceof Node) || !panel.contains(event.target)) setOpen(false);
+    };
+    window.addEventListener("resize", position);
+    document.addEventListener("scroll", closeOnScroll, true);
+    return () => {
+      window.removeEventListener("resize", position);
+      document.removeEventListener("scroll", closeOnScroll, true);
+      if (panel.matches(":popover-open")) panel.hidePopover();
+    };
+  }, [panelOpen, floatingPanel]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -56,10 +97,8 @@ export function MultiSelectDropdown({
     };
   }, [open]);
 
-  const empty = items.length === 0;
   if (empty && !disableWhenEmpty) return <p className="scroll-checklist-empty" role="status">{emptyText}</p>;
   const chosen = summary ?? selectedIds.map((id) => items.find((item) => item.id === id)?.label).filter(Boolean).join(", ");
-  const panelOpen = open && !empty && !disabled;
 
   return (
     <div className={`multi-select${invalid ? " is-invalid" : ""}`} ref={rootRef}>
@@ -77,7 +116,8 @@ export function MultiSelectDropdown({
           <span className={chosen ? "multi-select-value" : "multi-select-value is-placeholder"}>{chosen || placeholder}</span>
           <ChevronDown size={16} aria-hidden="true" className={panelOpen ? "is-open" : ""} />
         </button>
-        {panelOpen && <MultiSelectPanel id={panelId} label={label} items={items} selectedIds={selectedIds} onChange={onChange} onClear={onClear} inline={inlinePanel} />}
+        {panelOpen && <MultiSelectPanel id={panelId} label={label} items={items} selectedIds={selectedIds} onChange={onChange} onClear={onClear}
+          inline={inlinePanel} floatingRef={floatingPanel ? panelRef : undefined} />}
       </div>
       {invalid && errorText && <small className="field-error-message">{errorText}</small>}
     </div>
@@ -92,15 +132,17 @@ interface MultiSelectPanelProps {
   onChange: (ids: string[]) => void;
   onClear?: () => void;
   inline?: boolean;
+  floatingRef?: RefObject<HTMLDivElement>;
 }
 
 // The open list: a search field when the list is long, then one checkbox per item with its detail on the right. The search
 // starts empty each time the list opens.
-export function MultiSelectPanel({ id, label, items, selectedIds, onChange, onClear, inline = false }: MultiSelectPanelProps) {
+export function MultiSelectPanel({ id, label, items, selectedIds, onChange, onClear, inline = false, floatingRef }: MultiSelectPanelProps) {
   const [query, setQuery] = useState("");
   const visible = filterChecklistGroups([{ id: "items", items }], query)[0]?.items || [];
   return (
-    <div className={inline ? "multi-select-panel multi-select-panel-inline" : "multi-select-panel"} id={id}>
+    <div className={inline ? "multi-select-panel multi-select-panel-inline" : "multi-select-panel"} id={id}
+      ref={floatingRef} {...(floatingRef && { popover: "manual" })}>
       {onClear && selectedIds.length > 0 && (
         <button type="button" className="multi-select-clear" onClick={onClear}>Limpar</button>
       )}

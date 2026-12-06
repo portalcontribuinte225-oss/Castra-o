@@ -78,7 +78,7 @@ export function QuickAttendanceRow({ row, draft, options, selected, busy, error,
               <button type="button" className="data-grid-link" onClick={onOpen} disabled={busy} aria-label={`Abrir solicitação #${row.request.protocol}`}>#{row.request.protocol}</button>
             </div></td>
             <td><strong>{name}</strong><div className="tw:text-ui-muted">{appointment}</div></td>
-            <td><MultiSelectDropdown label={`Procedimentos de ${name}`} emptyText="Nenhum procedimento agendado" placeholder="Selecione" disabled={disabled} inlinePanel
+            <td><MultiSelectDropdown label={`Procedimentos de ${name}`} emptyText="Nenhum procedimento agendado" placeholder="Selecione" disabled={disabled} floatingPanel
               items={row.procedures.map(({ requestTypeId: id, name: label }) => ({ id, label }))}
               selectedIds={selectedProcedures.map(({ requestTypeId }) => requestTypeId)} onChange={(requestTypeIds) => onChange({ ...draft, requestTypeIds })} /></td>
           </> : <td colSpan={3} />}

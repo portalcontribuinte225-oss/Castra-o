@@ -48,7 +48,7 @@ export function useMedicationSettings(municipalityId: string) {
 
   function open(medication?: Medication) {
     setDraft(medication ?? newMedication());
-    setDirty(!medication);
+    setDirty(!medication || medication.rules.some(({ scopeReviewRequired }) => scopeReviewRequired));
     clearFeedback();
   }
 

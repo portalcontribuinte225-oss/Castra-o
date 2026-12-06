@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { ANIMAL_SEX_OPTIONS } from "../../../../shared/animal-contract.js";
-import { DOSE_UNITS, MEDICATION_SETTINGS_CONFIG_KEY, positiveMedicationDecimal } from "../../../../shared/medication-settings-contract.js";
+import { DOSE_UNITS, MEDICATION_SETTINGS_CONFIG_KEY, hasLegacyMedicationBreedRestriction, positiveMedicationDecimal } from "../../../../shared/medication-settings-contract.js";
 import {
   AttendanceDoseSource, MAX_ATTENDANCE_MEDICATIONS, attendanceWeight, suggestAttendanceDose,
 } from "../../../../shared/quick-attendance-contract.js";
@@ -31,15 +31,14 @@ export async function quickAttendanceOptions(municipalityId, database) {
     loadMedicationOptions(municipalityId, database),
   ]);
   const medications = (catalog ?? []).map(({ id, name, version, limits, concentration, rules, procedureIds = [] }) => {
-    const approved = rules.filter(({ approval }) => approval);
+    const approved = rules.filter((rule) => rule.approval && !hasLegacyMedicationBreedRestriction(rule));
     const allReferencesAvailable = approved.every((rule) =>
-      rule.speciesIds.every((id) => options.species.some((species) => species.id === id))
-      && rule.breedIds.every((id) => options.breeds.some((breed) => breed.id === id && rule.speciesIds.includes(breed.speciesId))));
-    const usableRules = allReferencesAvailable ? approved.map(({ approval: _approval, ...rule }) => rule) : [];
+      rule.speciesIds.every((id) => options.species.some((species) => species.id === id)));
+    const usableRules = allReferencesAvailable ? approved.map(({ approval: _approval, breedIds: _legacy, ...rule }) => rule) : [];
     const links = procedureIds.filter((id) => options.procedures.some((procedure) => procedure.id === id));
     return { id, name, version, limits, concentration, procedureIds: links, rules: usableRules };
   });
-  return { species: options.species, breeds: options.breeds, medications, sexes: ANIMAL_SEX_OPTIONS };
+  return { species: options.species, medications, sexes: ANIMAL_SEX_OPTIONS };
 }
 
 export function parseQuickAttendance(data) {

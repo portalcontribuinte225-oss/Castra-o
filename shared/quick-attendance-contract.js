@@ -1,5 +1,4 @@
-import { UNDEFINED_BREED_TYPE } from "./breed-options-contract.js";
-import { DOSE_UNITS, DoseUnit, DosageMethod, positiveMedicationDecimal } from "./medication-settings-contract.js";
+import { DOSE_UNITS, DoseUnit, DosageMethod, hasLegacyMedicationBreedRestriction, positiveMedicationDecimal } from "./medication-settings-contract.js";
 
 export const MAX_ATTENDANCE_MEDICATIONS = 30;
 export const AttendanceDoseSource = Object.freeze({ SUGGESTED: "suggested", MANUAL: "manual" });
@@ -17,18 +16,14 @@ function uniqueMatch(value, options) {
 }
 
 function ruleCandidates(rules, animal, options) {
+  const currentRules = rules.filter((rule) => !hasLegacyMedicationBreedRestriction(rule));
   const speciesId = uniqueMatch(animal.species, options.species);
-  if (!speciesId) return rules.map((rule) => ({ rule, priority: 0, uncertain: true }));
-  const breedId = uniqueMatch(animal.breedDescription || animal.breed, options.breeds.filter((breed) => breed.speciesId === speciesId));
-  const knownUnspecifiedBreed = normalized(animal.breedType) === normalized(UNDEFINED_BREED_TYPE);
+  if (!speciesId) return currentRules.map((rule) => ({ rule, priority: 0, uncertain: true }));
   const sex = options.sexes.find((value) => normalized(value) === normalized(animal.sex));
-  return rules.flatMap((rule) => {
-    const breeds = rule.breedIds.filter((id) => options.breeds.some((breed) => breed.id === id && breed.speciesId === speciesId));
-    if (!rule.speciesIds.includes(speciesId) || (rule.breedIds.length && (!breeds.length || knownUnspecifiedBreed))
-      || (breeds.length && breedId && !breeds.includes(breedId)) || (rule.sexes.length && sex && !rule.sexes.includes(sex))) return [];
+  return currentRules.flatMap((rule) => {
+    if (!rule.speciesIds.includes(speciesId) || (rule.sexes.length && sex && !rule.sexes.includes(sex))) return [];
     const specificSex = rule.sexes.length > 0 && rule.sexes.length < options.sexes.length;
-    return [{ rule, priority: Number(breeds.length > 0) + Number(specificSex),
-      uncertain: (breeds.length > 0 && !breedId) || (specificSex && !sex) }];
+    return [{ rule, priority: Number(specificSex), uncertain: specificSex && !sex }];
   });
 }
 

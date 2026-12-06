@@ -8,7 +8,7 @@ import type { Medication, MedicationCatalog, MedicationRuleInput, MedicationUnit
 import type { ProcessAnimal, ProcessProcedure } from "../process-modal/process-types";
 
 export type QuickMedication = Omit<Medication, "rules"> & { rules: MedicationRuleInput[] };
-export type QuickOptions = Pick<MedicationCatalog, "species" | "breeds"> & { medications: QuickMedication[]; sexes: string[] };
+export type QuickOptions = Pick<MedicationCatalog, "species"> & { medications: QuickMedication[]; sexes: string[] };
 export type AppliedMedication = { medicationId: string; version: number; quantity: string; unit: MedicationUnit;
   source: typeof AttendanceDoseSource[keyof typeof AttendanceDoseSource] };
 export type QuickVisit = { animalIndex: number; requestTypeIds: string[]; weight: string; microchip: string; medications: AppliedMedication[] };

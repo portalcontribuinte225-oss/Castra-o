@@ -11,18 +11,17 @@ import { REQUEST_TYPES_CONFIG_KEY } from "../src/services/request-type-defaults.
 import { pool } from "../src/db/index.js";
 import configRouter from "../src/routes/config.js";
 import medicationRouter from "../src/routes/medication-settings.js";
-import { BREEDS_CONFIG_KEY } from "../src/services/breed-defaults.js";
 import { TEAMS_CONFIG_KEY } from "../src/services/config-permission.js";
 import { validateMedication } from "../src/services/medication-settings/medication-validation.js";
+import { quickAttendanceOptions } from "../src/services/procedure-actions/quick-attendance.js";
 import { registerTestSession, resolveTestSession } from "./fixtures/session-user.js";
 
 const CITY = "11111111-1111-4111-8111-111111111111";
 const OTHER = "22222222-2222-4222-8222-222222222222";
 const species = [{ id: "dog", name: "Canino" }, { id: "cat", name: "Felino" }];
-const breeds = [{ id: "poodle", name: "Poodle", speciesId: "dog" }];
-const options = { species, breeds };
+const options = { species };
 const rule = (overrides = {}) => ({
-  id: randomUUID(), speciesIds: ["dog"], breedIds: [], sexes: [],
+  id: randomUUID(), speciesIds: ["dog"], sexes: [],
   referenceQuantity: "0,250", unit: DoseUnit.MASS, referenceWeightKg: "1", ...overrides,
 });
 const draft = (rules, overrides = {}) => ({ version: null, name: "Amostra de teste", rules, ...overrides });
@@ -49,22 +48,21 @@ test("validates decimals, coherent limit units and the municipality's reference 
   }), options), (error) => Boolean(error.details.rules[input.id]));
 });
 
-test("checks overlap at equal specificity using the species covered by the selected breeds", () => {
+test("checks overlap at equal specificity by species and sex", () => {
   const general = rule();
-  const byBreed = rule({ speciesIds: ["cat", "dog"], breedIds: ["poodle"] });
   const bySexOfOtherSpecies = rule({ speciesIds: ["cat"], sexes: ["Fêmea"] });
-  const specific = rule({ breedIds: ["poodle"], sexes: ["Fêmea"] });
-  assert.equal(validateMedication(draft([general, byBreed, bySexOfOtherSpecies, specific]), options).rules.length, 4);
   const bySex = rule({ sexes: ["Fêmea"] });
-  assert.throws(() => validateMedication(draft([general, byBreed, bySex]), options), (error) => (
-    error.status === 400 && Boolean(error.details.rules[byBreed.id]) && Boolean(error.details.rules[bySex.id])
+  assert.equal(validateMedication(draft([general, bySexOfOtherSpecies, bySex]), options).rules.length, 3);
+  const overlap = rule({ speciesIds: ["cat", "dog"], sexes: ["Fêmea"] });
+  assert.throws(() => validateMedication(draft([general, overlap, bySex]), options), (error) => (
+    error.status === 400 && Boolean(error.details.rules[overlap.id]) && Boolean(error.details.rules[bySex.id])
     && !error.details.rules[general.id]
   ));
   assert.throws(() => validateMedication(draft([general, rule()]), options), { status: 400 });
   assert.throws(() => validateMedication(draft([general, rule({ sexes: ["Macho", "Fêmea"] })]), options), { status: 400 });
 });
 
-async function fixture(t) {
+async function fixture(t, savedMedications = []) {
   const secret = process.env.JWT_SECRET;
   const original = { query: pool.query, connect: pool.connect };
   process.env.JWT_SECRET = "medication-settings-tests-only";
@@ -94,7 +92,7 @@ async function fixture(t) {
     [lookup(CITY, TEAMS_CONFIG_KEY), { users: staff }],
     [lookup(CITY, "permission_groups"), groups],
     [lookup(CITY, SPECIES_CONFIG_KEY), species],
-    [lookup(CITY, BREEDS_CONFIG_KEY), breeds],
+    [lookup(CITY, MEDICATION_SETTINGS_CONFIG_KEY), savedMedications],
     [lookup(CITY, REQUEST_TYPES_CONFIG_KEY), [{ id: "visit", name: "Procedimento de teste" }]],
     [lookup(OTHER, SPECIES_CONFIG_KEY), [{ id: "foreign", name: "Outra espécie" }]],
   ]);
@@ -161,7 +159,7 @@ test("dosage approval requires settings and medications, accepts legacy grants a
   const path = `/medications/${randomUUID()}`;
   assert.equal((await access("PUT", path, editor.token, draft([rule({ speciesIds: ["foreign"] })]))).status, 400);
   const inputRule = rule({ approval: { userId: "untrusted" } });
-  const secondRule = rule({ breedIds: ["poodle"] });
+  const secondRule = rule({ sexes: ["Fêmea"] });
   const response = await access("PUT", `${path}?municipalityId=${OTHER}`, editor.token, draft([inputRule, secondRule]));
   assert.equal(response.status, 200);
   const saved = await response.json();
@@ -191,7 +189,7 @@ test("dosage approval requires settings and medications, accepts legacy grants a
 test("keeps approval through equivalent edits, reopens changed rules and detects stale saves and approvals", async (t) => {
   const { access, clinician, failAudit, audit } = await fixture(t);
   const path = `/medications/${randomUUID()}`;
-  const defaults = [rule(), rule({ breedIds: ["poodle"] })];
+  const defaults = [rule(), rule({ sexes: ["Fêmea"] })];
   const apply = async (method, suffix, body) => {
     const response = await access(method, path + suffix, clinician.token, body);
     assert.equal(response.status, 200);
@@ -218,6 +216,35 @@ test("keeps approval through equivalent edits, reopens changed rules and detects
   const catalog = await (await access("GET", "/medications", clinician.token)).json();
   assert.deepEqual(catalog.medications[0], reopened);
   assert.equal(audit.length, 5);
+});
+
+test("retires breed-restricted approvals until the rule is saved and approved under the current scope", async (t) => {
+  const id = randomUUID();
+  const approval = { userId: randomUUID(), at: new Date().toISOString() };
+  const general = rule({ referenceQuantity: "0.25", approval });
+  const legacy = rule({ referenceQuantity: "0.25", sexes: ["Fêmea"], breedIds: ["poodle"], approval });
+  const savedMedication = { ...draft([general, legacy]), id, version: 1, concentration: "",
+    limits: { minimum: "", maximum: "", unit: DoseUnit.MASS } };
+  const { access, clinician } = await fixture(t, [savedMedication]);
+  const path = `/medications/${id}`;
+  const catalog = await (await access("GET", "/medications", clinician.token)).json();
+  const editable = catalog.medications[0];
+  assert.equal(Object.hasOwn(catalog, "breeds"), false);
+  assert.deepEqual(editable.rules[0].approval, approval);
+  assert.equal(editable.rules[1].approval, null);
+  assert.equal(editable.rules[1].scopeReviewRequired, true);
+  assert.equal(Object.hasOwn(editable.rules[1], "breedIds"), false);
+  assert.deepEqual((await quickAttendanceOptions(CITY, pool)).medications[0].rules.map(({ id }) => id), [general.id]);
+  assert.equal((await access("POST", `${path}/approval`, clinician.token, { version: 1, ruleIds: [legacy.id] })).status, 400);
+
+  const savedResponse = await access("PUT", path, clinician.token, editable);
+  assert.equal(savedResponse.status, 200);
+  const updated = await savedResponse.json();
+  assert.deepEqual(updated.rules[0].approval, approval);
+  assert.equal(updated.rules[1].approval, null);
+  assert.equal(Object.hasOwn(updated.rules[1], "scopeReviewRequired"), false);
+  assert.equal((await access("POST", `${path}/approval`, clinician.token, { version: updated.version, ruleIds: [legacy.id] })).status, 200);
+  assert.deepEqual((await quickAttendanceOptions(CITY, pool)).medications[0].rules.map(({ id }) => id), [general.id, legacy.id]);
 });
 
 test("validates procedure links, preserves legacy rules, and reopens approvals after changing routine links or method", async (t) => {

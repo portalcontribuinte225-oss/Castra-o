@@ -6,7 +6,6 @@ export type MedicationDosageMethod = typeof DosageMethod[keyof typeof DosageMeth
 export interface MedicationRuleInput {
   id: string;
   speciesIds: string[];
-  breedIds: string[];
   sexes: string[];
   referenceQuantity: string;
   unit: MedicationUnit;
@@ -16,6 +15,7 @@ export interface MedicationRuleInput {
 
 export interface MedicationRule extends MedicationRuleInput {
   approval: { userId: string; registry?: string; at: string } | null;
+  scopeReviewRequired?: boolean;
 }
 
 export interface MedicationInput {
@@ -36,12 +36,10 @@ export interface Medication extends MedicationInput {
 export type MedicationDraft = Omit<Medication, "version"> & { version: number | null };
 
 export interface MedicationSpecies { id: string; name: string }
-export interface MedicationBreed extends MedicationSpecies { speciesId: string }
 
 export interface MedicationCatalog {
   medications: Medication[];
   species: MedicationSpecies[];
-  breeds: MedicationBreed[];
   procedures: MedicationSpecies[];
   canApprove: boolean;
 }

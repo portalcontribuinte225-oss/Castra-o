@@ -1,6 +1,6 @@
 import { ANIMAL_SEX_OPTIONS } from "../../../../shared/animal-contract.js";
 import {
-  DOSE_UNITS, DoseUnit, DosageMethod, MAX_MEDICATION_RULES, MEDICATION_NAME_MAX_LENGTH, positiveMedicationDecimal,
+  DOSE_UNITS, DoseUnit, DosageMethod, MAX_MEDICATION_RULES, MEDICATION_NAME_MAX_LENGTH, hasLegacyMedicationBreedRestriction, positiveMedicationDecimal,
 } from "../../../../shared/medication-settings-contract.js";
 import { isUuid } from "../../repositories/request-tracking.js";
 import { httpError } from "../http-error.js";
@@ -20,12 +20,11 @@ function readSelection(value, available) {
   return [...new Set(value)].sort();
 }
 
-function readRule(input, speciesIds, breedsById) {
+function readRule(input, speciesIds) {
   const species = readSelection(input?.speciesIds, speciesIds);
   if (!species?.length) return { error: "Selecione espécies cadastradas e ativas deste município." };
-  const breeds = readSelection(input.breedIds, breedsById);
-  if (!breeds || breeds.some((breedId) => !species.includes(breedsById.get(breedId).speciesId))) {
-    return { error: "Selecione raças ativas das espécies escolhidas neste município." };
+  if (hasLegacyMedicationBreedRestriction(input)) {
+    return { error: "Revise e salve esta regra no formato atual antes de usar a dosagem." };
   }
   const sexes = readSelection(input.sexes, new Set(ANIMAL_SEX_OPTIONS));
   if (!sexes) return { error: "Revise os sexos selecionados." };
@@ -36,27 +35,19 @@ function readRule(input, speciesIds, breedsById) {
   const referenceWeightKg = method === DosageMethod.FIXED ? "" : positiveMedicationDecimal(input.referenceWeightKg);
   if (method === DosageMethod.PROPORTIONAL && !referenceWeightKg) return { error: "Informe um peso de referência decimal maior que zero." };
   if (!DOSE_UNITS.includes(input.unit)) return { error: "Selecione uma unidade de dosagem válida." };
-  return { rule: { id: input.id, speciesIds: species, breedIds: breeds, sexes, method, referenceQuantity, unit: input.unit, referenceWeightKg } };
+  return { rule: { id: input.id, speciesIds: species, sexes, method, referenceQuantity, unit: input.unit, referenceWeightKg } };
 }
 
 const intersects = (left, right) => left.some((item) => right.includes(item));
 const overlaps = (left, right) => !left.length || !right.length || intersects(left, right);
 
-function ruleScope(rule, breedsById) {
-  const restrictsSex = rule.sexes.length > 0 && rule.sexes.length < ANIMAL_SEX_OPTIONS.length;
-  return {
-    ...rule,
-    speciesIds: rule.breedIds.length ? rule.breedIds.map((id) => breedsById.get(id).speciesId) : rule.speciesIds,
-    priority: Number(rule.breedIds.length > 0) + Number(restrictsSex),
-  };
-}
+const restrictsSex = (rule) => rule.sexes.length > 0 && rule.sexes.length < ANIMAL_SEX_OPTIONS.length;
 
-function recordConflicts(rules, breedsById, errors) {
-  const scopes = rules.map((rule) => ruleScope(rule, breedsById));
-  for (const [index, current] of scopes.entries()) {
-    for (const other of scopes.slice(index + 1)) {
-      if (current.priority !== other.priority || !intersects(current.speciesIds, other.speciesIds)
-        || !overlaps(current.breedIds, other.breedIds) || !overlaps(current.sexes, other.sexes)) continue;
+function recordConflicts(rules, errors) {
+  for (const [index, current] of rules.entries()) {
+    for (const other of rules.slice(index + 1)) {
+      if (restrictsSex(current) !== restrictsSex(other) || !intersects(current.speciesIds, other.speciesIds)
+        || !overlaps(current.sexes, other.sexes)) continue;
       const message = "Esta regra se sobrepõe a outra regra de mesma prioridade.";
       errors[current.id] = message;
       errors[other.id] = message;
@@ -64,7 +55,7 @@ function recordConflicts(rules, breedsById, errors) {
   }
 }
 
-export function validateMedication(input, { species, breeds, procedures = [] }) {
+export function validateMedication(input, { species, procedures = [] }) {
   const name = typeof input?.name === "string" ? input.name.trim() : "";
   const fields = {};
   const procedureIds = readSelection(input?.procedureIds ?? [], new Set(procedures.map(({ id }) => id)));
@@ -91,11 +82,10 @@ export function validateMedication(input, { species, breeds, procedures = [] }) 
     throw httpError(400, "Revise a identificação das regras de dosagem.");
   }
   const speciesIds = new Set(species.map(({ id }) => id));
-  const breedsById = new Map(breeds.map((breed) => [breed.id, breed]));
   const rules = [];
   const errors = {};
   for (const inputRule of input.rules) {
-    const { rule, error } = readRule(inputRule, speciesIds, breedsById);
+    const { rule, error } = readRule(inputRule, speciesIds);
     if (error) errors[inputRule.id] = error;
     else rules.push(rule);
   }
@@ -104,7 +94,7 @@ export function validateMedication(input, { species, breeds, procedures = [] }) 
       if (rule.unit !== limitUnit) errors[rule.id] = "Informe a concentração quando a unidade da regra for diferente da unidade dos limites.";
     }
   }
-  recordConflicts(rules, breedsById, errors);
+  recordConflicts(rules, errors);
   if (Object.keys(fields).length || Object.keys(errors).length) {
     throw Object.assign(httpError(400, "Revise os campos de dosagem indicados."), { details: { fields, rules: errors } });
   }

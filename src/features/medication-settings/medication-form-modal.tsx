@@ -11,7 +11,7 @@ import type { MedicationCatalog, MedicationDraft, MedicationErrors, MedicationRu
 
 interface MedicationFormModalProps {
   draft: MedicationDraft;
-  options: Pick<MedicationCatalog, "species" | "breeds" | "canApprove" | "procedures">;
+  options: Pick<MedicationCatalog, "species" | "canApprove" | "procedures">;
   dirty: boolean;
   saving: boolean;
   message: string;
@@ -66,7 +66,7 @@ export function MedicationFormModal({
             <span>Sugerir nos procedimentos</span>
             <MultiSelectDropdown label="Procedimentos com sugestão automática" placeholder="Somente seleção manual"
               items={options.procedures.map(({ id, name: label }) => ({ id, label }))}
-              selectedIds={draft.procedureIds ?? []} disableWhenEmpty inlinePanel emptyText="Nenhum procedimento ativo."
+              selectedIds={draft.procedureIds ?? []} disableWhenEmpty floatingPanel emptyText="Nenhum procedimento ativo."
               invalid={Boolean(details.fields?.procedureIds)} errorText={details.fields?.procedureIds}
               onChange={(procedureIds) => changeParameters({ procedureIds })} />
             {(draft.procedureIds ?? []).some((id) => !options.procedures.some((procedure) => procedure.id === id)) &&
@@ -98,7 +98,7 @@ export function MedicationFormModal({
               </Button>
             </div>
             {draft.rules.map((rule, index) => (
-              <MedicationRuleRow key={rule.id} rule={rule} number={index + 1} species={options.species} breeds={options.breeds}
+              <MedicationRuleRow key={rule.id} rule={rule} number={index + 1} species={options.species}
                 error={details.rules?.[rule.id]} canApprove={options.canApprove} selected={selected.includes(rule.id)} approvalDisabled={dirty}
                 onSelect={(checked) => setSelected((current) => checked ? [...current, rule.id] : current.filter((id) => id !== rule.id))}
                 onChange={(patch) => changeRule(rule.id, patch)}
@@ -110,7 +110,7 @@ export function MedicationFormModal({
         </fieldset>
         <div className="medication-form-actions">
           <Button type="button" variant="outline" disabled={saving} onClick={onClose}>Cancelar</Button>
-          {options.canApprove && draft.rules.some(({ approval }) => !approval) && (
+          {options.canApprove && draft.rules.some(({ approval, scopeReviewRequired }) => !approval && !scopeReviewRequired) && (
             <Button type="button" variant="outline" disabled={dirty || saving || !selected.length} onClick={() => onApprove(selected)}>
               Aprovar selecionadas
             </Button>
