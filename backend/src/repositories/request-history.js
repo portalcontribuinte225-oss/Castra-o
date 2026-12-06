@@ -8,14 +8,7 @@ export function appendRequestHistory(entries, id, municipalityId) {
   );
 }
 
-export function appendAccessRequestHistory(entries, id, municipalityId) {
-  return pool.query(
-    "UPDATE access_requests SET history = COALESCE(history, '[]'::jsonb) || $1::jsonb WHERE id = $2 AND municipality_id = $3",
-    [JSON.stringify(entries), id, municipalityId],
-  );
-}
-
-export async function findRequestHistory(database, { id, municipalityId, tutorAuditAction }) {
+export async function findRequestHistory(database, { id, municipalityId, tutorAuditAction, ownerId }) {
   const { rows } = await database.query(
     `SELECT r.municipality_id, r.created_at, r.origin, r.status, r.history, r.request_type,
        r.workflow_data->>'animal_request_type' AS animal_origin,
@@ -25,8 +18,8 @@ export async function findRequestHistory(database, { id, municipalityId, tutorAu
         WHERE a.municipality_id = r.municipality_id AND a.action = $3
           AND (a.changes->>'requestId' = r.id::text OR (a.entity_type = 'request' AND a.entity_id = r.id::text))) AS tutor_history
      FROM requests r
-     WHERE r.id = $1 AND ($2::uuid IS NULL OR r.municipality_id = $2)`,
-    [id, municipalityId, tutorAuditAction],
+     WHERE r.id = $1 AND ($2::uuid IS NULL OR r.municipality_id = $2)${ownerId ? " AND r.tutor_id = $4" : ""}`,
+    [id, municipalityId, tutorAuditAction, ...(ownerId ? [ownerId] : [])],
   );
   return rows[0] || null;
 }

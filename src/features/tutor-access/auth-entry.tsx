@@ -7,6 +7,7 @@ import { Card } from "../../components/card";
 import { CloseButton } from "../../components/close-button";
 import { Input } from "../../components/input";
 import { FirstAccess } from "../request-access/first-access";
+import { AccreditedFirstAccess } from "./accredited-first-access";
 import { authErrorStyle, authFieldStyle, authFormStyle, authHeadingStyle, authLabelStyle, authTitleStyle } from "./auth-form-styles";
 import { PasswordRecoveryForm } from "./password-recovery-form";
 import { useAuthLogin } from "./use-auth-login";
@@ -114,7 +115,8 @@ export function AuthEntry({ municipalityId, audience, allowFirstAccess = false, 
         {missingMunicipality ? (
           <p className={authErrorStyle} role="alert">Selecione o município na página.</p>
         ) : firstAccess ? (
-          <FirstAccess municipalityId={municipalityId} onSession={onLogin} onBack={backToLogin} />
+          tutor ? <FirstAccess municipalityId={municipalityId} onSession={onLogin} onBack={backToLogin} />
+            : <AccreditedFirstAccess municipalityId={municipalityId} initialEmail={login.identifier} onSession={onLogin} onBack={backToLogin} />
         ) : recovery ? (
           <PasswordRecoveryForm
             key={`${audience}:${municipalityId}`}
@@ -131,7 +133,7 @@ export function AuthEntry({ municipalityId, audience, allowFirstAccess = false, 
             void login.submit();
           }}>
             <label className={authFieldStyle}>
-              <span className={authLabelStyle}>{tutor ? "CPF ou e-mail" : "E-mail da equipe"}</span>
+              <span className={authLabelStyle}>{tutor ? "CPF ou e-mail" : municipalityId ? "E-mail" : "E-mail da equipe"}</span>
               <Input
                 type={tutor ? "text" : "email"}
                 autoComplete="username"
@@ -180,7 +182,7 @@ export function AuthEntry({ municipalityId, audience, allowFirstAccess = false, 
             >
               {allowFirstAccess ? "Esqueci minha senha" : "Esqueceu a senha?"}
             </Button>
-            {tutor && allowFirstAccess && <Button variant="outline" disabled={login.loading} onClick={() => {
+            {(!tutor || allowFirstAccess) && <Button type="button" variant="outline" disabled={login.loading} onClick={() => {
               login.setPassword("");
               setNotice("");
               setFirstAccess(true);

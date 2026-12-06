@@ -5,6 +5,7 @@ export const AuthPurpose = Object.freeze({
   VERIFY_EMAIL: "verify_email", VERIFY_PHONE: "verify_phone", CONTACT_CHANGED: "contact_changed",
   TUTOR_DATA_UPDATED: "tutor_data_updated",
   REQUEST_TRACKING: "request_tracking",
+  ACCREDITED_FIRST_ACCESS: "accredited_first_access",
 });
 export const SessionScope = Object.freeze({ FULL: "full", PASSWORD_CHANGE: "password_change" });
 export const ContactKind = Object.freeze({ EMAIL: "email", PHONE: "phone" });

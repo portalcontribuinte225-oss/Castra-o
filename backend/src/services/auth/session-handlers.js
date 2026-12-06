@@ -32,7 +32,7 @@ export async function login(req, res) {
   const users = await findLoginCandidates(context);
   const user = users.length === 1 ? users[0] : null;
   const valid = await bcrypt.compare(password, user?.password || DUMMY_HASH);
-  if (!valid || !isActiveAccount(user)) throw authError(401, "Credenciais inválidas.",
+  if (!valid || !isActiveAccount(user) || user.accreditation_activation_pending) throw authError(401, "Credenciais inválidas.",
     context.audience === AuthAudience.TUTOR && context.identifier.includes("@") ? "USE_CPF" : undefined);
   await strictAuthAudit(pool, {
     actorId: user.id, userId: user.id, municipalityId: user.municipality_id, action: AUDIT_ACTIONS.LOGIN,

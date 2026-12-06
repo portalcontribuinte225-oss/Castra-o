@@ -6,6 +6,7 @@ import { recoveryOptions, forgotPassword, resetPassword } from "../services/auth
 import { profile, updateProfile, requestContactChallenge, confirmContactChallenge } from "../services/auth/profile-handlers.js";
 import { getRequestTutor, updateRequestTutor } from "../services/auth/tutor-data-handlers.js";
 import { internalUserRegistry, upsertInternalUser } from "../services/auth/internal-user-handlers.js";
+import { finishAccreditedAccess, startAccreditedAccess } from "../services/auth/accredited-first-access.js";
 
 const router = Router();
 const endpoint = (handler) => (req, res, next) => Promise.resolve(handler(req, res)).catch(next);
@@ -15,6 +16,8 @@ router.post("/change-password", restrictedAuth, endpoint(changePassword));
 router.post("/forgot-password", endpoint(forgotPassword));
 router.post("/recovery-options", endpoint(recoveryOptions));
 router.post("/reset-password", endpoint(resetPassword));
+router.post("/accredited-first-access", endpoint(startAccreditedAccess));
+router.post("/accredited-first-access/confirm", endpoint(finishAccreditedAccess));
 router.put("/users", auth, requireConfigItem(WorkspaceConfig.USERS), endpoint(upsertInternalUser));
 router.get("/users/:id/professional-registry", auth, requireConfigItem(WorkspaceConfig.USERS), endpoint(internalUserRegistry));
 router.get("/tutor/profile", auth, endpoint(profile));

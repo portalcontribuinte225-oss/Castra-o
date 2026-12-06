@@ -3,6 +3,7 @@ import { pool } from "../db/index.js";
 import { auth, optionalAuth, requireInternalUser, requireWorkspaceAction, requireWorkspaceMenu } from "../middleware/auth.js";
 import { isGlobalUser, isInternalUser, pickMunicipalityId, requireMunicipality } from "../tenant.js";
 import { WorkspaceAction, WorkspaceMenu } from "../../../shared/config-permission-contract.js";
+import { isAccreditedRole } from "../../../shared/access-request-contract.js";
 import { userHasWorkspaceAction, userHasWorkspaceMenu } from "../services/config-permission.js";
 import { loadDocumentReviewSettings } from "../repositories/request-settings.js";
 import { listRequestRows } from "../repositories/request-list.js";
@@ -22,6 +23,7 @@ import { getQuickAttendanceOptions, handleProcedureAction } from "../services/pr
 const router = Router();
 const requireRequests = requireWorkspaceMenu(WorkspaceMenu.REQUESTS);
 const requireRequestManagement = requireWorkspaceAction(WorkspaceAction.MANAGE_REQUESTS);
+const requireRequestReader = (req, res, next) => isAccreditedRole(req.user.role) ? next() : requireRequests(req, res, next);
 
 router.get("/", auth, async (req, res) => {
   const summary = req.query.view === "summary";
@@ -52,15 +54,16 @@ router.get("/", auth, async (req, res) => {
 });
 
 router.get("/quick-attendance/options", auth, requireInternalUser, getQuickAttendanceOptions);
-router.get("/:id/history", auth, requireRequests, getRequestHistory);
+router.get("/:id/history", auth, requireRequestReader, getRequestHistory);
 
-router.get("/:id", auth, requireRequests, async (req, res) => {
+router.get("/:id", auth, requireRequestReader, async (req, res) => {
   const { id } = req.params;
   if (!isUuid(id)) return res.status(404).json({ error: "Processo não encontrado." });
   try {
     const scope = isGlobalUser(req.user) ? [] : [req.user.municipalityId];
+    const owner = isAccreditedRole(req.user.role) ? [req.user.id] : [];
     const { rows } = await pool.query(
-      `SELECT * FROM requests WHERE id = $1${scope.length ? " AND municipality_id = $2" : ""}`, [id, ...scope],
+      `SELECT * FROM requests WHERE id = $1${scope.length ? " AND municipality_id = $2" : ""}${owner.length ? " AND tutor_id = $3" : ""}`, [id, ...scope, ...owner],
     );
     if (!rows[0]) return res.status(404).json({ error: "Processo não encontrado." });
     const request = visibleRequest(rows[0], req.user);

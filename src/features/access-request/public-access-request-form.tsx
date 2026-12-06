@@ -14,6 +14,7 @@ import type { AddressValues } from "../address/address-fields";
 import { useCepLookup } from "../address/use-cep-lookup";
 import { neighborhoodNames } from "../neighborhoods/neighborhoods";
 import { RequestTextField } from "../request-steps/request-text-field";
+import { ApiError } from "../../api";
 
 const EMPTY_FORM = {
   requesterType: "",
@@ -31,6 +32,10 @@ const EMPTY_FORM = {
   city: "",
 };
 type AccessRequestForm = typeof EMPTY_FORM;
+const apiFields: Partial<Record<string, keyof AccessRequestForm>> = {
+  requester_type: "requesterType", responsible_name: "responsibleName", responsible_cpf: "responsibleCpf", organization_cnpj: "organizationCnpj",
+  email: "email", phone: "phone", cep: "cep", address_number: "number", address: "address", neighborhood: "neighborhood", city: "city", state: "state",
+};
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export function accessRequestIssues(form: AccessRequestForm) {
   const email = form.email.trim();
@@ -80,15 +85,17 @@ export function PublicAccessRequestForm({ municipalityId, neighborhoods, onSubmi
   const [form, setForm] = useState(EMPTY_FORM);
   const [showErrors, setShowErrors] = useState(false);
   const [error, setError] = useState("");
+  const [fieldError, setFieldError] = useState<{ name: keyof AccessRequestForm; message: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const [protocol, setProtocol] = useState("");
   const { cancelLookup, searchCep } = useCepLookup(!saving && !protocol, municipalityId);
   const submitting = useRef(false);
   const isOng = form.requesterType === AccessRequesterType.ONG;
   const issues = accessRequestIssues(form);
-  const shown = (field: keyof typeof issues) => (showErrors && issues[field]) || undefined;
+  const shown = (field: keyof typeof issues) => (showErrors && issues[field]) || (fieldError?.name === field ? fieldError.message : undefined);
 
   function patch(field: keyof AccessRequestForm, value: string) {
+    if (fieldError?.name === field) setFieldError(null);
     setForm((current) => ({ ...current, [field]: value }));
   }
 
@@ -120,11 +127,15 @@ export function PublicAccessRequestForm({ municipalityId, neighborhoods, onSubmi
     submitting.current = true;
     setSaving(true);
     setError("");
+    setFieldError(null);
     try {
       const created = await onSubmit(accessRequestPayload(form, municipalityId));
       setProtocol(created.protocol);
     } catch (failure) {
-      setError(failure instanceof Error && failure.message ? failure.message : "Não foi possível enviar a solicitação.");
+      const details = failure instanceof ApiError ? failure.details as { field?: string } | undefined : undefined;
+      const field = details?.field && Object.prototype.hasOwnProperty.call(apiFields, details.field) ? apiFields[details.field] : undefined;
+      if (field && failure instanceof ApiError) setFieldError({ name: field, message: failure.message });
+      else setError(failure instanceof Error && failure.message ? failure.message : "Não foi possível enviar a solicitação.");
     } finally {
       submitting.current = false;
       setSaving(false);

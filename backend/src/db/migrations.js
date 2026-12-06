@@ -37,6 +37,7 @@ const SCHEMA = `
     active BOOLEAN NOT NULL DEFAULT TRUE,
     is_default_admin BOOLEAN NOT NULL DEFAULT FALSE,
     must_change_password BOOLEAN NOT NULL DEFAULT FALSE,
+    accreditation_activation_pending BOOLEAN NOT NULL DEFAULT FALSE,
     session_version INTEGER NOT NULL DEFAULT 0,
     reset_code TEXT,
     reset_code_expires_at TIMESTAMPTZ,
@@ -238,6 +239,7 @@ const SCHEMA = `
     responsible_name TEXT NOT NULL,
     responsible_cpf TEXT,
     organization_cnpj TEXT,
+    assigned_sector_id TEXT,
     email TEXT NOT NULL,
     phone TEXT,
     document TEXT,
@@ -253,13 +255,22 @@ const SCHEMA = `
     reviewed_by UUID REFERENCES users(id),
     reviewed_at TIMESTAMPTZ,
     created_user_id UUID REFERENCES users(id),
-    temporary_password TEXT,
     history JSONB DEFAULT '[]',
     created_at TIMESTAMPTZ DEFAULT NOW(),
     updated_at TIMESTAMPTZ DEFAULT NOW()
   );
   CREATE INDEX IF NOT EXISTS access_requests_status_created_idx ON access_requests (status, created_at DESC);
   CREATE INDEX IF NOT EXISTS access_requests_email_idx ON access_requests (lower(email));
+  CREATE INDEX IF NOT EXISTS access_requests_municipality_created_idx
+    ON access_requests (municipality_id, created_at DESC, id DESC);
+  CREATE UNIQUE INDEX IF NOT EXISTS access_requests_pending_email_key
+    ON access_requests (municipality_id, lower(btrim(email))) WHERE status = 'PENDENTE' AND btrim(email) <> '';
+  CREATE UNIQUE INDEX IF NOT EXISTS access_requests_pending_cpf_key
+    ON access_requests (municipality_id, regexp_replace(responsible_cpf, '[^0-9]', '', 'g'))
+    WHERE status = 'PENDENTE' AND regexp_replace(responsible_cpf, '[^0-9]', '', 'g') <> '';
+  CREATE UNIQUE INDEX IF NOT EXISTS access_requests_pending_cnpj_key
+    ON access_requests (municipality_id, upper(regexp_replace(organization_cnpj, '[^A-Za-z0-9]', '', 'g')))
+    WHERE status = 'PENDENTE' AND regexp_replace(organization_cnpj, '[^A-Za-z0-9]', '', 'g') <> '';
 
   CREATE TABLE IF NOT EXISTS audit_logs (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -303,7 +314,7 @@ const SCHEMA = `
     user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     municipality_id UUID REFERENCES municipalities(id),
     audience TEXT NOT NULL CHECK (audience IN ('tutor', 'staff')),
-    purpose TEXT NOT NULL CHECK (purpose IN ('password_reset', 'verify_email', 'verify_phone')),
+    purpose TEXT NOT NULL CHECK (purpose IN ('password_reset', 'verify_email', 'verify_phone', 'accredited_first_access')),
     destination TEXT,
     digest TEXT NOT NULL,
     session_version INTEGER NOT NULL,

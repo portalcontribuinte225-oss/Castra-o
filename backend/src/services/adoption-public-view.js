@@ -1,7 +1,6 @@
 import { isGlobalUser, normalizeRole } from "../tenant.js";
 
-// These are the existing adoption operator roles, including accredited NGO/protector users.
-export const ADOPTION_OPERATOR_ROLES = ["admin_municipal", "analista", "servidor_publico", "ong", "protetor"];
+export const ADOPTION_OPERATOR_ROLES = ["admin_municipal", "analista", "servidor_publico"];
 
 export function canManageAdoptions(user) {
   return Boolean(user && (isGlobalUser(user) || ADOPTION_OPERATOR_ROLES.includes(normalizeRole(user.role))));

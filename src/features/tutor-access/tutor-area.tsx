@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from "react";
+import { isAccreditedRole } from "../../../shared/access-request-contract.js";
 import { api } from "../../api";
 import type { DocumentReplacementResult } from "../../api";
 import type { AnyRecord } from "../../types";
 import { Button } from "../../components/button";
 import { Card } from "../../components/card";
 import { TutorProfileDialog } from "./tutor-profile";
+import { PasswordChangeForm } from "./password-change-form";
 import { tutorDetailsPayload } from "../tutor-data/tutor-data";
 import type { SessionUser } from "./auth-types";
 import { RegisteredAnimalsView } from "../registered-animals/registered-animals-view";
@@ -16,7 +18,7 @@ import { AnimalServiceWorkspace } from "../animal-services/animal-service-worksp
 import type { AnimalServiceSelection } from "../animal-services/animal-service-workspace";
 import type { AnimalHistory, AnimalService, AnimalSummary } from "../animal-services/animal-service-types";
 
-enum TutorAreaTab { REQUESTS = "requests", ANIMALS = "animals", FORM = "form", SERVICE = "service" }
+enum TutorAreaTab { REQUESTS = "requests", ANIMALS = "animals", FORM = "form", SERVICE = "service", PROFILE = "profile" }
 
 function useTutorRequests(enabled: boolean) {
   const [requests, setRequests] = useState<AnyRecord[]>([]);
@@ -42,14 +44,16 @@ function useTutorRequests(enabled: boolean) {
 }
 
 export function TutorArea({ user, intent, onIntentConsumed, onSession, onLogout, renderRequests, renderForm, downloadRecordPdf, createRequirement }: { user: SessionUser; intent?: ProcedureIntent | null; onIntentConsumed: () => void; onSession: (user: SessionUser) => void; onLogout: () => void; renderRequests: (requests: AnyRecord[], replaceDocument: (requestId: string, attachmentId: string, result: DocumentReplacementResult) => void) => React.ReactNode; renderForm: (input: TutorRequestFormInput) => React.ReactNode; downloadRecordPdf: (record: AnimalHistory) => Promise<void>; createRequirement: RequirementBuilder }) {
-  const [tab, setTab] = useState(intent ? TutorAreaTab.ANIMALS : TutorAreaTab.REQUESTS);
+  const accredited = isAccreditedRole(user.role);
+  const [tab, setTab] = useState(intent && !accredited ? TutorAreaTab.ANIMALS : TutorAreaTab.REQUESTS);
   const [animalId, setAnimalId] = useState<string | undefined>();
   const [serviceSelection, setServiceSelection] = useState<AnimalServiceSelection | null>(null);
   const [listVersion, setListVersion] = useState(0);
   const [profileTrigger, setProfileTrigger] = useState<HTMLButtonElement | null>(null);
+  const [changePassword, setChangePassword] = useState(false);
   const state = useTutorRequests(tab === TutorAreaTab.REQUESTS);
   const intentKey = intent ? `${intent.municipalityId}:${intent.schedule || ""}:${intent.requestTypeId || ""}` : "";
-  useEffect(() => { if (intentKey) setTab(TutorAreaTab.ANIMALS); }, [intentKey]);
+  useEffect(() => { if (intentKey && !accredited) setTab(TutorAreaTab.ANIMALS); }, [intentKey, accredited]);
   function openForm(id?: string) { setAnimalId(id); setTab(TutorAreaTab.FORM); }
   function openService(animal: AnimalSummary, service: AnimalService) { setServiceSelection({ animal, service }); setTab(TutorAreaTab.SERVICE); }
   return <main className={`tutor-access-shell${tab === TutorAreaTab.FORM ? " tutor-access-shell--form" : ""}`}>
@@ -57,17 +61,31 @@ export function TutorArea({ user, intent, onIntentConsumed, onSession, onLogout,
       <div><h1 className="tw:m-0 tw:text-2xl">Olá, {user.name}</h1><p className="tw:m-0 tw:text-ui-muted">{user.municipalityName || "Área do tutor"}</p></div>
       <Button variant="outline" onClick={onLogout}>Sair</Button>
     </header>
-    <nav className="tutor-access-nav" aria-label="Área do tutor">
-      <Button variant="menu" aria-current={tab === TutorAreaTab.ANIMALS || tab === TutorAreaTab.FORM || tab === TutorAreaTab.SERVICE || undefined} onClick={() => setTab(TutorAreaTab.ANIMALS)}>Meus animais</Button>
+    <nav className="tutor-access-nav" aria-label={accredited ? "Área do credenciado" : "Área do tutor"}>
+      {!accredited && <Button variant="menu" aria-current={tab === TutorAreaTab.ANIMALS || tab === TutorAreaTab.FORM || tab === TutorAreaTab.SERVICE || undefined} onClick={() => setTab(TutorAreaTab.ANIMALS)}>Meus animais</Button>}
       <Button variant="menu" aria-current={tab === TutorAreaTab.REQUESTS || undefined} onClick={() => setTab(TutorAreaTab.REQUESTS)}>Minhas solicitações</Button>
-      <Button variant="menu" aria-haspopup="dialog" onClick={(event) => setProfileTrigger(event.currentTarget)}>Meu perfil</Button>
+      {accredited ? <Button variant="menu" aria-current={tab === TutorAreaTab.PROFILE || undefined} onClick={() => setTab(TutorAreaTab.PROFILE)}>Meus dados</Button>
+        : <Button variant="menu" aria-haspopup="dialog" onClick={(event) => setProfileTrigger(event.currentTarget)}>Meu perfil</Button>}
     </nav>
     {tab === TutorAreaTab.ANIMALS && <RegisteredAnimalsView key={listVersion} onSelect={openForm} onNew={() => openForm()} onService={openService} />}
     {tab === TutorAreaTab.SERVICE && serviceSelection && <AnimalServiceWorkspace selection={serviceSelection} onBack={() => setTab(TutorAreaTab.ANIMALS)} downloadRecordPdf={downloadRecordPdf} />}
-    {tab === TutorAreaTab.FORM && <RegisteredRequestWorkspace key={animalId || "new"} animalId={animalId} municipalityId={user.municipalityId || ""} intent={intent || null} renderForm={renderForm} createRequirement={createRequirement} onBack={() => setTab(TutorAreaTab.ANIMALS)} onComplete={() => { onIntentConsumed(); setListVersion((current) => current + 1); state.retry(); }} />}
+    {tab === TutorAreaTab.FORM && <RegisteredRequestWorkspace key={animalId || "new"} animalId={animalId} municipalityId={user.municipalityId || ""} intent={intent || null} renderForm={renderForm} createRequirement={createRequirement}
+      backLabel={accredited ? "Voltar às solicitações" : undefined}
+      onBack={() => setTab(accredited ? TutorAreaTab.REQUESTS : TutorAreaTab.ANIMALS)} onComplete={() => { onIntentConsumed(); setListVersion((current) => current + 1); state.retry(); }} />}
+    {tab === TutorAreaTab.PROFILE && <Card as="section" className="tw:grid tw:justify-items-start tw:gap-3 tw:p-5">
+      <h2 className="tw:m-0">Meus dados</h2>
+      <dl className="tw:m-0 tw:grid tw:grid-cols-[auto_1fr] tw:gap-x-5 tw:gap-y-2">
+        <dt>Nome</dt><dd className="tw:m-0">{user.name}</dd>
+        <dt>E-mail</dt><dd className="tw:m-0">{user.email}</dd>
+        <dt>Município</dt><dd className="tw:m-0">{user.municipalityName}</dd>
+      </dl>
+      <Button variant="outline" onClick={() => setChangePassword(true)}>Alterar senha</Button>
+    </Card>}
+    {changePassword && <PasswordChangeForm modal external onChanged={(renewed) => { onSession(renewed); setChangePassword(false); }} onCancel={() => setChangePassword(false)} />}
     {profileTrigger && <TutorProfileDialog returnFocus={profileTrigger} onClose={() => setProfileTrigger(null)}
       onSaved={(profile, renewedUser) => onSession(renewedUser ?? { ...user, ...tutorDetailsPayload(profile) })} />}
     {tab === TutorAreaTab.REQUESTS && <>
+      {accredited && <div className="tw:flex tw:justify-end"><Button onClick={() => openForm()}>Nova solicitação</Button></div>}
       {state.loading ? <p role="status">Carregando suas solicitações...</p>
         : state.error ? <Card className="tw:grid tw:justify-items-start tw:gap-3 tw:p-5">
           <p className="form-error" role="alert">{state.error}</p>

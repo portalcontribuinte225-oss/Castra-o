@@ -43,6 +43,7 @@ export async function verifySession(token, { allowRestricted = false, loadUser =
   const user = await loadUser(claims.id);
   const municipalityId = user?.municipality_id || null;
   if (!isActiveAccount(user)
+    || user.accreditation_activation_pending
     || claims.version !== user.session_version || claims.role !== user.role || claims.municipalityId !== municipalityId
     || claims.credential !== authenticatedDigest("session-credential", user.id, user.password)) {
     throw invalidSession();

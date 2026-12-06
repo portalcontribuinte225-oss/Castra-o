@@ -95,7 +95,8 @@ async function request(method: string, path: string, body?: unknown, responseTyp
   });
   if (!res.ok) {
     const err = await res.json().catch(() => null);
-    const failure = new ApiError(err?.error || res.statusText, res.status, err?.code || "", Number(err?.retryAfter || res.headers.get("Retry-After")) || 0, err?.details);
+    const failure = new ApiError(err?.error || res.statusText, res.status, err?.code || "", Number(err?.retryAfter || res.headers.get("Retry-After")) || 0,
+      err?.field ? { field: err.field } : err?.details);
     if (isInvalidSession(failure) && (err?.error || err?.code === AuthErrorCode.SESSION_INVALID)
       && !options?.bearerToken && path !== "/auth/login" && requestToken && requestToken === getToken()
       && (path === "/auth/users" || (path === TUTOR_PROFILE_PATH && method === "PATCH") || requestToken !== renewingUserSession?.token)
@@ -155,6 +156,16 @@ export const api = {
     if (version !== sessionMutationVersion || options?.signal?.aborted || options?.isCurrent?.() === false) throw new DOMException("Operação encerrada.", "AbortError");
     saveToken(data.token);
     return data.user;
+  },
+  startAccreditedAccess: (municipalityId: string, email: string, options?: AuthRequestOptions): Promise<AuthChallenge> =>
+    request("POST", "/auth/accredited-first-access", { municipalityId, email }, "json", options),
+  async finishAccreditedAccess(body: { municipalityId: string; challengeId: string; code: string; password: string }, options?: AuthRequestOptions): Promise<SessionUser> {
+    const version = ++sessionMutationVersion;
+    const { token, user } = await request("POST", "/auth/accredited-first-access/confirm", body, "json", options);
+    if (version !== sessionMutationVersion || options?.signal?.aborted || options?.isCurrent?.() === false) throw new DOMException("Operação encerrada.", "AbortError");
+    if (!token || !user?.id) throw new ApiError("Resposta de autenticação indisponível.", 502);
+    saveToken(token);
+    return user;
   },
   hasToken: () => Boolean(getToken()),
   ignoreSavedSession() {
@@ -277,6 +288,18 @@ export const api = {
 
   getAccessRequests: (municipalityId: string, signal: AbortSignal) => request("GET",
     municipalityId ? `/access-requests?${new URLSearchParams({ municipalityId })}` : "/access-requests", undefined, "json", { signal }),
+  getAccessRequest: (id: string, municipalityId = "") => request("GET",
+    `/access-requests/${encodeURIComponent(id)}${municipalityId ? `?${new URLSearchParams({ municipalityId })}` : ""}`),
+  pageAccessRequests(input: { municipalityId: string; search: string; page: number; pageSize: number;
+    filters: { status: string[]; type: string[]; sector: string[] } }, signal: AbortSignal): Promise<{
+    items: AnyRecord[]; total: number; page: number; pageSize: number;
+    counts: { dimension: "status" | "type" | "sector"; value: string; count: number }[];
+  }> {
+    const params = new URLSearchParams({ search: input.search, page: String(input.page), pageSize: String(input.pageSize) });
+    if (input.municipalityId) params.set("municipalityId", input.municipalityId);
+    Object.entries(input.filters).forEach(([key, values]) => values.forEach((value) => params.append(key, value)));
+    return request("GET", `/access-requests/page?${params}`, undefined, "json", { signal });
+  },
   createAccessRequest: (body): Promise<{ id: string; status: string; protocol: string }> => request("POST", "/access-requests", body),
   reviewAccessRequest: (id, body) => request("PATCH", `/access-requests/${id}/review`, body),
 

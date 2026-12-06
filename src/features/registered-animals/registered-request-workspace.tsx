@@ -30,7 +30,7 @@ export interface TutorRequestFormInput {
   onDone: (request: CreatedRequest) => void;
 }
 
-export function RegisteredRequestWorkspace({ animalId, municipalityId, intent, onBack, onComplete, renderForm, createRequirement }: { animalId?: string; municipalityId: string; intent: ProcedureIntent | null; onBack: () => void; onComplete: () => void; renderForm: (input: TutorRequestFormInput) => React.ReactNode; createRequirement: RequirementBuilder }) {
+export function RegisteredRequestWorkspace({ animalId, municipalityId, intent, onBack, onComplete, renderForm, createRequirement, backLabel = "Voltar aos meus animais" }: { animalId?: string; municipalityId: string; intent: ProcedureIntent | null; onBack: () => void; onComplete: () => void; renderForm: (input: TutorRequestFormInput) => React.ReactNode; createRequirement: RequirementBuilder; backLabel?: string }) {
   const options = useRequestOptions(municipalityId);
   const [requestedTypeId, setRequestTypeId] = useState(intent?.requestTypeId || "");
   const [created, setCreated] = useState<CreatedRequest | null>(null);
@@ -38,13 +38,13 @@ export function RegisteredRequestWorkspace({ animalId, municipalityId, intent, o
   const requestTypes = submissionRequestTypes(Array.isArray(configured) ? configured : [], municipalityId);
   const requestTypeId = requestTypes.some(({ id }) => id === requestedTypeId) ? requestedTypeId : "";
   const context = useRegisteredContext(options.loading || options.error ? "" : animalId || "", requestTypeId);
-  if (created) return <RequestDoneCard protocol={created.protocol || ""} followUp={(created.workflow_data || created.workflowData)?.followUp} createRequirement={() => createRequirement(created, options.options[MUNICIPALITY_OPTION])} closeLabel="Voltar aos meus animais" onClose={() => { onComplete(); onBack(); }} />;
+  if (created) return <RequestDoneCard protocol={created.protocol || ""} followUp={(created.workflow_data || created.workflowData)?.followUp} createRequirement={() => createRequirement(created, options.options[MUNICIPALITY_OPTION])} closeLabel={backLabel} onClose={() => { onComplete(); onBack(); }} />;
   if (options.loading || (!options.error && animalId && !context.context && !context.error)) return <p role="status">Preparando a solicitação...</p>;
   if (options.error || (animalId && context.error && !context.context)) return <Card as="section" className="tw:grid tw:gap-3 tw:p-5">
     <p className="form-error" role="alert">{options.error || context.error}</p>
     <div className="tw:flex tw:flex-wrap tw:gap-2">
       <Button variant="outline" onClick={() => { options.retry(); context.retry(); }}>Tentar novamente</Button>
-      <Button variant="outline" onClick={onBack}>Voltar aos meus animais</Button>
+      <Button variant="outline" onClick={onBack}>{backLabel}</Button>
     </div>
   </Card>;
   return <>

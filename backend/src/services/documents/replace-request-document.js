@@ -1,4 +1,5 @@
 import { DocumentReviewStatus } from "../../../../shared/document-reuse-contract.js";
+import { isAccreditedRole } from "../../../../shared/access-request-contract.js";
 import { RequestDocumentHistoryTitle, RequestHistoryCategory } from "../../../../shared/request-history-contract.js";
 import { isClosedRequest } from "../../../../shared/request-procedure-contract.js";
 import { pool } from "../../db/index.js";
@@ -11,7 +12,7 @@ import { decorateRequestDocuments, reviewDocumentDefinition } from "./document-r
 import { createReceivedDocument, definitionsForRequest } from "./request-documents.js";
 
 export async function replaceRequestDocument(requestId, attachmentId, upload, user, { database = pool, now = new Date() } = {}) {
-  if (user?.role !== "tutor" || !user.municipalityId) throw documentError("Entre na conta responsável pela solicitação.", 403);
+  if ((user?.role !== "tutor" && !isAccreditedRole(user?.role)) || !user.municipalityId) throw documentError("Entre na conta responsável pela solicitação.", 403);
   const client = await database.connect();
   try {
     await client.query("BEGIN");

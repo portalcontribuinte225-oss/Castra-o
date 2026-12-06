@@ -65,6 +65,16 @@ it("ignores a response after an address edit cancels the search", async () => {
   expect(render().status).toBe(CepLookupStatus.IDLE);
 });
 
+it("returns the municipality and state for a general CEP without a street", async () => {
+  const { requests, render } = setup();
+  const apply = vi.fn();
+  const search = render().searchCep("88820-000", apply);
+  requests[0].respond({ localidade: "Içara", uf: "SC", logradouro: "", bairro: "" });
+  await search;
+  expect(apply).toHaveBeenCalledWith({ address: "", neighborhood: "", city: "Içara", state: "SC" });
+  expect(render().status).toBe(CepLookupStatus.FOUND);
+});
+
 it("cancels a pending lookup for an incomplete CEP and reports an unavailable result for a complete one", async () => {
   const { requests, render } = setup();
   const apply = vi.fn();

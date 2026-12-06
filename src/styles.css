@@ -4693,34 +4693,6 @@ body * {
 }
 
 
-.ccm-prior-note {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
-}
-
-
-.ccm-prior-note span {
-  font-size: 0.68rem;
-  font-weight: 700;
-  color: #94a3b8;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-}
-
-
-.ccm-prior-note p {
-  margin: 0;
-  font-size: 0.82rem;
-  color: #334155;
-  line-height: 1.4;
-}
-
-
 /* Footer */
 
 .ccm-footer {

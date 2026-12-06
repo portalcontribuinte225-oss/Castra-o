@@ -8,3 +8,6 @@ export const AccessRequesterDetails = Object.freeze({
 });
 
 export const AccessRequestStatus = Object.freeze({ PENDING: "PENDENTE", APPROVED: "APROVADO", REJECTED: RequestStatus.REJECTED });
+
+export const ACCREDITED_ROLES = Object.freeze(Object.values(AccessRequesterDetails).map(({ role }) => role));
+export const isAccreditedRole = (role) => ACCREDITED_ROLES.includes(role);

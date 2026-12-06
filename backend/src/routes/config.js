@@ -405,13 +405,6 @@ async function mergeTeamSectors(value, municipalityId, client) {
   const sectorIds = new Set(sectors.map(({ id }) => id));
   const requestedUsers = new Map(value.users.map((user) => [user.id, user]));
   const users = Array.isArray(current?.users) ? current.users : [];
-  const knownUsers = new Set(users.map((user) => user?.id));
-  const newUserIds = [...requestedUsers.keys()].filter((id) => isUuid(id) && !knownUsers.has(id));
-  // The accreditation flow can add a newly approved partner to a sector. Authority still comes from the account.
-  const partners = newUserIds.length ? (await client.query(
-    "SELECT id, name, email, role, active FROM users WHERE municipality_id=$1 AND id=ANY($2::uuid[]) AND role IN ('ong', 'protetor')",
-    [municipalityId, newUserIds],
-  )).rows : [];
   const updateMembership = (user) => {
     const requested = requestedUsers.get(user?.id);
     if (!requested) return user;
@@ -419,8 +412,7 @@ async function mergeTeamSectors(value, municipalityId, client) {
     const selected = [...new Set(ids.filter((id) => sectorIds.has(id)))];
     return { ...user, sectorIds: selected, sectorId: selected[0] || "" };
   };
-  return { ...current, sectors,
-    users: [...users, ...partners.map((user) => ({ ...user, municipalityId, permissionGroupId: "" }))].map(updateMembership) };
+  return { ...current, sectors, users: users.map(updateMembership) };
 }
 
 async function prepareConfigValue(key, value = {}, municipalityId = null, client) {

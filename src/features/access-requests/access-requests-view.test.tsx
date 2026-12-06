@@ -1,34 +1,30 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 import { AccessRequestStatus } from "../../../shared/access-request-contract.js";
-import { AccessRequestsView, AccreditationFeedback, CrReviewModal } from "./access-requests-view";
-import { filterAccessRequests, matchesAccessRequestSearch } from "./access-request-filters";
+import { AccessRequestsView, AccessRequestsGrid, AccreditationFeedback, CrReviewModal } from "./access-requests-view";
+import { accessFilterGroups, matchesAccessRequestSearch } from "./access-request-filters";
 import { DataGridRow } from "../../components/data-grid";
 import { GridPagination } from "../../components/grid-pagination";
 
 it("shows the pending shortcut and an openable row with the accreditation protocol", () => {
-  const html = renderToStaticMarkup(<AccessRequestsView accessRequests={[
+  expect(renderToStaticMarkup(<AccessRequestsView />)).toMatch(/<button[^>]*aria-pressed="true"[^>]*>Pendentes/);
+  const html = renderToStaticMarkup(<AccessRequestsGrid openReview={vi.fn()} items={[
     { id: "pending", status: AccessRequestStatus.PENDING, organizationName: "Instituto Um", protocol: "000031/2026" },
-    { id: "approved", status: AccessRequestStatus.APPROVED, organizationName: "Instituto Dois" },
-    { id: "rejected", status: AccessRequestStatus.REJECTED, organizationName: "Instituto Três" },
   ]} />);
-
-  expect(html).toMatch(/<button[^>]*aria-pressed="true"[^>]*>Pendentes<span[^>]*>1<\/span>/);
   expect(html).toMatch(/<tr[^>]*tabindex="0"[^>]*aria-label="Abrir credenciamento de Instituto Um"/);
   expect(html).toContain("#000031/2026");
-  expect(html).toContain("Mostrando 1–1 de 1");
-  expect(html).not.toContain("Instituto Dois");
   expect(html).not.toContain('role="button"');
 });
 
 it("counts each group within the other selections and searches the official protocol and masked CPF", () => {
   const pending = { protocol: "000031/2026", status: AccessRequestStatus.PENDING, requesterType: "ONG", assignedSector: "ONGs", responsibleCpf: "52998224725" };
-  const approved = { status: AccessRequestStatus.APPROVED, requesterType: "ONG", assignedSector: "ONGs" };
-  const protector = { status: AccessRequestStatus.PENDING, requesterType: "PROTETOR", assignedSector: "Protetores" };
-  const result = filterAccessRequests([pending, approved, protector], { status: [AccessRequestStatus.PENDING], type: ["ONG"], sector: [] });
-  expect(result.items).toEqual([pending]);
-  expect(result.groups[0].counts).toEqual({ [AccessRequestStatus.PENDING]: 1, [AccessRequestStatus.APPROVED]: 1 });
-  expect(result.groups[1].counts).toEqual({ ONG: 1, PROTETOR: 1 });
+  const groups = accessFilterGroups([
+    { dimension: "status", value: AccessRequestStatus.PENDING, count: 1 },
+    { dimension: "status", value: AccessRequestStatus.APPROVED, count: 1 },
+    { dimension: "type", value: "ONG", count: 1 }, { dimension: "type", value: "PROTETOR", count: 1 },
+  ], { status: [AccessRequestStatus.PENDING], type: ["ONG"], sector: [] });
+  expect(groups[0].counts).toEqual({ [AccessRequestStatus.PENDING]: 1, [AccessRequestStatus.APPROVED]: 1 });
+  expect(groups[1].counts).toEqual({ ONG: 1, PROTETOR: 1 });
   expect(matchesAccessRequestSearch(pending, "529.982.247-25")).toBe(true);
   expect(matchesAccessRequestSearch(pending, "#000031/2026")).toBe(true);
 });
@@ -52,13 +48,23 @@ it("uses the same page sizes and clips the displayed range on the last page", ()
   expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Próxima<\/button>/);
 });
 
-it("labels both accreditation decisions and shows the initial password in its own area", () => {
-  const approved = renderToStaticMarkup(<AccreditationFeedback approved temporaryPassword="temporary-test" dismiss={() => {}} />);
+it("labels both accreditation decisions without exposing a password", () => {
+  const approved = renderToStaticMarkup(<AccreditationFeedback approved dismiss={() => {}} />);
   expect(approved).toContain('<strong role="status">Credenciamento aprovado</strong>');
-  expect(approved).toMatch(/Senha inicial[\s\S]*?<code[^>]*>temporary-test<\/code>/);
+  expect(approved).not.toContain("Senha inicial");
   const rejected = renderToStaticMarkup(<AccreditationFeedback approved={false} dismiss={() => {}} />);
   expect(rejected).toContain('<strong role="status">Credenciamento indeferido</strong>');
   expect(rejected).not.toContain("Senha inicial");
+});
+
+it("shows the completed decision, analyst and account in a read-only modal", () => {
+  const item = { status: AccessRequestStatus.APPROVED, reviewerName: "Analista", reviewedAt: "2026-12-06T17:30:00Z",
+    reviewNote: "Documentação conferida", createdUserId: "user-a", createdUserName: "Responsável", createdUserEmail: "acesso@example.test" };
+  const html = renderToStaticMarkup(<CrReviewModal item={item} onOpenAccreditedUser={vi.fn()} />);
+  for (const value of ["Analista", "Documentação conferida", "acesso@example.test", "Abrir ficha do usuário"]) expect(html).toContain(value);
+  expect(html).not.toContain("<textarea");
+  expect(html).not.toContain(">Deferir<");
+  expect(html).not.toContain(">Indeferir<");
 });
 
 it("shows the organization's CNPJ and the responsible person's CPF in separate fields", () => {

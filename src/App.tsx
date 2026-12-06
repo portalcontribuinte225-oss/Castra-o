@@ -68,7 +68,7 @@ import {
 import type { RequestFiltersAction } from "./features/request-filters/use-request-filters";
 import { BreedChecklist } from "./features/breeds/breed-checklist";
 import { isProcedureRequest, RequestStatus } from "../shared/request-contract.js";
-import { AccessRequestStatus, AccessRequesterType } from "../shared/access-request-contract.js";
+import { AccessRequestStatus, isAccreditedRole } from "../shared/access-request-contract.js";
 import { readAccessLink } from "../shared/request-access-contract.js";
 import { BreedsConfig } from "./features/breeds/breeds-config";
 import { NeighborhoodsConfig } from "./features/neighborhoods/neighborhoods-config";
@@ -262,8 +262,9 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
       persistTeams: persist,
     }));
   }, []);
-  const [accessResult, setAccessResult] = useState<{ key: string; rows: AnyRecord[]; error?: string } | null>(null);
   const [accessAttempt, setAccessAttempt] = useState(0);
+  const [accreditedUserId, setAccreditedUserId] = useState("");
+  const clearAccreditedUser = useCallback(() => setAccreditedUserId(""), []);
   const [requestStatus, setRequestStatus] = useState({ loading: true, error: "" });
   const [notificationRequest, setNotificationRequest] = useState<AnyRecord | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -274,8 +275,6 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
   const [accessLink, setAccessLink] = useState(() => readAccessLink(window.location.search));
   const [globalMunicipalityFilterId, setGlobalMunicipalityFilterId] = useState(localStorage.getItem(GLOBAL_MUNICIPALITY_FILTER_KEY) || "");
   const activeMunicipalityId = isGlobalRole(currentUser?.role) ? globalMunicipalityFilterId : currentUser?.municipalityId || "";
-  const accessKey = JSON.stringify([activeMunicipalityId, accessAttempt]);
-  const accessRequests = accessResult?.key === accessKey ? accessResult.rows : [];
   const { toasts, showToast, dismissToast } = useToastQueue(JSON.stringify([currentUser?.id, activeMunicipalityId]));
   const [globalSearch, setGlobalSearch] = useState("");
   const [configMenuOpen, setConfigMenuOpen] = useState(() => location.view === "config");
@@ -448,17 +447,6 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
   useEffect(() => {
     if (!currentUser) return;
     const controller = new AbortController();
-    api.getAccessRequests(activeMunicipalityId, controller.signal)
-      .then((rows) => { if (!controller.signal.aborted) setAccessResult({ key: accessKey, rows }); })
-      .catch((error) => {
-        if (!controller.signal.aborted) setAccessResult({ key: accessKey, rows: [], error: apiErrorMessage(error, "Não foi possível carregar os credenciamentos.") });
-      });
-    return () => controller.abort();
-  }, [currentUser, activeMunicipalityId, accessKey]);
-
-  useEffect(() => {
-    if (!currentUser) return;
-    const controller = new AbortController();
     const municipalityId = isGlobalRole(currentUser.role) ? "" : currentUser.municipalityId || "";
     api.getSchedule(municipalityId, controller.signal).then((days) => {
       if (!controller.signal.aborted) setScheduleDays(Array.isArray(days) ? days : []);
@@ -502,43 +490,24 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
   }
 
   async function reviewAccessRequest(requestId, decision) {
-    const { credential, notificationResults, notificationDispatchFailed, notificationHistoryFailed, ...updated } =
-      await api.reviewAccessRequest(requestId, decision);
-    setAccessResult((current) => current?.key === accessKey
-      ? { ...current, rows: current.rows.map((item) => item.id === updated.id ? updated : item) } : current);
-
-    const createdUserId = updated.createdUserId;
-    if (updated.status === AccessRequestStatus.APPROVED && createdUserId) {
-      const sector = (teams.sectors || []).find(
-        (s: AnyRecord) => (!getItemMunicipalityId(s) || getItemMunicipalityId(s) === updated.municipalityId)
-          && normalizeText(s.name) === normalizeText(updated.assignedSector),
-      );
-      const sectorIds = sector ? [sector.id] : [];
-      setTeams((current) => {
-        const exists = (current.users || []).some((user) => user.id === createdUserId);
-        const entry = {
-          id: createdUserId,
-          name: updated.responsibleName || updated.organizationName || "Usuário",
-          email: updated.email || "",
-          sectorIds,
-          sectorId: sectorIds[0] || "",
-          municipalityId: updated.municipalityId,
-          role: updated.requesterType === AccessRequesterType.ONG ? "ong" : "protetor",
-          matricula: "",
-          cargo: "",
-          permissionGroupId: "",
-          active: true,
-        };
-        return {
-          ...current,
-          users: exists
-            ? current.users.map((user) => (user.id === createdUserId ? { ...user, ...entry } : user))
-            : [...(current.users || []), entry],
-        };
-      });
+    try {
+      const updated = await api.reviewAccessRequest(requestId, decision);
+      if (updated.status === AccessRequestStatus.APPROVED) void refreshAccreditedUsers(updated.municipalityId).catch(() => {});
+      return updated;
+    } finally {
+      setAccessAttempt((attempt) => attempt + 1);
     }
+  }
 
-    return { ...updated, credential, notificationResults, notificationDispatchFailed, notificationHistoryFailed };
+  async function refreshAccreditedUsers(municipalityId: string) {
+    const [team, groups] = await Promise.all([api.getConfig(CONFIG_KEYS.teams, municipalityId), api.getConfig(CONFIG_KEYS.permissionGroups, municipalityId)]);
+    const municipality = municipalities.find((item) => item.id === municipalityId) || { id: municipalityId };
+    setTeams((current) => ({
+      sectors: [...current.sectors.filter((item) => getItemMunicipalityId(item) !== municipalityId), ...scopeConfigItems(team?.sectors, municipality)],
+      users: [...current.users.filter((item) => getItemMunicipalityId(item) !== municipalityId), ...scopeConfigItems(team?.users, municipality)],
+    }), false);
+    setPermissionGroups((current) => [...current.filter((item) => getItemMunicipalityId(item) !== municipalityId), ...scopeConfigItems(groups, municipality)]);
+    return team;
   }
 
   function recordWorkspaceRequest(request: AnyRecord) {
@@ -633,6 +602,18 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
   const active = resolveWorkspaceView(location.view, allowedViews);
   const settingsSections = visibleMenu.some(({ id }) => id === WorkspaceMenu.SETTINGS) && canEditRequests(currentUser.role)
     ? visibleSettingsSections(isWorkspaceAdministrator, canUsePermissions ? currentPermissionGroup : undefined) : [];
+  const usersSection = settingsSections.find((section) => section.screens.some((screen) => screen.id === SettingsScreen.USERS));
+  const openAccreditedUser = usersSection ? async (item: AnyRecord) => {
+    try {
+      const team = await refreshAccreditedUsers(item.municipalityId);
+      if (!team?.users?.some((user) => user.id === item.createdUserId)) throw Error("Usuário não encontrado.");
+      if (isGlobalRole(currentUser.role)) handleGlobalMunicipalityFilter(item.municipalityId);
+      setAccreditedUserId(item.createdUserId);
+      navigateConfig(usersSection.id, SettingsScreen.USERS);
+    } catch {
+      showToast({ title: "Não foi possível abrir a ficha do usuário.", tone: "warning" });
+    }
+  } : undefined;
   const { section: selectedSettingsSection, screen: selectedSettingsScreen } = resolveSettingsLocation(location,
     active === WorkspaceMenu.SETTINGS ? settingsSections : []);
   const sidebarMunicipality = municipalities.find((municipality) => municipality.id === activeMunicipalityId);
@@ -963,11 +944,11 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
             teams={scopedTeams}
             setTeams={setTeams}
             onUserSession={setCurrentUser}
-            accessRequests={accessRequests}
             reviewAccessRequest={reviewAccessRequest}
-            accessLoading={accessResult?.key !== accessKey}
-            accessError={accessResult?.key === accessKey ? accessResult.error : ""}
-            retryAccessRequests={() => setAccessAttempt((attempt) => attempt + 1)}
+            accessAttempt={accessAttempt}
+            onOpenAccreditedUser={openAccreditedUser}
+            accreditedUserId={accreditedUserId}
+            onAccreditedUserOpened={clearAccreditedUser}
             requestStatus={requestStatus}
             retryRequests={loadWorkspaceRequests}
             configTab={selectedSettingsScreen?.id}
@@ -1180,8 +1161,9 @@ function AdminDashboard({
   teams = initialTeams,
   municipalities = [],
   globalSearch = "",
-  accessRequests = [],
+  accessAttempt = 0,
   reviewAccessRequest,
+  onOpenAccreditedUser,
   requestStatus = { loading: false, error: "" },
   retryRequests,
   selectedMunicipalityId = "",
@@ -1199,7 +1181,17 @@ function AdminDashboard({
   const [filtersDraft, setFiltersDraft] = useState<RequestListFilters | null>(null);
   const [createRequestOpen, setCreateRequestOpen] = useState(false);
   const [previewReception, setPreviewReception] = useState(false);
-  const { openReview, reviewFeedback, reviewModal } = useAccreditationReview(reviewAccessRequest, teams);
+  const { openReview, reviewFeedback, reviewModal } = useAccreditationReview(reviewAccessRequest, onOpenAccreditedUser);
+  const [accessResult, setAccessResult] = useState<{ key: string; items: AnyRecord[] }>();
+  const accessKey = JSON.stringify([selectedMunicipalityId, accessAttempt]);
+  const accessRequests = accessResult?.key === accessKey ? accessResult.items : [];
+  useEffect(() => {
+    const controller = new AbortController();
+    api.getAccessRequests(selectedMunicipalityId, controller.signal)
+      .then((items) => { if (!controller.signal.aborted) setAccessResult({ key: accessKey, items }); })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [selectedMunicipalityId, accessKey]);
   // The request just made at the counter: the modal shows its last screen until it is closed.
   const [createdRequest, setCreatedRequest] = useState<AnyRecord | null>(null);
   function closeCreateRequest() {
@@ -1540,6 +1532,8 @@ function ConfigView({
   setAiSettings,
   aiConfigStatus,
   retryAiConfig,
+  accreditedUserId,
+  onAccreditedUserOpened,
 }) {
   const emptyRequestType = { name: "", charged: false, fee: "Gratuito", billingDescription: "", billingAmount: "", billingDueDate: "", active: true, overrideDailyLimit: false, breedIds: [] };
   const [configModal, setConfigModal] = useState(null);
@@ -2149,6 +2143,15 @@ function ConfigView({
     setUserModal(true);
   }
 
+  useEffect(() => {
+    if (configTab !== SettingsScreen.USERS || !accreditedUserId) return;
+    const user = teams.users.find((item) => item.id === accreditedUserId);
+    if (user) {
+      openTeamUserModal(user);
+      onAccreditedUserOpened?.();
+    }
+  }, [configTab, accreditedUserId, teams.users]);
+
 
 
   function openAgendaModal(rule: AnyRecord | null = null) {
@@ -2549,7 +2552,8 @@ function ConfigView({
                   <span className="config-list-index">{index + 1}</span>
                   <span className="config-list-main">
                     <strong>{user.name || "Usuário sem nome"}</strong>
-                    <span>{user.email || "Sem e-mail"} · {getMunicipalityLabel(user.municipalityId, municipalities)}</span>
+                    <span>{user.email || "Sem e-mail"} · {getMunicipalityLabel(user.municipalityId, municipalities)}
+                      {user.accreditationId && isAccreditedRole(user.role) && ` · Credenciado · ${userRoleLabels[user.role]}`}</span>
                   </span>
                   <small className={user.active === false ? "schedule-status inactive" : "schedule-status active"}>
                     {user.active === false ? "Inativo" : "Ativo"}

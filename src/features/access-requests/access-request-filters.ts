@@ -12,25 +12,18 @@ export function matchesAccessRequestSearch(item: AnyRecord, search: string) {
     || Boolean(cpf && String(item.responsibleCpf || "").replace(/\D/g, "").includes(cpf));
 }
 
-export function filterAccessRequests(rows: AnyRecord[], filters: AccessFilters) {
+export type AccessFilterCount = { dimension: keyof AccessFilters; value: string; count: number };
+
+export function accessFilterGroups(counts: AccessFilterCount[], filters: AccessFilters) {
   const groups = [
-    { id: "status", field: "status", title: "Status", options: [
+    { id: "status", title: "Status", options: [
       { value: AccessRequestStatus.PENDING, label: "Pendente" }, { value: AccessRequestStatus.APPROVED, label: "Aprovado" },
       { value: AccessRequestStatus.REJECTED, label: "Indeferido" },
     ] },
-    { id: "type", field: "requesterType", title: "Tipo", options: Object.entries(AccessRequesterDetails).map(([value, { label }]) => ({ value, label })) },
-    { id: "sector", field: "assignedSector", title: "Setor", options: [...new Set([...rows.map((row) => row.assignedSector).filter(Boolean), ...filters.sector])]
+    { id: "type", title: "Tipo", options: Object.entries(AccessRequesterDetails).map(([value, { label }]) => ({ value, label })) },
+    { id: "sector", title: "Setor", options: [...new Set([...counts.filter((row) => row.dimension === "sector").map((row) => row.value), ...filters.sector])]
       .sort((a, b) => a.localeCompare(b, "pt-BR")).map((value) => ({ value, label: value })) },
   ] as const;
-  const result = groups.map((group) => ({ ...group, options: [...group.options], counts: {} as Record<string, number> }));
-  const items = rows.filter((row) => {
-    const excluded = result.filter(({ id, field }) => filters[id].length && !filters[id].includes(row[field]));
-    for (const { id, field, counts } of result) {
-      if (excluded.length && (excluded.length > 1 || excluded[0].id !== id)) continue;
-      const value = row[field];
-      if (value) counts[value] = (counts[value] || 0) + 1;
-    }
-    return excluded.length === 0;
-  });
-  return { items, groups: result };
+  return groups.map((group) => ({ ...group, options: [...group.options],
+    counts: Object.fromEntries(counts.filter((item) => item.dimension === group.id).map(({ value, count }) => [value, count])) }));
 }

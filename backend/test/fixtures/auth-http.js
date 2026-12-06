@@ -82,6 +82,12 @@ export async function authHttpFixture(t, initialUsers = [authUser()], { failAudi
           profile_city: user.city, profile_state: user.state, profile_cep: user.cep }))) };
       }
       if (sql.startsWith("SELECT * FROM users WHERE lower(email)")) return { rows: structuredClone([...users.values()].filter((user) => user.email?.toLowerCase() === values[0])) };
+      if (sql.startsWith("SELECT u.id FROM users u JOIN municipalities")) {
+        const [municipalityId, email, roles, status, id] = values;
+        const user = [...users.values()].find((item) => (!id || item.id === id) && item.municipality_id === municipalityId && item.email === email
+          && roles.includes(item.role) && item.active && item.municipality_active && item.accreditation_activation_pending && item.accreditation_status === status);
+        return { rows: user ? [{ id: user.id }] : [] };
+      }
       if (sql.includes("SELECT p.*, u.name FROM tutor_profiles")) {
         const user = users.get(values[0]);
         return { rows: user?.role === "tutor" && user.municipality_id === values[1] ? [tutorProfileOf(user)] : [] };
@@ -113,6 +119,10 @@ export async function authHttpFixture(t, initialUsers = [authUser()], { failAudi
         return { rows: [structuredClone(user)] };
       }
       if (sql.startsWith("UPDATE users SET last_login = NOW()")) { users.get(values[0]).last_login = new Date(); return { rows: [] }; }
+      if (sql.startsWith("UPDATE users SET accreditation_activation_pending")) {
+        const user = users.get(values[0]); assertMunicipality(user, values[1]);
+        user.accreditation_activation_pending = false; return { rows: [] };
+      }
       if (sql.startsWith("UPDATE users SET name=$1")) {
         const [name, email, password, role, active, id, versionIncrement] = values;
         const user = users.get(id);

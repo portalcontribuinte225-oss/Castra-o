@@ -1,8 +1,9 @@
 import { RequestOrigin, RequestStatus, requestStatusOf } from "../../../shared/request-contract.js";
+import { isAccreditedRole } from "../../../shared/access-request-contract.js";
 import { NO_SHOW_CANCEL_REASON } from "../../../shared/notification-contract.js";
 import { CLOSED_WITHOUT_ATTENDANCE, isClosedRequest } from "../../../shared/request-procedure-contract.js";
 import { DocumentReviewStatus } from "../../../shared/document-reuse-contract.js";
-import { RequestDocumentHistoryTitle, RequestHistoryCategory, findRequestClosure } from "../../../shared/request-history-contract.js";
+import { RequestDocumentHistoryTitle, RequestHistoryCategory, RequestHistoryEvent, findRequestClosure } from "../../../shared/request-history-contract.js";
 import { pool } from "../db/index.js";
 import { findRequestHistory, findRequestHistoryActors } from "../repositories/request-history.js";
 import { isUuid } from "../repositories/request-tracking.js";
@@ -82,8 +83,13 @@ export async function getRequestHistory(req, res) {
     return res.status(404).json({ error: "Processo não encontrado." });
   }
   try {
-    const request = await findRequestHistory(pool, { id: req.params.id, municipalityId, tutorAuditAction: AUDIT_ACTIONS.TUTOR_DATA_UPDATE });
+    const ownerId = isAccreditedRole(req.user.role) ? req.user.id : undefined;
+    const request = await findRequestHistory(pool, { id: req.params.id, municipalityId, ownerId, tutorAuditAction: AUDIT_ACTIONS.TUTOR_DATA_UPDATE });
     if (!request) return res.status(404).json({ error: "Processo não encontrado." });
+    if (ownerId) {
+      request.history = list(request.history).filter((entry) => ![RequestHistoryEvent.ARRIVAL_REGISTERED, RequestHistoryEvent.WEIGHT_RECORDED].includes(entry?.event));
+      request.tutor_history = [];
+    }
     const ids = [...new Set([...list(request.history), ...list(request.tutor_history)].map((entry) => entry?.by).filter(isUuid))];
     const actors = await findRequestHistoryActors(pool, { ids, municipalityId: request.municipality_id, globalRoles: [...GLOBAL_ROLES] });
     res.json({ events: buildRequestHistory(request, actors) });

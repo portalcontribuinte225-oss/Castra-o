@@ -12,7 +12,7 @@ const base = {
   requester_type: "PROTETOR", responsible_name: "Maria Silva", email: "maria@example.test", phone: "(48) 99999-1234", municipality_id: MUNICIPALITY,
 };
 
-async function fixture(t, { failInsert = false } = {}) {
+async function fixture(t, { failInsert = false, duplicate = false } = {}) {
   const previous = { query: pool.query, connect: pool.connect };
   const inserts = [];
   const transactions = [];
@@ -37,8 +37,10 @@ async function fixture(t, { failInsert = false } = {}) {
     if (sql.includes("FROM municipalities WHERE id=$1 AND active=TRUE")) {
       return { rows: values[0] === MUNICIPALITY ? [{ id: MUNICIPALITY, name: "Test City" }] : [] };
     }
+    if (sql.includes("pg_advisory_xact_lock") || sql.includes("SELECT value FROM config") || sql.includes("INSERT INTO config")) return { rows: [] };
     if (!sql.includes("INSERT INTO access_requests")) throw new Error("Unexpected access-request test query");
     if (failInsert) throw new Error("Insert failed");
+    if (duplicate) throw Object.assign(new Error("Duplicate internal detail"), { code: "23505", constraint: "access_requests_pending_email_key" });
     const columns = sql.slice(sql.indexOf("(") + 1, sql.indexOf(")")).split(",").map((column) => column.trim());
     const row = Object.fromEntries(columns.map((column, index) => [column, values[index]]));
     inserts.push(row);
@@ -127,6 +129,15 @@ test("accreditations use the same municipal counter as other protocols", async (
 test("a failed accreditation insert rolls back the number allocation", async (t) => {
   const { send, consumeProtocol, transactions } = await fixture(t, { failInsert: true });
   assert.equal((await send(base)).status, 500);
+  assert.deepEqual(transactions, ["BEGIN", "ROLLBACK"]);
+  assert.equal(await consumeProtocol(), formatDocumentNumber(1, documentNumberYear()));
+});
+
+test("a pending identity conflict rolls back the protocol and hides the original accreditation", async (t) => {
+  const { send, consumeProtocol, transactions } = await fixture(t, { duplicate: true });
+  const response = await send(base);
+  assert.equal(response.status, 409);
+  assert.deepEqual(response.body, { error: "Já existe um credenciamento em análise para este e-mail ou documento." });
   assert.deepEqual(transactions, ["BEGIN", "ROLLBACK"]);
   assert.equal(await consumeProtocol(), formatDocumentNumber(1, documentNumberYear()));
 });

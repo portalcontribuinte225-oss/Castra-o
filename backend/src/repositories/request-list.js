@@ -1,4 +1,5 @@
 import { isGlobalUser } from "../tenant.js";
+import { isAccreditedRole } from "../../../shared/access-request-contract.js";
 
 // Keep the fields used by the workspace, including the signed review metadata, out of the attachment payloads.
 const summaryColumns = `id, municipality_id, protocol, request_type, status, origin, tags,
@@ -13,7 +14,7 @@ const summaryColumns = `id, municipality_id, protocol, request_type, status, ori
 
 export async function listRequestRows(database, user, { summary = false } = {}) {
   const columns = summary ? summaryColumns : "*";
-  const { clause, values } = user.role === "tutor"
+  const { clause, values } = user.role === "tutor" || isAccreditedRole(user.role)
     ? { clause: "WHERE tutor_id = $1 AND municipality_id = $2", values: [user.id, user.municipalityId] }
     : isGlobalUser(user)
       ? { clause: "", values: [] }

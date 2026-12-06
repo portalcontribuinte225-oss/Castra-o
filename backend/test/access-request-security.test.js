@@ -13,7 +13,7 @@ const USER_ID = "44444444-4444-4444-8444-444444444444";
 const ADMIN = { id: USER_ID, role: "admin_municipal", municipalityId: MUNICIPALITY };
 const clientFetch = globalThis.fetch;
 
-async function fixture(t, { collision = false, status = AccessRequestStatus.PENDING } = {}) {
+async function fixture(t, { collision = false, failMembership = false, status = AccessRequestStatus.PENDING } = {}) {
   const previous = { query: pool.query, connect: pool.connect, secret: process.env.JWT_SECRET };
   process.env.JWT_SECRET = "access-request-tests-only";
   const calls = [];
@@ -29,12 +29,18 @@ async function fixture(t, { collision = false, status = AccessRequestStatus.PEND
     if (sql.includes("SELECT value FROM config")) return { rows: [] };
     calls.push({ sql, values });
     if (["BEGIN", "COMMIT", "ROLLBACK"].includes(sql)) return { rows: [] };
-    if (sql.includes("SELECT * FROM access_requests")) {
+    if (sql.includes("FROM access_requests") && !sql.includes("WITH matches")) {
       const municipality = sql.includes("FOR UPDATE") ? values[1] : values[0];
       return { rows: !municipality || municipality === row.municipality_id ? [structuredClone(row)] : [] };
     }
+    if (sql.includes("WITH matches")) return { rows: [{ items: [structuredClone(row)], counts: [{ dimension: "status", value: row.status, count: 1 }], page: 1, total: 1 }] };
     if (sql.includes("SELECT id FROM users")) return { rows: collision ? [{ id: USER_ID }] : [] };
-    if (sql.includes("INSERT INTO users")) return { rows: [{ id: USER_ID }] };
+    if (sql.includes("INSERT INTO users")) return { rows: [{ id: USER_ID, municipality_id: values[4], name: values[0], email: values[1], role: values[3] }] };
+    if (sql.includes("pg_advisory_xact_lock")) return { rows: [] };
+    if (sql.includes("INSERT INTO config")) {
+      if (failMembership && sql && values[2].includes("accreditationId")) throw new Error("Membership write failed");
+      return { rows: [] };
+    }
     if (sql.includes("UPDATE access_requests")) {
       assert.equal(sql.includes("temporary_password ="), false);
       row = { ...row, status: values[0], created_user_id: values[3] };
@@ -44,7 +50,18 @@ async function fixture(t, { collision = false, status = AccessRequestStatus.PEND
     throw new Error("Unexpected access-request test query");
   };
   pool.query = query;
-  pool.connect = async () => ({ query, release() {} });
+  let lastReview = Promise.resolve();
+  pool.connect = async () => {
+    let unlock;
+    return { release() { unlock?.(); }, async query(sql, values) {
+      if (sql.includes("FROM access_requests") && sql.includes("FOR UPDATE")) {
+        const previous = lastReview;
+        lastReview = new Promise((resolve) => { unlock = resolve; });
+        await previous;
+      }
+      return query(sql, values);
+    } };
+  };
   const app = express();
   app.use(express.json());
   app.use("/access", accessRequestRoutes);
@@ -96,7 +113,7 @@ test("global profiles can filter the list by municipality and municipal profiles
   assert.equal((await request(`/access?municipalityId=${OTHER_MUNICIPALITY}`)).body[0].municipalityId, MUNICIPALITY);
   assert.equal((await request("/access?municipalityId=invalid", { user: support })).status, 400);
   assert.deepEqual(calls.filter(({ sql }) => sql.includes("FROM access_requests")).map(({ values }) => values),
-    [[], [OTHER_MUNICIPALITY], [MUNICIPALITY]]);
+    [[null], [OTHER_MUNICIPALITY], [MUNICIPALITY]]);
 });
 
 test("an already rejected accreditation does not resend a notice and the old decision is invalid", async (t) => {
@@ -108,10 +125,9 @@ test("an already rejected accreditation does not resend a notice and the old dec
 
   assert.equal((await request(`/access/${ID}/review`, { method: "PATCH", body: { status: " recusado " } })).status, 400);
   const reviewed = await request(`/access/${ID}/review`, { method: "PATCH", body: { status: AccessRequestStatus.REJECTED } });
-  assert.equal(reviewed.status, 200);
-  assert.equal(reviewed.body.status, AccessRequestStatus.REJECTED);
-  assert.equal(reviewed.body.notificationResults, undefined);
-  assert.equal(calls.find(({ sql }) => sql.includes("UPDATE access_requests")).values[0], AccessRequestStatus.REJECTED);
+  assert.equal(reviewed.status, 409);
+  assert.equal(reviewed.body.error, "Credenciamento já analisado");
+  assert.equal(calls.some(({ sql }) => sql.includes("UPDATE access_requests")), false);
 });
 
 test("an internal user from another municipality cannot see or decide on the submission", async (t) => {
@@ -126,21 +142,56 @@ test("credential approval cannot overwrite an existing identity by e-mail", asyn
   const response = await request(`/access/${ID}/review`, { method: "PATCH", body: { status: "APROVADO" } });
   assert.equal(response.status, 409);
   assert.equal(calls.some(({ sql }) => sql.includes("INSERT INTO users") || sql.includes("UPDATE access_requests")), false);
+  const lookup = calls.find(({ sql }) => sql.includes("SELECT id FROM users"));
+  assert.match(lookup.sql, /FROM tutor_profiles WHERE municipality_id = \$2 AND lower\(email\) = \$1/);
+  assert.deepEqual(lookup.values, ["association@example.test", MUNICIPALITY]);
   assert.equal(calls.at(-1).sql, "ROLLBACK");
 });
 
-test("only actual account creation returns an ephemeral credential outside persisted fields", async (t) => {
+test("approval persists activation and municipal membership without disclosing a password", async (t) => {
   const { request, calls } = await fixture(t);
   const response = await request(`/access/${ID}/review`, { method: "PATCH", body: { status: "APROVADO", municipalityId: OTHER_MUNICIPALITY } });
   assert.equal(response.status, 200);
   assert.equal(response.cache, "no-store");
-  const password = response.body.credential.temporaryPassword;
-  assert.ok(password.length >= 15);
+  assert.equal(response.body.credential, undefined);
   assert.equal(response.body.temporary_password, undefined);
-  assert.equal(calls.some(({ values }) => JSON.stringify(values).includes(password)), false);
+  assert.match(calls.find(({ sql }) => sql.includes("INSERT INTO users")).sql, /accreditation_activation_pending/);
   assert.match(calls.find(({ sql }) => sql.includes("INSERT INTO users")).values[2], /^\$2[aby]\$/);
+  const writes = calls.filter(({ sql }) => sql.includes("INSERT INTO config"));
+  assert.equal(writes.length, 3);
+  const membership = JSON.parse(writes.at(-1).values[2]).users[0];
+  assert.deepEqual([membership.accreditationId, membership.sectorId, membership.permissionGroupId], [ID, "setor_credenciamento_ong", "grupo_credenciado"]);
   assert.deepEqual(calls.find(({ sql }) => sql.includes("FOR UPDATE") && sql.includes("access_requests")).values, [ID, MUNICIPALITY]);
   const repeated = await request(`/access/${ID}/review`, { method: "PATCH", body: { status: "APROVADO" } });
+  assert.equal(repeated.status, 409);
   assert.equal(repeated.body.credential, undefined);
   assert.equal(calls.filter(({ sql }) => sql.includes("INSERT INTO users")).length, 1);
+});
+
+test("an unsuccessful membership write rolls back approval and rejection requires a reason", async (t) => {
+  const { request, calls } = await fixture(t, { failMembership: true });
+  assert.equal((await request(`/access/${ID}/review`, { method: "PATCH", body: { status: AccessRequestStatus.REJECTED } })).status, 400);
+  assert.equal((await request(`/access/${ID}/review`, { method: "PATCH", body: { status: AccessRequestStatus.APPROVED } })).status, 500);
+  assert.equal(calls.some(({ sql }) => sql.includes("UPDATE access_requests")), false);
+  assert.equal(calls.at(-1).sql, "ROLLBACK");
+});
+
+test("two analysts deciding concurrently record a single decision and account", async (t) => {
+  const { request, calls } = await fixture(t);
+  const responses = await Promise.all([1, 2].map(() => request(`/access/${ID}/review`, {
+    method: "PATCH", body: { status: AccessRequestStatus.APPROVED },
+  })));
+  assert.deepEqual(responses.map(({ status }) => status).sort(), [200, 409]);
+  assert.equal(calls.filter(({ sql }) => sql.includes("INSERT INTO users")).length, 1);
+  assert.equal(calls.filter(({ sql }) => sql.includes("UPDATE access_requests")).length, 1);
+});
+
+test("the accreditation page uses municipal scope and returns counts with the requested page size", async (t) => {
+  const { request, calls } = await fixture(t);
+  const response = await request(`/access/page?page=3&pageSize=50&status=PENDENTE&municipalityId=${OTHER_MUNICIPALITY}`);
+  assert.equal(response.status, 200);
+  assert.deepEqual([response.body.page, response.body.pageSize, response.body.total], [1, 50, 1]);
+  assert.equal(response.body.counts[0].count, 1);
+  assert.deepEqual(calls.at(-1).values, [MUNICIPALITY, "", "", ["PENDENTE"], [], [], 3, 50]);
+  assert.equal((await request("/access/page?pageSize=123")).status, 400);
 });

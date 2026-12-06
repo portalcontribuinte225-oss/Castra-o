@@ -44,8 +44,9 @@ test("legacy closure without an outcome record has no invented date", () => {
   assert.deepEqual(events.at(-1), { kind: "end", at: null, label: "Processo cancelado", actor: null });
 });
 
-test("the history route requires staff and derives municipality scope from the authenticated user", async (t) => {
+test("the history route scopes staff by municipality and accredited accounts by municipality and owner", async (t) => {
   const users = new Map();
+  const ownerId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
   const calls = [];
   const originalQuery = pool.query;
   const originalSecret = process.env.JWT_SECRET;
@@ -57,9 +58,10 @@ test("the history route requires staff and derives municipality scope from the a
     calls.push(values);
     assert.match(sql, /a\.municipality_id = r\.municipality_id AND a\.action = \$3/);
     assert.match(sql, /r\.id = \$1 AND \(\$2::uuid IS NULL OR r\.municipality_id = \$2\)/);
-    const [id, municipality, action] = values;
+    const [id, municipality, action, owner] = values;
     assert.equal(action, "TUTOR_DATA_UPDATE");
-    const visible = id === REQUEST && (municipality === LOCAL || municipality === null);
+    if (owner) assert.match(sql, /r\.tutor_id = \$4/);
+    const visible = id === REQUEST && (municipality === LOCAL || municipality === null) && (!owner || owner === ownerId);
     return { rows: visible ? [{ municipality_id: LOCAL, created_at: at("10"), status: RequestStatus.NEW, origin: RequestOrigin.PUBLIC }] : [] };
   };
   const app = express();
@@ -77,7 +79,7 @@ test("the history route requires staff and derives municipality scope from the a
   }
 
   assert.equal((await call()).status, 401);
-  for (const role of ["tutor", "ong", "protetor"]) assert.equal((await call({ role, municipalityId: LOCAL })).status, 403);
+  assert.equal((await call({ role: "tutor", municipalityId: LOCAL })).status, 403);
   assert.equal((await call({ role: "analista", municipalityId: LOCAL }, "invalid")).status, 404);
   assert.deepEqual(calls, []);
   assert.equal((await call({ role: "analista", municipalityId: OTHER })).status, 404);
@@ -87,4 +89,7 @@ test("the history route requires staff and derives municipality scope from the a
   assert.equal((await local.json()).events[0].label, "Solicitação registrada");
   assert.equal((await call({ role: "suporte" })).status, 200);
   assert.deepEqual(calls.map(([, municipality]) => municipality), [OTHER, LOCAL, null]);
+  assert.equal((await call({ role: "ong", id: ownerId, municipalityId: LOCAL })).status, 200);
+  assert.equal((await call({ role: "protetor", id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", municipalityId: LOCAL })).status, 404);
+  assert.equal((await call({ role: "ong", id: ownerId, municipalityId: OTHER })).status, 404);
 });

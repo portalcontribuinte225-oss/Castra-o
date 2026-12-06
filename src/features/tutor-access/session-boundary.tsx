@@ -1,5 +1,6 @@
 import React from "react";
 import { AuthAudience } from "../../../shared/auth-contract.js";
+import { isAccreditedRole } from "../../../shared/access-request-contract.js";
 import { Button } from "../../components/button";
 import { Card } from "../../components/card";
 import { PasswordChangeForm } from "./password-change-form";
@@ -29,6 +30,6 @@ export function SessionBoundary({ session, renderWorkspace, renderTutor }: Sessi
       <PasswordChangeForm mandatory external={session.user.role === AuthAudience.TUTOR} onChanged={session.accept} onCancel={session.logout} />
     </main>;
   }
-  if (session.user?.role === AuthAudience.TUTOR) return <>{renderTutor(session.user)}</>;
+  if (session.user && (session.user.role === AuthAudience.TUTOR || isAccreditedRole(session.user.role))) return <>{renderTutor(session.user)}</>;
   return <>{renderWorkspace(session.user)}</>;
 }

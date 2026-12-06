@@ -187,13 +187,19 @@ test("legacy validation-key adoption consultation routes no longer exist", async
   assert.equal(calls.length, 0);
 });
 
-test("existing internal and accredited adoption operators retain scoped private operational reads", async (t) => {
+test("internal adoption operators retain scoped private reads and accredited accounts receive public adoption data", async (t) => {
   const { request, calls } = await fixture(t);
-  for (const role of ["admin_municipal", "analista", "servidor_publico", "ong", "protetor"]) {
+  for (const role of ["admin_municipal", "analista", "servidor_publico"]) {
     const response = await request(`/adoptions?municipalityId=${OTHER_MUNICIPALITY}`, { role });
     assert.equal(response.status, 200); assert.equal(response.body[0].interests[0].name, "PRIVATE_PERSON");
     const interests = await request(`/adoptions/${ANIMAL_ID}/interests`, { role });
     assert.equal(interests.status, 200); assert.equal(interests.body[0].phone, "PRIVATE_PHONE");
+  }
+  for (const role of ["ong", "protetor"]) {
+    const response = await request(`/adoptions?municipalityId=${OTHER_MUNICIPALITY}`, { role });
+    assert.equal(response.status, 200);
+    assert.equal(response.body[0].interests, undefined);
+    assert.equal((await request(`/adoptions/${ANIMAL_ID}/interests`, { role })).status, 403);
   }
   assert.equal(calls.filter(({ sql }) => sql.includes("FROM adoptions a")).every(({ values }) => values[0] === MUNICIPALITY), true);
 });

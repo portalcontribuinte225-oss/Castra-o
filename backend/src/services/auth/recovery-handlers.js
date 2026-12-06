@@ -16,6 +16,7 @@ import { createRecoveryToken, readRecoveryToken, matchesRecoveryUser, invalidRec
 
 const invalidCode = () => authError(400, "Código inválido ou expirado. Solicite um novo código.");
 const limited = () => Object.assign(authError(429, "Aguarde para tentar novamente."), { retryAfter: AUTH_RETRY_SECONDS });
+const canRecover = (user) => isActiveAccount(user) && !user.accreditation_activation_pending;
 
 export async function recoveryOptions(req, res) {
   const context = authRequestContext(req);
@@ -25,7 +26,7 @@ export async function recoveryOptions(req, res) {
     throw authError(400, "Informe seu CPF para recuperar o acesso.", AuthErrorCode.CPF_REQUIRED);
   }
   const user = candidates.length === 1 ? candidates[0] : null;
-  const recoveryToken = isActiveAccount(user) ? createRecoveryToken(user) : "";
+  const recoveryToken = canRecover(user) ? createRecoveryToken(user) : "";
   const options = recoveryToken ? await getRecoveryOptions(user, recoveryToken) : [];
   res.set("Cache-Control", "no-store").json({ recoveryToken: options.length ? recoveryToken : "", options });
 }
@@ -37,7 +38,7 @@ export async function forgotPassword(req, res) {
   if (!await consumeAuthLimit(["reset-send", claims.userId], { limit: 1, seconds: AUTH_RETRY_SECONDS })) throw limited();
   const pending = await withAuthTransaction(async (client) => {
     const user = await findAuthUser(claims.userId, client, true);
-    if (!matchesRecoveryUser(claims, user)) throw invalidRecovery();
+    if (!canRecover(user) || !matchesRecoveryUser(claims, user)) throw invalidRecovery();
     const options = await getRecoveryOptions(user, req.body.recoveryToken, { database: client });
     const option = options.find((item) => safeDigestEqual(item.id, req.body?.optionId));
     if (!option) throw invalidRecovery();
@@ -66,7 +67,7 @@ export async function resetPassword(req, res) {
   if (!allowed) throw invalidCode();
   const success = await withAuthTransaction(async (client) => {
     const user = await findAuthUser(candidate.user_id, client, true);
-    if (!isActiveAccount(user)) return false;
+    if (!canRecover(user)) return false;
     const challenge = await findChallenge(candidate.id, client, true);
     const destination = readRecoveryDestination(challenge?.destination);
     if (!destination || recoveryContacts(user)[destination.channel] !== destination.value || !destination.value) return false;

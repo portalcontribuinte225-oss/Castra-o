@@ -18,6 +18,7 @@ import { StaffNotificationType } from "../../shared/staff-notifications-contract
 import { registerTestSession, resolveTestSession } from "./fixtures/session-user.js";
 import { assertInsertShape } from "./fixtures/insert-shape.js";
 import { isPermissionRead } from "./fixtures/permission-groups.js";
+import { replaceServerCredentials } from "./fixtures/server-credentials.js";
 
 const MUNICIPALITY_ID = "11111111-1111-4111-8111-111111111111";
 const OTHER_MUNICIPALITY_ID = "22222222-2222-4222-8222-222222222222";
@@ -45,6 +46,7 @@ async function fixture(t, { existing, failHistory = false, failChannelLookup = f
   failStaffNotification = false, requiredDocument = false, registeredNotice = false, staffAccounts = [], teamUsers = [], teamSectors = [],
   permissionGroups = [], clinicalWeights = [] } = {}) {
   const previous = { query: pool.query, connect: pool.connect, secret: process.env.JWT_SECRET, fetch: globalThis.fetch };
+  const restoreCredentials = replaceServerCredentials();
   process.env.JWT_SECRET = SECRET;
   const stats = { calls: [], channelReads: 0, historyAppends: 0, transports: 0, staffNotifications: [], counters: [] };
   const sessionUsers = new Map();
@@ -130,7 +132,8 @@ async function fixture(t, { existing, failHistory = false, failChannelLookup = f
         if (sql.includes("INSERT INTO animal_tutors") || sql.includes("INSERT INTO animal_records")) return { rows: [] };
         if (sql.startsWith("SELECT municipality_id FROM requests")) return { rows: requestRow?.id === values[0] ? [{ municipality_id: requestRow.municipality_id }] : [] };
         if (sql.startsWith("SELECT r.municipality_id, r.created_at")) {
-          return { rows: requestRow?.id === values[0] && requestRow.municipality_id === values[1] ? [clone(requestRow)] : [] };
+          return { rows: requestRow?.id === values[0] && requestRow.municipality_id === values[1]
+            && (!sql.includes("r.tutor_id = $4") || requestRow.tutor_id === values[3]) ? [clone(requestRow)] : [] };
         }
         if (sql.includes("SELECT * FROM schedule_days")) return { rows: [{ id: SCHEDULE_DAY_ID, date: FUTURE_DATE, active: true, slots: [{time:"08:00",vacancies:10}] }] };
         if (sql.includes("SELECT id, status, schedule_date, animals, workflow_data FROM requests")) return { rows: requestRow ? [clone(requestRow)] : [] };
@@ -171,7 +174,8 @@ async function fixture(t, { existing, failHistory = false, failChannelLookup = f
             return { rows: requestRow?.municipality_id === values[0] ? [clone(requestRow)] : [] };
           }
           if (sql.includes("FOR UPDATE")) unlocks.push(await acquireLock());
-          const match = requestRow?.id === values[0] && (!sql.includes("municipality_id = $2") || requestRow.municipality_id === values[1]);
+          const match = requestRow?.id === values[0] && (!sql.includes("municipality_id = $2") || requestRow.municipality_id === values[1])
+            && (!sql.includes("tutor_id = $3") || requestRow.tutor_id === values[2]);
           const selected = match ? clone(requestRow) : null;
           await new Promise((resolve) => setImmediate(resolve));
           return { rows: selected ? [selected] : [] };
@@ -215,6 +219,7 @@ async function fixture(t, { existing, failHistory = false, failChannelLookup = f
     server.closeAllConnections();
     await new Promise((resolve) => server.close(resolve));
     pool.query = previous.query; pool.connect = previous.connect; globalThis.fetch = previous.fetch;
+    restoreCredentials();
     if (previous.secret === undefined) delete process.env.JWT_SECRET;
     else process.env.JWT_SECRET = previous.secret;
     assert.equal(stats.transports, 0, "No provider network calls are allowed");
@@ -509,6 +514,22 @@ test("tutor request reads require authenticated owner and municipality", async (
   assert.equal(response.status, 200);
   assert.equal(response.body.length, 1);
   assert.equal(Object.hasOwn(response.body[0].workflow_data, REQUEST_CONTACT_CPF_KEY), false);
+});
+
+test("accredited accounts own their submissions and cannot read another owner's request or history", async (t) => {
+  const existing = { ...pendingRequest(), tutor_id: ADMIN.id };
+  const { request, row } = await fixture(t, { existing });
+  const owner = { ...ADMIN, role: "ong" };
+  const outsider = { ...owner, id: "d0f3dadf-1111-4111-8111-111111111111", role: "protetor" };
+  assert.equal((await request({ user: owner, method: "GET" })).body.length, 1);
+  assert.deepEqual((await request({ user: outsider, method: "GET" })).body, []);
+  assert.equal((await request({ user: owner, method: "GET", path: `/requests/${REQUEST_ID}` })).status, 200);
+  assert.equal((await request({ user: outsider, method: "GET", path: `/requests/${REQUEST_ID}` })).status, 404);
+  assert.equal((await request({ user: outsider, method: "GET", path: `/requests/${REQUEST_ID}/history` })).status, 404);
+  assert.equal((await request({ user: { ...owner, municipalityId: OTHER_MUNICIPALITY_ID }, method: "GET", path: `/requests/${REQUEST_ID}` })).status, 404);
+  const submitted = await request({ user: owner, body: procedureBody({ tutor_id: outsider.id }) });
+  assert.equal(submitted.status, 201);
+  assert.equal(row().tutor_id, owner.id);
 });
 
 test("tutor cannot use operational PATCH to trigger notifications", async (t) => {

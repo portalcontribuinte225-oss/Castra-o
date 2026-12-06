@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { AccessRequestStatus, AccessRequesterType } from "../../../shared/access-request-contract.js";
 import { formatCnpj } from "../../../shared/cnpj-contract.js";
 import {
@@ -7,21 +7,20 @@ import {
   XCircle,
 } from "lucide-react";
 import type { AnyRecord } from "../../types";
-import { initialTeams } from "../../domain";
-import { formatCpf, formatDateTime, normalizeText } from "../../utils";
+import { formatCpf, formatDateTime } from "../../utils";
+import { api, ApiError, apiErrorMessage } from "../../api";
 import { Button } from "../../components/button";
 import { Card } from "../../components/card";
 import { DataGrid, DataGridRow, DataGridState } from "../../components/data-grid";
 import { FiltersToolbar } from "../../components/filters-toolbar";
 import { FilterGroup, FiltersDrawer } from "../../components/filters-drawer";
 import { GridPagination } from "../../components/grid-pagination";
-import { lastGridPage, localGridPage, useGridPagination } from "../../components/use-grid-pagination";
+import { useGridPagination } from "../../components/use-grid-pagination";
 import { toggleSelection } from "../../components/scroll-checklist";
-import { filterAccessRequests, matchesAccessRequestSearch, type AccessFilters } from "./access-request-filters";
+import { accessFilterGroups, type AccessFilters } from "./access-request-filters";
 import { CloseButton } from "../../components/close-button";
 import { useModalFocus } from "../../components/modal-focus";
 import { configFieldStyle, configTextareaStyle } from "../../components/ui";
-import { buildActionNotice } from "../notifications/notification-results";
 
 const statusLabels: Record<string, string> = {
   [AccessRequestStatus.PENDING]: "Pendente",
@@ -46,8 +45,8 @@ function statusTone(status: string) {
   return "pending";
 }
 
-export function AccreditationFeedback({ approved, temporaryPassword, detail, dismiss }: {
-  approved: boolean; temporaryPassword?: string; detail?: string; dismiss: () => void;
+export function AccreditationFeedback({ approved, dismiss }: {
+  approved: boolean; dismiss: () => void;
 }) {
   const title = approved ? "Credenciamento aprovado" : "Credenciamento indeferido";
   return (
@@ -57,20 +56,14 @@ export function AccreditationFeedback({ approved, temporaryPassword, detail, dis
         <strong role="status">{title}</strong>
         <div className="tw:ml-auto"><CloseButton onClick={dismiss} aria-label="Dispensar resultado do credenciamento" /></div>
       </div>
-      {detail && <p className="tw:m-0 tw:text-sm" role="status">{detail}</p>}
-      {approved && temporaryPassword && <Card className="tw:grid tw:gap-1 tw:px-4 tw:py-3">
-        <strong>Senha inicial</strong>
-        <p className="tw:m-0 tw:text-sm tw:text-ui-muted">Anote a senha exibida nesta etapa.</p>
-        <code className="tw:break-all">{temporaryPassword}</code>
-      </Card>}
     </div>
   );
 }
 
-export function useAccreditationReview(reviewAccessRequest, teams) {
+export function useAccreditationReview(reviewAccessRequest, onOpenAccreditedUser?: (item: AnyRecord) => void) {
   const [reviewing, setReviewing] = useState<AnyRecord | null>(null);
   const [reviewNote, setReviewNote] = useState("");
-  const [feedback, setFeedback] = useState<{ approved: boolean; temporaryPassword?: string; detail?: string } | null>(null);
+  const [feedback, setFeedback] = useState<{ approved: boolean } | null>(null);
   const [reviewError, setReviewError] = useState("");
   const [deciding, setDeciding] = useState(false);
   const reviewTrigger = useRef<HTMLTableRowElement>(null);
@@ -84,14 +77,16 @@ export function useAccreditationReview(reviewAccessRequest, teams) {
       const updated = await reviewAccessRequest(reviewing.id, {
         status: decision,
         review_note: reviewNote,
-        ...(decision === AccessRequestStatus.REJECTED && { notice_reason: reviewNote }),
       });
       const approved = updated.status === AccessRequestStatus.APPROVED;
-      setFeedback({ approved, temporaryPassword: approved ? updated.credential?.temporaryPassword : undefined,
-        detail: buildActionNotice("", updated).detail });
+      setFeedback({ approved });
       setReviewing(null);
     } catch (error) {
       setReviewError((error instanceof Error && error.message) || "Não foi possível revisar o credenciamento.");
+      if (error instanceof ApiError && error.status === 409) {
+        try { setReviewing(await api.getAccessRequest(reviewing.id, reviewing.municipalityId)); }
+        catch { /* Keep the review error and the original row available. */ }
+      }
     } finally {
       setDeciding(false);
     }
@@ -111,22 +106,51 @@ export function useAccreditationReview(reviewAccessRequest, teams) {
     reviewModal: reviewing && <CrReviewModal item={reviewing} note={reviewNote} onNoteChange={setReviewNote}
       deciding={deciding} error={reviewError} returnFocus={reviewTrigger.current}
       onApprove={() => decide(AccessRequestStatus.APPROVED)} onReject={() => decide(AccessRequestStatus.REJECTED)}
-      onClose={() => setReviewing(null)} teams={teams} />,
+      onClose={() => setReviewing(null)} onOpenAccreditedUser={onOpenAccreditedUser} />,
   };
 }
 
-export function AccessRequestsView({
-  accessRequests = [], reviewAccessRequest, teams = initialTeams, globalSearch = "", selectedMunicipalityId = "",
-  accessLoading = false, accessError = "", retryAccessRequests,
-}: AnyRecord) {
+export function AccessRequestsGrid({ items, openReview }: { items: AnyRecord[]; openReview: (item: AnyRecord, row: HTMLTableRowElement) => void }) {
+  return <DataGrid label="Credenciamentos" stickyHeader columns={["Protocolo", "Organização/Nome", "Tipo", "E-mail", "Telefone", "Setor", "Data", "Status"]}><tbody>
+    {items.map((item) => {
+      const name = item.organizationName || item.responsibleName || "Solicitante";
+      return <DataGridRow key={item.id} label={`Abrir credenciamento de ${name}`} onOpen={(row) => openReview(item, row)}>
+        <td>#{item.protocol}</td><td>{name}</td><td>{item.requesterLabel || "—"}</td><td>{item.email || "—"}</td><td>{item.phone || "—"}</td>
+        <td>{item.assignedSector || "—"}</td><td>{formatDateTime(item.createdAt) || "—"}</td>
+        <td><span className={`tc-result-badge tc-result-badge--${statusTone(item.status)}`}>{accessStatusLabel(item.status)}</span></td>
+      </DataGridRow>;
+    })}
+  </tbody></DataGrid>;
+}
+
+export function AccessRequestsView({ reviewAccessRequest, onOpenAccreditedUser, globalSearch = "", selectedMunicipalityId = "" }: AnyRecord) {
   const [filters, setFilters] = useState<AccessFilters>({ status: [AccessRequestStatus.PENDING], type: [], sector: [] });
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const { openReview, reviewFeedback, reviewModal } = useAccreditationReview(reviewAccessRequest, teams);
-  const searchResults = (accessRequests as AnyRecord[]).filter((item) => matchesAccessRequestSearch(item, globalSearch));
-  const { items, groups } = filterAccessRequests(searchResults, filters);
+  const [attempt, setAttempt] = useState(0);
   const paging = useGridPagination("accreditations", JSON.stringify([selectedMunicipalityId, globalSearch, filters]));
-  const page = Math.min(paging.page, lastGridPage(items.length, paging.pageSize));
+  const { page, pageSize } = paging;
+  const searchKey = JSON.stringify([selectedMunicipalityId, globalSearch, filters, page, pageSize, attempt]);
+  const [result, setResult] = useState<{ key: string; data?: Awaited<ReturnType<typeof api.pageAccessRequests>>; error?: string }>();
+  const current = result?.key === searchKey ? result : undefined;
+  const { data, error } = current || {};
+  const items = data?.items || [];
+  const groups = accessFilterGroups(data?.counts || [], filters);
+  const retry = () => setAttempt((value) => value + 1);
+  const { openReview, reviewFeedback, reviewModal } = useAccreditationReview(async (id, decision) => {
+    try { return await reviewAccessRequest(id, decision); }
+    finally { retry(); }
+  }, onOpenAccreditedUser);
   const activeCount = Object.values(filters).flat().length;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      api.pageAccessRequests({ municipalityId: selectedMunicipalityId, search: globalSearch, filters, page, pageSize }, controller.signal)
+        .then((data) => { if (!controller.signal.aborted) setResult({ key: searchKey, data }); })
+        .catch((failure) => { if (!controller.signal.aborted) setResult({ key: searchKey, error: apiErrorMessage(failure, "Não foi possível carregar os credenciamentos.") }); });
+    }, 150);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [selectedMunicipalityId, globalSearch, filters, page, pageSize, searchKey]);
 
   function toggle(group: keyof AccessFilters, value: string) {
     setFilters((previous) => ({ ...previous, [group]: toggleSelection(previous[group], value) }));
@@ -144,33 +168,21 @@ export function AccessRequestsView({
       {groups.map(({ id, title, options, counts }) => <FilterGroup key={id} title={title} selected={filters[id]}
         options={options} counts={counts} onToggle={(value) => toggle(id, value)} />)}
     </FiltersDrawer>}
-    {accessLoading || accessError || !items.length
-      ? <DataGridState loading={accessLoading} error={accessError} retry={retryAccessRequests} />
-      : <DataGrid label="Credenciamentos" stickyHeader columns={["Protocolo", "Organização/Nome", "Tipo", "E-mail", "Telefone", "Setor", "Data", "Status"]}><tbody>
-        {localGridPage(items, page, paging.pageSize).map((item) => {
-          const name = item.organizationName || item.responsibleName || "Solicitante";
-          return <DataGridRow key={item.id} label={`Abrir credenciamento de ${name}`} onOpen={(row) => openReview(item, row)}>
-            <td>#{item.protocol}</td><td>{name}</td><td>{item.requesterLabel || "—"}</td><td>{item.email || "—"}</td><td>{item.phone || "—"}</td>
-            <td>{item.assignedSector || "—"}</td><td>{formatDateTime(item.createdAt) || "—"}</td>
-            <td><span className={`tc-result-badge tc-result-badge--${statusTone(item.status)}`}>{accessStatusLabel(item.status)}</span></td>
-          </DataGridRow>;
-        })}
-      </tbody></DataGrid>}
-    <GridPagination {...paging} page={page} total={items.length} busy={accessLoading || Boolean(accessError)} />
+    {!current || error || !items.length
+      ? <DataGridState loading={!current} error={error} retry={retry} />
+      : <AccessRequestsGrid items={items} openReview={openReview} />}
+    <GridPagination {...paging} page={data?.page ?? page} total={data?.total ?? 0} busy={!current || Boolean(error)} />
     {reviewModal}
   </section>;
 }
 
-export function CrReviewModal({ item, note, onNoteChange, deciding, error, returnFocus, onApprove, onReject, onClose, teams }: AnyRecord) {
+export function CrReviewModal({ item, note, onNoteChange, deciding, error, returnFocus, onApprove, onReject, onClose, onOpenAccreditedUser }: AnyRecord) {
   const overlay = useRef<HTMLDivElement>(null);
   const titleId = useId();
   useModalFocus(overlay, true, returnFocus);
   const name = item.organizationName || item.responsibleName || "Solicitante";
   const tone = statusTone(item.status || AccessRequestStatus.PENDING);
-  const sector = (teams?.sectors || []).find(
-    (s: AnyRecord) => normalizeText(s.name) === normalizeText(item.assignedSector),
-  );
-  const sectorName = sector?.name || item.assignedSector || "Sem setor";
+  const pending = item.status === AccessRequestStatus.PENDING;
 
   return (
     <div className="modal-backdrop" data-managed-dialog="" ref={overlay}>
@@ -232,19 +244,13 @@ export function CrReviewModal({ item, note, onNoteChange, deciding, error, retur
               </div>
               <div className="field ccm-readonly-field">
                 <span>Setor</span>
-                <div className="ccm-readonly-value">{sectorName}</div>
+                <div className="ccm-readonly-value">{item.assignedSector || "Sem setor"}</div>
               </div>
             </div>
           </div>
 
-          <div className="ccm-section">
+          {pending ? <div className="ccm-section">
             <p className="ccm-section-title">Parecer</p>
-            {item.reviewNote && (
-              <div className="ccm-prior-note">
-                <span>Parecer anterior</span>
-                <p>{item.reviewNote}</p>
-              </div>
-            )}
             <label className={configFieldStyle}>
               <span>Observação / parecer técnico</span>
               <textarea
@@ -255,22 +261,33 @@ export function CrReviewModal({ item, note, onNoteChange, deciding, error, retur
                 onChange={(e) => onNoteChange(e.target.value)}
                 placeholder="Informe o parecer ou o motivo do indeferimento."
                 rows={4}
+                maxLength={4000}
               />
             </label>
-            <p className="tw:m-0 tw:text-sm tw:text-ui-muted">Ao indeferir, informe o motivo que o solicitante pode receber por e-mail.</p>
-            {error && <p role="alert" className="tw:m-0 tw:text-sm tw:text-ui-danger">{error}</p>}
-          </div>
+          </div> : <div className="ccm-section">
+            <p className="ccm-section-title">Decisão</p>
+            <dl className="modal-form-grid">
+              <div><dt>Parecer</dt><dd className="tw:m-0 tw:whitespace-pre-wrap">{item.reviewNote || "—"}</dd></div>
+              <div><dt>Analisado por</dt><dd className="tw:m-0">{item.reviewerName || "—"}</dd></div>
+              <div><dt>Data e hora</dt><dd className="tw:m-0">{formatDateTime(item.reviewedAt) || "—"}</dd></div>
+              {item.createdUserId && <div><dt>Usuário criado</dt>
+                <dd className="tw:m-0">{item.createdUserName || item.responsibleName} · {item.createdUserEmail || item.email}</dd>
+                {onOpenAccreditedUser && <Button variant="outline" onClick={() => onOpenAccreditedUser(item)}>Abrir ficha do usuário</Button>}
+              </div>}
+            </dl>
+          </div>}
+          {error && <p role="alert" className="tw:m-0 tw:text-sm tw:text-ui-danger">{error}</p>}
         </div>
 
-        <footer className="ccm-footer">
-          <Button variant="danger" onClick={onReject} disabled={deciding}>
+        {pending && <footer className="ccm-footer">
+          <Button variant="danger" onClick={onReject} disabled={deciding || !note?.trim()}>
             <XCircle size={15} aria-hidden="true" /> Indeferir
           </Button>
           <Button variant="custom" className="tw:border-[color:var(--action-primary-border)] tw:bg-[var(--action-primary)] tw:font-semibold tw:text-[color:var(--action-primary-ink)] tw:enabled:hover:bg-[var(--action-primary-hover)]" onClick={onApprove} disabled={deciding}>
             <ShieldCheck size={15} aria-hidden="true" />
-            {deciding ? "Processando..." : "Aprovar e criar usuário"}
+            {deciding ? "Processando..." : "Deferir"}
           </Button>
-        </footer>
+        </footer>}
       </Card>
     </div>
   );
