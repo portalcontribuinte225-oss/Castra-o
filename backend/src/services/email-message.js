@@ -1,5 +1,5 @@
 import { AuthCodeAction, AuthPurpose } from "../../../shared/auth-contract.js";
-import { EmailVariable } from "../../../shared/email-uses-contract.js";
+import { EmailUseKind, EmailVariable, getEmailUse } from "../../../shared/email-uses-contract.js";
 import { NoticeField, NotificationEvent, NotificationLabel, noticeDetailFields } from "../../../shared/notification-contract.js";
 import { notificationRequestFields, rejectionGuidance } from "./notifications/notification-message.js";
 
@@ -121,4 +121,26 @@ export function buildNoticeEmail(event, request) {
 // A message of the account: a code with its validity, or the warning that contacts or data changed.
 export function buildAccessEmail(purpose, { name, code, minutes, changedFields }) {
   return emailContent(purpose, name, accessMessages[purpose]({ code, minutes, changedFields }));
+}
+
+// Example data for the preview on the e-mail screen. The link only makes the tracking button appear; the preview never shows it.
+const PREVIEW_REQUEST = Object.freeze({
+  protocol: "000123/2026", tutor_name: "Maria", schedule_date: "2026-12-15", schedule_location_name: "Unidade de atendimento",
+  schedule_address: "Rua Exemplo, 100", workflow_data: { scheduleTime: "09:00", rejectionReason: "Motivo informado pela equipe" },
+  document_notice: { document: "Documento de identidade", documentStatus: "Aprovado" }, access_link: { url: "https://exemplo.invalid" },
+});
+const PREVIEW_ACCESS = Object.freeze({ name: "Maria", code: "123456", minutes: "10", changedFields: "e-mail, telefone" });
+
+// What the screen shows of a message: the same builders as the sending, with example data, so the preview never drifts from what goes out.
+export function buildEmailPreview(use) {
+  const content = getEmailUse(use).kind === EmailUseKind.NOTICE ? buildNoticeEmail(use, PREVIEW_REQUEST) : buildAccessEmail(use, PREVIEW_ACCESS);
+  return {
+    subject: content[EmailVariable.SUBJECT],
+    title: content[EmailVariable.TITLE],
+    greeting: content[EmailVariable.GREETING],
+    paragraphs: content[EmailVariable.PARAGRAPHS],
+    details: content[EmailVariable.DETAILS] || [],
+    code: content[EmailVariable.CODE] || "",
+    actionLabel: content[EmailVariable.ACTION_LABEL] || "",
+  };
 }

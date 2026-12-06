@@ -1,5 +1,8 @@
-import { Lock } from "lucide-react";
-import type { EmailUseRow } from "./email-integration-types";
+import { useState } from "react";
+import { Eye, Lock } from "lucide-react";
+import { Button } from "../../components/button";
+import type { EmailIdentitySummary, EmailUseRow } from "./email-integration-types";
+import { EmailPreviewPanel } from "./email-preview-panel";
 
 interface Props {
   rows: EmailUseRow[];
@@ -7,20 +10,22 @@ interface Props {
   municipal: boolean;
   // Every message goes through the account's single template, so the account alone decides whether a message can be turned on.
   integrated: boolean;
+  identity: EmailIdentitySummary | null;
   busy: boolean;
   onToggle: (row: EmailUseRow) => void;
 }
 
 const LOCK_REASON = "Liga quando a conta de e-mail estiver integrada.";
 
-export function EmailUsesTable({ rows, municipal, integrated, busy, onToggle }: Props) {
+export function EmailUsesTable({ rows, municipal, integrated, identity, busy, onToggle }: Props) {
+  const [previewing, setPreviewing] = useState<{ row: EmailUseRow; trigger: HTMLElement } | null>(null);
   return (
     <div className="whatsapp-grid-wrap">
       <table className="whatsapp-grid">
         <thead>
           <tr>
             <th>Mensagem</th>
-            {municipal && <th>Ativo</th>}
+            <th>{municipal ? "Ativo" : ""}</th>
           </tr>
         </thead>
         <tbody>
@@ -29,9 +34,9 @@ export function EmailUsesTable({ rows, municipal, integrated, busy, onToggle }: 
             return (
               <tr key={row.key}>
                 <td>{row.label}</td>
-                {municipal && (
-                  <td>
-                    <div className="integration-table-actions">
+                <td>
+                  <div className="integration-table-actions">
+                    {municipal && (
                       <button
                         type="button"
                         role="switch"
@@ -41,15 +46,22 @@ export function EmailUsesTable({ rows, municipal, integrated, busy, onToggle }: 
                         disabled={busy || (!on && !integrated)}
                         onClick={() => onToggle(row)}
                       ><span className="whatsapp-switch-knob" /></button>
-                      {!integrated && <span role="img" aria-label={LOCK_REASON} title={LOCK_REASON}><Lock size={14} aria-hidden="true" /></span>}
-                    </div>
-                  </td>
-                )}
+                    )}
+                    <Button variant="icon" title="Ver mensagem" aria-label={`Ver mensagem: ${row.label}`} aria-haspopup="dialog"
+                      onClick={(event) => setPreviewing({ row, trigger: event.currentTarget })}>
+                      <Eye size={15} aria-hidden="true" />
+                    </Button>
+                    {municipal && !integrated && <span role="img" aria-label={LOCK_REASON} title={LOCK_REASON}><Lock size={14} aria-hidden="true" /></span>}
+                  </div>
+                </td>
               </tr>
             );
           })}
         </tbody>
       </table>
+      {previewing && (
+        <EmailPreviewPanel row={previewing.row} identity={identity} returnFocus={previewing.trigger} onClose={() => setPreviewing(null)} />
+      )}
     </div>
   );
 }

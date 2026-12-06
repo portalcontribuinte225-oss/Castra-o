@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildAccessEmail, buildNoticeEmail } from "../src/services/email-message.js";
+import { buildAccessEmail, buildEmailPreview, buildNoticeEmail } from "../src/services/email-message.js";
 import { AuthPurpose } from "../../shared/auth-contract.js";
 import { EmailUseKind, emailUses } from "../../shared/email-uses-contract.js";
 import { NotificationEvent, NotificationLabel } from "../../shared/notification-contract.js";
@@ -97,4 +97,20 @@ test("without a name the greeting is just Olá, and every e-mail message has a t
     const message = kind === EmailUseKind.NOTICE ? buildNoticeEmail(key, request) : buildAccessEmail(key, { name: "Maria", code: "012345", minutes: "10" });
     assert.ok(message.subject && message.title && message.paragraphs.length > 0, key);
   }
+});
+
+test("the screen preview of every message comes from the same texts, with example data and nothing of a link", () => {
+  for (const { key, kind } of emailUses) {
+    const preview = buildEmailPreview(key);
+    const sent = kind === EmailUseKind.NOTICE ? buildNoticeEmail(key, { tutor_name: "Maria" }) : buildAccessEmail(key, { name: "Maria", code: "123456", minutes: "10" });
+    assert.deepEqual([preview.subject, preview.title, preview.greeting], [sent.subject, sent.title, "Olá, Maria."], key);
+    assert.ok(preview.paragraphs.length > 0, key);
+    assert.doesNotMatch(JSON.stringify(preview), /https?:/, key);
+  }
+  const registered = buildEmailPreview(REQUEST_REGISTERED);
+  assert.equal(registered.actionLabel, "Acompanhar solicitação");
+  assert.deepEqual(registered.details.map(({ label }) => label), ["Protocolo", "Data solicitada", "Horário solicitado", "Local"]);
+  assert.deepEqual([registered.code, buildEmailPreview(COMPLETED).actionLabel], ["", ""]);
+  assert.equal(buildEmailPreview(AuthPurpose.PASSWORD_RESET).code, "123456");
+  assert.deepEqual(buildEmailPreview(AuthPurpose.TUTOR_DATA_UPDATED).details, []);
 });

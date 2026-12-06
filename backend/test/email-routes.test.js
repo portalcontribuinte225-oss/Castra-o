@@ -84,9 +84,12 @@ test("a municipal administrator reads only the municipal view, each message with
   assert.deepEqual(Object.keys(response.body).sort(), ["identity", "integrated", "municipal", "uses"]);
   assert.equal(response.body.municipal, true);
   assert.equal(response.body.integrated, true);
-  assert.deepEqual(response.body.identity, { name: "Test Town", departmentName: "", brasao: "missing", departmentLogo: "missing" });
+  assert.deepEqual(response.body.identity, { name: "Test Town", departmentName: "", senderName: "Test Town", contact: "", email: "", brasao: "missing", departmentLogo: "missing" });
   assert.deepEqual(response.body.uses.map(({ key }) => key), emailUses.map(({ key }) => key));
-  for (const row of response.body.uses) assert.deepEqual(Object.keys(row).sort(), ["active", "key", "kind", "label"]);
+  for (const row of response.body.uses) {
+    assert.deepEqual(Object.keys(row).sort(), ["active", "key", "kind", "label", "preview"]);
+    assert.deepEqual(Object.keys(row.preview).sort(), ["actionLabel", "code", "details", "greeting", "paragraphs", "subject", "title"]);
+  }
   assert.equal(database.calls.filter(({ sql }) => sql.includes("SELECT value FROM config")).every(({ values }) => values[1] === MUNICIPALITY || values[1] === null), true);
 });
 

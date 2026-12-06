@@ -6,7 +6,8 @@ import { emailUses } from "../../../shared/email-uses-contract.js";
 import { ContractState } from "../../../shared/message-quota-contract.js";
 import { useMessageContract, type MessageContract } from "../message-contract/use-message-contract";
 import { EmailIntegrationTab } from "./email-integration-tab";
-import type { EmailSettings, EmailUseRow } from "./email-integration-types";
+import type { EmailIdentitySummary, EmailPreview, EmailSettings, EmailUseRow } from "./email-integration-types";
+import { EmailPreviewPanel } from "./email-preview-panel";
 import { useEmailSettings } from "./use-email-settings";
 
 vi.mock("./use-email-settings", () => ({ useEmailSettings: vi.fn() }));
@@ -14,11 +15,16 @@ vi.mock("../message-contract/use-message-contract", () => ({ useMessageContract:
 
 const noop = vi.fn();
 const ACTIVE_USES = 3;
-const rows: EmailUseRow[] = emailUses.map((use, index) => ({ key: use.key, kind: use.kind, label: use.label, active: index < ACTIVE_USES }));
-const settingsOf = (overrides: Partial<EmailSettings> = {}): EmailSettings => ({
-  integrated: true, municipal: true, uses: rows,
-  identity: { name: "Test Town", departmentName: "Animal Department", brasao: EmailImageStatus.READY, departmentLogo: EmailImageStatus.READY }, ...overrides,
-});
+const preview: EmailPreview = {
+  subject: "Recebemos sua solicitação", title: "Solicitação registrada", greeting: "Olá, Maria.",
+  paragraphs: ["Recebemos sua solicitação.", "Ela está em análise."], details: [{ label: "Protocolo", value: "000123/2026" }], code: "", actionLabel: "Acompanhar solicitação",
+};
+const rows: EmailUseRow[] = emailUses.map((use, index) => ({ key: use.key, kind: use.kind, label: use.label, active: index < ACTIVE_USES, preview }));
+const town: EmailIdentitySummary = {
+  name: "Test Town", departmentName: "Animal Department", senderName: "Animal Department", contact: "(48) 3000-0000", email: "town@example.test",
+  brasao: EmailImageStatus.READY, departmentLogo: EmailImageStatus.READY,
+};
+const settingsOf = (overrides: Partial<EmailSettings> = {}): EmailSettings => ({ integrated: true, municipal: true, uses: rows, identity: town, ...overrides });
 const emailState = (settings: EmailSettings | null, overrides = {}) => ({
   settings, loading: false, saving: false, error: "", ready: Boolean(settings), retry: noop, toggle: noop, ...overrides,
 });
@@ -129,11 +135,31 @@ describe("e-mail messages", () => {
     expect(html).not.toContain("Identificação nos e-mails");
   });
 
+  it("offers beside each switch, and even without a municipality, the way to read the message", () => {
+    for (const municipalityId of ["municipality-a", ""]) {
+      vi.mocked(useEmailSettings).mockReturnValue(emailState(settingsOf({ municipal: Boolean(municipalityId) })));
+      const html = tab({ municipalityId });
+      expect(html.match(/aria-label="Ver mensagem: [^"]+"/g)).toHaveLength(emailUses.length);
+      for (const use of emailUses) expect(html).toContain(`aria-label="Ver mensagem: ${use.label}"`);
+    }
+  });
+
+  it("shows the message as the tutor reads it: sender, subject, text, data, button and the footer contacts", () => {
+    const html = renderToStaticMarkup(<EmailPreviewPanel row={rows[0]} identity={town} returnFocus={null} onClose={noop} />);
+    for (const text of ["Mensagem de e-mail", rows[0].label, "Animal Department", "Recebemos sua solicitação", "Olá, Maria.", "Ela está em análise.",
+      "Protocolo", "000123/2026", "Acompanhar solicitação", "Contato: (48) 3000-0000 · E-mail: town@example.test", "Valores de exemplo."]) expect(html).toContain(text);
+    expect(html).toContain('aria-label="Fechar mensagem"');
+    const code = renderToStaticMarkup(<EmailPreviewPanel row={{ ...rows[0], preview: { ...preview, code: "123456", details: [], actionLabel: "" } }}
+      identity={null} returnFocus={null} onClose={noop} />);
+    expect(code).toContain("123456");
+    for (const absent of ["Acompanhar solicitação", "Protocolo", "Contato:", ">De<"]) expect(code).not.toContain(absent);
+  });
+
   it("says who the e-mails identify, and whether the brasão and the department logo will appear", () => {
     const ready = tab({ master: false });
     expect(ready).toContain("<strong>Test Town</strong> · Animal Department · Brasão: cadastrado · Logo do órgão: cadastrado");
     expect(ready).not.toContain("APP_PUBLIC_URL");
-    const identity = (brasao: string, departmentLogo: string) => settingsOf({ identity: { name: "Test Town", departmentName: "", brasao, departmentLogo } });
+    const identity = (brasao: string, departmentLogo: string) => settingsOf({ identity: { ...town, departmentName: "", senderName: "Test Town", brasao, departmentLogo } });
     vi.mocked(useEmailSettings).mockReturnValue(emailState(identity(EmailImageStatus.READY, EmailImageStatus.MISSING)));
     const noLogo = tab({ master: false });
     expect(noLogo).toContain("Brasão: cadastrado · Logo do órgão: não cadastrado ⚠");

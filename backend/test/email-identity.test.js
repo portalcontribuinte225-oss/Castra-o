@@ -71,11 +71,13 @@ test("values are bounded so a long registration cannot flood a template", async 
   assert.equal(params.municipality_contact.length, 200);
 });
 
-test("the municipal screen learns whether the brasão and the department logo will reach the e-mail", async () => {
+test("the municipal screen learns the sender, the footer contacts and whether the brasão and the department logo will reach the e-mail", async () => {
   const { READY, MISSING, NO_PUBLIC_URL } = EmailImageStatus;
   const summary = (municipality, publicUrl = PUBLIC_URL) => loadEmailIdentitySummary(MUNICIPALITY, publicUrl, { database: fixture(municipality) });
-  assert.deepEqual(await summary(town), { name: "Test Town", departmentName: "Animal Department", brasao: READY, departmentLogo: READY });
-  assert.deepEqual(await summary(town, ""), { name: "Test Town", departmentName: "Animal Department", brasao: NO_PUBLIC_URL, departmentLogo: NO_PUBLIC_URL });
+  const named = { name: "Test Town", departmentName: "Animal Department", senderName: "Animal Department", contact: "(48) 3000-0000", email: "town@example.test" };
+  assert.deepEqual(await summary(town), { ...named, brasao: READY, departmentLogo: READY });
+  assert.deepEqual(await summary(town, ""), { ...named, brasao: NO_PUBLIC_URL, departmentLogo: NO_PUBLIC_URL });
+  assert.equal((await summary({ ...town, department_name: "" })).senderName, "Test Town");
   const onlyBrasao = await summary({ ...town, department_logo: "" });
   assert.deepEqual([onlyBrasao.brasao, onlyBrasao.departmentLogo], [READY, MISSING]);
   const onlyLogo = await summary({ ...town, brasao: "" }, "");

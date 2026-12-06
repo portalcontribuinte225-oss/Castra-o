@@ -12,7 +12,7 @@ O runtime continua usando o entrypoint `pg` existente, com queries parametrizada
 
 ## Templates de autenticação
 
-Todo e-mail sai por um único template do EmailJS. A conta e o template vêm das variáveis do servidor (`EMAILJS_SERVICE_ID`, `EMAILJS_TEMPLATE_ID`, `EMAILJS_PUBLIC_KEY` e `EMAILJS_PRIVATE_KEY`, esta obrigatória); sem qualquer uma delas o e-mail fica como não integrado. Na aba E-mail (Configurações > Integrações), cada município só liga ou desliga cada mensagem. A recuperação de senha por e-mail vem ligada por padrão; as demais finalidades vêm desligadas e só ligam com a conta integrada. As finalidades de e-mail são estas:
+Todo e-mail sai por um único template do EmailJS. A conta e o template vêm das variáveis do servidor (`EMAILJS_SERVICE_ID`, `EMAILJS_TEMPLATE_ID`, `EMAILJS_PUBLIC_KEY` e `EMAILJS_PRIVATE_KEY`, esta obrigatória); sem qualquer uma delas o e-mail fica como não integrado. Na aba E-mail (Configurações > Integrações), cada município só liga ou desliga cada mensagem, e o ícone de olho ao lado mostra o texto dela com dados de exemplo. A recuperação de senha por e-mail vem ligada por padrão; as demais finalidades vêm desligadas e só ligam com a conta integrada. As finalidades de e-mail são estas:
 
 | Finalidade | Uso |
 | --- | --- |

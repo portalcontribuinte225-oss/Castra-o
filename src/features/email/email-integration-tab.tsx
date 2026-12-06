@@ -52,6 +52,7 @@ export function EmailIntegrationTab({ municipalityId, master, canManage }: { mun
               rows={settings.uses}
               municipal={settings.municipal}
               integrated={settings.integrated}
+              identity={identity ?? null}
               busy={email.saving}
               onToggle={email.toggle}
             />
