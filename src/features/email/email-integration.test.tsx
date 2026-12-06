@@ -7,7 +7,7 @@ import { ContractState } from "../../../shared/message-quota-contract.js";
 import { useMessageContract, type MessageContract } from "../message-contract/use-message-contract";
 import { EmailIntegrationTab } from "./email-integration-tab";
 import type { EmailIdentitySummary, EmailPreview, EmailSettings, EmailUseRow } from "./email-integration-types";
-import { EmailPreviewPanel } from "./email-preview-panel";
+import { EmailPreviewModal } from "./email-preview-modal";
 import { useEmailSettings } from "./use-email-settings";
 
 vi.mock("./use-email-settings", () => ({ useEmailSettings: vi.fn() }));
@@ -103,7 +103,7 @@ describe("e-mail messages", () => {
       expect(html.match(/<tr>/g)).toHaveLength(emailUses.length + 1);
       for (const use of emailUses) expect(html).toContain(use.label);
       for (const gone of ["ID do template", "Variáveis", "Salvar templates", "Cole o ID aqui", "Configurado", "Sem template", "{{"]) expect(html).not.toContain(gone);
-      expect(html).toContain("<th>Mensagem</th>");
+      expect(html).toContain('<th class="tw:w-full">Mensagem</th>');
       expect(html).toContain("<th>Ativo</th>");
     }
     expect(tab()).not.toContain("Confirmação de telefone");
@@ -135,24 +135,26 @@ describe("e-mail messages", () => {
     expect(html).not.toContain("Identificação nos e-mails");
   });
 
-  it("offers beside each switch, and even without a municipality, the way to read the message", () => {
+  it("puts the way to read the message in the right corner of each row, even without a municipality", () => {
     for (const municipalityId of ["municipality-a", ""]) {
       vi.mocked(useEmailSettings).mockReturnValue(emailState(settingsOf({ municipal: Boolean(municipalityId) })));
       const html = tab({ municipalityId });
+      expect(html).toContain('<th class="tw:w-full">Mensagem</th>');
       expect(html.match(/aria-label="Ver mensagem: [^"]+"/g)).toHaveLength(emailUses.length);
       for (const use of emailUses) expect(html).toContain(`aria-label="Ver mensagem: ${use.label}"`);
     }
   });
 
-  it("shows the message as the tutor reads it: sender, subject, text, data, button and the footer contacts", () => {
-    const html = renderToStaticMarkup(<EmailPreviewPanel row={rows[0]} identity={town} returnFocus={null} onClose={noop} />);
-    for (const text of ["Mensagem de e-mail", rows[0].label, "Animal Department", "Recebemos sua solicitação", "Olá, Maria.", "Ela está em análise.",
-      "Protocolo", "000123/2026", "Acompanhar solicitação", "Contato: (48) 3000-0000 · E-mail: town@example.test", "Valores de exemplo."]) expect(html).toContain(text);
-    expect(html).toContain('aria-label="Fechar mensagem"');
-    const code = renderToStaticMarkup(<EmailPreviewPanel row={{ ...rows[0], preview: { ...preview, code: "123456", details: [], actionLabel: "" } }}
+  it("shows the message in a centered window as the tutor reads it: sender, subject, text, data, button and the footer contacts", () => {
+    const html = renderToStaticMarkup(<EmailPreviewModal row={rows[0]} identity={town} returnFocus={null} onClose={noop} />);
+    expect(html).toContain('class="config-modal" role="dialog" aria-modal="true"');
+    for (const text of [rows[0].label, "De: Animal Department · Assunto: Recebemos sua solicitação", "Olá, Maria.", "Ela está em análise.",
+      "Protocolo", "000123/2026", "Acompanhar solicitação", "Contato: (48) 3000-0000 · E-mail: town@example.test", "Valores de exemplo.", "Fechar"]) expect(html).toContain(text);
+    const code = renderToStaticMarkup(<EmailPreviewModal row={{ ...rows[0], preview: { ...preview, code: "123456", details: [], actionLabel: "" } }}
       identity={null} returnFocus={null} onClose={noop} />);
     expect(code).toContain("123456");
-    for (const absent of ["Acompanhar solicitação", "Protocolo", "Contato:", ">De<"]) expect(code).not.toContain(absent);
+    expect(code).toContain("Assunto: Recebemos sua solicitação");
+    for (const absent of ["Acompanhar solicitação", "Protocolo", "Contato:", "De:"]) expect(code).not.toContain(absent);
   });
 
   it("says who the e-mails identify, and whether the brasão and the department logo will appear", () => {

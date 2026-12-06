@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Eye, Lock } from "lucide-react";
 import { Button } from "../../components/button";
 import type { EmailIdentitySummary, EmailUseRow } from "./email-integration-types";
-import { EmailPreviewPanel } from "./email-preview-panel";
+import { EmailPreviewModal } from "./email-preview-modal";
 
 interface Props {
   rows: EmailUseRow[];
@@ -24,7 +24,8 @@ export function EmailUsesTable({ rows, municipal, integrated, identity, busy, on
       <table className="whatsapp-grid">
         <thead>
           <tr>
-            <th>Mensagem</th>
+            {/* The message takes the width, so the switch and the icons sit in the right corner. */}
+            <th className="tw:w-full">Mensagem</th>
             <th>{municipal ? "Ativo" : ""}</th>
           </tr>
         </thead>
@@ -47,11 +48,11 @@ export function EmailUsesTable({ rows, municipal, integrated, identity, busy, on
                         onClick={() => onToggle(row)}
                       ><span className="whatsapp-switch-knob" /></button>
                     )}
+                    {municipal && !integrated && <span role="img" aria-label={LOCK_REASON} title={LOCK_REASON}><Lock size={14} aria-hidden="true" /></span>}
                     <Button variant="icon" title="Ver mensagem" aria-label={`Ver mensagem: ${row.label}`} aria-haspopup="dialog"
                       onClick={(event) => setPreviewing({ row, trigger: event.currentTarget })}>
                       <Eye size={15} aria-hidden="true" />
                     </Button>
-                    {municipal && !integrated && <span role="img" aria-label={LOCK_REASON} title={LOCK_REASON}><Lock size={14} aria-hidden="true" /></span>}
                   </div>
                 </td>
               </tr>
@@ -60,7 +61,7 @@ export function EmailUsesTable({ rows, municipal, integrated, identity, busy, on
         </tbody>
       </table>
       {previewing && (
-        <EmailPreviewPanel row={previewing.row} identity={identity} returnFocus={previewing.trigger} onClose={() => setPreviewing(null)} />
+        <EmailPreviewModal row={previewing.row} identity={identity} returnFocus={previewing.trigger} onClose={() => setPreviewing(null)} />
       )}
     </div>
   );
