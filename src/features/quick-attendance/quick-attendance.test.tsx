@@ -5,7 +5,7 @@ import { AttendanceDoseSource, evaluateMedicationDose, suggestAttendanceDose } f
 import { RECEPTION_WORKFLOW_KEY, receptionVisits } from "../../../shared/request-reception-contract.js";
 import { resolveRequestProcedures } from "../../../shared/request-procedure-contract.js";
 import type { AnyRecord } from "../../types";
-import { changeQuickWeight, initialQuickDraft, quickMedications, quickRows, quickVisit, selectedQuickProcedures } from "./quick-attendance-model";
+import { changeQuickProcedures, changeQuickWeight, initialQuickDraft, quickMedications, quickProcedureChoices, quickRows, quickVisit, selectedQuickProcedures } from "./quick-attendance-model";
 import type { QuickOptions } from "./quick-attendance-model";
 import { QuickAttendanceRow } from "./quick-attendance-row";
 
@@ -18,7 +18,7 @@ const medication = {
   concentration: "10", concentrationUnit: ConcentrationUnit.MASS, rules: [rule],
 };
 const options: QuickOptions = { species: [{ id: "dog", name: "Canino" }],
-  sexes: ["Macho", "Fêmea"], medications: [medication] };
+  sexes: ["Macho", "Fêmea"], medications: [medication], microchipProcedures: [types[1]] };
 const request = { id: "process", request_type: "Castração, Microchipagem", origin: "INTERNA", status: "AGENDADA",
   schedule_date: "2026-12-05", updated_at: "version", protocol: "12", animals: [
     { id: "animal-a", name: "Lua", species: "Canino", sex: "Fêmea", requestTypeIds: ["clinic"] },
@@ -105,6 +105,19 @@ it("requires explicit review of a manual dose after changing weight and a chip o
     selected={false} busy={false} onChange={noop} onOpen={noop} onSelect={noop} onClinicalDetails={noop} />);
   expect(html).toContain("Número do microchip");
   expect(html).toMatch(/disabled=""[^>]*aria-label="Selecionar Pingo para finalizar"/);
+});
+
+it("adds microchipping to the existing selector as a separate outcome for the weighed visit", () => {
+  expect(quickProcedureChoices(row, options).supplemental).toEqual([{ id: "chip", label: "Microchipagem" }]);
+  expect(quickProcedureChoices(chip, options).supplemental).toEqual([]);
+  const draft = changeQuickProcedures(row, initialQuickDraft(row), options, ["clinic", "chip"]);
+  expect(quickVisit(row, draft, options)).toBeNull();
+  const html = renderToStaticMarkup(<QuickAttendanceRow row={row} draft={draft} options={options}
+    selected={false} busy={false} onChange={noop} onOpen={noop} onSelect={noop} onClinicalDetails={noop} />);
+  expect(html).toContain("Número do microchip de Lua");
+  expect(quickVisit(row, { ...draft, microchip: "NEW123" }, options)).toMatchObject({ requestTypeIds: ["clinic"],
+    supplementalMicrochipTypeId: "chip", microchip: "NEW123" });
+  expect(changeQuickProcedures(row, { ...draft, microchip: "NEW123" }, options, ["clinic"]).microchip).toBe("");
 });
 
 it("preserves an entered routine dose and requires its confirmation against an updated catalog", () => {

@@ -165,7 +165,7 @@ export function ProcessModal({ request, readOnly = true, canRegisterProcedure = 
   const retainedSchedules = current.length ? current : distinctProcedureSchedules(animals, () => true);
   const localDocumentTypes = documentTypes.filter(local);
   const documentDefinitions = requestDocumentTypes(SpecialSection ? request : {
-    ...request, animals: animals.map(({ procedures }) => ({ requestTypeIds: procedures.map(({ requestTypeId }) => requestTypeId) })),
+    ...request, animals: animals.map(({ procedures }) => ({ requestTypeIds: procedures.filter(({ supplemental }) => !supplemental).map(({ requestTypeId }) => requestTypeId) })),
   }, localTypes, localDocumentTypes);
   const pendingDocumentIds = new Set(requestDocumentTypes({ created_at: request.created_at, animals: openProcedureSelections(animals) },
     localTypes, localDocumentTypes).filter((document) => document.required !== false).map((document) => document.id));
@@ -317,6 +317,7 @@ export function ProcessModal({ request, readOnly = true, canRegisterProcedure = 
                 {procedureWarning && !awaitingConfirmation && <p className="prm-muted-note" role="status">{procedureWarning}</p>}
                 <RequestAnimalsTable request={request} animals={animals} visits={visits}
                   readOnly={!editable || documentsBlocked || pending || !onProcedureAction} canRemove={proceduresEditable && !pending && Boolean(onProcedureAction)}
+                  canConfirmMicrochip={proceduresEditable && !pending && Boolean(onProcedureAction)}
                   onSave={async (process, operation, title) => {
                     const result = await onProcedureAction?.(process, operation, title);
                     if (result?.ok) setHistoryCount(undefined);

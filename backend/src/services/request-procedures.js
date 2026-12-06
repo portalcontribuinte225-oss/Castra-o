@@ -1,5 +1,6 @@
 import { MAX_REQUEST_TYPES_PER_ANIMAL, animalRequestTypeIds, deriveRequestTypeFields } from "../../../shared/request-types-contract.js";
 import { withoutAnimalSize } from "./registered-animals/animal-data.js";
+import { submissionRequestTypes } from "../../../shared/request-procedure-contract.js";
 
 function invalid(message) {
   throw Object.assign(new Error(message), { status: 400 });
@@ -14,11 +15,11 @@ export function activeInMunicipality(item, municipalityId) {
 // Checks the procedures sent for each animal against the active request types of the municipality and derives what is stored.
 // Answers `null` when no animal carries procedures; otherwise `{ animals, types, fields }`: the
 // animals with their procedures normalized, the request types in the order they were chosen and the derived fields.
-export function prepareRequestProcedures({ animals, municipalityId, settings }) {
+export function prepareRequestProcedures({ animals, municipalityId, settings, internal = true }) {
   const list = Array.isArray(animals) ? animals : [];
   const carries = (animal) => Boolean(animal) && typeof animal === "object" && Object.hasOwn(animal, "requestTypeIds");
   if (!list.some(carries)) return null;
-  const candidates = (Array.isArray(settings?.requestTypes) ? settings.requestTypes : []).filter((item) => activeInMunicipality(item, municipalityId));
+  const candidates = submissionRequestTypes(settings?.requestTypes, municipalityId, internal);
   const chosen = [];
   const nextAnimals = list.map((animal) => {
     if (!carries(animal)) invalid("Escolha ao menos um procedimento para cada animal.");

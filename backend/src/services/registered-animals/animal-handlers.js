@@ -10,6 +10,7 @@ import { catalogReusableDocuments, readReusableDocument } from "../documents/doc
 import { lockMunicipalSchedule } from "../schedule/schedule-lock.js";
 import { isInternalUser, pickMunicipalityId } from "../../tenant.js";
 import { AnimalStatus } from "../../../../shared/animal-contract.js";
+import { submissionRequestTypes } from "../../../../shared/request-procedure-contract.js";
 
 function requireTutor(req) {
   if (req.user?.role !== "tutor") throw authError(403, "Acesso restrito ao tutor.");
@@ -43,15 +44,15 @@ export async function requestContext(req, res) {
     const animal = await findOwnedAnimal(client, { id: req.params.id, ...identity });
     const settings = await loadRequestSettings(identity.municipalityId, client);
     const requestTypeId = String(req.query.requestTypeId || "");
-    const selected = requestTypeId ? settings.requestTypes.find((type) => type?.id === requestTypeId && type.active !== false
-      && (!type.municipalityId || type.municipalityId === identity.municipalityId)) : null;
+    const requestTypes = submissionRequestTypes(settings.requestTypes, identity.municipalityId);
+    const selected = requestTypeId ? requestTypes.find((type) => type.id === requestTypeId) : null;
     if (requestTypeId && !selected) throw authError(400, "Tipo de solicitação inválido.");
     let reason = animal.status === AnimalStatus.DECEASED ? "Animal em óbito não pode receber nova solicitação." : "";
     reason ||= registrationGap(animal);
     try { tutorshipForAnimal(animal); } catch (error) { reason ||= error.message; }
     const tutor = await trustedTutorSnapshot(client, req.user, identity.municipalityId);
     const documents = selected && !reason ? await catalogReusableDocuments(client, { ...identity, animalId: animal.id, requestTypeId, settings }) : [];
-    return { animal: animalView(animal), tutor, requestTypes: settings.requestTypes,
+    return { animal: animalView(animal), tutor, requestTypes,
       documentTypes: settings.documentTypes || [],
       documents, eligibility: { canSubmit: !reason, reason } };
   });

@@ -1290,20 +1290,6 @@ button:disabled {
 }
 
 
-.internal-microchip-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 10px;
-  align-items: center;
-}
-
-
-.internal-chip-check {
-  min-height: 42px;
-  white-space: nowrap;
-}
-
-
 .sms-status {
   margin: 0;
   color: var(--muted);
@@ -5033,16 +5019,6 @@ body * {
 }
 
 
-@media (max-width: 760px) {
-
-  .internal-request-modal .internal-microchip-row {
-    grid-template-columns: 1fr;
-  }
-
-
-}
-
-
 /* Public requester area: mobile polish + PWA install surface */
 .pwa-install-banner {
   position: fixed;
@@ -5650,12 +5626,6 @@ form textarea:where(:not([data-ui-input])):focus,
 }
 
 
-.nr-shell .internal-chip-check {
-  border: 1px solid #dbe4ef;
-  background: #ffffff;
-}
-
-
 .nr-shell .single-request-form .animal-accordion-title strong {
   color: #0f172a;
 }
@@ -5760,24 +5730,13 @@ form textarea:where(:not([data-ui-input])):focus,
 
 .nr-shell .two-column-fields,
 .nr-shell .address-lookup-grid,
-.nr-shell .address-city-grid,
-.nr-shell .internal-microchip-row {
+.nr-shell .address-city-grid {
   gap: 10px;
 }
 
 
 .nr-shell .address-lookup-grid {
   grid-template-columns: minmax(120px, 0.9fr) minmax(110px, 0.7fr) 86px;
-}
-
-
-.nr-shell .internal-chip-check {
-  min-height: 36px;
-  align-self: end;
-  padding: 0 12px;
-  border-color: #d7e2ef;
-  border-radius: 10px;
-  font-size: 0.76rem;
 }
 
 
@@ -5800,14 +5759,8 @@ form textarea:where(:not([data-ui-input])):focus,
 
   .nr-shell .two-column-fields,
   .nr-shell .address-lookup-grid,
-  .nr-shell .address-city-grid,
-  .nr-shell .internal-microchip-row {
+  .nr-shell .address-city-grid {
     grid-template-columns: 1fr;
-  }
-
-
-  .nr-shell .internal-chip-check {
-    width: 100%;
   }
 
 }
@@ -6504,20 +6457,6 @@ form textarea:where(:not([data-ui-input])):focus,
 .nr-shell .single-request-form .animal-form .two-column-fields {
   padding: 0;
   margin: 0;
-}
-
-
-.nr-shell .internal-microchip-row {
-  grid-template-columns: minmax(0, 1fr) 132px;
-}
-
-
-@media (max-width: 760px) {
-
-  .nr-shell .internal-microchip-row {
-    grid-template-columns: 1fr;
-  }
-
 }
 
 
@@ -9378,19 +9317,6 @@ small,
   text-transform: none !important;
 }
 
-.internal-request-modal .nr-shell--internal .internal-microchip-row {
-  grid-template-columns: minmax(0, 1fr) var(--microchip-toggle-width, 132px) !important;
-  align-items: end !important;
-}
-
-.internal-request-modal .nr-shell--internal .internal-chip-check {
-  gap: 6px;
-  padding-inline: 6px;
-  border-color: #dbe5f1 !important;
-  border-radius: 12px !important;
-  background: #f8fafc !important;
-}
-
 .internal-request-modal .nr-shell--internal .calendar-day-button.has-vacancy small,
 .internal-request-modal .nr-shell--internal .calendar-day-button.selected small {
   color: #2563eb !important;
@@ -9447,10 +9373,6 @@ small,
   .internal-request-modal .nr-shell--internal .form-sub-card,
   .internal-request-modal .nr-shell--internal .public-schedule-picker {
     padding: 18px !important;
-  }
-
-  .internal-request-modal .nr-shell--internal .internal-microchip-row {
-    grid-template-columns: 1fr !important;
   }
 }
 
@@ -9981,7 +9903,6 @@ small,
   .animal-form-sections {
     --animal-card-padding: 8px 12px;
     --animal-card-gap: 6px;
-    --microchip-toggle-width: auto;
     gap: 8px;
   }
 
@@ -10028,7 +9949,7 @@ small,
     grid-column: auto;
   }
 
-  .animal-location-row:has(> .internal-microchip-row) {
+  .animal-location-row {
     grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr);
     align-items: start;
     gap: 8px;

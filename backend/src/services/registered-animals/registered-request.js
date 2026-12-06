@@ -2,8 +2,8 @@ import { isInternalUser } from "../../tenant.js";
 import { isProcedureRequest as isProcedureKind } from "../../../../shared/request-contract.js";
 import { AnimalStatus } from "../../../../shared/animal-contract.js";
 import { authError } from "../auth/auth-security.js";
-import { findOwnedAnimal, insertCanonicalAnimal, recordAnimalRequest, saveRequestAnimalIds, trustedTutorSnapshot } from "../../repositories/registered-animals.js";
-import { animalView, requireLiveAnimal, registrationGap } from "./animal-data.js";
+import { findOwnedAnimal, insertCanonicalAnimal, recordAnimalRequest, saveRequestAnimalIds, saveDeclaredMicrochip, trustedTutorSnapshot } from "../../repositories/registered-animals.js";
+import { animalView, requireLiveAnimal, registrationGap, requestMicrochipDeclaration } from "./animal-data.js";
 import { MAX_REQUEST_ANIMALS, animalRequestTypeIds } from "../../../../shared/request-types-contract.js";
 import { isAnimalTutorship } from "../../../../shared/request-tutorship-contract.js";
 import { resolveRequestProcedures } from "../../../../shared/request-procedure-contract.js";
@@ -13,6 +13,12 @@ import { AuthAudience } from "../../../../shared/auth-contract.js";
 // The procedures the client chose for an animal, kept when the registered animal replaces what the client sent about it.
 const chosenProcedures = (animal) => animal && typeof animal === "object" && Object.hasOwn(animal, "requestTypeIds")
   ? { requestTypeIds: animal.requestTypeIds } : {};
+
+function registeredSelection(row, input) {
+  const { hasChip: _hasChip, microchip, declaredMicrochip: _declared, ...profile } = animalView(row);
+  const declaration = microchip ? "" : requestMicrochipDeclaration(input || {});
+  return { ...profile, ...chosenProcedures(input), ...(declaration && { declaredMicrochip: declaration }) };
+}
 
 export function isProcedureRequest(body) {
   return isProcedureKind(body.request_type || body.requestType || body.requestTypeId || body.type);
@@ -42,9 +48,9 @@ export async function prepareRegisteredRequest(client, { body, user, municipalit
     const resolved = new Map();
     for (const id of [...requestedIds].sort()) {
       const animal = await findOwnedAnimal(client, { id, municipalityId, internal: true, lock: true });
-      requireLiveAnimal(animal); resolved.set(id, animalView(animal));
+      requireLiveAnimal(animal); resolved.set(id, animal);
     }
-    return { ...body, animals: (body.animals || [{ id: requestedIds[0] }]).map((animal) => animal.id ? { ...resolved.get(animal.id), ...chosenProcedures(animal) } : animal) };
+    return { ...body, animals: (body.animals || [{ id: requestedIds[0] }]).map((animal) => animal.id ? registeredSelection(resolved.get(animal.id), animal) : animal) };
   }
   if (user.role !== AuthAudience.TUTOR) return body;
   if (requestedIds.length !== 1 || (Array.isArray(body.animals) && body.animals.length !== 1)) throw authError(400, "Escolha um animal cadastrado por solicitação.");
@@ -57,7 +63,7 @@ export async function prepareRegisteredRequest(client, { body, user, municipalit
   return { ...withTutorSnapshot(body, tutor), cpf: tutor.cpf,
     animal_id: animal.id, animalId: animal.id, animal_microchip: animal.microchip || null,
     animal_name: animal.name, species: animal.species,
-    animals: [{ ...animalView(animal), ...chosenProcedures(Array.isArray(body.animals) ? body.animals[0] : null) }],
+    animals: [registeredSelection(animal, Array.isArray(body.animals) ? body.animals[0] : null)],
     workflow_data: { ...(body.workflow_data || body.workflowData || {}), tutorship } };
 }
 
@@ -73,6 +79,10 @@ export async function registerRequestAnimals(client, { body, request, user, tuto
     if (data.id) {
       animal = await findOwnedAnimal(client, { id: data.id, userId: user?.id, municipalityId, lock: true, internal: isInternalUser(user) });
       if (animal.status === AnimalStatus.DECEASED) throw authError(409, "Animal em óbito não pode receber nova solicitação.");
+      if (!animal.microchip && !animal.metadata?.declaredMicrochip && data.declaredMicrochip) {
+        const chip = requestMicrochipDeclaration(data);
+        if (chip) animal = await saveDeclaredMicrochip(client, { animal, municipalityId, chip });
+      }
     } else {
       animal = await insertCanonicalAnimal(client, { data: { ...data, tutorship: data.tutorship || request.workflow_data?.tutorship },
         request, index, tutorId });

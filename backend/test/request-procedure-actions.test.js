@@ -48,7 +48,8 @@ function twoAnimalRequest(overrides = {}) {
   };
 }
 
-async function fixture(t, existing, { requiredDocument = false, requiredDocumentFor, vacancies = 10, quick = false, failClinicalVisit = false, groups = [] } = {}) {
+async function fixture(t, existing, { requiredDocument = false, requiredDocumentFor, vacancies = 10, quick = false, failClinicalVisit = false,
+  groups = [], collisionChip, requestTypes = REQUEST_TYPES } = {}) {
   const previous = { query: pool.query, connect: pool.connect, secret: process.env.JWT_SECRET, fetch: globalThis.fetch };
   process.env.JWT_SECRET = "procedure-route-tests-only";
   const sessions = new Map();
@@ -56,10 +57,11 @@ async function fixture(t, existing, { requiredDocument = false, requiredDocument
   let row = clone(existing);
   const scheduleDays = [{ id: DAY_ID, date: FUTURE_DATE, active: true, slots: [{ time: "08:00", vacancies }] },
     { id: "88888888-8888-4888-8888-888888888888", date: LATER_DATE, active: true, slots: [{ time: "09:00", vacancies }] }];
-  const types = REQUEST_TYPES.map((type) => requiredDocument && (!requiredDocumentFor || requiredDocumentFor === type.id)
+  const types = requestTypes.map((type) => requiredDocument && (!requiredDocumentFor || requiredDocumentFor === type.id)
     ? { ...type, documents: [{ id: "identity", name: "Documento de identidade", required: true, active: true }] } : type);
   const configuration = new Map([["castragestao:request-types", types], ["castragestao:document-types", []]]);
   const clinicalVisits = [];
+  const chips = new Map(existing.animals.filter(({ id, confirmedMicrochip }) => id && confirmedMicrochip).map(({ id, confirmedMicrochip }) => [id, confirmedMicrochip]));
   let beforeTransaction;
   const memberships = [...groups];
   if (quick) {
@@ -79,10 +81,12 @@ async function fixture(t, existing, { requiredDocument = false, requiredDocument
     const session = resolveTestSession(sql, values, sessions);
     if (session) return session;
     if (["BEGIN", "COMMIT", "ROLLBACK"].includes(sql) || sql.includes("pg_advisory_xact_lock")) {
-      if (quick && sql === "BEGIN") beforeTransaction = { request: clone(row), visits: clinicalVisits.length };
+      if (quick && sql === "BEGIN") beforeTransaction = { request: clone(row), visits: clinicalVisits.length, chips: new Map(chips) };
       if (quick && sql === "ROLLBACK") {
         row = beforeTransaction.request;
         clinicalVisits.length = beforeTransaction.visits;
+        chips.clear();
+        for (const [id, code] of beforeTransaction.chips) chips.set(id, code);
       }
       return { rows: [] };
     }
@@ -108,10 +112,16 @@ async function fixture(t, existing, { requiredDocument = false, requiredDocument
     if (sql.includes("SELECT a.* FROM animals a WHERE")) {
       assert.equal(values[1], MUNICIPALITY_ID);
       assert.ok([ANIMAL_ID, SECOND_ANIMAL_ID].includes(values[0]));
-      return { rows: [{ id: values[0], status: "ATIVO", species: "Canino", sex: "Macho" }] };
+      const id = values[0];
+      return { rows: [{ id, status: "ATIVO", species: "Canino", sex: "Macho", microchip: chips.get(id),
+        metadata: { declaredMicrochip: existing.animals.find((animal) => animal.id === id)?.declaredMicrochip } }] };
     }
-    if (sql.startsWith("SELECT id FROM animals WHERE microchip=") || sql.startsWith("INSERT INTO audit_logs")) return { rows: [] };
-    if (sql.startsWith("UPDATE animals SET microchip=")) return { rows: [{ id: values[0], microchip: values[1] }] };
+    if (sql.startsWith("SELECT id FROM animals WHERE microchip=")) return { rows: collisionChip === values[0] ? [{ id: SECOND_ANIMAL_ID }] : [] };
+    if (sql.startsWith("INSERT INTO audit_logs")) return { rows: [] };
+    if (sql.startsWith("UPDATE animals SET microchip=")) {
+      chips.set(values[0], values[1]);
+      return { rows: [{ id: values[0], microchip: values[1] }] };
+    }
     if (sql.includes("INSERT INTO animal_records")) {
       if (values[3] !== AnimalRecordType.CLINICAL_VISIT) return { rows: [] };
       if (failClinicalVisit) throw new Error("Clinical visit write failed");
@@ -160,7 +170,7 @@ async function fixture(t, existing, { requiredDocument = false, requiredDocument
     });
     return { status: response.status, body: await response.json().catch(() => null) };
   }
-  return { call, row: () => row, scheduleDays, clinicalVisits, documentRows: () => decorateRequestDocuments(row, { requestTypes: types }).documents };
+  return { call, row: () => row, scheduleDays, clinicalVisits, chips, documentRows: () => decorateRequestDocuments(row, { requestTypes: types }).documents };
 }
 
 const statusesOf = (row) => row.animals.map((animal) => animal.procedures.map((procedure) => procedure.status));
@@ -297,6 +307,68 @@ test("quick attendance remains available to staff with clinical permission and n
   assert.equal(clinicalVisits[0].professionalName, STAFF.name);
   assert.equal(clinicalVisits[0].medications[0].dose, "1.1 mL");
   assert.equal(Object.hasOwn(clinicalVisits[0], "professionalRegistry"), false);
+});
+
+test("quick attendance records a supplemental chip in the weighed visit without changing the original procedures", async (t) => {
+  const later = { date: LATER_DATE, slotTime: "09:00", occurrenceKey: "later" };
+  const first = { date: FUTURE_DATE, slotTime: "08:00", occurrenceKey: "first" };
+  const anotherType = { id: "vaccine", name: "Vacinação", active: true };
+  const disabledChip = { id: "inactive-chip", name: "Microchipagem inativa", active: false };
+  const requestTypes = [...REQUEST_TYPES, anotherType, disabledChip];
+  const existing = quickRequest({ request_type: "Castração, Vacinação", animals: [{ id: ANIMAL_ID, name: "Bidu", requestTypeIds: ["castration", "vaccine"], procedures: [
+    { requestTypeId: "castration", status: ProcedureStatus.SCHEDULED, schedule: first },
+    { requestTypeId: "vaccine", status: ProcedureStatus.SCHEDULED, schedule: later },
+  ] }] });
+  existing.workflow_data[RECEPTION_WORKFLOW_KEY].pop();
+  const { call, row, clinicalVisits, chips } = await fixture(t, existing, { quick: true, collisionChip: "COLLISION", requestTypes });
+  const perform = (patch = {}) => ({ action: ProcedureAction.QUICK_ATTENDANCE, data: { visits: [{ animalIndex: 0, weight: "8.5",
+    requestTypeIds: ["castration"], supplementalMicrochipTypeId: "microchip", microchip: "NEW123", medications: [], ...patch }] } });
+
+  const catalog = await call({}, { method: "GET", path: "/requests/quick-attendance/options" });
+  assert.deepEqual(catalog.body.microchipProcedures, [{ id: "microchip", name: "Microchipagem" }]);
+  assert.equal((await call(perform({ supplementalMicrochipTypeId: "inactive-chip" }))).status, 409);
+  assert.equal((await call(perform({ supplementalMicrochipTypeId: "vaccine" }))).status, 409);
+  assert.equal((await call(perform({ requestTypeIds: ["vaccine"] }))).status, 409);
+  assert.equal((await call(perform({ microchip: "" }))).status, 400);
+  assert.equal((await call(perform({ microchip: "COLLISION" }))).status, 409);
+  assert.equal(clinicalVisits.length, 0);
+  assert.equal(chips.size, 0);
+  assert.deepEqual(row().animals, existing.animals);
+
+  assert.equal((await call(perform())).status, 200);
+  const [animal] = resolveRequestProcedures(row(), requestTypes);
+  assert.deepEqual(animal.requestTypeIds, ["castration", "vaccine"]);
+  assert.equal(row().request_type, "Castração, Vacinação");
+  assert.equal(row().status, RequestStatus.SCHEDULED);
+  assert.equal(row().schedule_date, LATER_DATE);
+  assert.equal(chips.get(ANIMAL_ID), "NEW123");
+  assert.deepEqual(clinicalVisits[0].requestTypeIds, ["castration", "microchip"]);
+  assert.equal(animal.procedures[1].status, ProcedureStatus.SCHEDULED);
+  assert.deepEqual(animal.procedures[2], { requestTypeId: "microchip", name: "Microchipagem", microchip: "NEW123", supplemental: true,
+    status: ProcedureStatus.DONE, schedule: first, updatedAt: animal.procedures[2].updatedAt, updatedBy: STAFF.id });
+  assert.ok(row().history.some(({ title }) => title === "Procedimento complementar realizado"));
+  assert.equal((await call({ ...perform(), expectedUpdatedAt: existing.updated_at })).status, 409);
+  assert.equal(clinicalVisits.length, 1);
+});
+
+test("staff can confirm a declared chip and leave the scheduled procedure pending", async (t) => {
+  const existing = quickRequest({ animals: [{ id: ANIMAL_ID, name: "Bidu", declaredMicrochip: "DECLARED123", requestTypeIds: ["castration"] }] });
+  const receptionist = { ...STAFF, id: TUTOR.id, role: "analista" };
+  const { call, row, chips, clinicalVisits } = await fixture(t, existing, { quick: true, groups: [{ user: receptionist,
+    group: { id: "reception", allowedMenuItems: [WorkspaceMenu.REQUESTS], [WORKSPACE_ACTION_FIELD]: [WorkspaceAction.MANAGE_REQUESTS] } }] });
+  const action = { action: ProcedureAction.CONFIRM_MICROCHIP, data: { animalIndex: 0 } };
+  assert.equal((await call(action, { user: TUTOR })).status, 403);
+  assert.equal((await call(action, { user: receptionist })).status, 403);
+  assert.equal((await call(action)).status, 200);
+  assert.equal(row().animals[0].confirmedMicrochip, "DECLARED123");
+  assert.equal(row().animal_microchip, "DECLARED123");
+  assert.equal(row().history.at(-1).title, "Microchip conferido");
+  assert.equal(chips.get(ANIMAL_ID), "DECLARED123");
+  assert.equal(clinicalVisits.length, 0);
+  assert.equal(row().status, RequestStatus.SCHEDULED);
+  const historyLength = row().history.length;
+  assert.equal((await call(action)).status, 200);
+  assert.equal(row().history.length, historyLength);
 });
 
 test("a failed clinical write rolls back the procedure and the visit", async (t) => {

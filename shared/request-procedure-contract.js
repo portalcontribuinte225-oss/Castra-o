@@ -5,7 +5,7 @@ import { MAX_REQUEST_ANIMALS, MAX_REQUEST_TYPES_PER_ANIMAL, animalRequestTypeIds
 // Each procedure of each animal of a request has its own state, kept in `animals[i].procedures`:
 //   { requestTypeId, status, schedule: { date, occurrenceKey, slotTime, locationName, address, addressUrl } | null,
 //     microchip, prescription: { text, professionalName, professionalRegistry, issuedAt, issuedBy } | null,
-//     rejection: { reason, note } | null, updatedAt, updatedBy }
+//     rejection: { reason, note } | null, updatedAt, updatedBy, supplemental? }
 // A procedure that is not stored yet is read from the request's own status and agenda.
 // The request keeps its own closure, while the procedures retain their individual outcomes and agenda.
 export const ProcedureStatus = Object.freeze({
@@ -15,7 +15,7 @@ export const ProcedureStatus = Object.freeze({
 export const ProcedureAction = Object.freeze({
   SAVE: "save", CONFIRM_SCHEDULE: "confirm_schedule", RESCHEDULE: "reschedule", NO_SHOW: "no_show",
   REMOVE: "remove", CLOSE: "close", PRESCRIPTION: "prescription", QUICK_ATTENDANCE: "quick_attendance",
-  REGISTER_ARRIVAL: "register_arrival", RECORD_WEIGHT: "record_weight",
+  REGISTER_ARRIVAL: "register_arrival", RECORD_WEIGHT: "record_weight", CONFIRM_MICROCHIP: "confirm_microchip",
 });
 
 export const ProcedureActionErrorCode = Object.freeze({
@@ -30,6 +30,7 @@ export const MAX_HEALTH_TEXT = 2000;
 export const MAX_PROCEDURE_NOTE = 1000;
 export const MAX_PRESCRIPTION_TEXT = 5000;
 export const MAX_PROFESSIONAL_TEXT = 120;
+export const MICROCHIP_PROCEDURE_ID = "microchipagem";
 
 const { WAITING, SCHEDULED, DONE, NO_SHOW, REJECTED } = ProcedureStatus;
 const OPEN = [WAITING, SCHEDULED];
@@ -56,8 +57,24 @@ export function holdsSchedulePlace(procedure) {
 }
 
 // The microchip code is asked only in a microchip procedure, whatever id the municipality gave it.
-export function isMicrochipProcedure(name) {
-  return String(name || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().includes("microchip");
+export function isMicrochipProcedure(name, requestTypeId = "") {
+  return requestTypeId === MICROCHIP_PROCEDURE_ID
+    || String(name || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().includes("microchip");
+}
+
+/** @template T
+ * @param {T[]} types
+ * @returns {T[]}
+ */
+export function submissionRequestTypes(types, municipalityId, internal = false) {
+  return (Array.isArray(types) ? types : []).filter((type) => type?.active !== false
+    && typeof type?.id === "string" && type.id.trim() && typeof type.name === "string" && type.name.trim()
+    && (!type.municipalityId || type.municipalityId === municipalityId)
+    && (internal || !isMicrochipProcedure(type.name, type.id)));
+}
+
+export function hasMicrochipProcedure(animal) {
+  return animal.procedures.some(({ name, requestTypeId }) => isMicrochipProcedure(name, requestTypeId));
 }
 
 function workflowOf(request) {
@@ -149,7 +166,8 @@ function typeIdForReference(reference, types) {
 }
 
 function legacyProcedureIds(animal, stored, request, types) {
-  const storedIds = [...new Set(stored.map((item) => item?.requestTypeId).filter((id) => typeof id === "string" && id.trim()))];
+  const storedIds = [...new Set(stored.filter((item) => !item?.supplemental).map((item) => item?.requestTypeId)
+    .filter((id) => typeof id === "string" && id.trim()))];
   if (storedIds.length) return storedIds;
   const animalType = typeIdForReference(animal?.requestTypeId || animal?.procedure, types);
   if (animalType) return [animalType];
@@ -176,9 +194,11 @@ export function resolveRequestProcedures(request, requestTypes = []) {
       const saved = stored.find((item) => item?.requestTypeId === requestTypeId);
       if (saved && STATUSES.includes(saved.status)) return { ...saved, name };
       return { requestTypeId, name, status: statusFromRequest(request), schedule: scheduleFromRequest(request),
-        microchip: isMicrochipProcedure(name) ? String(animal?.confirmedMicrochip || "") : "", prescription: null, rejection: null };
+        microchip: isMicrochipProcedure(name, requestTypeId) ? String(animal?.confirmedMicrochip || "") : "", prescription: null, rejection: null };
     });
-    return { ...animal, procedures };
+    const supplemental = stored.filter((item) => item?.supplemental === true && item.status === DONE
+      && typeof item.requestTypeId === "string" && !procedures.some(({ requestTypeId }) => requestTypeId === item.requestTypeId));
+    return { ...animal, procedures: [...procedures, ...supplemental] };
   });
 }
 

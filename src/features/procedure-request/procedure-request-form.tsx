@@ -109,7 +109,9 @@ export function ProcedureRequestForm(props: ProcedureRequestFormProps) {
           </div>}
 
           {formStep === RequestStep.ANIMAL && <div className="form-section">
-            {registeredContext ? <><RegisteredRequestSelection context={registeredContext} selectedType={selectedRequestTypes[0]?.name || ""} onSelectType={selectRegisteredProcedure} />{contextLoading && <p role="status">Atualizando os requisitos do procedimento...</p>}</> : <>
+            {registeredContext ? <><RegisteredRequestSelection context={registeredContext} requestTypes={configuredRequestTypes} selectedType={selectedRequestTypes[0]?.name || ""}
+              onSelectType={selectRegisteredProcedure} draft={animals[0]} submitAttempted={submitAttempted}
+              onChipChange={(field, value) => updateAnimal(0, field, value)} />{contextLoading && <p role="status">Atualizando os requisitos do procedimento...</p>}</> : <>
             {animals.map((animal, index) => {
               const header = animalHeader(animal, index);
               return (
@@ -136,7 +138,6 @@ export function ProcedureRequestForm(props: ProcedureRequestFormProps) {
                     breedOptions={breedOptionsForAnimal(animal, breedContext)}
                     neighborhoodNames={neighborhoodList}
                     submitAttempted={submitAttempted}
-                    internal={internalSimple}
                     onChange={(field, value) => updateAnimal(index, field, value)}
                     onSelectSpecies={(value) => selectSpecies(index, value)}
                   />

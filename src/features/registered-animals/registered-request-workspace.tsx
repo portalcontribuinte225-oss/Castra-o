@@ -6,6 +6,8 @@ import { MUNICIPALITY_OPTION, useRequestOptions } from "./use-request-options";
 import { useRegisteredContext } from "./use-registered-context";
 import type { RegisteredRequestContext } from "./registered-animal-types";
 import type { ProcedureIntent } from "./procedure-intent";
+import { submissionRequestTypes } from "../../../shared/request-procedure-contract.js";
+import { CONFIG_KEYS } from "../../domain";
 
 // The request as the form hands it over when it is done: what the last screen shows and what the request document is made from.
 export interface CreatedRequest {
@@ -30,11 +32,14 @@ export interface TutorRequestFormInput {
 
 export function RegisteredRequestWorkspace({ animalId, municipalityId, intent, onBack, onComplete, renderForm, createRequirement }: { animalId?: string; municipalityId: string; intent: ProcedureIntent | null; onBack: () => void; onComplete: () => void; renderForm: (input: TutorRequestFormInput) => React.ReactNode; createRequirement: RequirementBuilder }) {
   const options = useRequestOptions(municipalityId);
-  const [requestTypeId, setRequestTypeId] = useState(intent?.requestTypeId || "");
+  const [requestedTypeId, setRequestTypeId] = useState(intent?.requestTypeId || "");
   const [created, setCreated] = useState<CreatedRequest | null>(null);
-  const context = useRegisteredContext(animalId || "", requestTypeId);
+  const configured = options.options[CONFIG_KEYS.requestTypes];
+  const requestTypes = submissionRequestTypes(Array.isArray(configured) ? configured : [], municipalityId);
+  const requestTypeId = requestTypes.some(({ id }) => id === requestedTypeId) ? requestedTypeId : "";
+  const context = useRegisteredContext(options.loading || options.error ? "" : animalId || "", requestTypeId);
   if (created) return <RequestDoneCard protocol={created.protocol || ""} followUp={(created.workflow_data || created.workflowData)?.followUp} createRequirement={() => createRequirement(created, options.options[MUNICIPALITY_OPTION])} closeLabel="Voltar aos meus animais" onClose={() => { onComplete(); onBack(); }} />;
-  if (options.loading || (animalId && !context.context && !context.error)) return <p role="status">Preparando a solicitação...</p>;
+  if (options.loading || (!options.error && animalId && !context.context && !context.error)) return <p role="status">Preparando a solicitação...</p>;
   if (options.error || (animalId && context.error && !context.context)) return <Card as="section" className="tw:grid tw:gap-3 tw:p-5">
     <p className="form-error" role="alert">{options.error || context.error}</p>
     <div className="tw:flex tw:flex-wrap tw:gap-2">

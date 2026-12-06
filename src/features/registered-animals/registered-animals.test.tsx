@@ -41,9 +41,23 @@ describe("registered procedure entry", () => {
 describe("registered request context", () => {
   it("preserves the persisted breed and the answer about the tutor, and has nothing to say about a type of identification", () => {
     expect(animalForRequest(context.animal)).toMatchObject({ id: "animal-a", breedDescription: "Poodle", tutorship: AnimalTutorship.WITHOUT_TUTOR });
-    const html = renderToStaticMarkup(<RegisteredRequestSelection context={context} selectedType="Vacinação" onSelectType={() => {}} />);
-    expect(html).toContain("Poodle"); expect(html).toContain("Animal sem tutor"); expect(html).not.toContain("indisponível"); expect(html).toContain("aguarda conferência");
-    expect(html).not.toContain("<input"); expect(html).not.toContain("ana@example.com"); expect(html).not.toContain(user.cpf);
+    const html = renderToStaticMarkup(<RegisteredRequestSelection context={context} requestTypes={context.requestTypes} selectedType="Vacinação"
+      submitAttempted={false} onSelectType={() => {}} onChipChange={() => {}} />);
+    expect(html).toContain("Poodle"); expect(html).toContain("Animal sem tutor"); expect(html).not.toContain("indisponível"); expect(html).toContain("A conferir");
+    expect(html).toContain('value="12345"'); expect(html).toContain('readonly=""');
+    expect(html).not.toContain("ana@example.com"); expect(html).not.toContain(user.cpf);
+  });
+
+  it("uses the confirmed value and ignores a chip draft belonging to a different selected animal", () => {
+    const props = { requestTypes: context.requestTypes, selectedType: "", submitAttempted: false, onSelectType: () => {}, onChipChange: () => {} };
+    const confirmed = { ...context, animal: { ...context.animal, confirmedMicrochip: "CONFIRMED" } };
+    let html = renderToStaticMarkup(<RegisteredRequestSelection {...props} context={confirmed} />);
+    expect(html).toContain('value="CONFIRMED"'); expect(html).not.toContain("12345");
+    const withoutChip = { ...context, animal: { ...context.animal, id: "other-animal", declaredMicrochip: "" } };
+    html = renderToStaticMarkup(<RegisteredRequestSelection {...props} context={withoutChip}
+      draft={{ id: "animal-a", hasChip: "Sim", microchip: "WRONG" }} />);
+    expect(html).toContain("Microchipado"); expect(html).not.toContain("WRONG");
+    expect(html).not.toContain('aria-label="Número do microchip"');
   });
 
   it("has the same four steps for a registered animal, a tutor and the staff", () => {

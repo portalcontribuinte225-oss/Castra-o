@@ -7,10 +7,12 @@ import { REQUEST_SCHEDULE_COLUMNS } from "../schedule/schedule-booking.js";
 
 const SCHEDULE_WORKFLOW_KEYS = ["scheduleOccurrenceKey", "scheduleSlotTime", "scheduleTime"];
 const PROCEDURE_WORKFLOW_KEYS = ["procedureScheduleDates", "performedProcedures", "cancelReason", "rejectionReason", "rejectionNote", "previousSchedule"];
-const PROCEDURE_ANIMAL_FIELDS = ["procedures", "prescriptions", "doencas", "alergias", "confirmedMicrochip", "microchip", "hasChip", "microchipStatus"];
+const PROCEDURE_ANIMAL_FIELDS = ["procedures", "prescriptions", "doencas", "alergias", "confirmedMicrochip", "declaredMicrochip", "microchip", "hasChip", "microchipStatus"];
 
 export function storeResolvedProcedures(animals) {
-  return animals.map(({ procedures, ...animal }) => ({ ...animal, procedures: procedures.map(({ name: _name, ...procedure }) => procedure) }));
+  return animals.map(({ procedures, ...animal }) => ({ ...animal,
+    procedures: procedures.map(({ name, ...procedure }) => procedure.supplemental ? { ...procedure, name } : procedure),
+  }));
 }
 
 function compareSchedule(a, b) {

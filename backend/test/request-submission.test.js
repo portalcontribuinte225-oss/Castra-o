@@ -199,22 +199,22 @@ const bairro = { neighborhood: "Centro" };
 const procedureInput = (animals, extra = {}) => ({ body: { animals }, settings: procedureSettings(), workflow: { tutorship: AnimalTutorship.WITH_TUTOR, followUp: { enabled: false } }, ...extra });
 
 test("with procedures per animal the request type is derived from them, whole, and the animals come back normalized", () => {
-  const animals = [{ name: "Rex", ...bairro, requestTypeIds: ["microchip", "castration"] }, { name: "Mia", ...bairro, requestTypeIds: ["castration", "castration"] }];
+  const animals = [{ name: "Rex", ...bairro, requestTypeIds: ["no-tutor", "castration"] }, { name: "Mia", ...bairro, requestTypeIds: ["castration", "castration"] }];
   const result = prepare(procedureInput(animals, { body: { animals, cpf, phone } }));
-  assert.equal(result.requestType, "Microchipagem, Castração");
-  assert.deepEqual(result.animals, [{ name: "Rex", ...bairro, requestTypeIds: ["microchip", "castration"] }, { name: "Mia", ...bairro, requestTypeIds: ["castration"] }]);
-  assert.deepEqual(result.workflow.requestTypeIds, ["microchip", "castration"]);
-  assert.deepEqual(result.workflow.requestTypeNames, ["Microchipagem", "Castração"]);
+  assert.equal(result.requestType, "Sem tutor, Castração");
+  assert.deepEqual(result.animals, [{ name: "Rex", ...bairro, requestTypeIds: ["no-tutor", "castration"] }, { name: "Mia", ...bairro, requestTypeIds: ["castration"] }]);
+  assert.deepEqual(result.workflow.requestTypeIds, ["no-tutor", "castration"]);
+  assert.deepEqual(result.workflow.requestTypeNames, ["Sem tutor", "Castração"]);
   assert.equal(result.workflow.requestTypeId, undefined);
 });
 
 test("the single type, the type text and the derived workflow keys a client sends are ignored when procedures are present", () => {
-  const animals = [{ ...bairro, requestTypeIds: ["microchip"] }];
+  const animals = [{ ...bairro, requestTypeIds: ["no-tutor"] }];
   const result = prepare({ ...procedureInput(animals, { body: { animals, cpf, phone, requestTypeId: "castration", type: "Castração", request_type: "Castração" } }),
     workflow: { tutorship: AnimalTutorship.WITH_TUTOR, followUp: { enabled: false }, requestTypeIds: ["castration"], requestTypeNames: ["Forjado"], requestTypeId: "castration" } });
-  assert.equal(result.requestType, "Microchipagem");
-  assert.deepEqual(result.workflow.requestTypeIds, ["microchip"]);
-  assert.deepEqual(result.workflow.requestTypeNames, ["Microchipagem"]);
+  assert.equal(result.requestType, "Sem tutor");
+  assert.deepEqual(result.workflow.requestTypeIds, ["no-tutor"]);
+  assert.deepEqual(result.workflow.requestTypeNames, ["Sem tutor"]);
   assert.equal(Object.hasOwn(result.workflow, "requestTypeId"), false);
 });
 
@@ -232,7 +232,7 @@ test("the tutor is dispensed only by the answer about the tutor, never by a proc
   const settings = procedureSettings();
   const run = (animals, tutorship, body = {}) => prepare({ body: { animals, ...body }, settings, workflow: { tutorship, followUp: { enabled: false } } });
   const noTutor = [{ ...bairro, requestTypeIds: ["no-tutor"] }, { ...bairro, requestTypeIds: ["no-tutor-too"] }];
-  const needsTutor = [{ ...bairro, requestTypeIds: ["castration"] }, { ...bairro, requestTypeIds: ["microchip"] }];
+  const needsTutor = [{ ...bairro, requestTypeIds: ["castration"] }, { ...bairro, requestTypeIds: ["castration"] }];
   assert.throws(() => run(noTutor, WITH_TUTOR), /CPF/, "a procedure whose type has no tutor step does not dispense it");
   assert.throws(() => run([...noTutor, ...needsTutor], WITH_TUTOR), /CPF/);
   assert.throws(() => run([{ ...bairro, requestTypeIds: ["castration", "no-tutor"] }], WITH_TUTOR), /CPF/);
@@ -261,6 +261,17 @@ test("staff also get the derived type, and still need a CPF unless they say that
   assert.deepEqual([withCpf.internal, withCpf.requestType, withCpf.tutorRequired], [true, "Microchipagem, Castração", true]);
   const stray = prepare({ body: { animals }, user: staff, settings: procedureSettings(), workflow: { tutorship: AnimalTutorship.WITHOUT_TUTOR } });
   assert.deepEqual([stray.cpf, stray.tutorRequired, stray.requestType], [null, false, "Microchipagem, Castração"]);
+});
+
+test("public submission rejects microchip procedures and keeps a validated number only as a declaration", () => {
+  const send = (animal, user) => prepare(procedureInput([], { user, body: { cpf, phone, origin: "INTERNA", animals: [{ ...bairro, ...animal }] } }));
+  for (const user of [undefined, { role: "tutor" }]) {
+    assert.throws(() => send({ requestTypeIds: ["microchip"] }, user), /Tipo de solicitação inválido/);
+  }
+  const animal = { requestTypeIds: ["castration"], hasChip: "Sim", declaredMicrochip: " ab-123 ", confirmedMicrochip: "FORGED" };
+  assert.deepEqual(send(animal).animals[0], { ...bairro, requestTypeIds: ["castration"], declaredMicrochip: "AB123" });
+  assert.throws(() => send({ ...animal, declaredMicrochip: "---" }), /número de microchip/);
+  assert.equal(send({ ...animal, hasChip: "Nao" }).animals[0].declaredMicrochip, undefined);
 });
 
 test("PATCH cannot overwrite the derived procedures, which only the server recomputes", () => {

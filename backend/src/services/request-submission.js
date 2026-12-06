@@ -10,6 +10,7 @@ import { normalizeCpf, isValidCpf } from "../utils.js";
 import { canReachByPhone } from "./follow-up-phone.js";
 import { prepareAnimalNeighborhoods } from "./request-neighborhoods.js";
 import { DERIVED_WORKFLOW_KEYS, prepareRequestProcedures, withDerivedProcedures } from "./request-procedures.js";
+import { requestMicrochipDeclaration } from "./registered-animals/animal-data.js";
 
 function invalid(message) {
   throw Object.assign(new Error(message), { status: 400 });
@@ -22,9 +23,13 @@ export function prepareRequestSubmission({ body, user, municipalityId, workflow,
   const suppliedCpf = body.cpf ?? body.tutor_cpf;
   const cleanCpf = normalizeCpf(suppliedCpf);
   const hasCpfInput = suppliedCpf !== undefined && suppliedCpf !== null && String(suppliedCpf).trim() !== "";
-  const procedures = prepareRequestProcedures({ animals: body.animals, municipalityId, settings });
+  const procedures = prepareRequestProcedures({ animals: body.animals, municipalityId, settings, internal });
   // Each new animal names the neighborhood where it lives; the normalized animals replace the ones the client sent.
-  const located = procedures ? prepareAnimalNeighborhoods({ animals: procedures.animals, municipalityId, settings }) : null;
+  const located = procedures ? prepareAnimalNeighborhoods({ animals: procedures.animals, municipalityId, settings }).map((animal) => {
+    const { hasChip, microchip, declaredMicrochip, confirmedMicrochip: _confirmed, microchipStatus: _status, ...details } = animal;
+    const declaration = requestMicrochipDeclaration({ hasChip, microchip, declaredMicrochip });
+    return declaration ? { ...details, declaredMicrochip: declaration } : details;
+  }) : null;
   const nextWorkflow = withDerivedProcedures(workflow, procedures?.fields);
   delete nextWorkflow.notificationDispatches;
   delete nextWorkflow.notificationResults;

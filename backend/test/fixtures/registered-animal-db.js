@@ -56,6 +56,14 @@ export function registeredAnimalDatabase() {
     if (sql.startsWith("UPDATE animals SET microchip")) {
       const row = state.animals.get(values[0]); row.microchip = values[1]; row.metadata = JSON.parse(values[2]); return { rows: [structuredClone(row)] };
     }
+    if (sql.startsWith("UPDATE animals a") && sql.includes("'{declaredMicrochip}'")) {
+      const [id, municipalityId, chip] = values;
+      const row = state.animals.get(id);
+      const inMunicipality = state.records.some((record) => record.animal_id === id && record.municipality_id === municipalityId);
+      if (!row || !inMunicipality || row.microchip || row.metadata.declaredMicrochip) return { rows: [] };
+      row.metadata.declaredMicrochip = chip;
+      return { rows: [structuredClone(row)] };
+    }
     if (sql.startsWith("UPDATE animals SET status")) { state.animals.get(values[0]).status = values[1]; return { rows: [] }; }
     if (sql.startsWith("SELECT t.id FROM animal_tutors t WHERE")) return { rows: state.owners.filter((row) => row.animal_id === values[0] && row.active && !row.user_id && row.ambiguous).map((row) => ({ id: row.id })) };
     if (sql.startsWith("SELECT t.id FROM animal_tutors t LEFT JOIN users")) return { rows: state.owners.filter((row) => row.animal_id === values[0] && row.active && row.municipality_id === values[1]).map((row) => ({ id: row.id })) };

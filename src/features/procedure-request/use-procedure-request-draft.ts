@@ -6,6 +6,8 @@ import { isValidCpf } from "../../utils";
 import { RequestOrigin } from "../../../shared/request-contract.js";
 import { AnimalTutorship, tutorshipRequiresTutor } from "../../../shared/request-tutorship-contract.js";
 import { animalRequestTypeIds, resolveRequestTypes } from "../../../shared/request-types-contract.js";
+import { submissionRequestTypes } from "../../../shared/request-procedure-contract.js";
+import { microchipIssue } from "../request-procedures/request-microchip-field";
 import { tutorAddressOf } from "../../../shared/tutor-address.js";
 import { canManagePublicAnimalFlows } from "../animal-services/animal-flow-permissions";
 import { neighborhoodNames } from "../neighborhoods/neighborhoods";
@@ -89,7 +91,12 @@ export function useProcedureRequestDraft({
   useEffect(() => {
     if (!registeredContext) return;
     // The procedure chosen for the animal outlives the refresh of its context that the choice itself triggers.
-    setAnimals((current) => [{ ...animalForRequest(registeredContext.animal), requestTypeIds: animalRequestTypeIds(current[0]) }]);
+    setAnimals(([previous]) => {
+      const animal = animalForRequest(registeredContext.animal);
+      const sameAnimal = previous?.id === animal.id;
+      const edit = sameAnimal && !animal.microchip ? { hasChip: previous.hasChip, microchip: previous.microchip } : {};
+      return [{ ...animal, ...edit, requestTypeIds: sameAnimal ? animalRequestTypeIds(previous) : [] }];
+    });
     const tutor = registeredContext.tutor;
     setRequestData((current) => ({ ...current, ...tutorAddressOf(tutor), tutor: tutor.name || tutor.tutor || "", cpf: tutor.cpf,
       email: tutor.email ?? current.email, phone: tutor.phone ?? current.phone, tutorship: registeredContext.animal.tutorship || "" }));
@@ -111,8 +118,7 @@ export function useProcedureRequestDraft({
     }
   }, [initialMunicipalityId]);
 
-  const configuredRequestTypes = requestTypes
-    .filter((type) => type.name.trim() && type.active !== false)
+  const configuredRequestTypes = submissionRequestTypes(registeredContext?.requestTypes || requestTypes, followUpMunicipalityId, internalSimple)
     .filter((type, index, items) => items.findIndex((item) => item.name === type.name) === index);
   const hasConfiguredTypes = configuredRequestTypes.length > 0;
   const breedContext = { requestTypes: configuredRequestTypes, breeds, speciesOptions };
@@ -126,6 +132,8 @@ export function useProcedureRequestDraft({
 
   // The request types the animals ask for, together: they decide the steps, the tutor and the documents of the request.
   const selectedRequestTypes = resolveRequestTypes({ animals }, configuredRequestTypes);
+  const missingProcedure = (animal: AnyRecord) => needsProcedure(animal)
+    || animalRequestTypeIds(animal).some((id) => !configuredRequestTypes.some((type) => type.id === id));
   // Whoever is a tutor already (the account, or a registered animal) is not asked whether the animal has one: the answer is "with tutor".
   const tutorshipFixed = registered || currentUser.role === "tutor";
   const tutorship = registeredContext ? (registeredContext.animal.tutorship || AnimalTutorship.WITH_TUTOR)
@@ -239,13 +247,15 @@ export function useProcedureRequestDraft({
     if (!requestData.schedule) issues.push("Escolha uma data disponível.");
     else if (!selectedScheduleHasCapacity()) issues.push("Escolha uma data com vagas suficientes para todos os animais.");
     filledAnimals.forEach((animal, index) => {
+      const chipIssue = microchipIssue(animal);
+      if (chipIssue) issues.push(filledAnimals.length > 1 ? `Animal ${index + 1} · ${chipIssue}` : chipIssue);
       if (registered) {
-        if (needsProcedure(animal)) issues.push("Selecione o tipo de solicitação.");
+        if (missingProcedure(animal)) issues.push("Selecione o tipo de solicitação.");
         if (!animal.species || !animal.sex || !animal.breedType) issues.push("O cadastro do animal está incompleto. Procure o atendimento para conferência.");
         return;
       }
       const label = filledAnimals.length > 1 ? ` do animal ${index + 1}` : " do animal";
-      if (needsProcedure(animal)) issues.push(`Escolha ao menos um procedimento${label}.`);
+      if (missingProcedure(animal)) issues.push(`Escolha ao menos um procedimento${label}.`);
       if (!animal.species) issues.push(`Selecione a espécie${label}.`);
       if (!animal.sex) issues.push(`Selecione o sexo${label}.`);
       if (!animal.breedType) issues.push(`Informe se a raça é definida ou indefinida${label}.`);
@@ -282,11 +292,12 @@ export function useProcedureRequestDraft({
       if (registered && (contextLoading || registeredContext.eligibility?.canSubmit === false)) return [true];
       return animals
         .flatMap((animal) => [
-          needsProcedure(animal),
+          missingProcedure(animal),
           !animal.species,
           !animal.sex,
           !animal.breedType,
-          !animal.neighborhood,
+          !registered && !animal.neighborhood,
+          microchipIssue(animal),
         ])
         .filter(Boolean);
     }

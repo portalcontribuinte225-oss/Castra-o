@@ -119,6 +119,7 @@ export const PROCEDURE_ACTION_PERMISSIONS = Object.freeze({
   [ProcedureAction.RESCHEDULE]: WorkspaceAction.MANAGE_REQUESTS,
   [ProcedureAction.REGISTER_ARRIVAL]: WorkspaceAction.MANAGE_REQUESTS,
   [ProcedureAction.RECORD_WEIGHT]: WorkspaceAction.MANAGE_REQUESTS,
+  [ProcedureAction.CONFIRM_MICROCHIP]: WorkspaceAction.REGISTER_PROCEDURES,
   [ProcedureAction.NO_SHOW]: WorkspaceAction.REGISTER_PROCEDURES,
   [ProcedureAction.REMOVE]: WorkspaceAction.REGISTER_PROCEDURES,
   [ProcedureAction.CLOSE]: WorkspaceAction.REGISTER_PROCEDURES,

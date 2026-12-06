@@ -1,7 +1,10 @@
 import type { RegisteredAnimal, ReusableDocumentCandidate } from "./registered-animal-types";
+import { MicrochipDeclaration } from "../../../shared/animal-contract.js";
 
 export function animalForRequest(animal: RegisteredAnimal) {
-  return { ...animal, breedDescription: animal.breedDescription || animal.breed || "", coat: animal.coat || "", hasChip: animal.microchip || animal.declaredMicrochip ? "Sim" : "Não", microchip: animal.microchip || animal.declaredMicrochip || "" };
+  const microchip = animal.confirmedMicrochip || animal.declaredMicrochip || animal.microchip || "";
+  return { ...animal, breedDescription: animal.breedDescription || animal.breed || "", coat: animal.coat || "",
+    hasChip: microchip ? MicrochipDeclaration.YES : MicrochipDeclaration.NO, microchip };
 }
 
 export function pickReusableDocuments(candidates: ReusableDocumentCandidate[]) {

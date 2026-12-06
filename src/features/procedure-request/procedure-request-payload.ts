@@ -5,6 +5,7 @@ import type { RegisteredRequestContext, ReusableDocumentCandidate } from "../reg
 import { getAvailableScheduleSlot, selectScheduleOccurrence } from "../registered-animals/use-schedule-availability";
 import type { useScheduleAvailability } from "../registered-animals/use-schedule-availability";
 import { buildFollowUpPayload } from "../request-follow-up/follow-up";
+import { MicrochipDeclaration, normalizeChip } from "../../../shared/animal-contract.js";
 
 interface PayloadOptions {
   sent: AnyRecord;
@@ -37,6 +38,8 @@ export async function buildProcedureRequestPayload({
     ? { latitude: sent.latitude, longitude: sent.longitude }
     : (mapsApiKey && addressString ? await geocodeAddress(addressString, mapsApiKey) : { latitude: "", longitude: "" });
   const tutorshipAnswer = tutorship ? { tutorship } : {};
+  const declaration = (animal: AnyRecord) => animal.hasChip === MicrochipDeclaration.YES
+    ? { hasChip: MicrochipDeclaration.YES, declaredMicrochip: normalizeChip(animal.microchip) } : {};
   return {
     tutor: sent.tutor || (currentUser.role === "tutor" ? currentUser.name : ""),
     neighborhood: sent.neighborhood || "Bairro não informado",
@@ -70,8 +73,12 @@ export async function buildProcedureRequestPayload({
       followUp: buildFollowUpPayload({ enabled: noticesEnabled }, tutorContacts, phoneEnabled),
     },
     animalId: registeredContext?.animal.id || "",
-    animals: registeredContext ? [{ id: registeredContext.animal.id, requestTypeIds: animalRequestTypeIds(animals[0]) }] : animals.map((animal) => ({
+    animals: registeredContext ? [{ id: registeredContext.animal.id, requestTypeIds: animalRequestTypeIds(animals[0]),
+      ...(animals[0]?.id === registeredContext.animal.id && !registeredContext.animal.microchip
+        && !registeredContext.animal.declaredMicrochip && !registeredContext.animal.confirmedMicrochip ? declaration(animals[0]) : {}),
+    }] : animals.map(({ hasChip, microchip, ...animal }) => ({
       ...animal,
+      ...declaration({ hasChip, microchip }),
       ...tutorshipAnswer,
       name: animal.name || "",
       age: animal.birthDate || animal.age || "",

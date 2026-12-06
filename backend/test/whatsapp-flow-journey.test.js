@@ -8,6 +8,19 @@ import { DocumentReviewStatus } from "../../shared/document-reuse-contract.js";
 import { RequestOrigin } from "../../shared/request-contract.js";
 import { AnimalTutorship } from "../../shared/request-tutorship-contract.js";
 import { FLOW_ROUTES, FLOW_SCREEN_DATA, MUNICIPALITY_ID, PNG, SESSION_PHONE, VALID_CPF, agendaDay, encryptFlowMedia, fakeFetch, fakeSessionDatabase, flowCatalog } from "./fixtures/whatsapp-flow.js";
+import { loadFlowCatalog, procedureOptions } from "../src/services/whatsapp-flow/flow-catalog.js";
+
+test("the WhatsApp catalog excludes municipal microchipping options, including the renamed default", async () => {
+  const configured = [{ id: "custom-chip", name: "Aplicação de microchip" }, { id: "microchipagem", name: "Identificação eletrônica" },
+    { id: "castration", name: "Castração" }, { id: "foreign", name: "Vacinação", municipalityId: "another-municipality" }];
+  const client = { async query(sql) {
+    if (sql.includes("FROM municipalities m LEFT JOIN config")) return { rows: [{ key: "castragestao:request-types", value: configured }] };
+    if (sql.includes("FROM municipalities WHERE id")) return { rows: [{ name: "Município" }] };
+    return { rows: [] };
+  } };
+  const catalog = await loadFlowCatalog(client, MUNICIPALITY_ID);
+  assert.deepEqual(procedureOptions(catalog).map(({ id }) => id), ["castration"]);
+});
 
 const TOKEN = "flow-token-for-tests";
 const NOW = new Date("2026-12-01T12:00:00Z");

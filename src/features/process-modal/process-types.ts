@@ -48,6 +48,7 @@ export type ProcedureOperation =
   | { action: typeof ProcedureAction.QUICK_ATTENDANCE; data: { visits: QuickVisit[] } }
   | { action: typeof ProcedureAction.REGISTER_ARRIVAL; data: ReceptionTarget }
   | { action: typeof ProcedureAction.RECORD_WEIGHT; data: ReceptionTarget & { weight: string } }
+  | { action: typeof ProcedureAction.CONFIRM_MICROCHIP; data: { animalIndex: number } }
   | { action: typeof ProcedureAction.SAVE | typeof ProcedureAction.CLOSE; data: ClinicalBatch }
   | { action: typeof ProcedureAction.NO_SHOW; data: { results: ProcedureTarget[] } }
   | { action: typeof ProcedureAction.CONFIRM_SCHEDULE }

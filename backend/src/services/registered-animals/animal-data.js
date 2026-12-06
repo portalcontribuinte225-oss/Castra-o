@@ -1,12 +1,21 @@
 import { createHash } from "node:crypto";
-import { AnimalStatus, MicrochipStatus } from "../../../../shared/animal-contract.js";
+import { AnimalStatus, MicrochipDeclaration, MicrochipStatus, MICROCHIP_FORMAT_MESSAGE, isValidMicrochip, normalizeChip } from "../../../../shared/animal-contract.js";
 import { AnimalTutorship } from "../../../../shared/request-tutorship-contract.js";
 import { authError } from "../auth/auth-security.js";
 
 export const ANIMAL_FIELDS = ["name", "species", "sex", "breedType", "breedDescription", "coat", "birthDate", "age", "weight",
   "dewormed", "vaccinated", "illnessHistory", "food", "neighborhood"];
 export const validUuid = (value) => typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
-export const normalizeChip = (value) => String(value || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+export { normalizeChip } from "../../../../shared/animal-contract.js";
+
+export function requestMicrochipDeclaration(animal) {
+  const raw = animal.declaredMicrochip ?? animal.microchip ?? "";
+  const hasChip = animal.hasChip;
+  if (hasChip && hasChip !== MicrochipDeclaration.YES) return "";
+  const chip = typeof raw === "string" ? normalizeChip(raw) : "";
+  if ((raw || hasChip === MicrochipDeclaration.YES) && !isValidMicrochip(chip)) throw authError(400, MICROCHIP_FORMAT_MESSAGE);
+  return chip;
+}
 
 export function withoutAnimalSize(animal) {
   if (!animal || typeof animal !== "object" || Array.isArray(animal)) return animal;

@@ -1,4 +1,5 @@
-import { isClosedRequest, isMicrochipProcedure, needsProcedureAssignment, resolveRequestProcedures } from "../../../shared/request-procedure-contract.js";
+import { hasMicrochipProcedure, isClosedRequest, isMicrochipProcedure, needsProcedureAssignment, resolveRequestProcedures } from "../../../shared/request-procedure-contract.js";
+import { isValidMicrochip, normalizeChip } from "../../../shared/animal-contract.js";
 import { receptionVisits } from "../../../shared/request-reception-contract.js";
 import { AttendanceDoseSource, MAX_ATTENDANCE_MEDICATIONS, attendanceWeight, evaluateMedicationDose, isRoutineMedication } from "../../../shared/quick-attendance-contract.js";
 import { positiveMedicationDecimal } from "../../../shared/medication-settings-contract.js";
@@ -8,10 +9,12 @@ import type { Medication, MedicationCatalog, MedicationRuleInput, MedicationUnit
 import type { ProcessAnimal, ProcessProcedure } from "../process-modal/process-types";
 
 export type QuickMedication = Omit<Medication, "rules"> & { rules: MedicationRuleInput[] };
-export type QuickOptions = Pick<MedicationCatalog, "species"> & { medications: QuickMedication[]; sexes: string[] };
+export type QuickOptions = Pick<MedicationCatalog, "species"> & { medications: QuickMedication[]; sexes: string[];
+  microchipProcedures?: { id: string; name: string }[] };
 export type AppliedMedication = { medicationId: string; version: number; quantity: string; unit: MedicationUnit;
   source: typeof AttendanceDoseSource[keyof typeof AttendanceDoseSource] };
-export type QuickVisit = { animalIndex: number; requestTypeIds: string[]; weight: string; microchip: string; medications: AppliedMedication[] };
+export type QuickVisit = { animalIndex: number; requestTypeIds: string[]; weight: string; microchip: string; medications: AppliedMedication[];
+  supplementalMicrochipTypeId?: string };
 export type MedicationDraft = {
   id: string;
   medicationId: string;
@@ -52,16 +55,37 @@ export function quickRows(requests: AnyRecord[], types: AnyRecord[], today = "")
 
 export function initialQuickDraft(row: QuickRow): QuickDraft {
   return { requestVersion: requestVersion(row.request), weight: row.weight, requestTypeIds: row.procedures.map(({ requestTypeId }) => requestTypeId),
-    microchip: row.procedures.find(({ name }) => isMicrochipProcedure(name))?.microchip || "", medications: [], dismissed: [] };
+    microchip: row.procedures.find(({ name, requestTypeId }) => isMicrochipProcedure(name, requestTypeId))?.microchip || "", medications: [], dismissed: [] };
 }
 
-export function reviewQuickDraft(row: QuickRow, draft: QuickDraft): QuickDraft {
-  const requestTypeIds = selectedQuickProcedures(row, draft).map(({ requestTypeId }) => requestTypeId);
-  return { ...changeQuickWeight(draft, row.weight), requestTypeIds, requestVersion: requestVersion(row.request) };
+export function reviewQuickDraft(row: QuickRow, draft: QuickDraft, options: QuickOptions): QuickDraft {
+  const current = changeQuickProcedures(row, draft, options, draft.requestTypeIds);
+  return { ...changeQuickWeight(current, row.weight), requestVersion: requestVersion(row.request) };
 }
 
 export function selectedQuickProcedures(row: QuickRow, draft: QuickDraft) {
   return row.procedures.filter(({ requestTypeId }) => draft.requestTypeIds.includes(requestTypeId));
+}
+
+export function quickProcedureChoices(row: QuickRow, options: QuickOptions) {
+  const scheduled = row.procedures.map(({ requestTypeId: id, name: label }) => ({ id, label }));
+  const supplemental = row.animal.confirmedMicrochip || hasMicrochipProcedure(row.animal) ? []
+    : (options.microchipProcedures ?? []).map(({ id, name: label }) => ({ id, label }));
+  return { scheduled, supplemental };
+}
+
+function selectedSupplement(row: QuickRow, draft: QuickDraft, options: QuickOptions) {
+  const { supplemental } = quickProcedureChoices(row, options);
+  const selected = draft.requestTypeIds.filter((id) => supplemental.some((item) => item.id === id));
+  return selected[selected.length - 1];
+}
+
+export function changeQuickProcedures(row: QuickRow, draft: QuickDraft, options: QuickOptions, ids: string[]): QuickDraft {
+  const next = { ...draft, requestTypeIds: ids };
+  const supplemental = selectedSupplement(row, next, options);
+  const scheduled = selectedQuickProcedures(row, next).map(({ requestTypeId }) => requestTypeId);
+  if (supplemental) scheduled.push(supplemental);
+  return { ...next, requestTypeIds: scheduled, microchip: chipSelected(row, next, options) ? next.microchip : "" };
 }
 
 export function changeQuickWeight(draft: QuickDraft, weight: string): QuickDraft {
@@ -81,6 +105,8 @@ export function medicationValue(row: QuickRow, draft: QuickDraft, item: Medicati
 export function quickMedications(row: QuickRow, draft: QuickDraft, options: QuickOptions): MedicationDraft[] {
   const entered = new Map(draft.medications.map((item) => [item.medicationId, item]));
   const procedureIds = selectedQuickProcedures(row, draft).map(({ requestTypeId }) => requestTypeId);
+  const supplemental = selectedSupplement(row, draft, options);
+  if (supplemental) procedureIds.push(supplemental);
   const dismissed = new Set(draft.dismissed);
   const routine = options.medications.flatMap((medication): MedicationDraft[] => {
     if (dismissed.has(medication.id) || !isRoutineMedication(medication, row.animal, procedureIds, options)) return [];
@@ -92,17 +118,21 @@ export function quickMedications(row: QuickRow, draft: QuickDraft, options: Quic
   return [...routine, ...draft.medications.filter(({ id }) => !routineIds.has(id))];
 }
 
-export function chipSelected(row: QuickRow, draft: QuickDraft) {
-  return selectedQuickProcedures(row, draft).some(({ name }) => isMicrochipProcedure(name));
+export function chipSelected(row: QuickRow, draft: QuickDraft, options: QuickOptions) {
+  return Boolean(selectedSupplement(row, draft, options))
+    || selectedQuickProcedures(row, draft).some(({ name, requestTypeId }) => isMicrochipProcedure(name, requestTypeId));
 }
 
 export function quickVisit(row: QuickRow, draft: QuickDraft, options: QuickOptions): QuickVisit | null {
   if (row.blocked || requestVersion(row.request) !== draft.requestVersion) return null;
   const weight = attendanceWeight(draft.weight);
   const procedures = selectedQuickProcedures(row, draft);
-  const requiresChip = procedures.some(({ name }) => isMicrochipProcedure(name));
-  const microchip = requiresChip ? draft.microchip.trim().toUpperCase() : "";
-  if (!weight || weight !== row.weight || !procedures.length || (requiresChip && !/^[A-Z0-9]{4,32}$/.test(microchip))) return null;
+  const supplementalMicrochipTypeId = selectedSupplement(row, draft, options);
+  const requiresChip = Boolean(supplementalMicrochipTypeId) || procedures.some(({ name, requestTypeId }) => isMicrochipProcedure(name, requestTypeId));
+  const microchip = requiresChip ? normalizeChip(draft.microchip) : "";
+  if (!weight || weight !== row.weight || !procedures.length || (requiresChip && !isValidMicrochip(microchip))) return null;
+  if (draft.requestTypeIds.some((id) => id !== supplementalMicrochipTypeId
+    && !row.animal.procedures.some(({ requestTypeId }) => requestTypeId === id))) return null;
   const medications: AppliedMedication[] = [];
   const entries = quickMedications(row, draft, options);
   if (entries.length > MAX_ATTENDANCE_MEDICATIONS) return null;
@@ -113,5 +143,7 @@ export function quickVisit(row: QuickRow, draft: QuickDraft, options: QuickOptio
     medications.push({ medicationId: medication.id, version: medication.version, unit, quantity: value,
       source: item.manual ? AttendanceDoseSource.MANUAL : AttendanceDoseSource.SUGGESTED });
   }
-  return { animalIndex: row.animalIndex, requestTypeIds: procedures.map(({ requestTypeId }) => requestTypeId), weight, microchip, medications };
+  return { animalIndex: row.animalIndex, requestTypeIds: procedures.map(({ requestTypeId }) => requestTypeId), weight, microchip, medications,
+    ...(supplementalMicrochipTypeId && { supplementalMicrochipTypeId }),
+  };
 }

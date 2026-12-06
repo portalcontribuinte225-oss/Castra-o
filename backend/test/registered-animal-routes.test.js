@@ -33,7 +33,7 @@ async function fixture(t, { registered = true, unknownTutorship = false } = {}) 
     if (sql.includes("FROM municipalities m LEFT JOIN config")) {
       db.calls.push({ sql, values });
       return { rows: [
-        { key: "castragestao:request-types", value: [{ id: "procedure", name: "Procedimento", active: true }] },
+        { key: "castragestao:request-types", value: [{ id: "procedure", name: "Procedimento", active: true }, { id: "chip", name: "Microchipagem", active: true }] },
       ] };
     }
     if (sql.includes("a.id::text > $3")) {
@@ -106,6 +106,8 @@ test("context returns persisted identity and blocks an animal whose answer about
   assert.equal(result.status, 200); assert.equal(result.body.tutor.cpf, "52998224725"); assert.equal(result.body.tutor.name, "Tutor atual");
   assert.equal(result.body.eligibility.canSubmit, false); assert.match(result.body.eligibility.reason, /resposta sobre o tutor/); assert.deepEqual(result.body.documents, []);
   assert.equal(result.body.animal.tutorship, "legacy_type");
+  assert.deepEqual(result.body.requestTypes.map(({ id }) => id), ["procedure"]);
+  assert.equal((await request(`/${id}/request-context?requestTypeId=chip`)).status, 400);
 });
 
 test("former owner and another municipality lose context and preview without disclosing content", async (t) => {

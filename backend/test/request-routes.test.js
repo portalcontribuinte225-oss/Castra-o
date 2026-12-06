@@ -51,7 +51,8 @@ async function fixture(t, { existing, failHistory = false, failChannelLookup = f
   let requestRow = existing ? clone(existing) : null;
   const configuration = new Map([
     ["castragestao:request-types", [{ id: "castration", name: "Castração", active: true, documents: requiredDocument ? [{ id: "identity", name: "Documento de identidade", required: true, active: true }] : [] },
-      { id: "microchip", name: "Microchipagem", active: true, documents: [] }]],
+      { id: "microchip", name: "Microchipagem", active: true, documents: [] },
+      { id: "vaccine", name: "Vacinação antirrábica", active: true, documents: [] }]],
     ["castragestao:document-types", requiredDocument ? [{ id: "identity", name: "Documento de identidade", required: true, active: true }] : []],
     // The municipality turned the confirmation e-mail on, but the platform has no account yet: a confirmed notice is reported
     // as not configured, which leaves a result and a history entry without any transport.
@@ -685,16 +686,19 @@ const dog = { species: "Cão", sex: "Macho", size: "Pequeno", breedType: "Indefi
 
 test("public POST with procedures per animal stores the derived type, the animals and the procedures, ignoring the single type sent", async (t) => {
   const { request, row } = await fixture(t);
-  const animals = [{ ...dog, requestTypeIds: ["microchip", "castration"], procedures: [{ requestTypeId: "microchip", status: "REALIZADO" }] },
-    { ...dog, requestTypeIds: ["microchip", "microchip"] }];
+  const animals = [{ ...dog, requestTypeIds: ["vaccine", "castration"], procedures: [{ requestTypeId: "vaccine", status: "REALIZADO" }],
+    hasChip: "Sim", declaredMicrochip: "AB-123" }, { ...dog, requestTypeIds: ["vaccine", "vaccine"] }];
   const response = await request({ body: procedureBody({ animals, type: "Castração", requestTypeId: "castration" }) });
   assert.equal(response.status, 201);
-  assert.equal(row().request_type, "Microchipagem, Castração");
-  assert.deepEqual(row().animals.map(({ requestTypeIds }) => requestTypeIds), [["microchip", "castration"], ["microchip"]]);
+  assert.equal(row().request_type, "Vacinação antirrábica, Castração");
+  assert.deepEqual(row().animals.map(({ requestTypeIds }) => requestTypeIds), [["vaccine", "castration"], ["vaccine"]]);
+  assert.equal(row().animals[0].declaredMicrochip, "AB123");
+  assert.equal(row().animals[0].confirmedMicrochip, "");
+  assert.equal(row().animals[1].declaredMicrochip, "");
   assert.deepEqual(row().animals.map(({ procedures }) => procedures.map(({ status, schedule }) => [status, schedule.date, schedule.slotTime])),
     [[["AGUARDANDO", FUTURE_DATE, "08:00"], ["AGUARDANDO", FUTURE_DATE, "08:00"]], [["AGUARDANDO", FUTURE_DATE, "08:00"]]]);
-  assert.deepEqual(row().workflow_data.requestTypeIds, ["microchip", "castration"]);
-  assert.deepEqual(row().workflow_data.requestTypeNames, ["Microchipagem", "Castração"]);
+  assert.deepEqual(row().workflow_data.requestTypeIds, ["vaccine", "castration"]);
+  assert.deepEqual(row().workflow_data.requestTypeNames, ["Vacinação antirrábica", "Castração"]);
   assert.equal(row().workflow_data.requestedSchedule.date, FUTURE_DATE);
   assert.equal(row().workflow_data.requestedSchedule.slotTime, "08:00");
   assert.equal(Object.hasOwn(row().workflow_data, "requestTypeId"), false);
@@ -702,7 +706,7 @@ test("public POST with procedures per animal stores the derived type, the animal
 
 test("public POST refuses an unknown procedure, one switched off and an animal left without any, and saves nothing", async (t) => {
   const { request, row } = await fixture(t);
-  for (const animals of [[{ ...dog, requestTypeIds: ["unknown"] }], [{ ...dog, requestTypeIds: ["castration"] }, { ...dog, requestTypeIds: [] }],
+  for (const animals of [[{ ...dog, requestTypeIds: ["unknown"] }], [{ ...dog, requestTypeIds: ["microchip"] }], [{ ...dog, requestTypeIds: ["castration"] }, { ...dog, requestTypeIds: [] }],
     [{ ...dog, requestTypeIds: ["castration"] }, { ...dog }], [{ ...dog, requestTypeIds: "castration" }]]) {
     const response = await request({ body: procedureBody({ animals }) });
     assert.equal(response.status, 400, JSON.stringify(animals));

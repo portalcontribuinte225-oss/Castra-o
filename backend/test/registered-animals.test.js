@@ -52,6 +52,31 @@ test("existing animal request rehydrates immutable identity and rejects lost own
   await assert.rejects(prepareRegisteredRequest(db, { body, user: tutor, municipalityId: MUNICIPALITY }), { status: 409 });
 });
 
+test("an existing animal can receive a chip declaration that cannot replace its confirmed chip", async () => {
+  const db = registeredAnimalDatabase();
+  const original = await seed(db);
+  const id = original.animal_id;
+  const animal = db.animals.get(id);
+  animal.metadata.declaredMicrochip = "";
+  const create = async (code) => {
+    const body = await prepareRegisteredRequest(db, { body: { animals: [{ id, hasChip: "Sim", declaredMicrochip: code }] }, user: tutor, municipalityId: MUNICIPALITY });
+    const request = { ...requestInput(body.animals), id: randomUUID() };
+    db.requests.set(request.id, request);
+    return registerRequestAnimals(db, { body, request, user: tutor, tutorId: USER, municipalityId: MUNICIPALITY });
+  };
+  await assert.rejects(create(""), { status: 400 });
+  const first = await create(" ab-123 ");
+  assert.equal(animal.metadata.declaredMicrochip, "AB123");
+  assert.equal(animal.microchip, null);
+  assert.equal(first.animals[0].microchipStatus, "declared");
+  assert.equal(first.animal_microchip, null);
+  await confirmAnimalMicrochip(db, { animal, microchip: "AB123", municipalityId: MUNICIPALITY, user: staff });
+  const later = await create("OTHER123");
+  assert.equal(later.animals[0].confirmedMicrochip, "AB123");
+  assert.equal(later.animals[0].microchipStatus, "confirmed");
+  assert.equal(animal.metadata.declaredMicrochip, "AB123");
+});
+
 test("from-request conversion preserves stable fingerprint and is idempotent after UUID is added", async () => {
   const db = registeredAnimalDatabase(); const request = requestInput([animalInput()]); db.requests.set(REQUEST, request);
   const input = { sourceRequestId: REQUEST, animalIndex: 0, fingerprint: animalFingerprint(request.animals[0]), user: tutor, municipalityId: MUNICIPALITY };

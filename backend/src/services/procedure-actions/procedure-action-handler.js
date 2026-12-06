@@ -31,8 +31,9 @@ function timestamp(value) {
 async function saveProcedureAction(client, { request, input, user, settings, professional }) {
   const animals = resolveRequestProcedures(request, settings.requestTypes);
   const quick = input.action === ProcedureAction.QUICK_ATTENDANCE;
-  const visits = quick ? await prepareQuickAttendance(client, { request, animals, visits: input.visits, user, professional }) : [];
-  const { request: updatedRequest, events, outcomes, previousSchedule, closed: close } = await applyProcedureAction(client, { request, animals, input, user, settings });
+  const visits = quick ? await prepareQuickAttendance(client, { request, animals, visits: input.visits, user, professional, settings }) : [];
+  const supplementalMicrochips = visits.flatMap(({ supplementalMicrochip }) => supplementalMicrochip ? [supplementalMicrochip] : []);
+  const { request: updatedRequest, events, outcomes, previousSchedule, closed: close } = await applyProcedureAction(client, { request, animals, input, user, settings, supplementalMicrochips });
   if (!events.length) return { request, outcomes, closed: close };
   const state = deriveProcedureRequestState(updatedRequest, animals, { close });
   if (!Object.hasOwn(state.workflow, REQUESTED_SCHEDULE_KEY)) state.workflow[REQUESTED_SCHEDULE_KEY] = scheduleFromRequest(request);
@@ -44,7 +45,7 @@ async function saveProcedureAction(client, { request, input, user, settings, pro
   const history = events.map((event, index) => ({ ...event, status: state.status,
     ...(index === events.length - 1 && state.status !== request.status ? { previousStatus: request.status } : {}),
   }));
-  const primaryChip = outcomes.find(({ animalIndex, chip }) => animalIndex === 0 && chip)?.chip || request.animal_microchip;
+  const primaryChip = animals[0]?.confirmedMicrochip || request.animal_microchip;
   const { rows } = await client.query(
     `UPDATE requests SET animals = $1, status = $2, schedule_date = $3, schedule_location_name = $4, schedule_address = $5,
       schedule_address_url = $6, workflow_data = $7, history = COALESCE(history, '[]'::jsonb) || $8::jsonb,
@@ -114,7 +115,7 @@ export async function handleProcedureAction(req, res) {
     committed = true;
     client.release();
     client = null;
-    if (input.action === ProcedureAction.REGISTER_ARRIVAL || input.action === ProcedureAction.RECORD_WEIGHT) {
+    if ([ProcedureAction.REGISTER_ARRIVAL, ProcedureAction.RECORD_WEIGHT, ProcedureAction.CONFIRM_MICROCHIP].includes(input.action)) {
       return res.json(withDocumentReviewState(visibleRequest(saved, req.user), settings));
     }
     const notificationFeedback = await notifyRequestChanges(request, saved, {

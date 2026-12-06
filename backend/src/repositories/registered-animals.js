@@ -32,6 +32,15 @@ export async function insertCanonicalAnimal(client, { data, request, index, tuto
   return animal;
 }
 
+export async function saveDeclaredMicrochip(client, { animal, municipalityId, chip }) {
+  const { rows } = await client.query(`UPDATE animals a
+    SET metadata=jsonb_set(COALESCE(a.metadata,'{}'::jsonb),'{declaredMicrochip}',to_jsonb($3::text)),updated_at=NOW()
+    WHERE a.id=$1 AND COALESCE(a.microchip,'')='' AND COALESCE(a.metadata->>'declaredMicrochip','')=''
+      AND EXISTS (SELECT 1 FROM animal_records r WHERE r.animal_id=a.id AND r.municipality_id=$2)
+    RETURNING a.*`, [animal.id, municipalityId, chip]);
+  return rows[0] || animal;
+}
+
 export async function recordAnimalRequest(client, { animalId, request, municipalityId, index, actorId }) {
   await client.query(`INSERT INTO animal_records (animal_id,request_id,municipality_id,record_type,title,data,created_by)
     SELECT $1,$2,$3,'SOLICITACAO_PROCEDIMENTO','Solicitação de procedimento aberta',$4::jsonb,$5

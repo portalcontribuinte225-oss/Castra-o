@@ -2,11 +2,11 @@ import { loadRequestSettings } from "../../repositories/request-settings.js";
 import { readConfigValue } from "../../repositories/config-values.js";
 import { loadMunicipalityIdentity } from "../../repositories/municipality-identity.js";
 import { BREEDS_CONFIG_KEY } from "../breed-defaults.js";
-import { activeInMunicipality } from "../request-procedures.js";
 import { activeNeighborhoods, normalizeNeighborhoodName } from "../neighborhood-defaults.js";
 import { canReachByPhone } from "../follow-up-phone.js";
 import { breedOptionsForAnimal, SPECIES_CONFIG_KEY } from "../../../../shared/breed-options-contract.js";
 import { isRequestTypeCharged } from "../../../../shared/request-types-contract.js";
+import { submissionRequestTypes } from "../../../../shared/request-procedure-contract.js";
 import { MAX_FLOW_CHOICES, MAX_FLOW_DROPDOWN_OPTIONS, MAX_OPTION_TITLE } from "./flow-contract.js";
 
 // A list the Flow shows must have one item even when it is hidden.
@@ -28,8 +28,7 @@ export async function loadFlowCatalog(client, municipalityId) {
   const breeds = list(await readConfigValue(BREEDS_CONFIG_KEY, municipalityId, client));
   const identity = await loadMunicipalityIdentity(municipalityId, client);
   // The procedures the public form offers: active, of the municipality, named, each name once.
-  const requestTypes = settings.requestTypes
-    .filter((type) => activeInMunicipality(type, municipalityId) && typeof type.id === "string" && String(type.name || "").trim())
+  const requestTypes = submissionRequestTypes(settings.requestTypes, municipalityId)
     .filter((type, index, items) => items.findIndex((item) => item.name === type.name) === index)
     .slice(0, MAX_FLOW_CHOICES);
   const activeSpecies = species.filter((item) => item?.active !== false && String(item?.name || "").trim());

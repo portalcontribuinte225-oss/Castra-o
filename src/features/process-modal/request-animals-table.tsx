@@ -1,6 +1,6 @@
-import { Fragment, type ReactNode } from "react";
-import { Trash2 } from "lucide-react";
-import { isOpenProcedure } from "../../../shared/request-procedure-contract.js";
+import { Fragment, useState, type ReactNode } from "react";
+import { ScanLine, Trash2 } from "lucide-react";
+import { ProcedureAction, isOpenProcedure } from "../../../shared/request-procedure-contract.js";
 import { procedureReceptionVisit, receptionSlotKey } from "../../../shared/request-reception-contract.js";
 import { displayScheduleDate } from "../../../shared/schedule-contract.js";
 import { Button } from "../../components/button";
@@ -10,10 +10,26 @@ import { processAnimalLabel, procedureStatusLabels } from "./process-labels";
 import type { ProcessAnimal, ProcessProcedure, ProcedureTarget, ReceiveAction, ReceptionVisit } from "./process-types";
 import { ReceptionFields } from "./request-reception";
 
-export function RequestAnimalsTable({ request, animals, visits, readOnly, canRemove, onSave, onRemove }: {
+export function RequestAnimalsTable({ request, animals, visits, readOnly, canRemove, canConfirmMicrochip, onSave, onRemove }: {
   request: AnyRecord; animals: ProcessAnimal[]; visits: ReceptionVisit[]; readOnly: boolean; canRemove: boolean;
+  canConfirmMicrochip?: boolean;
   onSave: ReceiveAction; onRemove: (target: ProcedureTarget) => void;
 }) {
+  const [confirming, setConfirming] = useState<number | null>(null);
+  const [confirmationError, setConfirmationError] = useState<{ animalIndex: number; message: string } | null>(null);
+
+  async function confirmMicrochip(animalIndex: number) {
+    if (confirming !== null) return;
+    setConfirming(animalIndex);
+    setConfirmationError(null);
+    try {
+      const result = await onSave(request, { action: ProcedureAction.CONFIRM_MICROCHIP, data: { animalIndex } }, "Microchip confirmado");
+      if ("message" in result) setConfirmationError({ animalIndex, message: result.message });
+    } finally {
+      setConfirming(null);
+    }
+  }
+
   if (!animals.length) return <p className="prm-muted-note">Nenhum animal nesta solicitação.</p>;
   const distinctSlots = new Set(animals.flatMap(({ procedures }) => procedures.map(({ schedule }) => receptionSlotKey(schedule))).filter(Boolean));
   return <DataGrid label="Animais da solicitação" className="prm-reception-grid"
@@ -28,7 +44,7 @@ export function RequestAnimalsTable({ request, animals, visits, readOnly, canRem
       }
       if (!groups.size) groups.set("", { procedures: [undefined] });
       const name = processAnimalLabel(animal, animalIndex);
-      return [...groups].map(([slotKey, { visit, procedures }]) => {
+      return [...groups].map(([slotKey, { visit, procedures }], groupIndex) => {
         const key = JSON.stringify([animal.id || animalIndex, slotKey]);
         const schedule = visit?.schedule || procedures[0]?.schedule;
         function rows(weight: ReactNode, receptionAction?: ReactNode) {
@@ -36,11 +52,20 @@ export function RequestAnimalsTable({ request, animals, visits, readOnly, canRem
             {index === 0 && <td rowSpan={procedures.length}>
               <strong>{name}</strong>
               <div>{[animal.species, animal.sex].filter(Boolean).join(" · ")}</div>
+              {groupIndex === 0 && (animal.confirmedMicrochip || animal.declaredMicrochip) && <small className="tw:flex tw:flex-wrap tw:items-center tw:gap-1 tw:text-ui-muted">
+                {animal.confirmedMicrochip || `${animal.declaredMicrochip} · A conferir`}
+                {!animal.confirmedMicrochip && animal.id && canConfirmMicrochip && <Button variant="icon" title="Confirmar microchip declarado"
+                  aria-label={`Confirmar microchip de ${name}`} disabled={confirming !== null} onClick={() => void confirmMicrochip(animalIndex)}>
+                  <ScanLine size={18} aria-hidden="true" />
+                </Button>}
+              </small>}
+              {groupIndex === 0 && confirmationError?.animalIndex === animalIndex && <small className="field-error-message" role="alert">{confirmationError.message}</small>}
               {distinctSlots.size > 1 && schedule && <small className="tw:text-ui-muted">
                 {[displayScheduleDate(schedule.date), schedule.slotTime, schedule.locationName].filter(Boolean).join(" · ")}
               </small>}
             </td>}
             <td>{procedure?.name || "—"}
+              {procedure?.supplemental && <small className="tw:block tw:text-ui-muted">Complementar</small>}
               {procedure && !isOpenProcedure(procedure) && <small className="tw:block tw:text-ui-muted">{procedureStatusLabels[procedure.status]}</small>}
             </td>
             {index === 0 && <td rowSpan={procedures.length}>{weight}</td>}

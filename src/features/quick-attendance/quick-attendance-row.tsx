@@ -1,5 +1,6 @@
 import { ClipboardPlus, Plus, X } from "lucide-react";
 import { useRef } from "react";
+import { MAX_MICROCHIP_LENGTH, normalizeChip } from "../../../shared/animal-contract.js";
 import { DOSE_UNITS, DoseUnit, MEDICATION_DECIMAL_MAX_LENGTH } from "../../../shared/medication-settings-contract.js";
 import { MAX_ATTENDANCE_MEDICATIONS } from "../../../shared/quick-attendance-contract.js";
 import { Button } from "../../components/button";
@@ -7,7 +8,7 @@ import { Input, fieldControlStyle } from "../../components/input";
 import { MultiSelectDropdown } from "../../components/multi-select-dropdown";
 import { doseEvaluationMessage } from "../medication-settings/medication-draft";
 import type { MedicationUnit } from "../medication-settings/medication-types";
-import { chipSelected, medicationValue, quickMedications, quickVisit, requestVersion, reviewQuickDraft, selectedQuickProcedures } from "./quick-attendance-model";
+import { changeQuickProcedures, chipSelected, medicationValue, quickMedications, quickProcedureChoices, quickVisit, requestVersion, reviewQuickDraft } from "./quick-attendance-model";
 import type { MedicationDraft, QuickDraft, QuickOptions, QuickRow } from "./quick-attendance-model";
 
 export const PROCEDURE_DATA_COLUMNS = ["Animal", "Procedimento", "Peso (kg)", "Número do microchip", "Ações"] as const;
@@ -36,7 +37,7 @@ export function QuickAttendanceRow({ row, draft, options, selected, busy, error,
   const stale = draft.requestVersion !== requestVersion(row.request);
   const disabled = busy || stale || Boolean(row.blocked);
   const entries = quickMedications(row, draft, options);
-  const selectedProcedures = selectedQuickProcedures(row, draft);
+  const { scheduled, supplemental } = quickProcedureChoices(row, options);
   const exceedsLimit = entries.length > MAX_ATTENDANCE_MEDICATIONS;
 
   function patchMedication(item: MedicationDraft, patch: Partial<MedicationDraft>) {
@@ -59,11 +60,11 @@ export function QuickAttendanceRow({ row, draft, options, selected, busy, error,
       </div></td>
       <td><strong>{name}</strong></td>
       <td><MultiSelectDropdown label={`Procedimentos de ${name}`} emptyText="Nenhum procedimento agendado" placeholder="Selecione" disabled={disabled} floatingPanel
-        items={row.procedures.map(({ requestTypeId: id, name: label }) => ({ id, label }))}
-        selectedIds={selectedProcedures.map(({ requestTypeId }) => requestTypeId)} onChange={(requestTypeIds) => onChange({ ...draft, requestTypeIds })} /></td>
+        items={[...scheduled, ...supplemental]} selectedIds={draft.requestTypeIds}
+        onChange={(ids) => onChange(changeQuickProcedures(row, draft, options, ids))} /></td>
       <td><span title={stale ? "Peso atual na recepção" : "Peso aferido na recepção"}>{row.weight.replace(".", ",")}</span></td>
-      <td>{chipSelected(row, draft) ? <Input aria-label={`Número do microchip de ${name}`} value={draft.microchip} maxLength={32} disabled={disabled}
-        onChange={(event) => onChange({ ...draft, microchip: event.target.value.toUpperCase() })} /> : "—"}</td>
+      <td>{chipSelected(row, draft, options) ? <Input aria-label={`Número do microchip de ${name}`} value={draft.microchip} maxLength={MAX_MICROCHIP_LENGTH} disabled={disabled}
+        onChange={(event) => onChange({ ...draft, microchip: normalizeChip(event.target.value) })} /> : "—"}</td>
       <td><div className="data-grid-actions quick-attendance-actions">
         <Button variant="icon" title="Adicionar medicamento" aria-label={`Adicionar medicamento para ${name}`}
           disabled={disabled || !options.medications.length || entries.length >= MAX_ATTENDANCE_MEDICATIONS}
@@ -114,7 +115,7 @@ export function QuickAttendanceRow({ row, draft, options, selected, busy, error,
     {(row.blocked || stale || error || exceedsLimit) && <tr className="quick-attendance-feedback"><td colSpan={columnCount}>
       {row.blocked && <p className="tw:m-0 tw:text-ui-muted">{row.blocked}</p>}
       {stale && <div className="data-grid-actions"><span role="status">A solicitação mudou. Revise a versão atual.</span>
-        <Button variant="outline" disabled={busy} onClick={() => onChange(reviewQuickDraft(row, draft))}>Revisar versão atual</Button></div>}
+        <Button variant="outline" disabled={busy} onClick={() => onChange(reviewQuickDraft(row, draft, options))}>Revisar versão atual</Button></div>}
       {exceedsLimit && <p className="field-error-message" role="alert">Revise os medicamentos. O atendimento aceita até {MAX_ATTENDANCE_MEDICATIONS} itens.</p>}
       {error && <p className="form-error" role="alert">{error}</p>}
     </td></tr>}

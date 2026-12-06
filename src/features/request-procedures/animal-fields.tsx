@@ -7,6 +7,7 @@ import type { AnyRecord } from "../../types";
 import { NeighborhoodField } from "../neighborhoods/neighborhood-field";
 import { RequestSelectField } from "../request-steps/request-select-field";
 import { RequestTextField } from "../request-steps/request-text-field";
+import { RequestMicrochipField } from "./request-microchip-field";
 
 // The words the tutor reads; the values stored stay the ones the rest of the system knows.
 const BREED_TYPE_OPTIONS = [{ value: DEFINED_BREED_TYPE, label: "Sim" }, { value: UNDEFINED_BREED_TYPE, label: "Não" }];
@@ -22,14 +23,12 @@ interface AnimalFieldsProps {
   // The neighborhoods the municipality registered; with none the neighborhood is typed.
   neighborhoodNames?: string[];
   submitAttempted: boolean;
-  // Staff also record the microchip of the animal.
-  internal?: boolean;
   onChange: (field: string, value: string) => void;
   onSelectSpecies: (value: string) => void;
 }
 
 // The data of one animal of the request, and its health: what is the same whoever asks and whatever is asked for it.
-export function AnimalFields({ procedures, animal, speciesNames, breedOptions, neighborhoodNames = [], submitAttempted, internal = false, onChange, onSelectSpecies }: AnimalFieldsProps) {
+export function AnimalFields({ procedures, animal, speciesNames, breedOptions, neighborhoodNames = [], submitAttempted, onChange, onSelectSpecies }: AnimalFieldsProps) {
   const selectedBreed = animal.species ? animal.breedDescription || "" : "";
   const savedBreedOutsideCatalog = selectedBreed && !breedOptions.some((breed) => breed.name === selectedBreed);
   return (
@@ -63,30 +62,7 @@ export function AnimalFields({ procedures, animal, speciesNames, breedOptions, n
             <NeighborhoodField label="Em que bairro ele vive?" placeholder="Ex.: Centro" value={animal.neighborhood || ""} names={neighborhoodNames} required invalid={submitAttempted && !animal.neighborhood} onChange={(value) => onChange("neighborhood", value)} />
             <small className="form-hint">Ajuda a organizar os atendimentos.</small>
           </div>
-          {internal && (
-            <div className="internal-microchip-row">
-              <RequestTextField
-                label="Microchip"
-                type="text"
-                placeholder={animal.hasChip === "Sim" ? "Código" : "Não informado"}
-                value={animal.microchip}
-                onChange={(event) => onChange("microchip", event.target.value)}
-                readOnly={animal.hasChip !== "Sim"}
-              />
-              <label className="doc-accept-check internal-chip-check">
-                <input
-                  type="checkbox"
-                  checked={animal.hasChip === "Sim"}
-                  onChange={(event) => {
-                    onChange("hasChip", event.target.checked ? "Sim" : "Nao");
-                    if (!event.target.checked) onChange("microchip", "");
-                  }}
-                />
-                <span className="doc-check-box" />
-                <span>Microchipado</span>
-              </label>
-            </div>
-          )}
+          <RequestMicrochipField animal={animal} submitAttempted={submitAttempted} onChange={onChange} />
         </div>
       </Card>
       <Card className="form-sub-card animal-health-card">

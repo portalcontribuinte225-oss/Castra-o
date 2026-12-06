@@ -11,6 +11,10 @@ import { checkProcedureSchedule } from "../schedule/schedule-booking.js";
 import { assertRequiredDocumentsApproved } from "../documents/document-review-state.js";
 import { RECEPTION_WORKFLOW_KEY, procedureReceptionVisit, receptionVisits } from "../../../../shared/request-reception-contract.js";
 import { applyReception, requireWeighedVisit } from "./procedure-reception.js";
+import { MicrochipDeclaration, MicrochipStatus, MIN_MICROCHIP_LENGTH } from "../../../../shared/animal-contract.js";
+import { findOwnedAnimal } from "../../repositories/registered-animals.js";
+import { confirmAnimalMicrochip } from "../registered-animals/animal-transitions.js";
+import { requireLiveAnimal } from "../registered-animals/animal-data.js";
 
 function fail(message, status = 409, code) {
   throw Object.assign(new Error(message), { status, code });
@@ -74,7 +78,7 @@ function applyHealth(animals, edits, stamp, addEvent) {
       changed = true;
     }
     if (microchip !== undefined) {
-      const procedures = animal.procedures.filter((item) => isOpenProcedure(item) && isMicrochipProcedure(item.name));
+      const procedures = animal.procedures.filter((item) => isOpenProcedure(item) && isMicrochipProcedure(item.name, item.requestTypeId));
       if (!procedures.length) fail("O código do microchip só pode ser salvo no procedimento de microchipagem.", 400);
       for (const procedure of procedures) {
         if (microchip === (procedure.microchip || "")) continue;
@@ -84,6 +88,10 @@ function applyHealth(animals, edits, stamp, addEvent) {
     }
     if (changed) addEvent("Informações de saúde atualizadas", nameOf(animal, animalIndex), RequestHistoryCategory.HEALTH);
   }
+}
+
+function setConfirmedMicrochip(animal, chip) {
+  Object.assign(animal, { hasChip: MicrochipDeclaration.YES, microchip: chip, confirmedMicrochip: chip, microchipStatus: MicrochipStatus.CONFIRMED });
 }
 
 function applyOutcomes({ request, animals, input, stamp, addEvent }) {
@@ -96,10 +104,11 @@ function applyOutcomes({ request, animals, input, stamp, addEvent }) {
     if (procedure.status !== ProcedureStatus.SCHEDULED) fail("Só é possível registrar resultado para procedimentos agendados.");
     if (!absent) requireWeighedVisit(visits, target.animalIndex, [target.requestTypeId]);
     const quickVisit = input.visits?.find(({ animalIndex, requestTypeIds }) => animalIndex === target.animalIndex && requestTypeIds.includes(target.requestTypeId));
-    const chip = !absent && isMicrochipProcedure(procedure.name) ? quickVisit?.microchip ?? procedure.microchip : "";
-    if (!absent && isMicrochipProcedure(procedure.name)) {
-      if (!chip || chip.length < 4) fail("Informe o código do microchip aplicado ou lido (mínimo de 4 caracteres).", 400);
-      Object.assign(animal, { hasChip: "Sim", microchip: chip, confirmedMicrochip: chip });
+    const microchipping = !absent && isMicrochipProcedure(procedure.name, procedure.requestTypeId);
+    const chip = microchipping ? quickVisit?.microchip ?? procedure.microchip : "";
+    if (microchipping) {
+      if (!chip || chip.length < MIN_MICROCHIP_LENGTH) fail("Informe o código do microchip aplicado ou lido (mínimo de 4 caracteres).", 400);
+      setConfirmedMicrochip(animal, chip);
       procedure.microchip = chip;
     }
     Object.assign(procedure, stamp, { status: absent ? ProcedureStatus.NO_SHOW : ProcedureStatus.DONE });
@@ -151,7 +160,7 @@ function closeAttendance({ request, animals, addEvent }) {
     RequestHistoryCategory.PROCESS, RequestHistoryEvent.ATTENDANCE_CLOSED);
 }
 
-export async function applyProcedureAction(client, { request, animals, input, settings, user, now = new Date() }) {
+export async function applyProcedureAction(client, { request, animals, input, settings, user, supplementalMicrochips = [], now = new Date() }) {
   const stamp = { updatedAt: now.toISOString(), updatedBy: user.id };
   const events = [];
   const addEvent = (title, notes, category, event, details) => events.push({
@@ -167,6 +176,25 @@ export async function applyProcedureAction(client, { request, animals, input, se
   let closed = false;
   let updatedRequest = request;
   switch (input.action) {
+    case ProcedureAction.CONFIRM_MICROCHIP: {
+      const animal = animals[input.animalIndex];
+      if (!animal?.id || !animal.declaredMicrochip) fail("O animal não tem microchip declarado para conferência.");
+      const municipalityId = request.municipality_id;
+      const record = await findOwnedAnimal(client, { id: animal.id, municipalityId, internal: true, lock: true });
+      requireLiveAnimal(record);
+      if ((record.microchip || record.metadata?.declaredMicrochip) !== animal.declaredMicrochip) {
+        fail("O microchip da ficha mudou. Confira o registro do animal.");
+      }
+      const confirmed = await confirmAnimalMicrochip(client, { animal: record, microchip: animal.declaredMicrochip,
+        municipalityId, user, requestId: request.id });
+      if (animal.confirmedMicrochip === confirmed.microchip) return { request, events, outcomes, closed };
+      setConfirmedMicrochip(animal, confirmed.microchip);
+      for (const procedure of animal.procedures) {
+        if (isOpenProcedure(procedure) && isMicrochipProcedure(procedure.name, procedure.requestTypeId)) procedure.microchip = confirmed.microchip;
+      }
+      addEvent("Microchip conferido", nameOf(animal, input.animalIndex), RequestHistoryCategory.HEALTH);
+      break;
+    }
     case ProcedureAction.REGISTER_ARRIVAL:
     case ProcedureAction.RECORD_WEIGHT:
       updatedRequest = applyReception(context);
@@ -192,6 +220,14 @@ export async function applyProcedureAction(client, { request, animals, input, se
     case ProcedureAction.QUICK_ATTENDANCE:
       assertRequiredDocumentsApproved(settings, request, animals);
       outcomes = applyOutcomes(context);
+      for (const { animalIndex, requestTypeId, name, schedule, microchip } of supplementalMicrochips) {
+        const animal = animals[animalIndex];
+        const procedure = { requestTypeId, name, schedule, microchip, supplemental: true, status: ProcedureStatus.DONE, ...stamp };
+        setConfirmedMicrochip(animal, microchip);
+        animal.procedures.push(procedure);
+        addEvent("Procedimento complementar realizado", `${nameOf(animal, animalIndex)} · ${name} · Microchip: ${microchip}`, RequestHistoryCategory.SCHEDULE);
+        outcomes.push({ animalIndex, requestTypeId, animal, procedure, chip: microchip });
+      }
       if (animals.every(({ procedures }) => procedures.length && !procedures.some(isOpenProcedure))) {
         closeAttendance(context);
         closed = true;

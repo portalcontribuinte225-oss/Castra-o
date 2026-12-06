@@ -99,6 +99,7 @@ export function parseProcedureActionInput(body, professional) {
       results: visits.flatMap(({ animalIndex, requestTypeIds }) => requestTypeIds.map((requestTypeId) => ({ animalIndex, requestTypeId }))),
       health: [] };
   }
+  if (action === ProcedureAction.CONFIRM_MICROCHIP) return { ...operation, animalIndex: animalIndex(data.animalIndex) };
   if (action === ProcedureAction.RESCHEDULE) return { ...operation, schedule: readSchedule(data) };
   if (action === ProcedureAction.REMOVE) return { ...operation, target: target(data.target), reason: text(data.reason, MAX_PROCEDURE_NOTE, "O motivo da remoção", true) };
   if (action === ProcedureAction.PRESCRIPTION) {
