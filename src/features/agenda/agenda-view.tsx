@@ -7,7 +7,7 @@ import type { AnyRecord } from "../../types";
 import { ProcessPreviewModal } from "../process-modal/process-modal";
 import { canEditRequests, useRequestActions } from "../request-actions/request-actions";
 import { ActiveFiltersBar } from "../request-filters/active-filters-bar";
-import { RequestFiltersToolbar } from "../request-filters/request-filters-toolbar";
+import { FiltersToolbar } from "../../components/filters-toolbar";
 import { agendaRange, calendarDate, calendarKey, MONTHS, moveAgendaDate } from "./agenda-calendar";
 import type { AgendaViewMode } from "./agenda-calendar";
 import { MonthCalendar, WeekCalendar, YearCalendar } from "./agenda-calendar-grid";
@@ -121,7 +121,7 @@ export function AgendaView({
             className="tw:aria-pressed:border-ui-accent tw:aria-pressed:bg-ui-accent-soft tw:aria-pressed:text-ui-accent-strong"
             aria-pressed={tab.id === view} onClick={() => setView(tab.id)}>{tab.label}</Button>)}
         </div>
-        <RequestFiltersToolbar sectionLabel="Agenda" activePillCount={filterPills.length} drawerOpen={filtersDraft !== null} onOpenDrawer={() => setFiltersDraft(filters)} />
+        <FiltersToolbar sectionLabel="Agenda" activePillCount={filterPills.length} drawerOpen={filtersDraft !== null} onOpenDrawer={() => setFiltersDraft(filters)} />
       </div>
       {filterPills.length > 0 && <ActiveFiltersBar resultCount={displayedVisits.length} pills={filterPills} canClear
         onClearDimension={(dimension) => setFilters((current) => clearAgendaFilter(current, dimension))} onClearAll={() => setFilters(initialAgendaFilters)} />}

@@ -19,7 +19,7 @@ async function fixture(t, { collision = false, status = AccessRequestStatus.PEND
   const calls = [];
   const users = new Map();
   const approved = status === AccessRequestStatus.APPROVED;
-  let row = { id: ID, requester_type: "ONG", responsible_name: "Association", email: "association@example.test",
+  let row = { id: ID, protocol: "000001/2026", requester_type: "ONG", responsible_name: "Association", email: "association@example.test",
     responsible_cpf: "52998224725", organization_cnpj: "12ABC34501DE35",
     municipality_id: MUNICIPALITY, status, created_user_id: approved ? USER_ID : null,
     temporary_password: approved ? "legacy-plaintext-never-return" : null, history: [] };
@@ -31,7 +31,7 @@ async function fixture(t, { collision = false, status = AccessRequestStatus.PEND
     if (["BEGIN", "COMMIT", "ROLLBACK"].includes(sql)) return { rows: [] };
     if (sql.includes("SELECT * FROM access_requests")) {
       const municipality = sql.includes("FOR UPDATE") ? values[1] : values[0];
-      return { rows: municipality === row.municipality_id ? [structuredClone(row)] : [] };
+      return { rows: !municipality || municipality === row.municipality_id ? [structuredClone(row)] : [] };
     }
     if (sql.includes("SELECT id FROM users")) return { rows: collision ? [{ id: USER_ID }] : [] };
     if (sql.includes("INSERT INTO users")) return { rows: [{ id: USER_ID }] };
@@ -82,19 +82,32 @@ test("authorized lists never expose old temporary passwords", async (t) => {
   assert.equal(response.status, 200);
   assert.equal(response.body[0].temporary_password, undefined);
   assert.equal(response.body[0].credential, undefined);
-  assert.equal(response.body[0].responsible_cpf, "52998224725");
-  assert.equal(response.body[0].organization_cnpj, "12ABC34501DE35");
+  assert.equal(response.body[0].responsibleCpf, "52998224725");
+  assert.equal(response.body[0].organizationCnpj, "12ABC34501DE35");
+  assert.equal(response.body[0].protocol, "000001/2026");
   assert.doesNotMatch(JSON.stringify(response.body), /legacy-plaintext/);
 });
 
-test("a legacy accreditation is listed as rejected and another rejection does not resend a notice", async (t) => {
-  const { request, calls } = await fixture(t, { status: "RECUSADO" });
+test("global profiles can filter the list by municipality and municipal profiles keep their own scope", async (t) => {
+  const { request, calls } = await fixture(t);
+  const support = { id: USER_ID, role: "suporte" };
+  assert.equal((await request("/access", { user: support })).body.length, 1);
+  assert.deepEqual((await request(`/access?municipalityId=${OTHER_MUNICIPALITY}`, { user: support })).body, []);
+  assert.equal((await request(`/access?municipalityId=${OTHER_MUNICIPALITY}`)).body[0].municipalityId, MUNICIPALITY);
+  assert.equal((await request("/access?municipalityId=invalid", { user: support })).status, 400);
+  assert.deepEqual(calls.filter(({ sql }) => sql.includes("FROM access_requests")).map(({ values }) => values),
+    [[], [OTHER_MUNICIPALITY], [MUNICIPALITY]]);
+});
+
+test("an already rejected accreditation does not resend a notice and the old decision is invalid", async (t) => {
+  const { request, calls } = await fixture(t, { status: AccessRequestStatus.REJECTED });
   const listed = await request();
   assert.equal(listed.status, 200);
   assert.equal(listed.body[0].status, AccessRequestStatus.REJECTED);
   assert.ok(calls.every(({ sql }) => !sql.includes("UPDATE access_requests")));
 
-  const reviewed = await request(`/access/${ID}/review`, { method: "PATCH", body: { status: " recusado " } });
+  assert.equal((await request(`/access/${ID}/review`, { method: "PATCH", body: { status: " recusado " } })).status, 400);
+  const reviewed = await request(`/access/${ID}/review`, { method: "PATCH", body: { status: AccessRequestStatus.REJECTED } });
   assert.equal(reviewed.status, 200);
   assert.equal(reviewed.body.status, AccessRequestStatus.REJECTED);
   assert.equal(reviewed.body.notificationResults, undefined);

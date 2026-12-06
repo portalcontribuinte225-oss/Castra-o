@@ -54,13 +54,22 @@ test("search keeps the session municipality and checks both normalized identifie
     if (sql.includes("FROM config")) return { rows: [{ value: permissionValue(values[0]) }] };
     assert.match(sql, /x\.municipality_id=\$1/);
     assert.match(sql, /r\.municipality_id=\$1/);
-    assert.deepEqual(values, [CITY, null, "123.456.789-00", "12345678900", "12345678900", "unconfirmed", 26]);
-    return { rows: [{ id: ANIMAL, name: "Lua", tutor_name: "Tutora", cpf: "12345678900" }] };
+    assert.match(sql, /ar\.municipality_id=\$1 AND ar\.record_type=\$15/);
+    assert.match(sql, /ORDER BY created_at DESC NULLS LAST,id DESC/);
+    assert.match(sql, /FILTER \(WHERE species_ok AND tutor_ok\)/);
+    assert.deepEqual(values.slice(0, 9), [CITY, "123.456.789-00", "12345678900", "12345678900", [], ["absent"], [], 2, 30]);
+    return { rows: [{ page: 2, total: 31, counts: { microchip: { absent: 31 } },
+      items: [{ id: ANIMAL, name: "Lua", tutor_name: "Tutora", cpf: "12345678900", entry_protocol: "000003/2026" }] }] };
   });
   const res = response();
-  await searchClinicalAnimals({ user: staff, query: {}, body: { municipalityId: OTHER, query: "123.456.789-00", microchip: "unconfirmed" } }, res);
-  assert.equal(res.value.animals[0].cpf, "12345678900");
-  assert.equal(res.value.animals[0].microchipStatus, "absent");
+  await searchClinicalAnimals({ user: staff, query: {}, body: { municipalityId: OTHER, query: "123.456.789-00", filters: { microchip: ["absent"] }, page: 2 } }, res);
+  assert.equal(res.value.items[0].cpf, "12345678900");
+  assert.equal(res.value.items[0].microchipStatus, "absent");
+  assert.equal(res.value.items[0].entryProtocol, "000003/2026");
+  assert.equal(res.value.total, 31);
+  assert.equal(res.value.page, 2);
+  assert.equal(res.value.pageSize, 30);
+  assert.deepEqual(res.value.counts, { microchip: { absent: 31 } });
 });
 
 test("the animal's future visits, completed procedures and prescription snapshots follow its ID", () => {

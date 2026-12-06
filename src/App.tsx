@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api } from "./api";
+import { api, apiErrorMessage } from "./api";
 import {
   Activity, BarChart3, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, HeartHandshake,
   KeyRound, LayoutDashboard, ListChecks, LogOut, MapPin, Menu, MessageCircle, Plus, ClipboardList, Search, Settings, ShieldCheck,
@@ -7,7 +7,7 @@ import {
 import "./styles.css";
 import type { AnyRecord } from "./types";
 import {
-  CONFIG_KEYS, CONFIG_KEYS_LIST, GLOBAL_MUNICIPALITY_FILTER_KEY, accessRequesterTypes, aiProviderOptions,
+  CONFIG_KEYS, CONFIG_KEYS_LIST, GLOBAL_MUNICIPALITY_FILTER_KEY, aiProviderOptions,
   DEFAULT_DOCUMENT_MINIMUM_CONFIDENCE, filterByMunicipalityScope, displayText,
   getItemMunicipalityId, initialAiSettings, initialBreeds, initialNeighborhoods, initialDocumentTypes,
   initialMunicipalities, initialRequestTypes, initialSpecies, initialTeams,
@@ -35,7 +35,8 @@ import { downloadAnimalHistoryPdf } from "./features/municipal-documents/animal-
 import { ClinicalRecordPermission } from "../shared/animal-history-contract.js";
 import { loadMunicipalityRecord } from "./features/municipal-documents/document-municipality";
 import { formatDateTime, formatPhone, isGlobalRole, isMasterRole, maskCpf, normalizeSearchKey, normalizeText } from "./utils";
-import { AccessRequestsView } from "./features/access-requests/access-requests-view";
+import { AccessRequestsView, useAccreditationReview } from "./features/access-requests/access-requests-view";
+import { matchesAccessRequestSearch } from "./features/access-requests/access-request-filters";
 import { AgendaView } from "./features/agenda/agenda-view";
 import { canEditRequests, useRequestActions } from "./features/request-actions/request-actions";
 import { ProcessPreviewModal } from "./features/process-modal/process-modal";
@@ -49,11 +50,13 @@ import { REQUESTS_MENU_ITEM } from "../shared/staff-notifications-contract.js";
 import { ATTENDANCE_PERMISSION_FIELD, toggleAttendancePermission } from "../shared/whatsapp-attendance-contract.js";
 import { WorkspacePermissionTree } from "./features/permissions/workspace-permission-tree";
 import { canOpenAttendanceDesk } from "./features/whatsapp-attendance/attendance-format";
-import { ACCESS_REQUEST_SOURCE, getEmptyListMessage, isRequestFiltersEmpty } from "./features/request-filters/request-filters";
+import { ACCESS_REQUEST_SOURCE, isRequestFiltersEmpty } from "./features/request-filters/request-filters";
 import type { RequestListFilters } from "./features/request-filters/request-filters";
 import { RequestFiltersDrawer } from "./features/request-filters/request-filters-drawer";
-import { RequestFiltersToolbar } from "./features/request-filters/request-filters-toolbar";
-import { DataGrid } from "./components/data-grid";
+import { FiltersToolbar } from "./components/filters-toolbar";
+import { DataGrid, DataGridRow, DataGridState } from "./components/data-grid";
+import { GridPagination } from "./components/grid-pagination";
+import { lastGridPage, localGridPage, useGridPagination } from "./components/use-grid-pagination";
 import { RegisterArrivalButton } from "./features/process-modal/register-arrival-button";
 import {
   buildRequestFilterResults,
@@ -92,7 +95,7 @@ import { PasswordChangeForm } from "./features/tutor-access/password-change-form
 import { TutorArea } from "./features/tutor-access/tutor-area";
 import { TutorRequestDocuments } from "./features/tutor-access/tutor-request-documents";
 
-import { stripEphemeralCredentials, stripMunicipalityBootstrap } from "./features/tutor-access/submission-envelope";
+import { stripMunicipalityBootstrap } from "./features/tutor-access/submission-envelope";
 import { SessionBoundary } from "./features/tutor-access/session-boundary";
 import { useSharedAdoption } from "./features/adoption-share/use-shared-adoption";
 import { bindProcedureIntent } from "./features/registered-animals/procedure-intent";
@@ -259,7 +262,9 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
       persistTeams: persist,
     }));
   }, []);
-  const [accessRequests, setAccessRequests] = useState([]);
+  const [accessResult, setAccessResult] = useState<{ key: string; rows: AnyRecord[]; error?: string } | null>(null);
+  const [accessAttempt, setAccessAttempt] = useState(0);
+  const [requestStatus, setRequestStatus] = useState({ loading: true, error: "" });
   const [notificationRequest, setNotificationRequest] = useState<AnyRecord | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const usesMobileMenu = useMediaQuery(mobileWorkspaceQuery);
@@ -269,6 +274,8 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
   const [accessLink, setAccessLink] = useState(() => readAccessLink(window.location.search));
   const [globalMunicipalityFilterId, setGlobalMunicipalityFilterId] = useState(localStorage.getItem(GLOBAL_MUNICIPALITY_FILTER_KEY) || "");
   const activeMunicipalityId = isGlobalRole(currentUser?.role) ? globalMunicipalityFilterId : currentUser?.municipalityId || "";
+  const accessKey = JSON.stringify([activeMunicipalityId, accessAttempt]);
+  const accessRequests = accessResult?.key === accessKey ? accessResult.rows : [];
   const { toasts, showToast, dismissToast } = useToastQueue(JSON.stringify([currentUser?.id, activeMunicipalityId]));
   const [globalSearch, setGlobalSearch] = useState("");
   const [configMenuOpen, setConfigMenuOpen] = useState(() => location.view === "config");
@@ -419,15 +426,35 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
     return loadRequests().then((list) => setRequests(list.map(normalizeRequest)));
   }, [currentUser?.role]);
 
+  const loadWorkspaceRequests = useCallback(async () => {
+    setRequestStatus({ loading: true, error: "" });
+    try {
+      await refreshRequests();
+      setRequestStatus({ loading: false, error: "" });
+    } catch (error) {
+      setRequestStatus({ loading: false, error: apiErrorMessage(error, "Não foi possível carregar as solicitações.") });
+    }
+  }, [refreshRequests]);
+
   useEffect(() => {
     if (!currentUser) return;
-    void refreshRequests().catch(console.error);
-    api.getAccessRequests().then((list) => setAccessRequests(list.map(normalizeAccessRequest))).catch(console.error);
+    void loadWorkspaceRequests();
     api.getAdoptions().then((list) => setAdoptionAnimals(list.map(normalizeAdoptionAnimal))).catch(console.error);
     if (!isGlobalRole(currentUser.role)) {
       api.getMunicipalities().then((list) => setMunicipalities(Array.isArray(list) ? list : [])).catch(() => {});
     }
-  }, [currentUser, refreshRequests]);
+  }, [currentUser, loadWorkspaceRequests]);
+
+  useEffect(() => {
+    if (!currentUser) return;
+    const controller = new AbortController();
+    api.getAccessRequests(activeMunicipalityId, controller.signal)
+      .then((rows) => { if (!controller.signal.aborted) setAccessResult({ key: accessKey, rows }); })
+      .catch((error) => {
+        if (!controller.signal.aborted) setAccessResult({ key: accessKey, rows: [], error: apiErrorMessage(error, "Não foi possível carregar os credenciamentos.") });
+      });
+    return () => controller.abort();
+  }, [currentUser, activeMunicipalityId, accessKey]);
 
   useEffect(() => {
     if (!currentUser) return;
@@ -475,26 +502,28 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
   }
 
   async function reviewAccessRequest(requestId, decision) {
-    const updated = await api.reviewAccessRequest(requestId, decision);
-    const normalized = normalizeAccessRequest(updated);
-    setAccessRequests((current) => current.map((item) => (item.id === normalized.id ? normalized : item)));
+    const { credential, notificationResults, notificationDispatchFailed, notificationHistoryFailed, ...updated } =
+      await api.reviewAccessRequest(requestId, decision);
+    setAccessResult((current) => current?.key === accessKey
+      ? { ...current, rows: current.rows.map((item) => item.id === updated.id ? updated : item) } : current);
 
-    const createdUserId = updated.createdUserId || updated.created_user_id;
-    if (normalized.status === AccessRequestStatus.APPROVED && createdUserId) {
+    const createdUserId = updated.createdUserId;
+    if (updated.status === AccessRequestStatus.APPROVED && createdUserId) {
       const sector = (teams.sectors || []).find(
-        (s: AnyRecord) => normalizeText(s.name) === normalizeText(normalized.assignedSector),
+        (s: AnyRecord) => (!getItemMunicipalityId(s) || getItemMunicipalityId(s) === updated.municipalityId)
+          && normalizeText(s.name) === normalizeText(updated.assignedSector),
       );
       const sectorIds = sector ? [sector.id] : [];
       setTeams((current) => {
         const exists = (current.users || []).some((user) => user.id === createdUserId);
         const entry = {
           id: createdUserId,
-          name: normalized.responsibleName || normalized.organizationName || "Usuário",
-          email: normalized.email || "",
+          name: updated.responsibleName || updated.organizationName || "Usuário",
+          email: updated.email || "",
           sectorIds,
           sectorId: sectorIds[0] || "",
-          municipalityId: normalized.municipalityId || currentUser?.municipalityId || "",
-          role: normalized.requesterType === AccessRequesterType.ONG ? "ong" : "protetor",
+          municipalityId: updated.municipalityId,
+          role: updated.requesterType === AccessRequesterType.ONG ? "ong" : "protetor",
           matricula: "",
           cargo: "",
           permissionGroupId: "",
@@ -509,8 +538,7 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
       });
     }
 
-    return { accessRequest: normalized, credential: updated.credential, notificationResults: updated.notificationResults,
-      notificationDispatchFailed: updated.notificationDispatchFailed, notificationHistoryFailed: updated.notificationHistoryFailed };
+    return { ...updated, credential, notificationResults, notificationDispatchFailed, notificationHistoryFailed };
   }
 
   function recordWorkspaceRequest(request: AnyRecord) {
@@ -879,7 +907,7 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
                 aria-label="Buscar no sistema"
                 value={globalSearch}
                 onChange={(event) => setGlobalSearch(event.target.value)}
-                placeholder="Protocolo, CPF, tutor, microchip..."
+                placeholder={active === WorkspaceMenu.ACCREDITATION ? "Protocolo, nome, organização, e-mail, CPF..." : "Protocolo, CPF, tutor, microchip..."}
               />
             </label>
             {visibleMenu.some((item) => item.id === REQUESTS_MENU_ITEM) && <AttendanceFlowButton />}
@@ -937,7 +965,11 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
             onUserSession={setCurrentUser}
             accessRequests={accessRequests}
             reviewAccessRequest={reviewAccessRequest}
-            setActive={navigateWorkspace}
+            accessLoading={accessResult?.key !== accessKey}
+            accessError={accessResult?.key === accessKey ? accessResult.error : ""}
+            retryAccessRequests={() => setAccessAttempt((attempt) => attempt + 1)}
+            requestStatus={requestStatus}
+            retryRequests={loadWorkspaceRequests}
             configTab={selectedSettingsScreen?.id}
             configTitle={selectedSettingsScreen?.label}
             globalSearch={globalSearch}
@@ -991,29 +1023,6 @@ function defaultMunicipalityUserToTeamUser(user: AnyRecord = {}, municipalityId 
     matricula: "",
     cargo: "Administrador municipal",
     active: true,
-  };
-}
-
-function normalizeAccessRequest(item: AnyRecord = {}): AnyRecord {
-  const safeItem = stripEphemeralCredentials(item);
-  const requesterType = item.requesterType || item.requester_type || "";
-  const type = accessRequesterTypes.find((option) => option.id === requesterType);
-  return {
-    ...safeItem,
-    requesterType,
-    requesterLabel: type?.label || requesterType || "Solicitante",
-    organizationName: item.organizationName || item.organization_name || "",
-    organizationCnpj: item.organizationCnpj || item.organization_cnpj || "",
-    responsibleName: item.responsibleName || item.responsible_name || "",
-    responsibleCpf: item.responsibleCpf || item.responsible_cpf || "",
-    addressNumber: item.addressNumber || item.address_number || "",
-    municipalityId: item.municipalityId || item.municipality_id || "",
-    intendedUse: item.intendedUse || item.intended_use || "",
-    assignedSector: item.assignedSector || item.assigned_sector || type?.sector || "",
-    reviewNote: item.reviewNote || item.review_note || "",
-    createdAt: item.createdAt || item.created_at || "",
-    reviewedAt: item.reviewedAt || item.reviewed_at || "",
-    status: item.status || AccessRequestStatus.PENDING,
   };
 }
 
@@ -1172,7 +1181,9 @@ function AdminDashboard({
   municipalities = [],
   globalSearch = "",
   accessRequests = [],
-  setActive,
+  reviewAccessRequest,
+  requestStatus = { loading: false, error: "" },
+  retryRequests,
   selectedMunicipalityId = "",
   canQuickAttend = false,
   canManageRequest = false,
@@ -1188,6 +1199,7 @@ function AdminDashboard({
   const [filtersDraft, setFiltersDraft] = useState<RequestListFilters | null>(null);
   const [createRequestOpen, setCreateRequestOpen] = useState(false);
   const [previewReception, setPreviewReception] = useState(false);
+  const { openReview, reviewFeedback, reviewModal } = useAccreditationReview(reviewAccessRequest, teams);
   // The request just made at the counter: the modal shows its last screen until it is closed.
   const [createdRequest, setCreatedRequest] = useState<AnyRecord | null>(null);
   function closeCreateRequest() {
@@ -1231,11 +1243,13 @@ function AdminDashboard({
   );
   const visibleAccessRequests = useMemo(
     () => (Array.isArray(accessRequests) ? accessRequests : [])
-      .filter((item) => matchesRequestSearch({ tutor: item.responsibleName, animals: [] }, globalSearch))
+      .filter((item) => matchesAccessRequestSearch(item, globalSearch))
       .map((item) => ({
         __source: ACCESS_REQUEST_SOURCE,
         id: item.id,
-        protocol: String(item.id || "").slice(0, 8).toUpperCase() || "SEM-ID",
+        protocol: item.protocol,
+        municipalityId: item.municipalityId,
+        accessRequest: item,
         tutor: item.responsibleName || item.organizationName || "Solicitante",
         animals: [{ name: item.organizationName || item.requesterLabel || "Credenciamento" }],
         responsible: item.assignedSector || "",
@@ -1271,9 +1285,11 @@ function AdminDashboard({
   function editFiltersDraft(action: RequestFiltersAction) {
     setFiltersDraft((current) => current && requestFiltersReducer(current, action));
   }
-  const emptyMessage = getEmptyListMessage(requestFilters);
+  const paging = useGridPagination("requests", JSON.stringify([selectedMunicipalityId, globalSearch, requestFilters]));
+  const page = Math.min(paging.page, lastGridPage(activeRequests.length, paging.pageSize));
   return (
-    <section className="tw:grid tw:min-w-0 tw:gap-3.5">
+    <section className="data-grid-page tw:gap-3.5">
+      {reviewFeedback}
       <div className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2">
         {canManageRequest && <Button
           variant="custom"
@@ -1283,8 +1299,8 @@ function AdminDashboard({
           <Plus size={18} aria-hidden="true" />
           Criar Solicitação
         </Button>}
-        <RequestFiltersToolbar
-          today={{ active: requestFilters.todayOnly, count: filterCounts.today, onToggle: requestFilterActions.toggleToday }}
+        <FiltersToolbar
+          shortcut={{ label: "Hoje", icon: <CalendarDays size={14} aria-hidden="true" />, active: requestFilters.todayOnly, count: filterCounts.today, onToggle: requestFilterActions.toggleToday }}
           procedures={quickAvailable ? { active: quickActive, onToggle: () => setQuickLocation({ municipalityId: selectedMunicipalityId, active: !quickActive }) } : undefined}
           activePillCount={filterPills.length}
           drawerOpen={filtersDraft !== null}
@@ -1292,13 +1308,12 @@ function AdminDashboard({
         />
       </div>
       <ActiveFiltersBar
-        resultCount={quickActive ? undefined : activeRequests.length}
         pills={filterPills}
         canClear={!isRequestFiltersEmpty(requestFilters)}
         onClearDimension={requestFilterActions.clearDimension}
         onClearAll={requestFilterActions.clearAll}
       />
-      {quickStarted && <div hidden={!quickActive}>
+      {quickStarted && <div className="data-grid-pane" hidden={!quickActive}>
         <Suspense fallback={<p role="status">Carregando procedimentos...</p>}>
           <QuickAttendance key={selectedMunicipalityId} municipalityId={selectedMunicipalityId} requests={activeRequests}
             municipality={municipalities.find((item) => item.id === selectedMunicipalityId) || null}
@@ -1306,29 +1321,21 @@ function AdminDashboard({
             requestTypes={requestTypes} today={requestFilters.todayOnly ? today : ""} onOpen={openRequestPreview} onRefresh={refreshRequests} onSave={applyProcedureAction} />
         </Suspense>
       </div>}
-      {!quickActive && (activeRequests.length === 0 ? (
-          <Card className="tw:grid tw:min-h-[86px] tw:content-center tw:justify-items-start tw:gap-2 tw:px-5 tw:py-4">
-            <strong className="tw:text-base tw:font-semibold tw:text-ui-ink">{emptyMessage.title}</strong>
-            <p className="tw:m-0 tw:text-sm tw:text-ui-muted">{emptyMessage.text}</p>
-            {emptyMessage.canClear && (
-              <Button variant="outline" onClick={requestFilterActions.clearAll}>Limpar filtros</Button>
-            )}
-          </Card>
-        ) : <DataGrid label="Solicitações" columns={["Protocolo", "Tutor", "Animal", "Tipo", "Responsável", "Agenda", "Status", ...(canManageRequest ? ["Ações"] : [])]}><tbody>
-        {activeRequests.map((request) => {
+      {!quickActive && (requestStatus.loading || requestStatus.error || activeRequests.length === 0 ? (
+          <DataGridState loading={requestStatus.loading} error={requestStatus.error} retry={retryRequests} />
+        ) : <DataGrid label="Solicitações" stickyHeader
+          columns={["Protocolo", "Tutor", "Animal", "Tipo", "Responsável", "Agenda", "Status", ...(canManageRequest ? ["Ações"] : [])]}><tbody>
+        {localGridPage(activeRequests, page, paging.pageSize).map((request) => {
           const isAccessRequest = request.__source === ACCESS_REQUEST_SOURCE;
-          function openRow() {
-            if (isAccessRequest) setActive?.("credenciamento");
+          function openRow(row: HTMLTableRowElement) {
+            if (isAccessRequest) openReview(request.accessRequest, row);
             else openRequestPreview(request);
           }
           // Each municipality counts its own protocols: when the list mixes municipalities, the protocol says which one it is.
-          const protocol = mixedMunicipalities && !isAccessRequest ? `#${request.protocol} · ${getMunicipalityLabel(request.municipalityId, municipalities)}` : `#${request.protocol}`;
+          const protocol = mixedMunicipalities ? `#${request.protocol} · ${getMunicipalityLabel(request.municipalityId, municipalities)}` : `#${request.protocol}`;
           return (
-            <tr key={request.id} className="data-grid-openable-row" onClick={openRow}>
-              <td><button type="button" className="data-grid-link" aria-label={`Abrir solicitação #${request.protocol}`} onClick={(event) => {
-                event.stopPropagation();
-                openRow();
-              }}>{protocol}</button></td>
+            <DataGridRow key={request.id} label={`Abrir ${isAccessRequest ? "credenciamento" : "solicitação"} #${request.protocol}`} onOpen={openRow}>
+              <td>{protocol}</td>
               <td>{displayText(request.tutor)}</td>
               <td>{request.animals.map((animal) => displayText(animal.name)).join(", ") || "Animal não informado"}</td>
               <td>{isAccessRequest ? "Credenciamento" : requestTypeLabel(request)}</td>
@@ -1351,10 +1358,12 @@ function AdminDashboard({
               {canManageRequest && <td>{!isAccessRequest && <RegisterArrivalButton request={request} requestTypes={requestTypes} today={today}
                 onChooseVisit={() => openRequestPreview(request, true)} onSave={applyProcedureAction}
                 onError={(detail) => showToast?.({ title: "Não foi possível registrar a chegada", tone: "warning", detail })} />}</td>}
-            </tr>
+            </DataGridRow>
           );
         })}
       </tbody></DataGrid>)}
+      {!quickActive && <GridPagination {...paging} page={page} total={activeRequests.length} busy={requestStatus.loading || Boolean(requestStatus.error)} />}
+      {reviewModal}
 
       {filtersDraft && filtersPreview && (
         <RequestFiltersDrawer

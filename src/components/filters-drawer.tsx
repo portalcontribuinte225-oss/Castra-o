@@ -1,9 +1,9 @@
 import { useState, type ReactNode } from "react";
 import { Search } from "lucide-react";
-import { Button } from "../../components/button";
-import { Input } from "../../components/input";
-import { SidePanel } from "../../components/side-panel";
-import { normalizeText } from "../../utils";
+import { Button } from "./button";
+import { Input } from "./input";
+import { SidePanel } from "./side-panel";
+import { normalizeText } from "../utils";
 
 const SEARCH_MIN_OPTIONS = 7;
 
@@ -70,15 +70,14 @@ export function FilterGroup<T extends string>({
 
 interface FiltersDrawerProps {
   sectionLabel: string;
-  clearDisabled: boolean;
+  clearDisabled?: boolean;
   applyDisabled?: boolean;
-  onClear: () => void;
-  onApply: () => void;
+  onClear?: () => void;
+  onApply?: () => void;
   onClose: () => void;
   children: ReactNode;
 }
 
-// The panel edits a draft: "Ativar" applies it and closes the panel, closing without it discards the draft.
 export function FiltersDrawer({
   sectionLabel,
   clearDisabled,
@@ -94,7 +93,7 @@ export function FiltersDrawer({
       title="Filtros"
       closeLabel="Fechar filtros"
       onClose={onClose}
-      footer={(
+      footer={onClear && onApply && (
         <>
           <Button variant="outline" disabled={clearDisabled} onClick={onClear}>
             Limpar

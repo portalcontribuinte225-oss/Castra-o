@@ -1,65 +1,83 @@
 import { useEffect, useState } from "react";
 import { api, apiErrorMessage } from "../../api";
-import { Button } from "../../components/button";
-import { Card } from "../../components/card";
-import { DataGrid } from "../../components/data-grid";
-import { ConfigSelectField, EmptyState } from "../../components/ui";
+import { DataGrid, DataGridRow, DataGridState } from "../../components/data-grid";
+import { FilterGroup, FiltersDrawer } from "../../components/filters-drawer";
+import { FiltersToolbar } from "../../components/filters-toolbar";
+import { GridPagination } from "../../components/grid-pagination";
+import { useGridPagination } from "../../components/use-grid-pagination";
+import { toggleSelection } from "../../components/scroll-checklist";
+import { EmptyState } from "../../components/ui";
+import { MicrochipStatus } from "../../../shared/animal-contract.js";
+import { AnimalTutorship } from "../../../shared/request-tutorship-contract.js";
 import type { AnyRecord } from "../../types";
-import type { ClinicalAnimalList } from "../animal-services/animal-service-types";
+import type { ClinicalAnimalFilters, ClinicalAnimalList } from "../animal-services/animal-service-types";
 import { ClinicalRecordDetail } from "./clinical-record-detail";
 
-const filters = [{ value: "", label: "Todos" }, { value: "confirmed", label: "Com microchip confirmado" },
-  { value: "unconfirmed", label: "Sem microchip confirmado" }];
+const emptyFilters: ClinicalAnimalFilters = { species: [], microchip: [], tutor: [] };
+const microchipOptions = [
+  { value: MicrochipStatus.CONFIRMED, label: "Confirmado" },
+  { value: MicrochipStatus.DECLARED, label: "A conferir" },
+  { value: MicrochipStatus.ABSENT, label: "Sem microchip" },
+];
+const tutorOptions = [
+  { value: AnimalTutorship.WITH_TUTOR, label: "Com tutor" },
+  { value: AnimalTutorship.WITHOUT_TUTOR, label: "Sem tutor" },
+];
 
 function ClinicalAnimalGrid({ query, municipalityId, onOpen }: {
   query: string; municipalityId: string; onOpen: (id: string) => void;
 }) {
-  const [chipFilter, setChipFilter] = useState("");
-  const [page, setPage] = useState<{ key: string; cursors: string[] }>({ key: "", cursors: [""] });
+  const [filters, setFilters] = useState(emptyFilters);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<{ key: string; data?: ClinicalAnimalList; error?: string } | null>(null);
-  const filterKey = JSON.stringify([municipalityId, query.trim(), chipFilter]);
-  const cursors = page.key === filterKey ? page.cursors : [""];
-  const cursor = cursors[cursors.length - 1] || "";
-  const searchKey = JSON.stringify([filterKey, cursor, attempt]);
-
-  useEffect(() => { setPage({ key: filterKey, cursors: [""] }); }, [filterKey]);
+  const term = query.trim();
+  const queryKey = JSON.stringify([municipalityId, term, filters]);
+  const { page, pageSize, setPage, setPageSize } = useGridPagination("animals", queryKey);
+  const searchKey = JSON.stringify([queryKey, page, pageSize, attempt]);
 
   useEffect(() => {
     const controller = new AbortController();
     const timer = setTimeout(() => {
-      api.searchClinicalAnimals({ municipalityId, query: query.trim(), microchip: chipFilter, cursor }, controller.signal)
+      api.searchClinicalAnimals({ municipalityId, query: term, filters, page, pageSize }, controller.signal)
         .then((data) => { if (!controller.signal.aborted) setResult({ key: searchKey, data }); })
         .catch((failure) => { if (!controller.signal.aborted) setResult({ key: searchKey, error: apiErrorMessage(failure, "Não foi possível buscar os animais.") }); });
     }, 200);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [searchKey, municipalityId, query, cursor, chipFilter]);
+  }, [searchKey, municipalityId, term, filters, page, pageSize]);
+
+  function toggle(group: keyof ClinicalAnimalFilters, value: string) {
+    setFilters((previous) => ({ ...previous, [group]: toggleSelection(previous[group], value) }));
+  }
 
   const current = result?.key === searchKey ? result : null;
-  const next = current?.data?.nextCursor;
-  return <section className="tw:grid tw:min-w-0 tw:gap-3.5" aria-busy={!current}>
-    <div className="tw:max-w-xs">
-      <ConfigSelectField label="Microchip" value={chipFilter} options={filters} onChange={setChipFilter} />
+  const data = current?.data;
+  const counts = result?.data?.counts;
+  const speciesOptions = [...new Set([...Object.keys(counts?.species || {}), ...filters.species])]
+    .sort((a, b) => a.localeCompare(b, "pt-BR")).map((value) => ({ value, label: value }));
+  const activeCount = Object.values(filters).flat().length;
+  return <section className="data-grid-page tw:gap-3.5" aria-busy={!current}>
+    <div className="tw:flex tw:justify-end">
+      <FiltersToolbar sectionLabel="Registro de animais" activePillCount={activeCount} drawerOpen={drawerOpen}
+        onOpenDrawer={() => setDrawerOpen(true)} onClearFilters={activeCount ? () => setFilters(emptyFilters) : undefined} />
     </div>
-    {!current && <p role="status">Carregando animais...</p>}
-    {current?.error && <Card className="tw:grid tw:justify-items-start tw:gap-2 tw:p-4">
-      <p role="alert" className="form-error">{current.error}</p>
-      <Button onClick={() => setAttempt((i) => i + 1)}>Tentar novamente</Button>
-    </Card>}
-    {current?.data && (current.data.animals.length ? <DataGrid label="Registro de animais" columns={["Animal", "Espécie", "Microchip", "Tutor atual", "CPF"]}><tbody>
-      {current.data.animals.map((animal) => {
-        const name = animal.name || "Animal sem nome";
-        const microchip = animal.confirmedMicrochip || (animal.declaredMicrochip ? animal.declaredMicrochip + " · Declarado" : "Sem microchip");
-        return <tr key={animal.id}>
-          <td><button type="button" className="data-grid-link" aria-label={`Abrir registro de ${name}`} onClick={() => onOpen(animal.id)}>{name}</button></td>
-          <td>{animal.species || "—"}</td><td>{microchip}</td><td>{animal.tutorName || "Sem tutor informado"}</td><td>{animal.cpf || "—"}</td>
-        </tr>;
-      })}
-    </tbody></DataGrid> : <EmptyState title="Nenhum animal encontrado" text="Revise a busca ou o filtro de microchip." />)}
-    {(next || cursors.length > 1) && <nav className="tw:flex tw:gap-2" aria-label="Páginas de animais">
-      <Button variant="outline" disabled={!current || cursors.length === 1} onClick={() => setPage({ key: filterKey, cursors: cursors.slice(0, -1) })}>Anterior</Button>
-      <Button variant="outline" disabled={!next} onClick={() => { if (next) setPage({ key: filterKey, cursors: [...cursors, next] }); }}>Próxima</Button>
-    </nav>}
+    {drawerOpen && <FiltersDrawer sectionLabel="Registro de animais" onClose={() => setDrawerOpen(false)}>
+      <FilterGroup title="Espécie" options={speciesOptions} selected={filters.species} counts={counts?.species || {}} onToggle={(id) => toggle("species", id)} />
+      <FilterGroup title="Microchip" options={microchipOptions} selected={filters.microchip} counts={counts?.microchip || {}} onToggle={(id) => toggle("microchip", id)} />
+      <FilterGroup title="Tutor" options={tutorOptions} selected={filters.tutor} counts={counts?.tutor || {}} onToggle={(id) => toggle("tutor", id)} />
+    </FiltersDrawer>}
+    {!data?.items.length ? <DataGridState loading={!current} error={current?.error} retry={() => setAttempt((value) => value + 1)} />
+      : <DataGrid label="Registro de animais" stickyHeader columns={["Protocolo de entrada", "Animal", "Espécie", "Microchip", "Tutor atual", "CPF"]}><tbody>
+        {data.items.map((animal) => {
+          const name = animal.name || "Animal sem nome";
+          const microchip = animal.confirmedMicrochip || (animal.declaredMicrochip ? animal.declaredMicrochip + " · A conferir" : "Sem microchip");
+          return <DataGridRow key={animal.id} label={`Abrir registro de ${name}`} onOpen={() => onOpen(animal.id)}>
+            <td>{animal.entryProtocol ? `#${animal.entryProtocol}` : "—"}</td>
+            <td>{name}</td><td>{animal.species || "—"}</td><td>{microchip}</td><td>{animal.tutorName || "Sem tutor informado"}</td><td>{animal.cpf || "—"}</td>
+          </DataGridRow>;
+        })}
+      </tbody></DataGrid>}
+    <GridPagination page={data?.page ?? page} pageSize={pageSize} total={data?.total || 0} setPage={setPage} setPageSize={setPageSize} busy={!current || Boolean(current.error)} />
   </section>;
 }
 

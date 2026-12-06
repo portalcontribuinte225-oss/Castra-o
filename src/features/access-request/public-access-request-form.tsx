@@ -72,7 +72,7 @@ interface PublicAccessRequestFormProps {
   municipalityId: string;
   // The neighborhoods of every municipality the public page knows; the address offers those of the selected one.
   neighborhoods: AnyRecord[];
-  onSubmit: (payload: AnyRecord) => Promise<unknown>;
+  onSubmit: (payload: AnyRecord) => Promise<{ protocol: string }>;
 }
 
 // The credentialing request of an ONG or an animal protector: who is responsible, where they are and how to reach them.
@@ -81,8 +81,8 @@ export function PublicAccessRequestForm({ municipalityId, neighborhoods, onSubmi
   const [showErrors, setShowErrors] = useState(false);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
-  const [sent, setSent] = useState(false);
-  const { cancelLookup, searchCep } = useCepLookup(!saving && !sent, municipalityId);
+  const [protocol, setProtocol] = useState("");
+  const { cancelLookup, searchCep } = useCepLookup(!saving && !protocol, municipalityId);
   const submitting = useRef(false);
   const isOng = form.requesterType === AccessRequesterType.ONG;
   const issues = accessRequestIssues(form);
@@ -121,8 +121,8 @@ export function PublicAccessRequestForm({ municipalityId, neighborhoods, onSubmi
     setSaving(true);
     setError("");
     try {
-      await onSubmit(accessRequestPayload(form, municipalityId));
-      setSent(true);
+      const created = await onSubmit(accessRequestPayload(form, municipalityId));
+      setProtocol(created.protocol);
     } catch (failure) {
       setError(failure instanceof Error && failure.message ? failure.message : "Não foi possível enviar a solicitação.");
     } finally {
@@ -131,12 +131,13 @@ export function PublicAccessRequestForm({ municipalityId, neighborhoods, onSubmi
     }
   }
 
-  if (sent) {
+  if (protocol) {
     return (
       <Card className="tw:p-4 tw:sm:p-6">
         <div className="tw:grid tw:min-h-48 tw:content-center tw:justify-items-center tw:gap-2 tw:text-center" role="status">
           <CheckCircle2 size={38} strokeWidth={1.5} className="tw:text-ui-accent" aria-hidden="true" />
           <h3 className="tw:m-0 tw:text-lg tw:font-semibold">Solicitação enviada!</h3>
+          <strong>Protocolo #{protocol}</strong>
           <p className="tw:m-0 tw:text-ui-text">Um usuário interno vai analisar o pedido e liberar o acesso se estiver tudo certo.</p>
         </div>
       </Card>

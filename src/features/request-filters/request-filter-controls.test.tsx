@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { ActiveFiltersBar } from "./active-filters-bar";
 import { RequestFiltersDrawer } from "./request-filters-drawer";
-import { RequestFiltersToolbar } from "./request-filters-toolbar";
+import { FiltersToolbar } from "../../components/filters-toolbar";
 import { buildRequestFacetCounts, initialRequestFilters, RequestFilterDimension } from "./request-filters";
 
 const noop = vi.fn();
@@ -10,7 +10,7 @@ const noop = vi.fn();
 describe("request filter controls", () => {
   it("keeps Hoje pressed and Filtros expanded with native buttons and counts", () => {
     const html = renderToStaticMarkup(
-      <RequestFiltersToolbar today={{ active: true, count: 9, onToggle: noop }} activePillCount={2} drawerOpen onOpenDrawer={noop} />,
+      <FiltersToolbar shortcut={{ label: "Hoje", active: true, count: 9, onToggle: noop }} activePillCount={2} drawerOpen onOpenDrawer={noop} />,
     );
 
     expect(html).toMatch(/<button[^>]*aria-pressed="true"[^>]*data-ui-button=""/);
@@ -21,12 +21,19 @@ describe("request filter controls", () => {
 
   it("shows only Filtros on a screen without the Hoje toggle", () => {
     const html = renderToStaticMarkup(
-      <RequestFiltersToolbar sectionLabel="Agenda" activePillCount={0} drawerOpen={false} onOpenDrawer={noop} />,
+      <FiltersToolbar sectionLabel="Agenda" activePillCount={0} drawerOpen={false} onOpenDrawer={noop} />,
     );
 
     expect(html).toContain('aria-label="Filtros de agenda"');
     expect(html).not.toContain("Hoje");
     expect(html).toMatch(/<button[^>]*aria-haspopup="dialog"[^>]*aria-expanded="false"[^>]*data-ui-button=""/);
+  });
+
+  it("places the clear control in the same toolbar as Filtros", () => {
+    const html = renderToStaticMarkup(
+      <FiltersToolbar activePillCount={1} drawerOpen={false} onOpenDrawer={noop} onClearFilters={noop} />,
+    );
+    expect(html).toMatch(/<nav[^>]*>[\s\S]*?Filtros<span[^>]*>1<\/span><\/button><button[^>]*>Limpar filtros<\/button><\/nav>/);
   });
 
   it("keeps the result count and a named remove action on every active chip", () => {

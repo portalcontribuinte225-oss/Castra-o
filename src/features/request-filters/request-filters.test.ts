@@ -13,7 +13,6 @@ import {
   buildTypeOptions,
   filterRequestItems,
   formatRequestCount,
-  getEmptyListMessage,
   initialRequestFilters,
   isRequestFiltersEmpty,
 } from "./request-filters";
@@ -373,26 +372,7 @@ describe("buildActiveFilterPills", () => {
   });
 });
 
-describe("getEmptyListMessage / isRequestFiltersEmpty / formatRequestCount", () => {
-  it("keeps the plain and today-only messages when there is nothing to clear but today", () => {
-    expect(getEmptyListMessage(initialRequestFilters)).toEqual({
-      title: "Nenhuma solicitação encontrada",
-      text: "Quando houver registros, eles aparecerão aqui.",
-      canClear: false,
-    });
-    expect(getEmptyListMessage(filters({ todayOnly: true }))).toMatchObject({
-      title: "Nenhuma agenda para hoje",
-      canClear: false,
-    });
-  });
-
-  it("offers to clear filters in every other case", () => {
-    expect(getEmptyListMessage(filters({ types: ["Ninhada"] })).canClear).toBe(true);
-    expect(getEmptyListMessage(filters({ assignees: ["u1"] })).canClear).toBe(true);
-    expect(getEmptyListMessage(filters({ stages: [RequestStage.SCHEDULED] })).canClear).toBe(true);
-    expect(getEmptyListMessage(filters({ stages: [RequestStage.DONE], todayOnly: true })).canClear).toBe(true);
-  });
-
+describe("isRequestFiltersEmpty / formatRequestCount", () => {
   it("detects a fully cleared filter state", () => {
     expect(isRequestFiltersEmpty(initialRequestFilters)).toBe(true);
     expect(isRequestFiltersEmpty(filters({ todayOnly: true }))).toBe(false);

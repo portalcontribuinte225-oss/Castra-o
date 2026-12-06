@@ -7,6 +7,58 @@
   background: var(--surface);
 }
 
+.app-shell:has(> main > .data-grid-page) { min-block-size: 100dvh; }
+
+.app-shell > main:has(> .data-grid-page) {
+  display: flex;
+  flex-direction: column;
+  block-size: 100dvh;
+}
+
+@media (max-width: 1120px) {
+  .app-shell > main:has(> .data-grid-page) {
+    block-size: calc(100dvh - env(safe-area-inset-bottom, 0px));
+  }
+}
+
+.data-grid-page,
+.data-grid-pane:not([hidden]) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-block-size: 0;
+  min-inline-size: 0;
+}
+
+main:has(> .data-grid-page) > .topbar,
+:is(.data-grid-page, .data-grid-pane) > :not(.data-grid-scroll, .data-grid-pane) { flex-shrink: 0; }
+
+.data-grid-scroll[data-sticky-header] {
+  --data-grid-header-height: 2.5rem;
+  min-block-size: 0;
+  overscroll-behavior-y: contain;
+  scroll-padding-block-start: var(--data-grid-header-height);
+}
+
+.data-grid-scroll[data-sticky-header]::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+  background: var(--ink-50);
+}
+
+.data-grid-scroll[data-sticky-header]::-webkit-scrollbar-track:vertical {
+  margin-top: var(--data-grid-header-height);
+  background: var(--surface);
+}
+
+.data-grid-scroll[data-sticky-header]::-webkit-scrollbar-thumb {
+  border: 2px solid var(--surface);
+  border-radius: 8px;
+  background: var(--ink-300);
+}
+
+.data-grid-scroll[data-sticky-header]::-webkit-scrollbar-button { display: none; }
+
 .data-grid-table {
   width: 100%;
   min-width: 42rem;
@@ -28,9 +80,28 @@
   font-weight: 600;
 }
 
+.data-grid-scroll[data-sticky-header] .data-grid-table thead th {
+  block-size: var(--data-grid-header-height);
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+  white-space: nowrap;
+  box-shadow: inset 0 -1px var(--ui-border);
+}
+
 .data-grid-table td { border-top: 1px solid var(--ui-border); }
 .data-grid-table tbody tr:hover { background: var(--ui-page); }
 .data-grid-openable-row { cursor: pointer; }
+.data-grid-state {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 24px 16px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-lg);
+  background: var(--surface);
+  color: var(--ui-text);
+}
 
 .data-grid-link {
   padding: 3px 0;
@@ -44,6 +115,7 @@
 
 .data-grid-link:hover { text-decoration: underline; }
 .data-grid-link:focus-visible,
+.data-grid-openable-row:focus-visible,
 .data-grid-scroll:focus-visible { outline: 2px solid var(--ui-action); outline-offset: 2px; }
 
 .data-grid-actions { display: flex; align-items: center; gap: 4px; }

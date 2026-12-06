@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import express from "express";
 import accessRequestRoutes from "../src/routes/accessRequests.js";
 import { pool } from "../src/db/index.js";
+import { nextDocumentNumber } from "../src/repositories/document-numbers.js";
+import { DocumentSequence, documentNumberYear, formatDocumentNumber } from "../../shared/document-number-contract.js";
 
 const MUNICIPALITY = "11111111-1111-4111-8111-111111111111";
 const clientFetch = globalThis.fetch;
@@ -10,19 +12,39 @@ const base = {
   requester_type: "PROTETOR", responsible_name: "Maria Silva", email: "maria@example.test", phone: "(48) 99999-1234", municipality_id: MUNICIPALITY,
 };
 
-async function fixture(t) {
+async function fixture(t, { failInsert = false } = {}) {
   const previous = { query: pool.query, connect: pool.connect };
   const inserts = [];
+  const transactions = [];
+  const sequences = new Map();
+  let before;
   pool.query = async (sql, values = []) => {
+    if (sql === "BEGIN") { before = new Map(sequences); transactions.push(sql); return { rows: [] }; }
+    if (sql === "COMMIT") { transactions.push(sql); return { rows: [] }; }
+    if (sql === "ROLLBACK") {
+      sequences.clear();
+      for (const [key, value] of before) sequences.set(key, value);
+      transactions.push(sql);
+      return { rows: [] };
+    }
+    if (sql.includes("INSERT INTO document_counters")) {
+      assert.equal(values[1], DocumentSequence.PROTOCOL);
+      const key = values.join(":");
+      const seq = (sequences.get(key) || 0) + 1;
+      sequences.set(key, seq);
+      return { rows: [{ seq }] };
+    }
     if (sql.includes("FROM municipalities WHERE id=$1 AND active=TRUE")) {
       return { rows: values[0] === MUNICIPALITY ? [{ id: MUNICIPALITY, name: "Test City" }] : [] };
     }
     if (!sql.includes("INSERT INTO access_requests")) throw new Error("Unexpected access-request test query");
+    if (failInsert) throw new Error("Insert failed");
     const columns = sql.slice(sql.indexOf("(") + 1, sql.indexOf(")")).split(",").map((column) => column.trim());
     const row = Object.fromEntries(columns.map((column, index) => [column, values[index]]));
     inserts.push(row);
     return { rows: [{ id: "33333333-3333-4333-8333-333333333333", status: "PENDENTE", ...row }] };
   };
+  pool.connect = async () => ({ query: pool.query, release() {} });
   const app = express();
   app.use(express.json());
   app.use("/access", accessRequestRoutes);
@@ -38,7 +60,7 @@ async function fixture(t) {
     });
     return { status: response.status, body: await response.json() };
   };
-  return { send, inserts };
+  return { send, inserts, transactions, consumeProtocol: () => nextDocumentNumber(pool, { municipalityId: MUNICIPALITY, sequence: DocumentSequence.PROTOCOL }) };
 }
 
 test("a credentialing request keeps the whole address, trimmed, with the CEP as 00000-000 and the UF in capitals", async (t) => {
@@ -83,12 +105,30 @@ test("an ONG saves the organization CNPJ and the responsible CPF separately and 
     responsible_cpf: "529.982.247-25", organization_cnpj: "12.abc.345/01de-35",
   });
   assert.equal(result.status, 201);
-  assert.deepEqual(Object.keys(result.body).sort(), ["id", "status"]);
+  assert.deepEqual(Object.keys(result.body).sort(), ["id", "protocol", "status"]);
   assert.deepEqual(
     [inserts[0].organization_name, inserts[0].responsible_cpf, inserts[0].organization_cnpj, inserts[0].assigned_sector],
     ["Instituto Patas", "52998224725", "12ABC34501DE35", "ONGs"],
   );
   assert.equal(Object.hasOwn(inserts[0], "document"), false);
+});
+
+test("accreditations use the same municipal counter as other protocols", async (t) => {
+  const { send, consumeProtocol, transactions } = await fixture(t);
+  const year = documentNumberYear();
+  assert.equal(await consumeProtocol(), formatDocumentNumber(1, year));
+  assert.equal((await send(base)).body.protocol, formatDocumentNumber(2, year));
+  assert.equal(await consumeProtocol(), formatDocumentNumber(3, year));
+  assert.deepEqual(transactions, ["BEGIN", "COMMIT"]);
+  assert.equal((await send({ ...base, requester_type: "ONGS" })).status, 400);
+  assert.equal((await send({ ...base, responsibleName: "Noncanonical input" })).status, 400);
+});
+
+test("a failed accreditation insert rolls back the number allocation", async (t) => {
+  const { send, consumeProtocol, transactions } = await fixture(t, { failInsert: true });
+  assert.equal((await send(base)).status, 500);
+  assert.deepEqual(transactions, ["BEGIN", "ROLLBACK"]);
+  assert.equal(await consumeProtocol(), formatDocumentNumber(1, documentNumberYear()));
 });
 
 test("a protector stores only the responsible CPF, with no organization data", async (t) => {

@@ -88,9 +88,14 @@ export interface AnimalHistory extends AnimalHistoryPage {
 }
 
 export interface ClinicalAnimalList {
-  animals: (AnimalSummary & { tutorName: string; cpf: string })[];
-  nextCursor: string | null;
+  items: (AnimalSummary & { tutorName: string; cpf: string; entryProtocol: string })[];
+  total: number;
+  page: number;
+  pageSize: number;
+  counts: Record<keyof ClinicalAnimalFilters, Record<string, number>>;
 }
+
+export type ClinicalAnimalFilters = { species: string[]; microchip: string[]; tutor: string[] };
 
 export interface AnimalDeathPayload {
   death_date: string;

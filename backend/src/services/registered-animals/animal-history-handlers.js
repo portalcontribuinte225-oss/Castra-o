@@ -1,4 +1,7 @@
 import { pool } from "../../db/index.js";
+import { LIST_PAGE_SIZES, DEFAULT_LIST_PAGE_SIZE } from "../../../../shared/list-page-contract.js";
+import { MicrochipStatus } from "../../../../shared/animal-contract.js";
+import { AnimalTutorship } from "../../../../shared/request-tutorship-contract.js";
 import { findOwnedAnimal } from "../../repositories/registered-animals.js";
 import { loadDocumentReviewSettings } from "../../repositories/request-settings.js";
 import { historyDocument, historyEntries, historyMedications, historyRequests, historyTutors, listMunicipalAnimals } from "../../repositories/animal-history.js";
@@ -54,17 +57,23 @@ function tutorOf(row) {
 
 export async function searchClinicalAnimals(req, res) {
   const { municipalityId } = await animalAudience(req, { staffOnly: true });
-  const { query = "", microchip = "", cursor = "" } = req.body || {};
-  if (typeof query !== "string" || query.length > 140 || !["", "confirmed", "unconfirmed"].includes(microchip)
-    || (cursor !== "" && !validUuid(cursor))) throw authError(400, "Revise os filtros dos animais.");
+  const { query = "", filters = {}, page = 1, pageSize = DEFAULT_LIST_PAGE_SIZE } = req.body || {};
+  const options = { species: null, microchip: Object.values(MicrochipStatus), tutor: Object.values(AnimalTutorship) };
+  if (typeof query !== "string" || query.length > 140 || !Number.isInteger(page) || page < 1 || page > 2147483647
+    || !LIST_PAGE_SIZES.includes(pageSize) || !filters || typeof filters !== "object" || Array.isArray(filters)
+    || Object.entries(filters).some(([key, values]) => !Object.hasOwn(options, key) || !Array.isArray(values) || values.length > 100
+      || values.some((value) => typeof value !== "string" || !value.trim() || value.length > 120 || (options[key] && !options[key].includes(value))))) {
+    throw authError(400, "Revise os filtros dos animais.");
+  }
   const term = query.trim();
   const cpf = /^[\d.\s-]+$/.test(term) ? term.replace(/\D/g, "") : "";
+  const selected = Object.fromEntries(Object.keys(options).map((key) => [key, [...new Set(filters[key] || [])]]));
   const result = await listMunicipalAnimals(pool, {
-    municipalityId, query: term, chip: normalizeChip(term), cpf: cpf.length === 11 ? cpf : "", microchip, cursor, limit: 25,
+    municipalityId, query: term, chip: normalizeChip(term), cpf: cpf.length === 11 ? cpf : "", filters: selected, page, pageSize,
   });
   res.set("Cache-Control", "no-store").json({
-    animals: result.rows.map((row) => ({ ...animalView(row), tutorName: row.tutor_name || "", cpf: row.cpf || "" })),
-    nextCursor: result.nextCursor,
+    ...result, pageSize,
+    items: result.items.map((row) => ({ ...animalView(row), tutorName: row.tutor_name || "", cpf: row.cpf || "", entryProtocol: row.entry_protocol || "" })),
   });
 }
 

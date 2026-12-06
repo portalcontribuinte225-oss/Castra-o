@@ -1,20 +1,55 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { AccessRequestStatus } from "../../../shared/access-request-contract.js";
 import { AccessRequestsView, AccreditationFeedback, CrReviewModal } from "./access-requests-view";
+import { filterAccessRequests, matchesAccessRequestSearch } from "./access-request-filters";
+import { DataGridRow } from "../../components/data-grid";
+import { GridPagination } from "../../components/grid-pagination";
 
-it("shows the active filter and a native button for each pending accreditation", () => {
+it("shows the pending shortcut and an openable row with the accreditation protocol", () => {
   const html = renderToStaticMarkup(<AccessRequestsView accessRequests={[
-    { id: "pending", status: AccessRequestStatus.PENDING, organizationName: "Instituto Um" },
+    { id: "pending", status: AccessRequestStatus.PENDING, organizationName: "Instituto Um", protocol: "000031/2026" },
     { id: "approved", status: AccessRequestStatus.APPROVED, organizationName: "Instituto Dois" },
     { id: "rejected", status: AccessRequestStatus.REJECTED, organizationName: "Instituto Três" },
   ]} />);
 
   expect(html).toMatch(/<button[^>]*aria-pressed="true"[^>]*>Pendentes<span[^>]*>1<\/span>/);
-  expect(html).toMatch(/Indeferidos<span[^>]*>1<\/span>/);
-  expect(html).toMatch(/<button[^>]*aria-label="Abrir credenciamento de Instituto Um"/);
+  expect(html).toMatch(/<tr[^>]*tabindex="0"[^>]*aria-label="Abrir credenciamento de Instituto Um"/);
+  expect(html).toContain("#000031/2026");
+  expect(html).toContain("Mostrando 1–1 de 1");
   expect(html).not.toContain("Instituto Dois");
   expect(html).not.toContain('role="button"');
+});
+
+it("counts each group within the other selections and searches the official protocol and masked CPF", () => {
+  const pending = { protocol: "000031/2026", status: AccessRequestStatus.PENDING, requesterType: "ONG", assignedSector: "ONGs", responsibleCpf: "52998224725" };
+  const approved = { status: AccessRequestStatus.APPROVED, requesterType: "ONG", assignedSector: "ONGs" };
+  const protector = { status: AccessRequestStatus.PENDING, requesterType: "PROTETOR", assignedSector: "Protetores" };
+  const result = filterAccessRequests([pending, approved, protector], { status: [AccessRequestStatus.PENDING], type: ["ONG"], sector: [] });
+  expect(result.items).toEqual([pending]);
+  expect(result.groups[0].counts).toEqual({ [AccessRequestStatus.PENDING]: 1, [AccessRequestStatus.APPROVED]: 1 });
+  expect(result.groups[1].counts).toEqual({ ONG: 1, PROTETOR: 1 });
+  expect(matchesAccessRequestSearch(pending, "529.982.247-25")).toBe(true);
+  expect(matchesAccessRequestSearch(pending, "#000031/2026")).toBe(true);
+});
+
+it("opens the focused row with Enter or Space and leaves nested controls independent", () => {
+  const open = vi.fn();
+  const row = {};
+  const preventDefault = vi.fn();
+  const { onKeyDown } = DataGridRow({ label: "Abrir", onOpen: open, children: null }).props;
+  for (const key of ["Enter", " "]) onKeyDown({ key, target: row, currentTarget: row, preventDefault });
+  onKeyDown({ key: "Enter", target: {}, currentTarget: row, preventDefault });
+  expect(open.mock.calls).toEqual([[row], [row]]);
+  expect(preventDefault).toHaveBeenCalledTimes(2);
+});
+
+it("uses the same page sizes and clips the displayed range on the last page", () => {
+  const html = renderToStaticMarkup(<GridPagination page={3} pageSize={30} total={61} setPage={vi.fn()} setPageSize={vi.fn()} />);
+  expect(html).toContain("Mostrando 61–61 de 61");
+  expect(html).toContain('<option value="50">50</option>');
+  expect(html).toContain('<option value="100">100</option>');
+  expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Próxima<\/button>/);
 });
 
 it("labels both accreditation decisions and shows the initial password in its own area", () => {

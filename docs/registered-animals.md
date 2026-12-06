@@ -43,4 +43,7 @@ Escritores de pedidos e calendário compartilham um advisory lock municipal para
 
 ## Verificação
 
+- A grade interna consulta `POST /api/animals/search` com busca, filtros por espécie, microchip e tutor, página e tamanho de 30, 50 ou 100. A resposta inclui itens, total, página, tamanho e contagens que consideram os demais grupos de filtros.
+- O **Protocolo de entrada** vem da primeira solicitação de atendimento vinculada ao animal no município. Sem solicitação vinculada, a grade exibe `—`.
+
 Testes de HTTP e transação usam dependências simuladas, sem `server.js`, banco real, mensagens ou migrations. Após o schema autorizado, uma conferência real local pode verificar primeira solicitação, troca de senha, lista de animais, novo pedido e revisão de documentos. Envio real a provedores e inspeção em navegador dependem de solicitação própria.

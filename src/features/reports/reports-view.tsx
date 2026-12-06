@@ -9,7 +9,7 @@ import { animalNeighborhoodsOf, neighborhoodFilterOptions, tutorNeighborhoodOf }
 import { printHtmlViaIframe } from "./print-html";
 import { ActiveFiltersBar } from "../request-filters/active-filters-bar";
 import { RequestFiltersDrawer } from "../request-filters/request-filters-drawer";
-import { RequestFiltersToolbar } from "../request-filters/request-filters-toolbar";
+import { FiltersToolbar } from "../../components/filters-toolbar";
 import { requestFiltersReducer, RequestFiltersActionType, type RequestFiltersAction } from "../request-filters/use-request-filters";
 import { buildOperationalReport, reportColumns } from "./operational-report";
 import { ReportFilterFields } from "./report-filter-fields";
@@ -82,7 +82,7 @@ export function ReportsView({
               Exportar
             </Button>
           </div>
-          <RequestFiltersToolbar
+          <FiltersToolbar
             sectionLabel="Relatórios"
             activePillCount={pills.length}
             drawerOpen={draft !== null}

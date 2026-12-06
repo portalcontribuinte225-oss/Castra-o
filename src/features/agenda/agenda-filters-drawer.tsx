@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import type { AgendaVisit } from "./agenda-data";
-import { FilterGroup, FiltersDrawer } from "../request-filters/filters-drawer";
+import { FilterGroup, FiltersDrawer } from "../../components/filters-drawer";
 import type { RequestFilterOption } from "../request-filters/request-filters";
 import {
   AgendaFilterDimension,

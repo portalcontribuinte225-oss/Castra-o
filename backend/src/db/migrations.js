@@ -230,7 +230,9 @@ const SCHEMA = `
 
   CREATE TABLE IF NOT EXISTS access_requests (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    municipality_id UUID REFERENCES municipalities(id),
+    municipality_id UUID NOT NULL REFERENCES municipalities(id),
+    protocol TEXT NOT NULL,
+    UNIQUE (municipality_id, protocol),
     requester_type TEXT NOT NULL,
     organization_name TEXT,
     responsible_name TEXT NOT NULL,
@@ -245,7 +247,6 @@ const SCHEMA = `
     neighborhood TEXT,
     city TEXT,
     state TEXT,
-    intended_use TEXT,
     assigned_sector TEXT,
     status TEXT NOT NULL DEFAULT 'PENDENTE',
     review_note TEXT,

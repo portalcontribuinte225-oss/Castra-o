@@ -50,12 +50,6 @@ export interface ActiveFilterPill<Dimension extends string = RequestFilterDimens
   label: string;
 }
 
-export interface EmptyListMessage {
-  title: string;
-  text: string;
-  canClear: boolean;
-}
-
 // Every group empty means "show everything".
 export const initialRequestFilters: RequestListFilters = {
   stages: [],
@@ -276,26 +270,4 @@ export function buildActiveFilterPills(
 
 export function formatRequestCount(count: number): string {
   return `${count} ${count === 1 ? "solicitação" : "solicitações"}`;
-}
-
-export function getEmptyListMessage(filters: RequestListFilters): EmptyListMessage {
-  if (filters.stages.length > 0 || filters.types.length > 0 || filters.assignees.length > 0) {
-    return {
-      title: "Nenhuma solicitação encontrada",
-      text: "Nenhuma solicitação corresponde aos filtros selecionados.",
-      canClear: true,
-    };
-  }
-  if (filters.todayOnly) {
-    return {
-      title: "Nenhuma agenda para hoje",
-      text: "Solicitações sem agendamento para hoje não entram neste recorte.",
-      canClear: false,
-    };
-  }
-  return {
-    title: "Nenhuma solicitação encontrada",
-    text: "Quando houver registros, eles aparecerão aqui.",
-    canClear: false,
-  };
 }

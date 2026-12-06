@@ -2,7 +2,7 @@ import { AuthAudience, AuthErrorCode } from "../shared/auth-contract.js";
 import { readSubmittedRequest } from "./features/tutor-access/submission-envelope";
 import type { AuthChallenge, AuthRequestOptions, RecoveryContext, SessionUser, TutorProfile, TutorProfileChanges } from "./features/tutor-access/auth-types";
 import type { PreviousAnimalCandidate, ReusedDocumentReference } from "./features/registered-animals/registered-animal-types";
-import type { AnimalDeathPayload, AnimalHistory, AnimalHistoryPage, AnimalTransferPayload, ClinicalAnimalList, CreatedAnimalRequest } from "./features/animal-services/animal-service-types";
+import type { AnimalDeathPayload, AnimalHistory, AnimalHistoryPage, AnimalTransferPayload, ClinicalAnimalFilters, ClinicalAnimalList, CreatedAnimalRequest } from "./features/animal-services/animal-service-types";
 import type { AccessChannel, AccessSession, AccessStartBody, PublicRequestStatus } from "./features/request-access/access-types";
 import type { MessageQuotaInput, MessageQuotaStatus } from "./features/message-contract/message-contract-types";
 import type { WhatsappFlowCheck, WhatsappTemplateList } from "./features/whatsapp-integration/whatsapp-integration-types";
@@ -233,7 +233,7 @@ export const api = {
   resolvePreviousAnimal: (reference: PreviousAnimalCandidate) => request("POST", "/animals/from-request", { sourceRequestId: reference.sourceRequestId, animalIndex: reference.animalIndex, fingerprint: reference.fingerprint }),
   getAnimalRequestContext: (id: string, requestTypeId = "") => request("GET", `/animals/${encodeURIComponent(id)}/request-context${requestTypeId ? `?requestTypeId=${encodeURIComponent(requestTypeId)}` : ""}`),
   getReusedDocumentContent: (animalId: string, reference: ReusedDocumentReference) => request("GET", `/animals/${encodeURIComponent(animalId)}/documents/${encodeURIComponent(reference.sourceRequestId)}/${encodeURIComponent(reference.attachmentId)}?hash=${encodeURIComponent(reference.hash)}`, undefined, "blob"),
-  searchClinicalAnimals: (body: { municipalityId: string; query: string; microchip: string; cursor: string }, signal?: AbortSignal): Promise<ClinicalAnimalList> =>
+  searchClinicalAnimals: (body: { municipalityId: string; query: string; filters: ClinicalAnimalFilters; page: number; pageSize: number }, signal?: AbortSignal): Promise<ClinicalAnimalList> =>
     request("POST", "/animals/search", body, "json", { signal }),
   getAnimalHistory: (id: string, municipalityId = "", signal?: AbortSignal): Promise<AnimalHistory> =>
     request("GET", animalHistoryPath(id, municipalityId), undefined, "json", { signal }),
@@ -275,8 +275,9 @@ export const api = {
   getInterests: (id: string, signal?: AbortSignal) => request("GET", `/adoptions/${id}/interests`, undefined, "json", { signal }),
   removeInterest: (id: string, interestId: string) => request("DELETE", `/adoptions/${id}/interest/${interestId}`),
 
-  getAccessRequests: () => request("GET", "/access-requests"),
-  createAccessRequest: (body) => request("POST", "/access-requests", body),
+  getAccessRequests: (municipalityId: string, signal: AbortSignal) => request("GET",
+    municipalityId ? `/access-requests?${new URLSearchParams({ municipalityId })}` : "/access-requests", undefined, "json", { signal }),
+  createAccessRequest: (body): Promise<{ id: string; status: string; protocol: string }> => request("POST", "/access-requests", body),
   reviewAccessRequest: (id, body) => request("PATCH", `/access-requests/${id}/review`, body),
 
   getSchedule: (municipalityId = "", signal?: AbortSignal) => request(

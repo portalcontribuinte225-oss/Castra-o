@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { AccessRequestStatus, AccessRequesterType } from "../../../shared/access-request-contract.js";
 import { formatCnpj } from "../../../shared/cnpj-contract.js";
 import {
@@ -8,10 +8,16 @@ import {
 } from "lucide-react";
 import type { AnyRecord } from "../../types";
 import { initialTeams } from "../../domain";
-import { formatCpf, normalizeText } from "../../utils";
+import { formatCpf, formatDateTime, normalizeText } from "../../utils";
 import { Button } from "../../components/button";
 import { Card } from "../../components/card";
-import { DataGrid } from "../../components/data-grid";
+import { DataGrid, DataGridRow, DataGridState } from "../../components/data-grid";
+import { FiltersToolbar } from "../../components/filters-toolbar";
+import { FilterGroup, FiltersDrawer } from "../../components/filters-drawer";
+import { GridPagination } from "../../components/grid-pagination";
+import { lastGridPage, localGridPage, useGridPagination } from "../../components/use-grid-pagination";
+import { toggleSelection } from "../../components/scroll-checklist";
+import { filterAccessRequests, matchesAccessRequestSearch, type AccessFilters } from "./access-request-filters";
 import { CloseButton } from "../../components/close-button";
 import { useModalFocus } from "../../components/modal-focus";
 import { configFieldStyle, configTextareaStyle } from "../../components/ui";
@@ -40,13 +46,6 @@ function statusTone(status: string) {
   return "pending";
 }
 
-const FILTERS = [
-  { id: AccessRequestStatus.PENDING, label: "Pendentes" },
-  { id: AccessRequestStatus.APPROVED, label: "Aprovados" },
-  { id: AccessRequestStatus.REJECTED, label: "Indeferidos" },
-  { id: "TODOS", label: "Todos" },
-];
-
 export function AccreditationFeedback({ approved, temporaryPassword, detail, dismiss }: {
   approved: boolean; temporaryPassword?: string; detail?: string; dismiss: () => void;
 }) {
@@ -68,35 +67,13 @@ export function AccreditationFeedback({ approved, temporaryPassword, detail, dis
   );
 }
 
-export function AccessRequestsView({
-  accessRequests = [],
-  reviewAccessRequest,
-  teams = initialTeams,
-}: AnyRecord) {
-  const [filter, setFilter] = useState<string>(AccessRequestStatus.PENDING);
+export function useAccreditationReview(reviewAccessRequest, teams) {
   const [reviewing, setReviewing] = useState<AnyRecord | null>(null);
   const [reviewNote, setReviewNote] = useState("");
   const [feedback, setFeedback] = useState<{ approved: boolean; temporaryPassword?: string; detail?: string } | null>(null);
   const [reviewError, setReviewError] = useState("");
   const [deciding, setDeciding] = useState(false);
-  const reviewTrigger = useRef<HTMLButtonElement>(null);
-  const activeFilter = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    if (!reviewing && feedback && !reviewTrigger.current?.isConnected) {
-      activeFilter.current?.focus();
-    }
-  }, [feedback, reviewing]);
-
-  const statusCounts = new Map<string, number>();
-  for (const { status } of accessRequests) {
-    statusCounts.set(status, (statusCounts.get(status) ?? 0) + 1);
-  }
-
-  const filtered = useMemo(() => {
-    if (filter === "TODOS") return accessRequests as AnyRecord[];
-    return (accessRequests as AnyRecord[]).filter((item) => item.status === filter);
-  }, [accessRequests, filter]);
+  const reviewTrigger = useRef<HTMLTableRowElement>(null);
 
   async function decide(decision: string) {
     if (!reviewing || deciding) return;
@@ -104,17 +81,15 @@ export function AccessRequestsView({
     setFeedback(null);
     setReviewError("");
     try {
-      const updated = await reviewAccessRequest?.(reviewing.id, {
+      const updated = await reviewAccessRequest(reviewing.id, {
         status: decision,
         review_note: reviewNote,
         ...(decision === AccessRequestStatus.REJECTED && { notice_reason: reviewNote }),
       });
-      if (!updated) throw new Error("Não foi possível revisar o credenciamento.");
-      const approved = (updated.accessRequest?.status || updated.status) === AccessRequestStatus.APPROVED;
-      const detail = buildActionNotice("", updated).detail;
-      setFeedback({ approved, temporaryPassword: approved ? updated.credential?.temporaryPassword : undefined, detail });
+      const approved = updated.status === AccessRequestStatus.APPROVED;
+      setFeedback({ approved, temporaryPassword: approved ? updated.credential?.temporaryPassword : undefined,
+        detail: buildActionNotice("", updated).detail });
       setReviewing(null);
-      setReviewNote("");
     } catch (error) {
       setReviewError((error instanceof Error && error.message) || "Não foi possível revisar o credenciamento.");
     } finally {
@@ -122,84 +97,68 @@ export function AccessRequestsView({
     }
   }
 
-  function openReview(item: AnyRecord, trigger: HTMLButtonElement) {
+  function openReview(item: AnyRecord, trigger: HTMLTableRowElement) {
     reviewTrigger.current = trigger;
+    setFeedback(null);
     setReviewError("");
     setReviewing(item);
     setReviewNote(item.reviewNote || "");
   }
 
-  const emptyCopy: Record<string, { title: string; text: string }> = {
-    [AccessRequestStatus.PENDING]: { title: "Nenhuma solicitação pendente", text: "As solicitações enviadas pela home aparecerão aqui para análise." },
-    [AccessRequestStatus.APPROVED]: { title: "Nenhum credenciamento aprovado", text: "As solicitações enviadas pela home aparecerão aqui para análise." },
-    [AccessRequestStatus.REJECTED]: { title: "Nenhum credenciamento indeferido", text: "As solicitações enviadas pela home aparecerão aqui para análise." },
-    TODOS: { title: "Nenhuma solicitação encontrada", text: "As solicitações enviadas pela home aparecerão aqui para análise." },
+  return {
+    openReview,
+    reviewFeedback: feedback && <AccreditationFeedback {...feedback} dismiss={() => setFeedback(null)} />,
+    reviewModal: reviewing && <CrReviewModal item={reviewing} note={reviewNote} onNoteChange={setReviewNote}
+      deciding={deciding} error={reviewError} returnFocus={reviewTrigger.current}
+      onApprove={() => decide(AccessRequestStatus.APPROVED)} onReject={() => decide(AccessRequestStatus.REJECTED)}
+      onClose={() => setReviewing(null)} teams={teams} />,
   };
+}
 
-  return (
-    <section className="tw:grid tw:min-w-0 tw:gap-3.5">
-      {feedback && <AccreditationFeedback {...feedback} dismiss={() => setFeedback(null)} />}
+export function AccessRequestsView({
+  accessRequests = [], reviewAccessRequest, teams = initialTeams, globalSearch = "", selectedMunicipalityId = "",
+  accessLoading = false, accessError = "", retryAccessRequests,
+}: AnyRecord) {
+  const [filters, setFilters] = useState<AccessFilters>({ status: [AccessRequestStatus.PENDING], type: [], sector: [] });
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const { openReview, reviewFeedback, reviewModal } = useAccreditationReview(reviewAccessRequest, teams);
+  const searchResults = (accessRequests as AnyRecord[]).filter((item) => matchesAccessRequestSearch(item, globalSearch));
+  const { items, groups } = filterAccessRequests(searchResults, filters);
+  const paging = useGridPagination("accreditations", JSON.stringify([selectedMunicipalityId, globalSearch, filters]));
+  const page = Math.min(paging.page, lastGridPage(items.length, paging.pageSize));
+  const activeCount = Object.values(filters).flat().length;
 
-        <div className="tw:flex tw:flex-wrap tw:gap-2" role="group" aria-label="Filtros de credenciamento">
-            {FILTERS.map((item) => {
-              const count = item.id === "TODOS" ? accessRequests.length : (statusCounts.get(item.id) ?? 0);
-              return (
-                <Button
-                  key={item.id}
-                  ref={filter === item.id ? activeFilter : undefined}
-                  variant="custom"
-                  aria-pressed={filter === item.id}
-                  className="tw:border-card-border tw:bg-card-surface tw:font-medium tw:text-ui-text tw:hover:bg-card-page tw:aria-pressed:border-ui-accent tw:aria-pressed:bg-ui-accent-soft tw:aria-pressed:text-ui-accent-strong"
-                  onClick={() => { setFeedback(null); setFilter(item.id); }}
-                >
-                  {item.label}
-                  <span className="tw:rounded-full tw:bg-card-page tw:px-2 tw:py-0.5 tw:text-xs tw:tabular-nums">{count}</span>
-                </Button>
-              );
-            })}
-        </div>
+  function toggle(group: keyof AccessFilters, value: string) {
+    setFilters((previous) => ({ ...previous, [group]: toggleSelection(previous[group], value) }));
+  }
 
-      {filtered.length === 0 ? (
-          <Card className="tw:grid tw:min-h-[86px] tw:content-center tw:gap-2 tw:px-5 tw:py-4" role="status">
-            <strong className="tw:text-base tw:font-semibold tw:text-ui-ink">{emptyCopy[filter]?.title}</strong>
-            <p className="tw:m-0 tw:text-sm tw:text-ui-muted">{emptyCopy[filter]?.text}</p>
-          </Card>
-        ) : <DataGrid label="Credenciamentos" columns={["Organização", "Tipo", "E-mail", "Telefone", "Endereço", "Setor", "Status"]}><tbody>
-        {filtered.map((item) => {
-          const sector = (teams.sectors || []).find(
-            (s: AnyRecord) => normalizeText(s.name) === normalizeText(item.assignedSector),
-          );
-          const sectorName = sector?.name || item.assignedSector || "-";
-          const tone = statusTone(item.status || AccessRequestStatus.PENDING);
+  return <section className="data-grid-page tw:gap-3.5">
+    {reviewFeedback}
+    <div className="tw:flex tw:justify-end">
+      <FiltersToolbar sectionLabel="Credenciamentos" drawerOpen={drawerOpen} onOpenDrawer={() => setDrawerOpen(true)}
+        activePillCount={activeCount} onClearFilters={activeCount ? () => setFilters({ status: [], type: [], sector: [] }) : undefined}
+        shortcut={{ label: "Pendentes", active: filters.status.includes(AccessRequestStatus.PENDING),
+          count: groups[0].counts[AccessRequestStatus.PENDING] || 0, onToggle: () => toggle("status", AccessRequestStatus.PENDING) }} />
+    </div>
+    {drawerOpen && <FiltersDrawer sectionLabel="Credenciamentos" onClose={() => setDrawerOpen(false)}>
+      {groups.map(({ id, title, options, counts }) => <FilterGroup key={id} title={title} selected={filters[id]}
+        options={options} counts={counts} onToggle={(value) => toggle(id, value)} />)}
+    </FiltersDrawer>}
+    {accessLoading || accessError || !items.length
+      ? <DataGridState loading={accessLoading} error={accessError} retry={retryAccessRequests} />
+      : <DataGrid label="Credenciamentos" stickyHeader columns={["Protocolo", "Organização/Nome", "Tipo", "E-mail", "Telefone", "Setor", "Data", "Status"]}><tbody>
+        {localGridPage(items, page, paging.pageSize).map((item) => {
           const name = item.organizationName || item.responsibleName || "Solicitante";
-          return (
-            <tr key={item.id}>
-              <td><button type="button" className="data-grid-link" aria-label={`Abrir credenciamento de ${name}`}
-                onClick={(event) => openReview(item, event.currentTarget)}>{name}</button></td>
-              <td>{item.requesterLabel || "—"}</td><td>{item.email || "—"}</td><td>{item.phone || "—"}</td>
-              <td>{addressLine(item)}</td><td>{sectorName}</td>
-              <td><span className={`tc-result-badge tc-result-badge--${tone}`}>{accessStatusLabel(item.status)}</span></td>
-            </tr>
-          );
+          return <DataGridRow key={item.id} label={`Abrir credenciamento de ${name}`} onOpen={(row) => openReview(item, row)}>
+            <td>#{item.protocol}</td><td>{name}</td><td>{item.requesterLabel || "—"}</td><td>{item.email || "—"}</td><td>{item.phone || "—"}</td>
+            <td>{item.assignedSector || "—"}</td><td>{formatDateTime(item.createdAt) || "—"}</td>
+            <td><span className={`tc-result-badge tc-result-badge--${statusTone(item.status)}`}>{accessStatusLabel(item.status)}</span></td>
+          </DataGridRow>;
         })}
       </tbody></DataGrid>}
-
-      {reviewing && (
-        <CrReviewModal
-          item={reviewing}
-          note={reviewNote}
-          onNoteChange={setReviewNote}
-          deciding={deciding}
-          error={reviewError}
-          returnFocus={reviewTrigger.current}
-          onApprove={() => decide(AccessRequestStatus.APPROVED)}
-          onReject={() => decide(AccessRequestStatus.REJECTED)}
-          onClose={() => setReviewing(null)}
-          teams={teams}
-        />
-      )}
-    </section>
-  );
+    <GridPagination {...paging} page={page} total={items.length} busy={accessLoading || Boolean(accessError)} />
+    {reviewModal}
+  </section>;
 }
 
 export function CrReviewModal({ item, note, onNoteChange, deciding, error, returnFocus, onApprove, onReject, onClose, teams }: AnyRecord) {
@@ -233,6 +192,10 @@ export function CrReviewModal({ item, note, onNoteChange, deciding, error, retur
           <div className="ccm-section">
             <p className="ccm-section-title">Dados enviados</p>
             <div className="modal-form-grid">
+              <div className="field ccm-readonly-field">
+                <span>Protocolo</span>
+                <div className="ccm-readonly-value">#{item.protocol}</div>
+              </div>
               <div className="field ccm-readonly-field">
                 <span>Tipo</span>
                 <div className="ccm-readonly-value">{item.requesterLabel || "-"}</div>
@@ -271,12 +234,6 @@ export function CrReviewModal({ item, note, onNoteChange, deciding, error, retur
                 <span>Setor</span>
                 <div className="ccm-readonly-value">{sectorName}</div>
               </div>
-              {item.intendedUse && (
-                <div className="field ccm-readonly-field ccm-readonly-field--wide">
-                  <span>Finalidade</span>
-                  <div className="ccm-readonly-value">{item.intendedUse}</div>
-                </div>
-              )}
             </div>
           </div>
 

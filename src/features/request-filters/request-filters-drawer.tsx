@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { FilterGroup, FiltersDrawer } from "./filters-drawer";
+import { FilterGroup, FiltersDrawer } from "../../components/filters-drawer";
 import { RequestFilterDimension, isRequestFiltersEmpty, requestFilterDimensionLabels } from "./request-filters";
 import type { RequestFacetCounts, RequestFilterOption, RequestListFilters } from "./request-filters";
 import { requestStageOptions } from "./request-stage";
