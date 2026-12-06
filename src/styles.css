@@ -2511,13 +2511,6 @@ main {
 }
 
 
-.size-range-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-}
-
-
 .adoption-form-modal {
   background: #ffffff;
   box-shadow: 0 30px 90px rgba(15, 23, 42, 0.28);
@@ -6003,6 +5996,17 @@ form textarea:where(:not([data-ui-input])):focus,
 }
 
 .medication-dosage-header,
+.medication-unit-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 8px;
+}
+
+.medication-rule-fields .medication-unit-fields {
+  grid-column: span 2;
+}
+
 .medication-rule-bar {
   display: flex;
   align-items: center;
@@ -6036,17 +6040,10 @@ form textarea:where(:not([data-ui-input])):focus,
 }
 
 .medication-rule-summary {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px 16px;
   color: var(--ui-ink-soft);
   font-size: .875rem;
 }
 
-.medication-rule-summary > :first-child { flex: 1 1 13rem; }
-.medication-rule-summary > label { max-width: 10rem; }
 .medication-simulator {
   display: grid;
   gap: 10px;
@@ -6077,6 +6074,16 @@ form textarea:where(:not([data-ui-input])):focus,
 }
 
 .medication-rule-fields .multi-select-trigger {
+.medication-simulator-weight {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 10px;
+}
+
+.medication-simulator-weight button { min-height: 44px; }
+
   gap: 5px;
 }
 
@@ -6089,13 +6096,13 @@ form textarea:where(:not([data-ui-input])):focus,
 
 @container medication-form (min-width: 460px) {
   .medication-main-fields {
-    grid-template-columns: minmax(0, 1fr) minmax(190px, .52fr);
+    grid-template-columns: minmax(0, 1fr) minmax(240px, .7fr);
   }
 
 }
 
 @container medication-dosage (min-width: 416px) {
-  .medication-rule-fields {
+  .medication-dosage .medication-rule-fields {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
@@ -6110,6 +6117,20 @@ form textarea:where(:not([data-ui-input])):focus,
   margin: 0;
   padding: 0;
   border: 0;
+@container medication-dosage (min-width: 640px) {
+  .medication-rule-fields .medication-unit-fields {
+    grid-column: auto;
+  }
+}
+
+@container medication-dosage (min-width: 620px) {
+  .medication-simulator .medication-rule-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 1.4fr);
+  }
+
+  .medication-simulator-weight { grid-column: auto; }
+}
+
   background: transparent;
 }
 
@@ -7762,7 +7783,7 @@ form textarea:where(:not([data-ui-input])):focus,
 
 
 /* Mockup: pill do mês sem borda, fundo cinza claro (mesma cor da trilha dos pills de
-   Espécie/Sexo/Porte) — não branco com borda cinza-azulada. */
+   Espécie/Sexo) — não branco com borda cinza-azulada. */
 .nr-shell--public .sched-month-trigger {
   border: none;
   background: #eef3f9;
@@ -9800,7 +9821,7 @@ small,
   gap: 4px;
 }
 
-/* Perguntas em cartões (etapa Animal): 4 por linha, 2 quando o card estreita (tablet, modal estreito) e 1 no celular.
+/* As perguntas do perfil usam três colunas. As de saúde usam quatro.
    O card que tem a grade mede a própria largura para isso. */
 .form-sub-card:has(> .option-card-grid) {
   container-type: inline-size;
@@ -9808,7 +9829,7 @@ small,
 
 .option-card-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--animal-card-columns, 4), minmax(0, 1fr));
   gap: 14px;
 }
 
@@ -9827,6 +9848,10 @@ small,
 .option-card.is-invalid {
   border-color: #ef4444;
 }
+.animal-profile-card {
+  --animal-card-columns: 3;
+}
+
 
 /* Flutuante, a legenda vira um item comum do card em vez de ficar sobre a borda. */
 .option-card > legend {

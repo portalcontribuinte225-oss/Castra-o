@@ -9,6 +9,9 @@ import { DocumentReviewStatus, RequestDocumentStage } from "../../shared/documen
 import { NotificationEvent } from "../../shared/notification-contract.js";
 import { LEGACY_REJECTION_CANCEL_REASON, REQUEST_CONTACT_CPF_KEY, RequestOrigin, RequestStatus } from "../../shared/request-contract.js";
 import { ProcedureAction } from "../../shared/request-procedure-contract.js";
+import { RequestHistoryEvent } from "../../shared/request-history-contract.js";
+import { RECEPTION_WORKFLOW_KEY } from "../../shared/request-reception-contract.js";
+import { WorkspaceMenu } from "../../shared/config-permission-contract.js";
 import { AnimalTutorship } from "../../shared/request-tutorship-contract.js";
 import { EMAIL_ACTIVE_USES_CONFIG_KEY } from "../../shared/email-contract.js";
 import { StaffNotificationType } from "../../shared/staff-notifications-contract.js";
@@ -39,7 +42,8 @@ function procedureBody(overrides = {}) {
 }
 
 async function fixture(t, { existing, failHistory = false, failChannelLookup = false, failRequestInsert = false,
-  failStaffNotification = false, requiredDocument = false, registeredNotice = false, staffAccounts = [], teamUsers = [], teamSectors = [], permissionGroups = [] } = {}) {
+  failStaffNotification = false, requiredDocument = false, registeredNotice = false, staffAccounts = [], teamUsers = [], teamSectors = [],
+  permissionGroups = [], clinicalWeights = [] } = {}) {
   const previous = { query: pool.query, connect: pool.connect, secret: process.env.JWT_SECRET, fetch: globalThis.fetch };
   process.env.JWT_SECRET = SECRET;
   const stats = { calls: [], channelReads: 0, historyAppends: 0, transports: 0, staffNotifications: [], counters: [] };
@@ -119,8 +123,8 @@ async function fixture(t, { existing, failHistory = false, failChannelLookup = f
           return { rows: [{ value: clone(configuration.get(values[0])) }] };
         }
         if (sql.includes("INSERT INTO animals")) return { rows: [{
-          id: crypto.randomUUID(), microchip: null, name: values[0], species: values[1], sex: values[2], size: values[3],
-          breed: values[4], color: values[5], birth_date: values[6], metadata: JSON.parse(values[7]), status: "ATIVO",
+          id: crypto.randomUUID(), microchip: null, name: values[0], species: values[1], sex: values[2],
+          breed: values[3], color: values[4], birth_date: values[5], metadata: JSON.parse(values[6]), status: "ATIVO",
         }] };
         if (sql.includes("INSERT INTO animal_tutors") || sql.includes("INSERT INTO animal_records")) return { rows: [] };
         if (sql.startsWith("SELECT municipality_id FROM requests")) return { rows: requestRow?.id === values[0] ? [{ municipality_id: requestRow.municipality_id }] : [] };
@@ -137,13 +141,17 @@ async function fixture(t, { existing, failHistory = false, failChannelLookup = f
           if (failRequestInsert) throw new Error("Simulated request write failure");
           assertInsertShape(sql, values);
           requestRow = {
-            id: values[35] || REQUEST_ID, tutor_id: values[0], protocol: values[1],
+            id: values[34] || REQUEST_ID, tutor_id: values[0], protocol: values[1],
             tutor_name: values[2], tutor_email: values[3], cpf: values[4], phone: values[5], address: values[6],
-            animals: JSON.parse(values[16]), request_type: values[17], municipality_id: values[19],
-            schedule_date: values[21], signed_at: values[28], documents: JSON.parse(values[29]), tags: JSON.parse(values[30]),
-            workflow_data: JSON.parse(values[31]), origin: values[34], status: "NOVA", history: [],
+            animals: JSON.parse(values[15]), request_type: values[16], municipality_id: values[18],
+            schedule_date: values[20], signed_at: values[27], documents: JSON.parse(values[28]), tags: JSON.parse(values[29]),
+            workflow_data: JSON.parse(values[30]), origin: values[33], status: "NOVA", history: [],
           };
           return { rows: [clone(requestRow)] };
+        }
+        if (sql.includes("FROM animal_records visit")) {
+          assert.deepEqual(values.slice(0, 2), [[requestRow.id], [requestRow.municipality_id]]);
+          return { rows: clinicalWeights };
         }
         if (sql.startsWith("SELECT id, municipality_id, protocol, request_type") && sql.includes("jsonb_array_elements")) {
           assert.match(sql, /item - ARRAY\['dataUrl', 'data_url', 'content'\]/);
@@ -420,6 +428,29 @@ test("municipal request summaries omit files and still show a missing obligatory
   assert.deepEqual(detail.body.documents, []);
   assert.deepEqual((await request({ method: "GET", path, user: { ...ADMIN, municipalityId: OTHER_MUNICIPALITY_ID } })).body, []);
   assert.equal((await request({ method: "GET", path, user: { ...ADMIN, role: "tutor" } })).status, 403);
+});
+
+test("dashboard summaries project weighing history and completed visits without private reception details", async (t) => {
+  const first = { animalId: "animal-1", weight: "6.5", weighedAt: "2026-12-06T10:00:00Z" };
+  const previous = { animalId: "animal-1", weight: "5", weighedAt: "2026-12-05T10:00:00Z" };
+  const second = { request_id: REQUEST_ID, animal_id: "animal-2", weight: "12", weighed_at: "2026-12-06T10:30:00Z" };
+  const dashboardUser = { ...ADMIN, role: "analista" };
+  const existing = { ...pendingRequest(), tutor_id: ADMIN.id, status: RequestStatus.COMPLETED,
+    history: [{ event: RequestHistoryEvent.WEIGHT_RECORDED, weightMeasurement: previous, by: "private" }],
+    workflow_data: { [RECEPTION_WORKFLOW_KEY]: [{ ...first, slotKey: "private", weighedBy: "private" }] } };
+  const { request } = await fixture(t, { existing, clinicalWeights: [second],
+    teamUsers: [{ id: dashboardUser.id, permissionGroupId: "dashboard" }],
+    permissionGroups: [{ id: "dashboard", allowedMenuItems: [WorkspaceMenu.DASHBOARD] }],
+  });
+  const response = await request({ method: "GET", path: "/requests?view=summary", user: dashboardUser });
+  assert.equal(response.status, 200);
+  assert.deepEqual(response.body[0].weightMeasurements, [first,
+    { animalId: "animal-2", weight: "12", weighedAt: second.weighed_at }, previous]);
+  assert.equal(Object.hasOwn(response.body[0].workflow_data, RECEPTION_WORKFLOW_KEY), false);
+  assert.deepEqual(response.body[0].history, []);
+  const tutor = await request({ method: "GET", user: { ...ADMIN, role: "tutor" } });
+  assert.equal(tutor.status, 200);
+  assert.equal(Object.hasOwn(tutor.body[0], "weightMeasurements"), false);
 });
 
 test("the registered notice goes after the answer to whoever accepted the notices, and is kept in the history", async (t) => {

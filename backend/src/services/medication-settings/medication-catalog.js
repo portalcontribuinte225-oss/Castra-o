@@ -8,7 +8,8 @@ import { WorkspaceAction } from "../../../../shared/config-permission-contract.j
 import { httpError } from "../http-error.js";
 import { activeInMunicipality } from "../request-procedures.js";
 import { SPECIES_CONFIG_KEY, compareByName } from "../../../../shared/breed-options-contract.js";
-import { DoseUnit, DosageMethod, MEDICATION_SETTINGS_CONFIG_KEY, hasWeightRange } from "../../../../shared/medication-settings-contract.js";
+import { ConcentrationUnit, DosePerKgUnit, DoseUnit, DosageMethod, MEDICATION_SETTINGS_CONFIG_KEY, hasWeightRange } from "../../../../shared/medication-settings-contract.js";
+import { exclusiveEndOfInclusiveRange } from "../../../../shared/quick-attendance-contract.js";
 import { validateMedication } from "./medication-validation.js";
 
 export async function loadMedicationOptions(municipalityId, database) {
@@ -24,17 +25,25 @@ export async function loadMedicationOptions(municipalityId, database) {
   return { species, procedures };
 }
 
-function medicationView(medication) {
-  const { limits, rules, ...details } = medication;
-  return { ...details, rules: rules.map((rule) => {
-    if (hasWeightRange(rule)) return rule;
-    const { id, speciesIds, sexes, method = DosageMethod.PROPORTIONAL, referenceQuantity, referenceWeightKg, unit } = rule;
-    const volume = [referenceQuantity, unit].filter(Boolean).join(" ");
-    const priorDose = volume && referenceWeightKg ? `${volume} para ${referenceWeightKg} kg` : volume;
-    return { id, speciesIds, sexes, method, minimumWeightKg: "", maximumWeightKg: "", doseMgKg: "",
-      volumeMl: method === DosageMethod.FIXED && unit === DoseUnit.VOLUME ? referenceQuantity : "", maximumVolumeMl: "", priorDose,
-      scopeReviewRequired: true };
-  }) };
+function medicationRuleView(rule) {
+  const { id, speciesIds, sexes, method = DosageMethod.PROPORTIONAL, minimumWeightKg = "", volumeMl = "" } = rule;
+  const fixed = method === DosageMethod.FIXED;
+  const previousFormat = !Object.hasOwn(rule, "doseUnit");
+  const maximumWeightKg = previousFormat ? exclusiveEndOfInclusiveRange(rule.maximumWeightKg) : rule.maximumWeightKg;
+  const doseUnit = fixed ? "" : previousFormat ? DosePerKgUnit.MASS : rule.doseUnit;
+  const dosePerKg = fixed ? "" : previousFormat ? rule.doseMgKg || "" : rule.dosePerKg;
+  const current = { id, speciesIds, sexes, method, minimumWeightKg, maximumWeightKg, volumeMl, dosePerKg, doseUnit };
+  if (hasWeightRange(current)) return current;
+
+  const { referenceQuantity, referenceWeightKg, unit } = rule;
+  const priorVolume = [referenceQuantity, unit].filter(Boolean).join(" ");
+  const priorDose = priorVolume && referenceWeightKg ? `${priorVolume} para ${referenceWeightKg} kg` : priorVolume;
+  return { ...current, volumeMl: fixed && unit === DoseUnit.VOLUME ? referenceQuantity : current.volumeMl, priorDose,
+    scopeReviewRequired: true };
+}
+
+export function medicationView({ id, name, version, concentration, concentrationUnit = ConcentrationUnit.MASS, procedureIds = [], rules }) {
+  return { id, name, version, concentration, concentrationUnit, procedureIds, rules: rules.map(medicationRuleView) };
 }
 
 export async function loadMedicationCatalog(municipalityId, user, database = pool) {

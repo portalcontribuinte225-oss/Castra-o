@@ -3,7 +3,6 @@ import { ANIMAL_SEX_OPTIONS } from "../../../shared/animal-contract.js";
 import { DEFINED_BREED_TYPE, UNDEFINED_BREED_TYPE } from "../../../shared/breed-options-contract.js";
 import { Card } from "../../components/card";
 import { OptionCardGroup } from "../../components/option-card-group";
-import type { OptionCardChoice } from "../../components/option-card-group";
 import type { AnyRecord } from "../../types";
 import { NeighborhoodField } from "../neighborhoods/neighborhood-field";
 import { RequestSelectField } from "../request-steps/request-select-field";
@@ -19,7 +18,6 @@ interface AnimalFieldsProps {
   procedures?: React.ReactNode;
   animal: AnyRecord;
   speciesNames: string[];
-  sizeChoices: OptionCardChoice[];
   breedOptions: AnyRecord[];
   // The neighborhoods the municipality registered; with none the neighborhood is typed.
   neighborhoodNames?: string[];
@@ -31,7 +29,7 @@ interface AnimalFieldsProps {
 }
 
 // The data of one animal of the request, and its health: what is the same whoever asks and whatever is asked for it.
-export function AnimalFields({ procedures, animal, speciesNames, sizeChoices, breedOptions, neighborhoodNames = [], submitAttempted, internal = false, onChange, onSelectSpecies }: AnimalFieldsProps) {
+export function AnimalFields({ procedures, animal, speciesNames, breedOptions, neighborhoodNames = [], submitAttempted, internal = false, onChange, onSelectSpecies }: AnimalFieldsProps) {
   const selectedBreed = animal.species ? animal.breedDescription || "" : "";
   const savedBreedOutsideCatalog = selectedBreed && !breedOptions.some((breed) => breed.name === selectedBreed);
   return (
@@ -43,7 +41,6 @@ export function AnimalFields({ procedures, animal, speciesNames, sizeChoices, br
           <OptionCardGroup label="Espécie" value={animal.species} options={speciesNames} onChange={onSelectSpecies} invalid={submitAttempted && !animal.species} required stacked />
           <OptionCardGroup label="Sexo" value={animal.sex} options={ANIMAL_SEX_OPTIONS} onChange={(value) => onChange("sex", value)} invalid={submitAttempted && !animal.sex} required stacked />
           <OptionCardGroup label="Tem raça definida?" value={animal.breedType} options={BREED_TYPE_OPTIONS} onChange={(value) => onChange("breedType", value)} invalid={submitAttempted && !animal.breedType} required stacked />
-          <OptionCardGroup label="Qual o porte?" value={animal.size} options={sizeChoices} onChange={(value) => onChange("size", value)} invalid={submitAttempted && !animal.size} required />
         </div>
         <div className="text-field-row">
           {animal.breedType === DEFINED_BREED_TYPE && (

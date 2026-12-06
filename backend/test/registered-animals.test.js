@@ -11,7 +11,7 @@ import { registeredAnimalDatabase, ANIMAL_TEST_MUNICIPALITY as MUNICIPALITY, ANI
 
 const tutor = { id: USER, role: "tutor", municipalityId: MUNICIPALITY };
 const staff = { id: randomUUID(), role: "analista", municipalityId: MUNICIPALITY };
-const animalInput = (name = "Luna") => ({ name, species: "Cão", sex: "Fêmea", size: "Pequeno", breedType: "Definida", breedDescription: "Poodle", coat: "Branca", birthDate: "2020-01-01", microchip: "chip-123", tutorship: "animal_com_tutor" });
+const animalInput = (name = "Luna") => ({ name, species: "Cão", sex: "Fêmea", breedType: "Definida", breedDescription: "Poodle", coat: "Branca", birthDate: "2020-01-01", microchip: "chip-123", tutorship: "animal_com_tutor" });
 const requestInput = (animals) => ({ id: REQUEST, tutor_id: USER, tutor_name: "Tutor", cpf: "52998224725", municipality_id: MUNICIPALITY,
   request_type: "PROCEDIMENTO", workflow_data: { tutorship: "animal_com_tutor" }, animals, status: "NOVA" });
 

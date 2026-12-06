@@ -59,7 +59,6 @@ function drawAnimal(flow: MunicipalPdfFlow, request: AnyRecord, animal: AnyRecor
   const { ctx } = flow;
   const fields: PdfField[] = [
     { label: "RAÇA", value: animalBreedLabel(animal) },
-    { label: "PORTE", value: animal.size },
     { label: "PESO", value: animalWeightLabel(animal.weight) },
     { label: "IDADE", value: animalAgeLabel(animal, issuedOn) },
     { label: "MICROCHIP", value: animalMicrochipLabel(animal) },

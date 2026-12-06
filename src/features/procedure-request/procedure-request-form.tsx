@@ -4,10 +4,9 @@ import { Button } from "../../components/button";
 import { Card } from "../../components/card";
 import { DocumentPreviewModal } from "../../components/document-preview-modal";
 import { configTextareaStyle } from "../../components/ui";
-import { initialAiSettings, initialSizes, initialSpecies } from "../../domain";
+import { initialAiSettings, initialSpecies } from "../../domain";
 import { animalRequestTypeIds } from "../../../shared/request-types-contract.js";
 import { breedOptionsForAnimal } from "../../../shared/breed-options-contract.js";
-import { sizeWeightLabel } from "../../../shared/animal-size-contract.js";
 import { RegisteredRequestSelection } from "../registered-animals/registered-request-selection";
 import { ReusableDocumentChoices } from "../registered-animals/reusable-document-choices";
 import { ReusableDocumentPreview } from "../registered-animals/reusable-document-preview";
@@ -28,7 +27,7 @@ import { useProcedureRequestDraft } from "./use-procedure-request-draft";
 export function ProcedureRequestForm(props: ProcedureRequestFormProps) {
   const { onRegisteredAnimal, onBack, backLabel = "Voltar ao in?cio", internalSimple = false, municipality,
     registeredContext, contextLoading = false, aiSettings = initialAiSettings,
-    speciesOptions = initialSpecies, sizeOptions = initialSizes } = props;
+    speciesOptions = initialSpecies } = props;
   const {
     steps: { currentStepIndex, formStep, submitAttempted, stepInvalid, navigateToStep },
     requester: { firstRequest, setFirstRequest, tutorship, tutorshipFixed, tutorKnown, requiresTutorIdentity,
@@ -50,8 +49,6 @@ export function ProcedureRequestForm(props: ProcedureRequestFormProps) {
       .map((item) => item.name)
       .filter(Boolean),
   ));
-  const activeSizes = sizeOptions.filter((item) => item.active !== false);
-  const sizeChoiceOptions = activeSizes.map((s) => ({ value: s.name, label: s.name, subtitle: sizeWeightLabel(s) }));
   const animalActionColor = internalSimple ? "tw:text-[color:var(--blue)]" : "tw:text-[color:var(--ui-action)]";
   const animalActionStyle = `tw:min-w-0 tw:flex-1 tw:text-center ${animalActionColor}`;
   const uploadedPhoto = documentUploads.animal_photo;
@@ -136,7 +133,6 @@ export function ProcedureRequestForm(props: ProcedureRequestFormProps) {
                     )}
                     animal={animal}
                     speciesNames={activeSpecies}
-                    sizeChoices={sizeChoiceOptions}
                     breedOptions={breedOptionsForAnimal(animal, breedContext)}
                     neighborhoodNames={neighborhoodList}
                     submitAttempted={submitAttempted}

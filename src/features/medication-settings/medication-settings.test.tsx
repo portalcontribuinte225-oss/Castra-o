@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
-import { DosageMethod } from "../../../shared/medication-settings-contract.js";
+import { ConcentrationUnit, DosageMethod } from "../../../shared/medication-settings-contract.js";
 import { medicationInput, newMedicationRule } from "./medication-draft";
 import { MedicationFormModal } from "./medication-form-modal";
 import type { MedicationDraft } from "./medication-types";
@@ -8,20 +8,22 @@ import type { MedicationDraft } from "./medication-types";
 const species = [{ id: "dog", name: "Canino" }, { id: "cat", name: "Felino" }];
 const noop = () => {};
 const ruleId = "11111111-1111-4111-8111-111111111111";
-const initial: MedicationDraft = { id: "medication", version: 2, name: "Amostra", concentration: "20",
-  rules: [{ ...newMedicationRule(ruleId), speciesIds: ["dog"], minimumWeightKg: "8", maximumWeightKg: "12", doseMgKg: "2" }] };
+const initial: MedicationDraft = { id: "medication", version: 2, name: "Amostra", concentration: "20", concentrationUnit: ConcentrationUnit.MASS,
+  rules: [{ ...newMedicationRule(ruleId), speciesIds: ["dog"], minimumWeightKg: "8", maximumWeightKg: "12", dosePerKg: "2" }] };
 const props = { options: { species, procedures: [], canEditDosages: true }, dirty: false, saving: false,
   message: "", error: "", details: {}, onChange: noop, onClose: noop, onSave: noop };
 
 it("shows the formula, the new fields and one simulator for both create and edit", () => {
   for (const draft of [initial, { ...initial, version: null }]) {
     const html = renderToStaticMarkup(<MedicationFormModal {...props} draft={draft} />);
-    expect(html).toContain("Volume (mL) = (2 × peso em kg) ÷ 20");
-    for (const label of ["Peso mínimo (kg)", "Peso máximo (kg)", "Dose (mg/kg)", "Peso (kg)"]) {
+    expect(html).toContain("Volume (mL) = (2 mg/kg × peso em kg) ÷ 20 mg/mL");
+    for (const label of ["A partir de (kg)", "Abaixo de (kg)", "Dose por peso", "Peso (kg)", "UI/mL", "UI/kg", "mL/kg"]) {
       expect(html).toContain(label);
     }
-    for (const removed of ["Peso de ref.", "Limites de dosagem", "Aprovar selecionadas", "Raça"]) expect(html).not.toContain(removed);
+    for (const removed of ["Peso de ref.", "Limites de dosagem", "Teto de dose", "Aprovar selecionadas", "Raça", "Incluir no botão Anestesia"]) expect(html).not.toContain(removed);
     expect(html.match(/aria-label="Simular dosagem"/g)).toHaveLength(1);
+    expect(html).toMatch(/<button[^>]*type="button"[^>]*>Simular<\/button>/);
+    expect(html).not.toContain("Preencha espécie, sexo e peso válido.");
   }
 });
 

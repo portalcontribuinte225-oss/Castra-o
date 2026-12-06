@@ -3,10 +3,16 @@ import { AnimalStatus, MicrochipStatus } from "../../../../shared/animal-contrac
 import { AnimalTutorship } from "../../../../shared/request-tutorship-contract.js";
 import { authError } from "../auth/auth-security.js";
 
-export const ANIMAL_FIELDS = ["name", "species", "sex", "size", "breedType", "breedDescription", "coat", "birthDate", "age", "weight",
+export const ANIMAL_FIELDS = ["name", "species", "sex", "breedType", "breedDescription", "coat", "birthDate", "age", "weight",
   "dewormed", "vaccinated", "illnessHistory", "food", "neighborhood"];
 export const validUuid = (value) => typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 export const normalizeChip = (value) => String(value || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+
+export function withoutAnimalSize(animal) {
+  if (!animal || typeof animal !== "object" || Array.isArray(animal)) return animal;
+  const { size: _size, ...profile } = animal;
+  return profile;
+}
 
 export function normalizeAnimalData(input = {}) {
   if (!input || typeof input !== "object" || Array.isArray(input)) throw authError(400, "Dados do animal inválidos.");
@@ -32,7 +38,7 @@ export function animalView(row) {
   const declared = metadata.declaredMicrochip || "";
   return {
     ...Object.fromEntries(ANIMAL_FIELDS.map((key) => [key, registration[key] || ""])),
-    id: row.id, name: row.name || "", species: row.species || "", sex: row.sex || "", size: row.size || "",
+    id: row.id, name: row.name || "", species: row.species || "", sex: row.sex || "",
     breed: row.breed || "", breedDescription: row.breed || registration.breedDescription || "",
     breedType: registration.breedType || "",
     coat: row.color || "", birthDate: row.birth_date || "", age: registration.age || "",
@@ -50,6 +56,6 @@ export function requireLiveAnimal(row) {
 
 export function registrationGap(row) {
   const animal = animalView(row);
-  return ["species", "sex", "size", "breedType"].some((key) => !animal[key])
+  return ["species", "sex", "breedType"].some((key) => !animal[key])
     ? "O cadastro do animal está incompleto. Procure o atendimento para conferência." : "";
 }

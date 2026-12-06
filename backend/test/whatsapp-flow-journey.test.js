@@ -61,7 +61,7 @@ function harness({ catalog = flowCatalog(), days = () => [agendaDay("10/12/2026"
 }
 
 const animal = (overrides = {}) => ({ requestTypeIds: ["castration"], species: "Cão", sex: "Macho", breedType: "Indefinida", breedDescription: "",
-  breedDescription_texto: "", size: "Pequeno", neighborhood: "Centro", neighborhood_texto: "", name: "Pipoca", coat: "", age: "", dewormed: "sim",
+  breedDescription_texto: "", neighborhood: "Centro", neighborhood_texto: "", name: "Pipoca", coat: "", age: "", dewormed: "sim",
   vaccinated: "", illnessHistory: "nao", food: "sim", ...overrides });
 const identity = { tutor: "Pessoa Teste", cpf: VALID_CPF };
 

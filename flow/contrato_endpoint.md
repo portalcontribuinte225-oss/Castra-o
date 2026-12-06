@@ -185,7 +185,7 @@ Legenda: **→** tela devolvida em caso de sucesso; **↺** mesma tela recarrega
 | `modo_form` | bool | true = formulário de um animal; false = lista + ações |
 | `titulo_animal` | string | "Animal 2", "Editando animal 1"… |
 | `procedimentos` | array {id,title,description} | só os ativos do município. `description` = "Gratuito" ou "Com taxa municipal". Até 20 itens (limite da Meta). |
-| `especies`, `racas`, `portes`, `bairros` | array {id,title,description} | `portes.description` = faixa de peso. Raças: ligadas aos procedimentos escolhidos e filtradas pela espécie; sem ligação, vale o catálogo da espécie. |
+| `especies`, `racas`, `bairros` | array {id,title,description} | Raças: ligadas aos procedimentos escolhidos e filtradas pela espécie; sem ligação, vale o catálogo da espécie. |
 | `raca_visivel` | bool | true quando `breedType` = Definida. O próprio Flow alterna isso no clique (update_data). |
 | `raca_lista_visivel` / `raca_texto_visivel` | bool | lista ou texto livre de raça |
 | `bairro_lista_visivel` | bool | true = Dropdown obrigatório; false = texto obrigatório (até 120) |
@@ -200,12 +200,12 @@ Legenda: **→** tela devolvida em caso de sucesso; **↺** mesma tela recarrega
 - O Dropdown de bairros aceita até 200 itens. **Acima de 200 bairros**, usar o texto livre (`bairro_lista_visivel` = false); o servidor confere o texto contra a lista cadastrada. A mesma regra vale para o bairro da tela TUTOR (`bairro_lista_visivel` / `bairro_texto_visivel`).
 
 ### 2.5 ANIMAL (formulário) · `animal_procedimentos` ↺, `animal_especie` ↺, `animal_salvar`
-Recebe o animal inteiro: `requestTypeIds` (array), `species`, `sex`, `breedType`, `breedDescription`, `breedDescription_texto`, `size`, `neighborhood`, `neighborhood_texto`, `name`, `coat`, `age`, `dewormed`, `vaccinated`, `illnessHistory`, `food`.
+Recebe o animal inteiro: `requestTypeIds` (array), `species`, `sex`, `breedType`, `breedDescription`, `breedDescription_texto`, `neighborhood`, `neighborhood_texto`, `name`, `coat`, `age`, `dewormed`, `vaccinated`, `illnessHistory`, `food`.
 
 - **`animal_procedimentos`** (disparado a cada marcar/desmarcar) ↺ ANIMAL com `racas` recalculadas. Se a raça escolhida saiu da lista, limpar `init_breedDescription`. Se o pedido já tinha documentos ou declaração (o cidadão voltou com a seta), **descartar os anexos e o aceite** e avisar: "Os procedimentos mudaram. Os documentos e a declaração precisarão ser refeitos."
 - **`animal_especie`** ↺ ANIMAL com `racas` da nova espécie e **raça limpa**.
 - **`animal_salvar`**:
-  - Pendências (1 a 10 procedimentos, espécie, sexo, tipo de raça, porte, bairro) ↺ formulário com `aviso` (ex.: "Escolha ao menos um procedimento do animal 2.").
+  - Pendências (1 a 10 procedimentos, espécie, sexo, tipo de raça, bairro) ↺ formulário com `aviso` (ex.: "Escolha ao menos um procedimento do animal 2.").
   - OK → grava o animal no progresso e ↺ ANIMAL em **modo lista**.
 - **Limites:** até 20 procedimentos no CheckboxGroup. Com mais de 200 bairros, o campo vira texto livre e o servidor confere o texto contra a lista cadastrada. Um bairro que não confere ↺ formulário com `aviso`.
 
@@ -219,7 +219,7 @@ Ações que o endpoint oferece em `acoes`:
 | id | Mostrar quando | Efeito |
 |---|---|---|
 | `adicionar` | menos de 25 animais | ↺ formulário em branco |
-| `repetir` | menos de 25 animais | ↺ formulário com espécie, porte, raça, bairro e procedimentos do último animal |
+| `repetir` | menos de 25 animais | ↺ formulário com espécie, raça, bairro e procedimentos do último animal |
 | `aplicar_todos` | 2 ou mais animais | copia os procedimentos do Animal 1 para todos; ↺ lista com `aviso`. Descarta documentos e declaração, se houver. |
 | `editar` | sempre | exige `animal`; ↺ formulário com os dados dele |
 | `remover` | sempre | exige `animal`; ↺ lista |

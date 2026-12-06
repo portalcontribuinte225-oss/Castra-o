@@ -95,7 +95,6 @@ export function flowCatalog(overrides = {}) {
     settings: { requestTypes, documentTypes: [{ id: "residence", name: "Comprovante de residência", required: true, active: true }], neighborhoods: [], whatsapp: {}, smsQuota: null },
     requestTypes,
     species: [{ id: "canino", name: "Cão", active: true }, { id: "felino", name: "Gato", active: true }],
-    sizes: [{ id: "pequeno", name: "Pequeno", weightStart: "0", weightEnd: "5", weightUnit: "kg", active: true }],
     breeds: [{ id: "poodle", name: "Poodle", speciesId: "canino", active: true }, { id: "srd", name: "Vira-lata", speciesId: "canino", active: true }],
     neighborhoodNames: ["Centro", "Vila Nova"],
     phoneEnabled: true,

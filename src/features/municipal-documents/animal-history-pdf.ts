@@ -24,7 +24,7 @@ export async function createAnimalHistoryPdf({ record, municipality = null, clin
   drawDocumentTitle(flow, clinical ? "PRONTUÁRIO DO ANIMAL" : "HISTÓRICO DO ANIMAL");
   drawFieldSections(flow, [
     { title: "ANIMAL", rows: [[
-      { label: "NOME", value: animal.name }, { label: "ESPÉCIE / SEXO / PORTE", value: [animal.species, animal.sex, animal.size].filter(Boolean).join(" · ") },
+      { label: "NOME", value: animal.name }, { label: "ESPÉCIE / SEXO", value: [animal.species, animal.sex].filter(Boolean).join(" · ") },
       { label: "MICROCHIP", value: animal.microchip }, { label: "SITUAÇÃO", value: animal.status },
     ]] },
     { title: "TUTOR ATUAL", rows: [[

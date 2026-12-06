@@ -11,8 +11,8 @@ export function registeredAnimalDatabase() {
     state.calls.push({ sql, values });
     if (["BEGIN", "COMMIT", "ROLLBACK"].includes(sql) || sql.includes("pg_advisory_xact_lock")) return { rows: [] };
     if (sql.includes("INSERT INTO animals")) {
-      const row = { id: randomUUID(), microchip: null, name: values[0], species: values[1], sex: values[2], size: values[3],
-        breed: values[4], color: values[5], birth_date: values[6], metadata: JSON.parse(values[7]), status: "ATIVO" };
+      const row = { id: randomUUID(), microchip: null, name: values[0], species: values[1], sex: values[2],
+        breed: values[3], color: values[4], birth_date: values[5], metadata: JSON.parse(values[6]), status: "ATIVO" };
       state.animals.set(row.id, row); return { rows: [structuredClone(row)] };
     }
     if (sql.includes("SELECT a.* FROM animals a WHERE a.id = $1")) {
@@ -37,7 +37,7 @@ export function registeredAnimalDatabase() {
       return { rows: [] };
     }
     if (sql.startsWith("UPDATE requests SET animals")) {
-      const conditional = sql.includes("animal_id=CASE"); const request = state.requests.get(values[conditional ? 3 : 6]);
+      const conditional = sql.includes("animal_id=CASE"); const request = state.requests.get(values[conditional ? 3 : 5]);
       if (request) { request.animals = JSON.parse(values[0]); if (!conditional || values[1] === 0) request.animal_id = conditional ? values[2] : values[1]; }
       return { rows: [] };
     }

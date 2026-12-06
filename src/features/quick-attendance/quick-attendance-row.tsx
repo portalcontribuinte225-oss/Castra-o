@@ -1,7 +1,7 @@
 import { ClipboardPlus, Plus, X } from "lucide-react";
 import { useRef } from "react";
 import { DOSE_UNITS, DoseUnit, MEDICATION_DECIMAL_MAX_LENGTH } from "../../../shared/medication-settings-contract.js";
-import { MAX_ATTENDANCE_MEDICATIONS, medicationMatchesAnimal } from "../../../shared/quick-attendance-contract.js";
+import { MAX_ATTENDANCE_MEDICATIONS } from "../../../shared/quick-attendance-contract.js";
 import { Button } from "../../components/button";
 import { Input, fieldControlStyle } from "../../components/input";
 import { MultiSelectDropdown } from "../../components/multi-select-dropdown";
@@ -26,8 +26,8 @@ interface Props {
   onClinicalDetails: () => void;
 }
 
-function emptyMedication(medicationId = ""): MedicationDraft {
-  return { id: crypto.randomUUID(), medicationId, manual: false, quantity: "", unit: "", review: false };
+function emptyMedication(): MedicationDraft {
+  return { id: crypto.randomUUID(), medicationId: "", manual: false, quantity: "", unit: "", review: false };
 }
 
 export function QuickAttendanceRow({ row, draft, options, selected, busy, error, onSelect, onChange, onOpen, onClinicalDetails }: Props) {
@@ -37,10 +37,6 @@ export function QuickAttendanceRow({ row, draft, options, selected, busy, error,
   const disabled = busy || stale || Boolean(row.blocked);
   const entries = quickMedications(row, draft, options);
   const selectedProcedures = selectedQuickProcedures(row, draft);
-  const showAnesthesia = selectedProcedures.length > 0
-    && !selectedProcedures.some(({ name }) => /^castra[çc][ãa]o$/i.test(name.trim()));
-  const anesthesia = showAnesthesia ? options.medications.filter((medication) => medication.anesthesia
-    && medicationMatchesAnimal(medication, row.animal, options) && !entries.some(({ medicationId }) => medicationId === medication.id)) : [];
   const exceedsLimit = entries.length > MAX_ATTENDANCE_MEDICATIONS;
 
   function patchMedication(item: MedicationDraft, patch: Partial<MedicationDraft>) {
@@ -69,8 +65,6 @@ export function QuickAttendanceRow({ row, draft, options, selected, busy, error,
       <td>{chipSelected(row, draft) ? <Input aria-label={`Número do microchip de ${name}`} value={draft.microchip} maxLength={32} disabled={disabled}
         onChange={(event) => onChange({ ...draft, microchip: event.target.value.toUpperCase() })} /> : "—"}</td>
       <td><div className="data-grid-actions quick-attendance-actions">
-        {anesthesia.length > 0 && <Button variant="outline" disabled={disabled || entries.length + anesthesia.length > MAX_ATTENDANCE_MEDICATIONS}
-          onClick={() => onChange({ ...draft, medications: [...draft.medications, ...anesthesia.map(({ id }) => emptyMedication(id))] })}>Anestesia</Button>}
         <Button variant="icon" title="Adicionar medicamento" aria-label={`Adicionar medicamento para ${name}`}
           disabled={disabled || !options.medications.length || entries.length >= MAX_ATTENDANCE_MEDICATIONS}
           onClick={() => onChange({ ...draft, medications: [...draft.medications, emptyMedication()] })}><Plus size={16} aria-hidden="true" /></Button>
@@ -83,7 +77,7 @@ export function QuickAttendanceRow({ row, draft, options, selected, busy, error,
         <span className="tw:font-medium">Medicamentos</span>
         {entries.map((item, index) => {
           const dose = medicationValue(row, draft, item, options);
-          const { medication, quantity, unit, requiresReview, exceedsMaximum, catalogChanged, calculation } = dose;
+          const { medication, quantity, unit, requiresReview, catalogChanged, calculation } = dose;
           const label = medication?.name || `Medicamento ${index + 1}`;
           const edit = { manual: true, quantity, unit: unit || DoseUnit.VOLUME, reviewedMedicationVersion: medication?.version };
           return <div className="quick-attendance-medication" key={item.id}>
@@ -98,19 +92,18 @@ export function QuickAttendanceRow({ row, draft, options, selected, busy, error,
             {medication && (item.manual ? <>
               <Input className="quick-attendance-medication-volume" aria-label={`Dose de ${label} para ${name}`} value={quantity.replace(".", ",")}
                 ref={(input) => { if (input && doseToFocus.current === item.id) { doseToFocus.current = ""; input.focus(); input.select(); } }}
-                autoComplete="off" inputMode="decimal" maxLength={MEDICATION_DECIMAL_MAX_LENGTH} disabled={disabled} aria-invalid={requiresReview || exceedsMaximum || undefined}
+                autoComplete="off" inputMode="decimal" maxLength={MEDICATION_DECIMAL_MAX_LENGTH} disabled={disabled} aria-invalid={requiresReview || undefined}
                 onChange={(event) => patchMedication(item, { quantity: event.target.value })} />
               <select className={`${fieldControlStyle} quick-attendance-medication-unit`} aria-label={`Unidade de ${label} para ${name}`} value={unit} disabled={disabled}
                 onChange={(event) => patchMedication(item, { unit: event.target.value as MedicationUnit })}>
                 {DOSE_UNITS.map((value) => <option key={value} value={value}>{value}</option>)}
               </select>
-              {exceedsMaximum && <span className="field-error-message">Confira a unidade e o teto da dose.</span>}
-              {requiresReview && <Button variant="outline" disabled={disabled || !quantity || !unit || exceedsMaximum}
+              {requiresReview && <Button variant="outline" disabled={disabled || !quantity || !unit}
                 title={catalogChanged ? "O cadastro do medicamento mudou" : "O peso aferido mudou"}
                 onClick={() => patchMedication(item, { review: false, reviewedMedicationVersion: medication.version })}>Confirmar dose manual</Button>}
             </> : <button type="button" className={`data-grid-link${!quantity ? " field-error-message" : ""}`} disabled={disabled} title="Editar dose"
               aria-label={`Editar dose de ${label} para ${name}`} onClick={() => { doseToFocus.current = item.id; patchMedication(item, edit); }}>
-              {quantity ? `${quantity.replace(".", ",")} ${unit}` : doseEvaluationMessage(calculation.status)}
+              {quantity ? `${quantity.replace(".", ",")} ${unit}` : calculation && doseEvaluationMessage(calculation)}
             </button>)}
             <Button variant="iconDanger" title="Remover medicamento" aria-label={`Remover ${label} de ${name}`} disabled={disabled}
               onClick={() => removeMedication(item)}><X size={16} aria-hidden="true" /></Button>

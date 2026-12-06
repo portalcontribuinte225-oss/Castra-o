@@ -1,13 +1,15 @@
 import { Plus } from "lucide-react";
-import { MAX_MEDICATION_RULES, MEDICATION_DECIMAL_MAX_LENGTH, MEDICATION_NAME_MAX_LENGTH } from "../../../shared/medication-settings-contract.js";
+import { ConcentrationUnit, MAX_MEDICATION_RULES, MEDICATION_DECIMAL_MAX_LENGTH, MEDICATION_NAME_MAX_LENGTH } from "../../../shared/medication-settings-contract.js";
 import { Button } from "../../components/button";
 import { ConfigDialogBackdrop } from "../../components/config-dialog";
 import { MultiSelectDropdown } from "../../components/multi-select-dropdown";
-import { ConfigField, ModalHeader, configFieldStyle } from "../../components/ui";
+import { ConfigField, ConfigSelectField, ModalHeader, configFieldStyle } from "../../components/ui";
 import { newMedicationRule } from "./medication-draft";
 import { MedicationRuleRow } from "./medication-rule-row";
 import { MedicationSimulator } from "./medication-simulator";
-import type { MedicationCatalog, MedicationDraft, MedicationErrors, MedicationRuleInput } from "./medication-types";
+import type { MedicationCatalog, MedicationConcentrationUnit, MedicationDraft, MedicationErrors, MedicationRuleInput } from "./medication-types";
+
+const concentrationUnits = Object.values(ConcentrationUnit).map((value) => ({ value, label: value }));
 
 export function MedicationFormModal({ draft, options, dirty, saving, message, error, details, onChange, onClose, onSave }: {
   draft: MedicationDraft;
@@ -34,11 +36,18 @@ export function MedicationFormModal({ draft, options, dirty, saving, message, er
                 invalid={Boolean(details.fields?.name)} onChange={(name) => onChange({ name })} />
               {details.fields?.name && <p className="field-error-message" role="alert">{details.fields.name}</p>}
             </div>
-            <div>
-              <ConfigField label="Concentração (mg/mL)" value={draft.concentration} inputMode="decimal"
-                maxLength={MEDICATION_DECIMAL_MAX_LENGTH} invalid={Boolean(details.fields?.concentration)}
-                onChange={(concentration) => onChange({ concentration })} />
-              {details.fields?.concentration && <p className="field-error-message" role="alert">{details.fields.concentration}</p>}
+            <div className="medication-unit-fields">
+              <div>
+                <ConfigField label="Concentração" value={draft.concentration} inputMode="decimal"
+                  maxLength={MEDICATION_DECIMAL_MAX_LENGTH} invalid={Boolean(details.fields?.concentration)}
+                  onChange={(concentration) => onChange({ concentration })} />
+                {details.fields?.concentration && <p className="field-error-message" role="alert">{details.fields.concentration}</p>}
+              </div>
+              <div>
+                <ConfigSelectField label="Unidade da concentração" value={draft.concentrationUnit} options={concentrationUnits}
+                  onChange={(concentrationUnit: MedicationConcentrationUnit) => onChange({ concentrationUnit, concentration: "" })} />
+                {details.fields?.concentrationUnit && <p className="field-error-message" role="alert">{details.fields.concentrationUnit}</p>}
+              </div>
             </div>
           </div>
           <div className={configFieldStyle}>
@@ -54,20 +63,16 @@ export function MedicationFormModal({ draft, options, dirty, saving, message, er
                 Remover vínculos indisponíveis
               </Button>}
           </div>
-          <label className="tw:flex tw:items-center tw:gap-2 tw:text-sm">
-            <input type="checkbox" checked={Boolean(draft.anesthesia)} onChange={(event) => onChange({ anesthesia: event.target.checked })} />
-            Incluir no botão Anestesia
-          </label>
           <section className="medication-dosage" aria-label="Regras de dosagem">
             <div className="medication-dosage-header">
               <h3>Regras de dosagem</h3>
               {editable && <Button variant="outline" disabled={draft.rules.length >= MAX_MEDICATION_RULES}
-                onClick={() => onChange({ rules: [...draft.rules, newMedicationRule()] })}>
+                onClick={() => onChange({ rules: [...draft.rules, newMedicationRule(undefined, draft.concentrationUnit)] })}>
                 <Plus size={15} aria-hidden="true" /> Nova regra
               </Button>}
             </div>
             {draft.rules.map((rule, index) => <MedicationRuleRow key={rule.id} rule={rule} number={index + 1} species={options.species}
-              concentration={draft.concentration} editable={editable} error={details.rules?.[rule.id]}
+              concentration={draft.concentration} concentrationUnit={draft.concentrationUnit} editable={editable} error={details.rules?.[rule.id]}
               onChange={(patch) => changeRule(rule.id, patch)} onRemove={() => onChange({ rules: draft.rules.filter(({ id }) => id !== rule.id) })} />)}
           </section>
         </fieldset>

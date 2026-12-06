@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { firstNonEmptyValue } from "../first-non-empty-value.js";
-import { normalizeChip } from "../services/registered-animals/animal-data.js";
+import { normalizeChip, withoutAnimalSize } from "../services/registered-animals/animal-data.js";
 import { pool } from "../db/index.js";
 import { auth, optionalAuth, requireRole, requireWorkspaceMenu } from "../middleware/auth.js";
 import { WorkspaceMenu } from "../../../shared/config-permission-contract.js";
@@ -96,7 +96,7 @@ router.get("/", optionalAuth, async (req, res) => {
       ? { text: `${baseSelect} ORDER BY a.created_at DESC`, values: [] }
       : { text: "SELECT * FROM adoptions WHERE 1=0", values: [] };
     const { rows } = await pool.query(query.text, query.values);
-    res.json(canManage ? rows : rows.map(publicAdoption));
+    res.json(rows.map(canManage ? withoutAnimalSize : publicAdoption));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -126,7 +126,7 @@ router.post("/", auth, requireAdoptionOperator, async (req, res) => {
       await client.query("UPDATE adoptions SET animal_id=$1 WHERE id=$2 AND municipality_id=$3", [animal.id, rows[0].id, municipalityId]);
       return (await findAdoption({ adoptionId: rows[0].id, municipalityId }, client)) ?? { ...rows[0], animal_id: animal.id };
     });
-    res.status(201).json(adoption);
+    res.status(201).json(withoutAnimalSize(adoption));
   } catch (err) {
     res.status(err.status || 500).json({ error: err.status ? err.message : "Não foi possível cadastrar o animal para adoção." });
   }
@@ -174,7 +174,7 @@ router.delete("/:id/interest/:interestId", auth, requireAdoptionOperator, async 
   try {
     const adoption = await removeAdoptionInterest(interestScope(req), interestId);
     if (!adoption) return res.status(404).json({ error: "Animal não encontrado." });
-    res.json(adoption);
+    res.json(withoutAnimalSize(adoption));
   } catch {
     res.status(500).json({ error: "Não foi possível remover o interesse." });
   }
@@ -242,7 +242,7 @@ router.patch("/:id", auth, requireAdoptionOperator, async (req, res) => {
     }
     const adoption = await findAdoption({ adoptionId: rows[0].id, municipalityId: rows[0].municipality_id ?? undefined }, client);
     await client.query("COMMIT");
-    res.json(adoption ?? rows[0]);
+    res.json(withoutAnimalSize(adoption ?? rows[0]));
   } catch (err) {
     await client.query("ROLLBACK").catch(() => {});
     res.status(err.status || 500).json({ error: err.message });

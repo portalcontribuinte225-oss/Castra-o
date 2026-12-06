@@ -150,32 +150,32 @@ describe("AnimalAccordionCard", () => {
 
 describe("AnimalFields", () => {
   const props = { animal: { ...blankAnimal(), species: "Canino", breedType: "Definida", breedDescription: "" }, speciesNames: ["Canino", "Felino"],
-    sizeChoices: [{ value: "Pequeno", label: "Pequeno", subtitle: "0–5 kg" }], breedOptions: [], submitAttempted: false, onChange: noop, onSelectSpecies: noop };
+    breedOptions: [], submitAttempted: false, onChange: noop, onSelectSpecies: noop };
 
-  it("asks for the species, sex, breed, size, name, coat, age and the health of the animal", () => {
+  it("asks for the species, sex, breed, name, coat, age and the health of the animal", () => {
     const html = renderToStaticMarkup(<AnimalFields {...props} />);
-    for (const label of ["Como ele é?", "Espécie", "Sexo", "Tem raça definida?", "Qual o porte?", "Como ele se chama?", "Cor da pelagem", "Idade aproximada", "Em que bairro ele vive?", "Saúde e cuidados", "Já tomou vermífugo?", "As vacinas estão em dia?", "Já teve alguma doença?", "Come só ração?"]) {
+    for (const label of ["Como ele é?", "Espécie", "Sexo", "Tem raça definida?", "Como ele se chama?", "Cor da pelagem", "Idade aproximada", "Em que bairro ele vive?", "Saúde e cuidados", "Já tomou vermífugo?", "As vacinas estão em dia?", "Já teve alguma doença?", "Come só ração?"]) {
       expect(html).toContain(label);
     }
     expect(html).not.toContain("Microchipado");
+    expect(html).not.toContain("Qual o porte?");
     expect(html).not.toContain("toggle-switch");
   });
 
-  it("shows eight groups of choice buttons with no answer selected initially in both forms", () => {
+  it("shows seven groups of choice buttons with no answer selected initially in both forms", () => {
     const blank = renderToStaticMarkup(<AnimalFields {...props} animal={blankAnimal()} />);
-    expect(blank.match(/class="option-card"/g)).toHaveLength(8);
+    expect(blank.match(/class="option-card"/g)).toHaveLength(7);
     for (const internal of [false, true]) {
       const html = renderToStaticMarkup(<AnimalFields {...props} animal={blankAnimal()} internal={internal} />);
-      expect(html.match(/class="option-card-tiles\b/g)).toHaveLength(8);
+      expect(html.match(/class="option-card-tiles\b/g)).toHaveLength(7);
       expect(html.match(/class="option-card-tiles option-card-tiles--stacked"/g)).toHaveLength(3);
     }
-    expect(blank.match(/type="radio"/g)).toHaveLength(2 + 2 + 2 + 1 + 2 * 4);
+    expect(blank.match(/type="radio"/g)).toHaveLength(2 + 2 + 2 + 2 * 4);
     expect(blank).not.toContain("checked");
-    expect(blank).toContain("0–5 kg");
     const answered = renderToStaticMarkup(<AnimalFields {...props} animal={{ ...props.animal, sex: "Fêmea", dewormed: "Não", food: "Diversos" }} />);
     expect(answered.match(/checked=""/g)).toHaveLength(5);
     expect(answered).toMatch(/checked="" value="Diversos"/);
-    expect(renderToStaticMarkup(<AnimalFields {...props} submitAttempted animal={blankAnimal()} />).match(/option-card is-invalid/g)).toHaveLength(4);
+    expect(renderToStaticMarkup(<AnimalFields {...props} submitAttempted animal={blankAnimal()} />).match(/option-card is-invalid/g)).toHaveLength(3);
   });
 
   it("labels the breed answers Sim and Não while keeping the saved values and the breed detail field", () => {

@@ -50,7 +50,6 @@ export const initialRequestTypes: AnyRecord[] = [];
 export const initialBreeds: AnyRecord[] = [];
 export const initialNeighborhoods: AnyRecord[] = [];
 export const initialSpecies: AnyRecord[] = [];
-export const initialSizes: AnyRecord[] = [];
 export const initialMunicipalities: AnyRecord[] = [];
 
 export const accessRequesterTypes = Object.entries(AccessRequesterDetails).map(([id, details]) => ({ id, ...details }));
@@ -92,7 +91,6 @@ export const CONFIG_KEYS = {
   requestTypes: "castragestao:request-types",
   documentTypes: "castragestao:document-types",
   species: SPECIES_CONFIG_KEY,
-  sizes: "castragestao:sizes",
   breeds: "castragestao:breeds",
   neighborhoods: "castragestao:neighborhoods",
   teams: "castragestao:teams",
@@ -171,14 +169,6 @@ export function formatScheduleDate(date: Date) {
     String(date.getMonth() + 1).padStart(2, "0"),
     date.getFullYear(),
   ].join("/");
-}
-
-export function formatSizeRange(size: AnyRecord = {}) {
-  const start = String(size.weightStart ?? "").trim();
-  const end = String(size.weightEnd ?? "").trim();
-  const unit = String(size.weightUnit || "kg").trim();
-  if (start && end) return `${start}-${end} ${unit}`;
-  return size.description || "";
 }
 
 const REQUEST_STATUSES: string[] = Object.values(RequestStatus);
@@ -277,7 +267,6 @@ export function normalizeRequest(request: AnyRecord = {}): AnyRecord {
       ...animal,
       name: animal.name || "Animal não informado",
       species: animal.species || "Não informado",
-      size: animal.size || "Não informado",
       sex: request.sex || "Não informado",
       age: request.birthDate || request.birth_date || request.age || "",
       birthDate: request.birthDate || request.birth_date || "",

@@ -30,7 +30,8 @@ const dog = (overrides: AnyRecord = {}): AnyRecord => ({ ...blankAnimal(), speci
 describe("blankAnimal", () => {
   it("starts empty, without procedures, and each call is its own object", () => {
     const first = blankAnimal();
-    expect(first).toMatchObject({ name: "", species: "", sex: "", breedType: "", size: "", requestTypeIds: [] });
+    expect(first).toMatchObject({ name: "", species: "", sex: "", breedType: "", requestTypeIds: [] });
+    expect(first).not.toHaveProperty("size");
     first.requestTypeIds.push("castration");
     expect(blankAnimal().requestTypeIds).toEqual([]);
   });
@@ -77,21 +78,22 @@ describe("withProcedures", () => {
 });
 
 describe("duplicateAnimal", () => {
-  it("adds an animal like the previous one, with species, size, breed, neighborhood and procedures, and the rest blank", () => {
+  it("copies the previous animal's species, breed, neighborhood and procedures", () => {
     const animals = [dog({ name: "Bidu", sex: "Macho", size: "Pequeno", breedType: "Definida", breedDescription: "Poodle", coat: "Preta", age: "2 anos", neighborhood: "Centro",
       weight: "5", requestTypeIds: ["castration", "microchip"], dewormed: "Sim", microchip: "123" })];
     const next = duplicateAnimal(animals, 0);
     expect(next).toHaveLength(2);
     expect(next[0]).toBe(animals[0]);
-    expect(next[1]).toMatchObject({ species: "Canino", size: "Pequeno", breedType: "Definida", breedDescription: "Poodle", neighborhood: "Centro", requestTypeIds: ["castration", "microchip"] });
+    expect(next[1]).toMatchObject({ species: "Canino", breedType: "Definida", breedDescription: "Poodle", neighborhood: "Centro", requestTypeIds: ["castration", "microchip"] });
+    expect(next[1]).not.toHaveProperty("size");
     expect(next[1]).toMatchObject({ name: "", sex: "", coat: "", age: "", weight: "", dewormed: "", microchip: "", hasChip: "" });
     next[1].requestTypeIds.push("vaccine");
     expect(animals[0].requestTypeIds).toEqual(["castration", "microchip"]);
   });
 
   it("copies the last animal when asked for it, and does nothing without one", () => {
-    const animals = [dog({ size: "Pequeno" }), dog({ size: "Grande", requestTypeIds: ["microchip"] })];
-    expect(duplicateAnimal(animals, animals.length - 1)[2]).toMatchObject({ size: "Grande", requestTypeIds: ["microchip"] });
+    const animals = [dog(), dog({ neighborhood: "Centro", requestTypeIds: ["microchip"] })];
+    expect(duplicateAnimal(animals, animals.length - 1)[2]).toMatchObject({ neighborhood: "Centro", requestTypeIds: ["microchip"] });
     expect(duplicateAnimal([], 0)).toEqual([]);
   });
 });

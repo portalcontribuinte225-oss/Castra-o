@@ -1,10 +1,11 @@
 import { useMemo } from "react";
 import { Clock, Cpu, Heart, HeartHandshake, PawPrint, Stethoscope } from "lucide-react";
 import { Metric } from "../../../components/ui";
-import { adoptionSeries, adoptionSummary, animalCounts, animalProfile, requestOrigins } from "../animal-metrics";
+import { adoptionSeries, adoptionSummary, animalCounts, animalProfile, animalWeightBands, requestOrigins } from "../animal-metrics";
 import type { DashboardData } from "../dashboard-data";
 import { formatDays, formatNumber, formatPercent } from "../dashboard-format";
 import { ChartPanel } from "../charts/chart-panel";
+import { BarLayout, CategoryBarChart } from "../charts/category-bar-chart";
 import { SharePie } from "../charts/pie-chart";
 import { TimeLineChart } from "../charts/time-line-chart";
 
@@ -12,6 +13,7 @@ export function AnimalsTab({ data }: { data: DashboardData }) {
   const { requests, adoptionAnimals, range, grouping, now } = data;
   const counts = useMemo(() => animalCounts(requests, range), [requests, range]);
   const profile = useMemo(() => animalProfile(requests, range), [requests, range]);
+  const weights = useMemo(() => animalWeightBands(requests, range), [requests, range]);
   const origins = useMemo(() => requestOrigins(requests, range), [requests, range]);
   const adoption = useMemo(() => adoptionSummary(adoptionAnimals, range), [adoptionAnimals, range]);
   const adoptions = useMemo(() => adoptionSeries(adoptionAnimals, range, grouping, now), [adoptionAnimals, range, grouping, now]);
@@ -29,8 +31,9 @@ export function AnimalsTab({ data }: { data: DashboardData }) {
         <ChartPanel title="Espécie" subtitle="Os animais das solicitações do período.">
           <SharePie items={profile.species} showCount caption="Animais das solicitações do período por espécie" />
         </ChartPanel>
-        <ChartPanel title="Porte" subtitle="O tamanho dos animais solicitados.">
-          <SharePie items={profile.size} showCount caption="Animais das solicitações do período por porte" />
+        <ChartPanel title="Peso aferido" subtitle="Último peso de cada animal no período">
+          <CategoryBarChart data={weights} series={[{ key: "value", label: "Animais" }]} layout={BarLayout.BARS}
+            caption="Animais pesados por faixa de peso" />
         </ChartPanel>
         <ChartPanel title="Sexo" subtitle="Machos e fêmeas entre os animais do período.">
           <SharePie items={profile.sex} showCount caption="Animais das solicitações do período por sexo" />

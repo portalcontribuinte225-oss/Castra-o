@@ -43,7 +43,7 @@ export function PublicHome({
   const initialProtocol = trackingPrefill?.municipalityId === selectedMunicipalityId ? trackingPrefill.protocol : "";
   const [procedurePrefill, setProcedurePrefill] = useState<{ schedule: string; scheduleOccurrenceKey: string } | null>(null);
   const [publicServiceDone, setPublicServiceDone] = useState<AnyRecord | null>(null);
-  const { scheduleDays, scheduleRules, requestTypes, documentTypes, speciesOptions, sizeOptions, breeds } =
+  const { scheduleDays, scheduleRules, requestTypes, documentTypes, speciesOptions, breeds } =
     usePublicMunicipalityOptions(selectedMunicipalityId);
   const phoneLayout = useMediaQuery(PUBLIC_PHONE_QUERY);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -245,7 +245,6 @@ export function PublicHome({
                   documentTypes={documentTypes}
                   aiSettings={aiSettings}
                   speciesOptions={speciesOptions}
-                  sizeOptions={sizeOptions}
                   breeds={breeds}
                   neighborhoods={neighborhoodCatalog.items}
                   initialSchedule={procedurePrefill?.schedule || ""}

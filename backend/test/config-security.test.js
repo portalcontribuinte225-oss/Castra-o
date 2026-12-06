@@ -369,7 +369,6 @@ test("legacy environment access survives reads and explicit group edits revoke o
     ["castragestao:neighborhoods", WorkspaceConfig.NEIGHBORHOODS],
     ["castragestao:species", WorkspaceConfig.ANIMAL_CLASSIFICATION],
     ["castragestao:breeds", WorkspaceConfig.ANIMAL_CLASSIFICATION],
-    ["castragestao:sizes", WorkspaceConfig.ANIMAL_CLASSIFICATION],
     ["castragestao:document-types", WorkspaceConfig.REQUEST_SETTINGS],
     ["castragestao:request-types", WorkspaceConfig.REQUEST_SETTINGS],
     [SCHEDULE_RULES_KEY, WorkspaceConfig.SCHEDULE_RULES],

@@ -3,9 +3,11 @@ import { parseAnyDate } from "../../analytics";
 import { normalizeText } from "../../utils";
 import { RequestOrigin } from "../../../shared/request-contract.js";
 import { AdoptionStatus } from "../../../shared/adoption-contract.js";
+import { attendanceWeight } from "../../../shared/quick-attendance-contract.js";
+import { scheduleLocalDate } from "../../../shared/schedule-contract.js";
 import { getAdoptionInterestCount } from "../adoption/adoption-interest-count";
 import { NOT_INFORMED_LABEL, type ChartItem } from "./dashboard-data";
-import { daysBetween, isInRange, type PeriodRange, type SeriesGrouping } from "./dashboard-period";
+import { daysBetween, fromInputDate, isInRange, type PeriodRange, type SeriesGrouping } from "./dashboard-period";
 import { average, percent, sum } from "./metric-math";
 import { arrivedInRange, servedAnimalsOf } from "./request-outcome";
 import { countSeries, type SeriesPoint } from "./time-series";
@@ -13,7 +15,6 @@ import { countSeries, type SeriesPoint } from "./time-series";
 export interface AnimalProfile {
   species: ChartItem[];
   sex: ChartItem[];
-  size: ChartItem[];
 }
 
 export interface AnimalCounts {
@@ -46,14 +47,43 @@ export function countLabels(values: unknown[]): ChartItem[] {
   return [...totals.values()].sort((left, right) => right.value - left.value || left.label.localeCompare(right.label, "pt-BR"));
 }
 
-// The animals of the requests that arrived in the period, by species, sex and size.
+// The animals of the requests that arrived in the period, by species and sex.
 export function animalProfile(requests: AnyRecord[], range: PeriodRange): AnimalProfile {
   const animals = animalsOf(arrivedInRange(requests, range));
   return {
     species: countLabels(animals.map((animal) => animal?.species)),
     sex: countLabels(animals.map((animal) => animal?.sex)),
-    size: countLabels(animals.map((animal) => animal?.size)),
   };
+}
+
+const weightBands = [
+  { label: "Menos de 5 kg", below: 5 },
+  { label: "5 a menos de 10 kg", below: 10 },
+  { label: "10 a menos de 20 kg", below: 20 },
+  { label: "20 kg ou mais", below: Infinity },
+];
+
+export function animalWeightBands(requests: AnyRecord[], range: PeriodRange): ChartItem[] {
+  const latest = new Map<string, { measuredAt: number; weight: number }>();
+  for (const request of requests) {
+    if (!Array.isArray(request.weightMeasurements)) continue;
+    for (const measurement of request.weightMeasurements) {
+      const weight = attendanceWeight(measurement?.weight);
+      const measuredAt = Date.parse(measurement?.weighedAt);
+      if (!measurement?.animalId || !weight || !Number.isFinite(measuredAt)) continue;
+      const day = fromInputDate(scheduleLocalDate(new Date(measuredAt)));
+      if (!isInRange(day, range)) continue;
+      const key = JSON.stringify([request.municipality_id || request.municipalityId, measurement.animalId]);
+      const previous = latest.get(key);
+      if (!previous || measuredAt > previous.measuredAt) latest.set(key, { measuredAt, weight: Number(weight) });
+    }
+  }
+  const bands = weightBands.map(({ label }) => ({ label, value: 0 }));
+  for (const { weight } of latest.values()) {
+    const index = weightBands.findIndex(({ below }) => weight < below);
+    bands[index].value++;
+  }
+  return bands;
 }
 
 function animalsOf(requests: AnyRecord[]): AnyRecord[] {

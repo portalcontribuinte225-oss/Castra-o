@@ -83,6 +83,7 @@ test("bootstrapping an administrator again preserves the stored password and act
   let administrator;
   const database = {
     async query(sql, values) {
+      if (sql.includes("AS has_animal_size")) return { rows: [{ has_animal_size: true }] };
       if (!sql.startsWith("INSERT INTO users")) return;
       const [name, email, password] = values;
       assert.match(sql, /lower\(email\) = \$2/);

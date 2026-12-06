@@ -1,4 +1,5 @@
 import { MAX_REQUEST_TYPES_PER_ANIMAL, animalRequestTypeIds, deriveRequestTypeFields } from "../../../shared/request-types-contract.js";
+import { withoutAnimalSize } from "./registered-animals/animal-data.js";
 
 function invalid(message) {
   throw Object.assign(new Error(message), { status: 400 });
@@ -30,7 +31,7 @@ export function prepareRequestProcedures({ animals, municipalityId, settings }) 
       if (!type) invalid("Tipo de solicitação inválido para o município.");
       if (!chosen.includes(type)) chosen.push(type);
     }
-    return { ...animal, requestTypeIds: ids };
+    return { ...withoutAnimalSize(animal), requestTypeIds: ids };
   });
   return { animals: nextAnimals, types: chosen, fields: deriveRequestTypeFields(chosen) };
 }

@@ -16,7 +16,7 @@ export function testRequest(fields: AnyRecord = {}): AnyRecord {
     neighborhood: "Centro",
     cep: "88800-000",
     createdAt: "2026-11-10T10:00:00",
-    animals: [{ name: "Animal Teste", species: "Cão", sex: "Macho", size: "Pequeno" }],
+    animals: [{ name: "Animal Teste", species: "Cão", sex: "Macho" }],
     ...fields,
   });
 }

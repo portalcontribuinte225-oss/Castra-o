@@ -154,7 +154,9 @@ function closeAttendance({ request, animals, addEvent }) {
 export async function applyProcedureAction(client, { request, animals, input, settings, user, now = new Date() }) {
   const stamp = { updatedAt: now.toISOString(), updatedBy: user.id };
   const events = [];
-  const addEvent = (title, notes, category, event) => events.push({ title, notes, category, ...(event ? { event } : {}), by: user.id, at: now });
+  const addEvent = (title, notes, category, event, details) => events.push({
+    title, notes, category, ...(event ? { event } : {}), ...details, by: user.id, at: now,
+  });
   const context = { request, animals, input, settings, now, stamp, addEvent };
   if ([ProcedureAction.CONFIRM_SCHEDULE, ProcedureAction.RESCHEDULE, ProcedureAction.CLOSE].includes(input.action)
     && (!animals.length || animals.some(({ procedures }) => !procedures.length))) {

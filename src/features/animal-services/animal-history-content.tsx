@@ -13,7 +13,7 @@ export function AnimalHistoryIdentity({ record, action }: { record: AnimalHistor
   return <Card as="section" tone="page" className="tw:grid tw:gap-4 tw:p-4">
     <header className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3">
       <div><h3>{animal.name || "Animal sem nome"}</h3>
-        <p>{[animal.species, animal.sex, animal.size].filter(Boolean).join(" · ")}</p>
+        <p>{[animal.species, animal.sex].filter(Boolean).join(" · ")}</p>
       </div>
       {action}
     </header>

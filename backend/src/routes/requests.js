@@ -6,12 +6,13 @@ import { WorkspaceAction, WorkspaceMenu } from "../../../shared/config-permissio
 import { userHasWorkspaceAction, userHasWorkspaceMenu } from "../services/config-permission.js";
 import { loadDocumentReviewSettings } from "../repositories/request-settings.js";
 import { listRequestRows } from "../repositories/request-list.js";
+import { listClinicalWeighings } from "../repositories/clinical-visits.js";
 import { updateRequest } from "../services/request-update.js";
 import { createRequest } from "../services/request-creation.js";
 import { notifyRequestRegistered } from "../services/notify-request-registered.js";
 import { replaceRequestDocument } from "../services/documents/replace-request-document.js";
 import { needsDocumentReviewSettings, withDocumentReviewState } from "../services/documents/document-review-state.js";
-import { visibleRequest } from "../services/request-visibility.js";
+import { requestWeightMeasurements, visibleRequest } from "../services/request-visibility.js";
 import { lockRequestForUpdate } from "../services/locked-request.js";
 import { appendRequestHistory } from "../repositories/request-history.js";
 import { isUuid } from "../repositories/request-tracking.js";
@@ -32,7 +33,12 @@ router.get("/", auth, async (req, res) => {
     }
     const rows = await listRequestRows(pool, req.user, { summary });
     const reception = !summary || await userHasWorkspaceMenu(req.user, pickMunicipalityId(req), WorkspaceMenu.REQUESTS);
-    const visible = rows.map((row) => visibleRequest(row, req.user, { reception }));
+    const dashboard = summary && await userHasWorkspaceMenu(req.user, pickMunicipalityId(req), WorkspaceMenu.DASHBOARD);
+    const clinicalWeights = dashboard ? await listClinicalWeighings(pool, rows) : undefined;
+    const visible = rows.map((row) => ({
+      ...visibleRequest(row, req.user, { reception }),
+      ...(dashboard ? { weightMeasurements: requestWeightMeasurements(row, clinicalWeights.get(row.id)) } : {}),
+    }));
     const catalogs = await loadDocumentReviewSettings(visible.filter(needsDocumentReviewSettings).map((row) => row.municipality_id));
     res.set("Cache-Control", "no-store").json(visible.map((request) => {
       const result = withDocumentReviewState(request, catalogs.get(request.municipality_id), { verifyContent: !summary });

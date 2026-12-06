@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { firstNonEmptyValue } from "../first-non-empty-value.js";
-import { normalizeChip } from "../services/registered-animals/animal-data.js";
+import { normalizeChip, withoutAnimalSize } from "../services/registered-animals/animal-data.js";
 import { pool } from "../db/index.js";
 import { auth } from "../middleware/auth.js";
 import { normalizeCpf, isValidCpf } from "../utils.js";
@@ -40,7 +40,6 @@ function publicAnimal(row) {
     name: row.name,
     species: row.species,
     sex: row.sex,
-    size: row.size,
     breed: row.breed,
     color: row.color,
     status: row.status,
@@ -126,7 +125,7 @@ async function buildAnimalHistory(client, animal, req) {
   const { rows: requests } = await client.query(
     `SELECT id, protocol, request_type, status, notes, death_date, death_cause,
             tutor_name, tutor_email, cpf, phone, address, neighborhood, city, state, cep,
-            animal_name, animal_microchip, species, size, animals, municipality, municipality_id,
+            animal_name, animal_microchip, species, animals, municipality, municipality_id,
             target_tutor_name, target_tutor_cpf, schedule_date, schedule_location_name,
             schedule_address, schedule_address_url, schedule_municipality,
             responsible_unit, veterinarian, workflow_data, history, documents,
@@ -181,7 +180,6 @@ async function buildAnimalHistory(client, animal, req) {
           animal_name: request.animal_name,
           animal_microchip: request.animal_microchip,
           species: request.species,
-          size: request.size,
           animals: request.animals || [],
           municipality: request.municipality,
           municipality_id: request.municipality_id,
@@ -311,13 +309,13 @@ router.post("/:id/death", auth, requireAnimalContext, async (req, res) => {
       `INSERT INTO requests (
         tutor_id, protocol, tutor_name, tutor_email, cpf, phone,
         address, neighborhood, city, state, cep, animal_id, animal_microchip,
-        animal_name, species, size, animals, request_type, notes, status,
+        animal_name, species, animals, request_type, notes, status,
         death_date, death_cause, tags, workflow_data, municipality_id
       )
       VALUES (
         $1, $2, $3, $4, $5, $6, $7, $8, $9,
-        $10, $11, $12, $13, $14, $15, $16, $17::jsonb,
-        'ANIMAL_OBITO', $18, 'NOVA', $19, $20, $21::jsonb, $22::jsonb, $23
+        $10, $11, $12, $13, $14, $15, $16::jsonb,
+        'ANIMAL_OBITO', $17, 'NOVA', $18, $19, $20::jsonb, $21::jsonb, $22
       )
       RETURNING *`,
       [
@@ -336,8 +334,7 @@ router.post("/:id/death", auth, requireAnimalContext, async (req, res) => {
         animal.microchip,
         animal.name,
         animal.species,
-        animal.size,
-        JSON.stringify([{ id: animal.id, microchip: animal.microchip, name: animal.name, species: animal.species, size: animal.size }]),
+        JSON.stringify([{ id: animal.id, microchip: animal.microchip, name: animal.name, species: animal.species }]),
         notes,
         deathDate || null,
         deathCause || null,
@@ -362,7 +359,7 @@ router.post("/:id/death", auth, requireAnimalContext, async (req, res) => {
 
     await insertRequestCreatedNotification(client, rows[0]);
     await client.query("COMMIT");
-    res.status(201).json(rows[0]);
+    res.status(201).json(withoutAnimalSize(rows[0]));
   } catch (err) {
     await client.query("ROLLBACK").catch(() => {});
     res.status(err.status || 500).json({ error: err.status ? err.message : "Não foi possível registrar a solicitação de óbito." });
@@ -421,16 +418,16 @@ router.post("/:id/transfer", auth, requireAnimalContext, async (req, res) => {
       `INSERT INTO requests (
         tutor_id, protocol, tutor_name, tutor_email, cpf, phone,
         address, neighborhood, city, state, cep, animal_id, animal_microchip,
-        animal_name, species, size, animals, request_type, notes, status,
+        animal_name, species, animals, request_type, notes, status,
         target_tutor_name, target_tutor_email, target_tutor_cpf, target_tutor_phone,
         target_tutor_address, target_tutor_neighborhood, target_tutor_city,
         target_tutor_state, target_tutor_cep, tags, workflow_data, municipality_id
       )
       VALUES (
         $1, $2, $3, $4, $5, $6, $7, $8, $9,
-        $10, $11, $12, $13, $14, $15, $16, $17::jsonb,
-        'TROCA_TUTOR', $18, 'NOVA', $19, $20, $21, $22,
-        $23, $24, $25, $26, $27, $28::jsonb, $29::jsonb, $30
+        $10, $11, $12, $13, $14, $15, $16::jsonb,
+        'TROCA_TUTOR', $17, 'NOVA', $18, $19, $20, $21,
+        $22, $23, $24, $25, $26, $27::jsonb, $28::jsonb, $29
       )
       RETURNING *`,
       [
@@ -449,8 +446,7 @@ router.post("/:id/transfer", auth, requireAnimalContext, async (req, res) => {
         animal.microchip,
         animal.name,
         animal.species,
-        animal.size,
-        JSON.stringify([{ id: animal.id, microchip: animal.microchip, name: animal.name, species: animal.species, size: animal.size }]),
+        JSON.stringify([{ id: animal.id, microchip: animal.microchip, name: animal.name, species: animal.species }]),
         notes,
         target.name,
         target.email,
@@ -482,7 +478,7 @@ router.post("/:id/transfer", auth, requireAnimalContext, async (req, res) => {
 
     await insertRequestCreatedNotification(client, rows[0]);
     await client.query("COMMIT");
-    res.status(201).json(rows[0]);
+    res.status(201).json(withoutAnimalSize(rows[0]));
   } catch (err) {
     await client.query("ROLLBACK").catch(() => {});
     res.status(err.status || 500).json({ error: err.status ? err.message : "Não foi possível registrar a solicitação de transferência." });

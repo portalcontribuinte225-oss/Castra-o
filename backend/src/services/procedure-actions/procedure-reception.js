@@ -23,7 +23,9 @@ export function applyReception({ request, animals, input, settings, now, stamp, 
     if (!visit.record?.arrivedAt) throw httpError(409, "Registre a chegada antes do peso aferido.");
     if (visit.weight === input.weight) return request;
     record = { ...visit.record, weight: input.weight, weighedAt: stamp.updatedAt, weighedBy: stamp.updatedBy };
-    addEvent("Peso aferido", `${label} · ${input.weight.replace(".", ",")} kg`, RequestHistoryCategory.HEALTH, RequestHistoryEvent.WEIGHT_RECORDED);
+    const { animalId, weight, weighedAt } = record;
+    addEvent("Peso aferido", `${label} · ${input.weight.replace(".", ",")} kg`, RequestHistoryCategory.HEALTH,
+      RequestHistoryEvent.WEIGHT_RECORDED, { weightMeasurement: { animalId, weight, weighedAt } });
   }
   const others = visits.filter((entry) => entry !== visit && entry.record).map(({ record: previous }) => previous);
   return { ...request, workflow_data: { ...request.workflow_data, [RECEPTION_WORKFLOW_KEY]: [...others, record] } };

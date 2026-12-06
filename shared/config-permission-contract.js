@@ -60,7 +60,6 @@ export const SettingsScreen = Object.freeze({
   USERS: WorkspaceConfig.USERS,
   SPECIES: "species",
   BREEDS: "breeds",
-  SIZES: "sizes",
   DOCUMENT_TYPES: "documents",
   REQUEST_TYPES: "requests",
   SCHEDULE_RULES: "agenda",
@@ -89,7 +88,6 @@ export const WORKSPACE_SETTINGS_SECTIONS = Object.freeze([
   section(WorkspaceConfig.ANIMAL_CLASSIFICATION, "Classificação animal", [
     setting(SettingsScreen.SPECIES, "Espécies", WorkspaceConfig.ANIMAL_CLASSIFICATION, true),
     setting(SettingsScreen.BREEDS, "Raças", WorkspaceConfig.ANIMAL_CLASSIFICATION, true),
-    setting(SettingsScreen.SIZES, "Portes", WorkspaceConfig.ANIMAL_CLASSIFICATION, true),
   ], WorkspaceConfig.ANIMAL_CLASSIFICATION),
   section(WorkspaceConfig.REQUEST_SETTINGS, "Solicitações", [
     setting(SettingsScreen.DOCUMENT_TYPES, "Tipos de documentos", WorkspaceConfig.REQUEST_SETTINGS, true),

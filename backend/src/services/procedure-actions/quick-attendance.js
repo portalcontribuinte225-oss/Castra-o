@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { ANIMAL_SEX_OPTIONS } from "../../../../shared/animal-contract.js";
 import { DOSE_UNITS, MEDICATION_SETTINGS_CONFIG_KEY, hasWeightRange, positiveMedicationDecimal } from "../../../../shared/medication-settings-contract.js";
 import {
-  AttendanceDoseSource, MAX_ATTENDANCE_MEDICATIONS, attendanceWeight, doseWithinConfiguredMaximum, suggestAttendanceDose,
+  AttendanceDoseSource, MAX_ATTENDANCE_MEDICATIONS, attendanceWeight, suggestAttendanceDose,
 } from "../../../../shared/quick-attendance-contract.js";
 import { MAX_REQUEST_ANIMALS, MAX_REQUEST_TYPES_PER_ANIMAL } from "../../../../shared/request-types-contract.js";
 import { isMicrochipProcedure, ProcedureStatus } from "../../../../shared/request-procedure-contract.js";
@@ -14,7 +14,7 @@ import { findOwnedAnimal } from "../../repositories/registered-animals.js";
 import { isUuid } from "../../repositories/request-tracking.js";
 import { userHasWorkspaceAction } from "../config-permission.js";
 import { WorkspaceAction } from "../../../../shared/config-permission-contract.js";
-import { loadMedicationOptions } from "../medication-settings/medication-catalog.js";
+import { loadMedicationOptions, medicationView } from "../medication-settings/medication-catalog.js";
 import { httpError } from "../http-error.js";
 import { animalView } from "../registered-animals/animal-data.js";
 
@@ -30,11 +30,11 @@ export async function quickAttendanceOptions(municipalityId, database) {
     readConfigValue(MEDICATION_SETTINGS_CONFIG_KEY, municipalityId, database),
     loadMedicationOptions(municipalityId, database),
   ]);
-  const medications = (catalog ?? []).map(({ id, name, version, anesthesia = false, concentration, rules, procedureIds = [] }) => {
+  const medications = (catalog ?? []).map(medicationView).map(({ rules, procedureIds, ...medication }) => {
     const usableRules = rules.filter((rule) => hasWeightRange(rule)
       && rule.speciesIds.every((id) => options.species.some((species) => species.id === id)));
     const links = procedureIds.filter((id) => options.procedures.some((procedure) => procedure.id === id));
-    return { id, name, version, anesthesia, concentration, procedureIds: links, rules: usableRules };
+    return { ...medication, procedureIds: links, rules: usableRules };
   });
   return { species: options.species, medications, sexes: ANIMAL_SEX_OPTIONS };
 }
@@ -67,6 +67,9 @@ export function parseQuickAttendance(data) {
       }
       return { medicationId: entry.medicationId, version: entry.version, unit: entry.unit, quantity, source: entry.source };
     });
+    if (new Set(medications.map(({ medicationId }) => medicationId)).size !== medications.length) {
+      throw httpError(400, "Revise os medicamentos repetidos deste animal.");
+    }
     return { animalIndex: visit.animalIndex, weight, requestTypeIds, microchip: microchip.toUpperCase(), medications };
   });
   const targets = visits.flatMap(({ animalIndex, requestTypeIds }) => requestTypeIds.map((id) => JSON.stringify([animalIndex, id])));
@@ -89,7 +92,7 @@ export async function prepareQuickAttendance(client, { request, animals, visits,
     if (performed.some((procedure) => procedure?.status !== ProcedureStatus.SCHEDULED)) {
       throw httpError(409, "Selecione apenas procedimentos agendados deste animal.");
     }
-    const { weight: recordedWeight, slotKey } = requireWeighedVisit(reception, animalIndex, requestTypeIds);
+    const { weight: recordedWeight, slotKey, record } = requireWeighedVisit(reception, animalIndex, requestTypeIds);
     if (recordedWeight !== weight) throw httpError(409, "O peso aferido foi alterado. Atualize o atendimento e revise as doses.");
     const visitKey = JSON.stringify([animalId, slotKey]);
     if (completedSlots.has(visitKey)) throw httpError(400, "Selecione uma única linha por animal e horário.");
@@ -104,9 +107,6 @@ export async function prepareQuickAttendance(client, { request, animals, visits,
     const clinicalMedications = medications.map(({ medicationId, quantity, unit, version, source }) => {
       const medication = options.medications.find(({ id }) => id === medicationId);
       if (!medication || medication.version !== version) throw httpError(409, "O catálogo mudou. Atualize a tela e revise os medicamentos.");
-      if (!doseWithinConfiguredMaximum(medication, registered, recordedWeight, options, quantity, unit)) {
-        throw httpError(409, "Confira a unidade e o teto de dose cadastrado para este animal.");
-      }
       if (source === AttendanceDoseSource.SUGGESTED) {
         const dose = suggestAttendanceDose(medication, registered, recordedWeight, options);
         if (dose?.quantity !== quantity || dose.unit !== unit) {
@@ -116,7 +116,8 @@ export async function prepareQuickAttendance(client, { request, animals, visits,
       return { name: medication.name, dose: `${quantity} ${unit}`, medicationId, quantity, unit, source, version };
     });
     prepared.push({ id: randomUUID(), animalId, municipalityId, userId: user.id, requestId: request.id,
-      visit: { weightKg: Number(recordedWeight), medications: clinicalMedications, vaccines: [], requestTypeIds, professionalName: professional.name,
+      visit: { weightKg: Number(recordedWeight), weighedAt: record?.weighedAt,
+        medications: clinicalMedications, vaccines: [], requestTypeIds, professionalName: professional.name,
         professionalRegistry: professional.registry?.trim() || undefined } });
   }
   return prepared;

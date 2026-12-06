@@ -388,7 +388,14 @@ export async function runMigrations(pool = migrationPool) {
   await pool.query(await readFile(new URL("./sql/2026-11-30-whatsapp-start-replies-kinds.sql", import.meta.url), "utf8"));
   await pool.query(await readFile(new URL("./sql/2026-11-30-attendance-settings.sql", import.meta.url), "utf8"));
   await pool.query(await readFile(new URL("./sql/2026-12-01-remove-complaints.sql", import.meta.url), "utf8"));
-  await pool.query(await readFile(new URL("./sql/2026-12-03-animal-clinical-records.sql", import.meta.url), "utf8"));
+  // The manual size cleanup requires this backfill to have completed first.
+  const { rows: [legacy] } = await pool.query(
+    `SELECT EXISTS (SELECT 1 FROM pg_attribute
+      WHERE attrelid = 'animals'::regclass AND attname = 'size' AND NOT attisdropped) AS has_animal_size`,
+  );
+  if (legacy.has_animal_size) {
+    await pool.query(await readFile(new URL("./sql/2026-12-03-animal-clinical-records.sql", import.meta.url), "utf8"));
+  }
   await grantDefaultGroupAttendancePermissions(pool);
   // The platform master comes from the server environment; it is created once and never changed by the boot.
   const adminEmail = (process.env.ADMIN_EMAIL || process.env.VITE_ADMIN_EMAIL || "").trim().toLowerCase();

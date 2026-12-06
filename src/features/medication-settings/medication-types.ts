@@ -1,7 +1,9 @@
-import type { DoseUnit, DosageMethod } from "../../../shared/medication-settings-contract.js";
+import type { ConcentrationUnit, DosePerKgUnit, DoseUnit, DosageMethod } from "../../../shared/medication-settings-contract.js";
 
 export type MedicationUnit = typeof DoseUnit[keyof typeof DoseUnit];
 export type MedicationDosageMethod = typeof DosageMethod[keyof typeof DosageMethod];
+export type MedicationConcentrationUnit = typeof ConcentrationUnit[keyof typeof ConcentrationUnit];
+export type MedicationDosePerKgUnit = typeof DosePerKgUnit[keyof typeof DosePerKgUnit];
 
 export interface MedicationRuleInput {
   id: string;
@@ -10,9 +12,9 @@ export interface MedicationRuleInput {
   method: MedicationDosageMethod;
   minimumWeightKg: string;
   maximumWeightKg: string;
-  doseMgKg: string;
+  dosePerKg: string;
+  doseUnit: MedicationDosePerKgUnit | "";
   volumeMl: string;
-  maximumVolumeMl: string;
 }
 
 export interface MedicationRule extends MedicationRuleInput {
@@ -24,7 +26,7 @@ export interface MedicationInput {
   version: number | null;
   name: string;
   concentration: string;
-  anesthesia?: boolean;
+  concentrationUnit: MedicationConcentrationUnit;
   procedureIds?: string[];
   rules: MedicationRuleInput[];
 }
@@ -47,6 +49,6 @@ export interface MedicationCatalog {
 }
 
 export interface MedicationErrors {
-  fields?: Partial<Record<"name" | "concentration" | "procedureIds", string>>;
+  fields?: Partial<Record<"name" | "concentration" | "concentrationUnit" | "procedureIds", string>>;
   rules?: Record<string, string>;
 }

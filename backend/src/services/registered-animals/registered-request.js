@@ -56,7 +56,7 @@ export async function prepareRegisteredRequest(client, { body, user, municipalit
   const tutor = await trustedTutorSnapshot(client, user, municipalityId);
   return { ...withTutorSnapshot(body, tutor), cpf: tutor.cpf,
     animal_id: animal.id, animalId: animal.id, animal_microchip: animal.microchip || null,
-    animal_name: animal.name, species: animal.species, size: animal.size,
+    animal_name: animal.name, species: animal.species,
     animals: [{ ...animalView(animal), ...chosenProcedures(Array.isArray(body.animals) ? body.animals[0] : null) }],
     workflow_data: { ...(body.workflow_data || body.workflowData || {}), tutorship } };
 }

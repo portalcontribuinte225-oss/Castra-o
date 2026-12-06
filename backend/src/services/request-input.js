@@ -1,4 +1,5 @@
 import { RequestStatus, RequestTag } from "../../../shared/request-contract.js";
+import { withoutAnimalSize } from "./registered-animals/animal-data.js";
 
 const requestStatuses = new Set(Object.values(RequestStatus));
 const requestTags = new Set(Object.values(RequestTag));
@@ -30,7 +31,7 @@ const columnAliases = {
 };
 const allowedColumns = new Set([
   "tutor_name", "tutor_email", "cpf", "phone", "address", "neighborhood",
-  "city", "state", "cep", "animal_name", "species", "size", "animals",
+  "city", "state", "cep", "animal_name", "species", "animals",
   "request_type", "municipality", "notes", "status", "schedule_date",
   "schedule_location_name", "schedule_address", "schedule_address_url", "schedule_municipality",
   "responsible_unit", "veterinarian", "assigned_sector", "tags", "workflow_data",
@@ -86,7 +87,7 @@ export function parseRequestUpdate(patch) {
       continue;
     }
     const column = columnAliases[key] || key;
-    if (allowedColumns.has(column)) columns.set(column, value);
+    if (allowedColumns.has(column)) columns.set(column, column === "animals" && Array.isArray(value) ? value.map(withoutAnimalSize) : value);
   }
 
   const historyNote = patch.history_note || patch.historyNote || "";

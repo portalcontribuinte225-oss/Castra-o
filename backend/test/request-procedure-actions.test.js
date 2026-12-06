@@ -270,11 +270,11 @@ test("quick attendance validates permissions, dose revisions and persists a visi
   const catalog = await call({}, { method: "GET", path: `${options}?municipalityId=${OTHER_MUNICIPALITY_ID}` });
   assert.equal(catalog.status, 200);
   assert.equal(catalog.body.medications[0].rules[0].approval, undefined);
+  assert.equal(Object.hasOwn(catalog.body.medications[0].rules[0], "maximumVolumeMl"), false);
   assert.equal((await call(quickInput(), { user: withoutClinicalPermission })).status, 403);
   assert.equal((await call(quickInput(), { user: { ...STAFF, municipalityId: OTHER_MUNICIPALITY_ID } })).status, 404);
   assert.equal((await call(quickInput({ version: 1 }))).status, 409);
   assert.equal((await call(quickInput({ quantity: "1" }))).status, 409);
-  assert.equal((await call(quickInput({ quantity: "1.1", source: AttendanceDoseSource.MANUAL }))).status, 409);
   assert.equal(clinicalVisits.length, 0);
   const saved = await call(quickInput());
   assert.equal(saved.status, 200);
@@ -292,9 +292,10 @@ test("quick attendance remains available to staff with clinical permission and n
   const user = { ...STAFF, professionalRegistry: "" };
   const options = await call({}, { method: "GET", path: "/requests/quick-attendance/options", user });
   assert.equal(options.status, 200);
-  const saved = await call(quickInput(), { user });
+  const saved = await call(quickInput({ quantity: "1.1", source: AttendanceDoseSource.MANUAL }), { user });
   assert.equal(saved.status, 200);
   assert.equal(clinicalVisits[0].professionalName, STAFF.name);
+  assert.equal(clinicalVisits[0].medications[0].dose, "1.1 mL");
   assert.equal(Object.hasOwn(clinicalVisits[0], "professionalRegistry"), false);
 });
 

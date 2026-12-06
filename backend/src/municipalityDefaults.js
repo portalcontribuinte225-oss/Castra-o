@@ -103,11 +103,6 @@ export function buildMunicipalityDefaultConfigs(municipality = {}, defaultUser =
       { id: "felino", name: "Felino", active: true },
     ],
     [BREEDS_CONFIG_KEY]: breeds,
-    "castragestao:sizes": [
-      { id: "pequeno", name: "Pequeno", weightStart: "0", weightEnd: "5", weightUnit: "kg", description: "0-5 kg", active: true },
-      { id: "medio", name: "Médio", weightStart: "5", weightEnd: "12", weightUnit: "kg", description: "5-12 kg", active: true },
-      { id: "grande", name: "Grande", weightStart: "12", weightEnd: "", weightUnit: "kg", description: "A partir de 12 kg", active: true },
-    ],
     "castragestao:teams": {
       sectors: [defaultSector],
       users: [defaultTeamUser],

@@ -20,9 +20,9 @@ export async function insertCanonicalAnimal(client, { data, request, index, tuto
   const tutorship = data.tutorship || request.workflow_data?.tutorship || AnimalTutorship.WITH_TUTOR;
   const metadata = { registration: normalized, declaredMicrochip: normalized.declaredMicrochip, tutorship,
     source: { requestId: request.id, animalIndex: index, fingerprint: sourceFingerprint || animalFingerprint(data) } };
-  const { rows } = await client.query(`INSERT INTO animals (microchip,name,species,sex,size,breed,color,birth_date,metadata)
-    VALUES (NULL,$1,$2,$3,$4,$5,$6,$7,$8::jsonb) RETURNING *`,
-  [normalized.name || null, normalized.species || null, normalized.sex || null, normalized.size || null,
+  const { rows } = await client.query(`INSERT INTO animals (microchip,name,species,sex,breed,color,birth_date,metadata)
+    VALUES (NULL,$1,$2,$3,$4,$5,$6,$7::jsonb) RETURNING *`,
+  [normalized.name || null, normalized.species || null, normalized.sex || null,
     normalized.breedDescription || null, normalized.coat || null, normalized.birthDate || null, JSON.stringify(metadata)]);
   const animal = rows[0];
   if (tutorId) await client.query(`INSERT INTO animal_tutors
@@ -61,12 +61,12 @@ export async function sourceCanonicalIds(client, request, index) {
 
 export async function saveRequestAnimalIds(client, request, snapshots) {
   const primary = snapshots[0];
-  await client.query(`UPDATE requests SET animals=$1::jsonb, animal_id=$2, animal_name=$3, species=$4, size=$5,
-    animal_microchip=$6, updated_at=NOW() WHERE id=$7 AND municipality_id=$8`,
-  [JSON.stringify(snapshots), primary?.id || null, primary?.name || null, primary?.species || null, primary?.size || null,
+  await client.query(`UPDATE requests SET animals=$1::jsonb, animal_id=$2, animal_name=$3, species=$4,
+    animal_microchip=$5, updated_at=NOW() WHERE id=$6 AND municipality_id=$7`,
+  [JSON.stringify(snapshots), primary?.id || null, primary?.name || null, primary?.species || null,
     primary?.confirmedMicrochip || null, request.id, request.municipality_id]);
   Object.assign(request, { animals: snapshots, animal_id: primary?.id || null, animal_name: primary?.name || null,
-    species: primary?.species || null, size: primary?.size || null, animal_microchip: primary?.confirmedMicrochip || null });
+    species: primary?.species || null, animal_microchip: primary?.confirmedMicrochip || null });
 }
 
 export async function trustedTutorSnapshot(client, user, municipalityId) {

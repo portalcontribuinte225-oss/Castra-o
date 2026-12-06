@@ -1,12 +1,23 @@
-import { DoseUnit, DosageMethod, hasWeightRange, positiveMedicationDecimal } from "./medication-settings-contract.js";
+import { DOSE_CONCENTRATION_UNIT, DoseUnit, DosageMethod, hasWeightRange, positiveMedicationDecimal } from "./medication-settings-contract.js";
 
 export const MAX_ATTENDANCE_MEDICATIONS = 30;
 export const AttendanceDoseSource = Object.freeze({ SUGGESTED: "suggested", MANUAL: "manual" });
-export const DoseEvaluationStatus = Object.freeze({ INCOMPLETE: "incomplete", NO_RULE: "no_rule", AMBIGUOUS: "ambiguous", INVALID: "invalid", ABOVE_MAXIMUM: "above_maximum", PRECISION: "precision", READY: "ready" });
+export const DoseEvaluationStatus = Object.freeze({ INCOMPLETE: "incomplete", NO_RULE: "no_rule", AMBIGUOUS: "ambiguous", INVALID: "invalid", PRECISION: "precision", READY: "ready" });
 
-export function attendanceWeight(value) {
+const MAX_WEIGHT_KG = 1000;
+const WEIGHT_SCALE = 1000;
+
+function readWeight(value, maximum) {
   const weight = positiveMedicationDecimal(value);
-  return weight && /^\d+(?:\.\d{1,3})?$/.test(weight) && Number(weight) <= 1000 ? weight : "";
+  return weight && /^\d+(?:\.\d{1,3})?$/.test(weight) && Number(weight) <= maximum ? weight : "";
+}
+
+export const attendanceWeight = (value) => readWeight(value, MAX_WEIGHT_KG);
+export const exclusiveWeightBoundary = (value) => readWeight(value, MAX_WEIGHT_KG + 1 / WEIGHT_SCALE);
+
+export function exclusiveEndOfInclusiveRange(value) {
+  const weight = attendanceWeight(value);
+  return weight ? String((Math.round(Number(weight) * WEIGHT_SCALE) + 1) / WEIGHT_SCALE) : "";
 }
 
 const normalized = (value) => String(value ?? "").trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -29,14 +40,10 @@ function ruleCandidates(rules, animal, options) {
 
 export function isRoutineMedication(medication, animal, selectedProcedures, options) {
   if (!medication.procedureIds?.some((id) => selectedProcedures.includes(id))) return false;
-  return medicationMatchesAnimal(medication, animal, options);
-}
-
-export function medicationMatchesAnimal(medication, animal, options) {
   return !medication.rules.length || ruleCandidates(medication.rules, animal, options).length > 0;
 }
 
-// Fractions retain exact values through comparison, including non-terminating results and concentration conversions.
+// Fractions retain exact values through concentration conversions.
 function fraction(decimal) {
   const [integer, fractional = ""] = decimal.split(".");
   return [BigInt(integer + fractional), 10n ** BigInt(fractional.length)];
@@ -44,7 +51,14 @@ function fraction(decimal) {
 
 const multiply = ([a, b], [c, d]) => [a * c, b * d];
 const divide = ([a, b], [c, d]) => [a * d, b * c];
-const compare = ([a, b], [c, d]) => a * d - b * c;
+
+const VOLUME_DECIMALS = 6;
+const VOLUME_SCALE = 10n ** BigInt(VOLUME_DECIMALS);
+
+function formatScaledVolume(value) {
+  const scaled = value.toString().padStart(VOLUME_DECIMALS + 1, "0");
+  return positiveMedicationDecimal(`${scaled.slice(0, -VOLUME_DECIMALS)}.${scaled.slice(-VOLUME_DECIMALS)}`);
+}
 
 export function evaluateMedicationDose(medication, animal, weightInput, options) {
   const weight = attendanceWeight(weightInput);
@@ -54,8 +68,8 @@ export function evaluateMedicationDose(medication, animal, weightInput, options)
   const candidates = ruleCandidates(medication.rules, animal, options).filter(({ rule }) => {
     if (!hasWeightRange(rule)) return false;
     const minimum = attendanceWeight(rule.minimumWeightKg);
-    const maximum = attendanceWeight(rule.maximumWeightKg);
-    return minimum && maximum && Number(minimum) <= Number(weight) && Number(weight) <= Number(maximum);
+    const maximum = exclusiveWeightBoundary(rule.maximumWeightKg);
+    return minimum && maximum && Number(minimum) <= Number(weight) && Number(weight) < Number(maximum);
   });
   const [best, next] = candidates.sort((left, right) => right.priority - left.priority);
   if (!best) return { status: DoseEvaluationStatus.NO_RULE };
@@ -63,32 +77,27 @@ export function evaluateMedicationDose(medication, animal, weightInput, options)
   const { rule } = best;
   const fixed = rule.method === DosageMethod.FIXED;
   const concentration = positiveMedicationDecimal(medication.concentration);
-  const quantity = positiveMedicationDecimal(fixed ? rule.volumeMl : rule.doseMgKg);
-  if (!quantity || (!fixed && (rule.method !== DosageMethod.PROPORTIONAL || !concentration))) return { status: DoseEvaluationStatus.INVALID, rule };
-  const dose = fixed ? fraction(quantity) : divide(multiply(fraction(weight), fraction(quantity)), fraction(concentration));
-  const maximum = positiveMedicationDecimal(rule.maximumVolumeMl);
-  if (maximum && compare(dose, fraction(maximum)) > 0n) return { status: DoseEvaluationStatus.ABOVE_MAXIMUM, rule };
+  const quantity = positiveMedicationDecimal(fixed ? rule.volumeMl : rule.dosePerKg);
+  const requiredConcentration = Object.hasOwn(DOSE_CONCENTRATION_UNIT, rule.doseUnit) ? DOSE_CONCENTRATION_UNIT[rule.doseUnit] : undefined;
+  if (!quantity || (!fixed && (rule.method !== DosageMethod.PROPORTIONAL || requiredConcentration === undefined
+    || (requiredConcentration && (!concentration || medication.concentrationUnit !== requiredConcentration))))) {
+    return { status: DoseEvaluationStatus.INVALID, rule };
+  }
+  const normalizedDose = fraction(quantity);
+  const weightedDose = fixed ? normalizedDose : multiply(fraction(weight), normalizedDose);
+  const dose = !fixed && requiredConcentration ? divide(weightedDose, fraction(concentration)) : weightedDose;
   const [numerator, denominator] = dose;
-  const precision = 1000000n;
-  if ((numerator * precision) % denominator !== 0n) return { status: DoseEvaluationStatus.PRECISION, rule };
-  const scaled = (numerator * precision / denominator).toString().padStart(7, "0");
-  const result = positiveMedicationDecimal(`${scaled.slice(0, -6)}.${scaled.slice(-6)}`);
-  return result ? { status: DoseEvaluationStatus.READY, rule, dose: { quantity: result, unit: DoseUnit.VOLUME } }
-    : { status: DoseEvaluationStatus.PRECISION, rule };
+  const scaled = numerator * VOLUME_SCALE;
+  if (scaled % denominator === 0n) {
+    const exact = formatScaledVolume(scaled / denominator);
+    if (exact) return { status: DoseEvaluationStatus.READY, rule, dose: { quantity: exact, unit: DoseUnit.VOLUME } };
+  }
+  const estimate = scaled < denominator
+    ? { quantity: formatScaledVolume(1n), below: true }
+    : { quantity: formatScaledVolume((scaled + denominator / 2n) / denominator), below: false };
+  return { status: DoseEvaluationStatus.PRECISION, rule, estimate };
 }
 
 export function suggestAttendanceDose(medication, animal, weightInput, options) {
   return evaluateMedicationDose(medication, animal, weightInput, options).dose ?? null;
-}
-
-export function doseWithinConfiguredMaximum(medication, animal, weight, options, quantity, unit) {
-  const { rule } = evaluateMedicationDose(medication, animal, weight, options);
-  const maximum = positiveMedicationDecimal(rule?.maximumVolumeMl);
-  if (!maximum) return true;
-  const amount = positiveMedicationDecimal(quantity);
-  if (!amount) return false;
-  if (unit === DoseUnit.VOLUME) return compare(fraction(amount), fraction(maximum)) <= 0n;
-  const concentration = positiveMedicationDecimal(medication.concentration);
-  return unit === DoseUnit.MASS && Boolean(concentration)
-    && compare(divide(fraction(amount), fraction(concentration)), fraction(maximum)) <= 0n;
 }

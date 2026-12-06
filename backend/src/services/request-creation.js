@@ -5,6 +5,7 @@ import { insertRequestCreatedNotification } from "../repositories/staff-notifica
 import { prepareRequestSubmission } from "./request-submission.js";
 import { parseRequestWorkflow } from "./request-input.js";
 import { resolveRequestTutor } from "./auth/request-tutor.js";
+import { withoutAnimalSize } from "./registered-animals/animal-data.js";
 import { validateRequestAnimalLink } from "./request-animal-link.js";
 import { prepareRegisteredRequest, registerRequestAnimals } from "./registered-animals/registered-request.js";
 import { prepareRequestDocuments, assertMaterializedRequestSize } from "./documents/request-documents.js";
@@ -63,7 +64,6 @@ export async function createRequest(client, { body: input, user, municipalityId,
       cep,
       animal_name,
       species,
-      size,
       animal_id,
       animal_microchip,
       animals,
@@ -90,10 +90,10 @@ export async function createRequest(client, { body: input, user, municipalityId,
     )
     VALUES (
       $1, $2, $3, $4, $5, $6, $7,
-      $8, $9, $10, $11, $12, $13, $14, $15, $16, $17::jsonb,
-      $18, $19, $20, $21, 'NOVA', $22, $23, $24, $25,
-      $26, $27, $28, $29, $30::jsonb, $31::jsonb, $32::jsonb,
-      $33, $34, $35, $36
+      $8, $9, $10, $11, $12, $13, $14, $15, $16::jsonb,
+      $17, $18, $19, $20, 'NOVA', $21, $22, $23, $24,
+      $25, $26, $27, $28, $29::jsonb, $30::jsonb, $31::jsonb,
+      $32, $33, $34, $35
     )
     RETURNING *`,
     [
@@ -110,7 +110,6 @@ export async function createRequest(client, { body: input, user, municipalityId,
       body.cep,
       pick(body.animal_name, body.animalName, firstAnimal.name),
       pick(body.species, firstAnimal.species),
-      pick(body.size, firstAnimal.size),
       pick(body.animal_id, body.animalId, firstAnimal.id) || null,
       pick(body.animal_microchip, body.animalMicrochip, firstAnimal.microchip) || null,
       JSON.stringify(animals),
@@ -146,5 +145,5 @@ export async function createRequest(client, { body: input, user, municipalityId,
   assertMaterializedRequestSize(rows[0]);
   await client.query("UPDATE requests SET documents = $1::jsonb WHERE id = $2 AND municipality_id = $3", [JSON.stringify(rows[0].documents), requestId, municipalityId]);
   await insertRequestCreatedNotification(client, rows[0]);
-  return rows[0];
+  return withoutAnimalSize(rows[0]);
 }

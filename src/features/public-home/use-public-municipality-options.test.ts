@@ -54,7 +54,7 @@ it("hides the previous municipality's options immediately and discards its delay
   const firstSignal = vi.mocked(api.getSchedule).mock.calls[0][1];
   expect(firstSignal?.aborted).toBe(true);
   expect(vi.mocked(api.getConfig).mock.calls.filter(([, id]) => id === "first")).toEqual(
-    [CONFIG_KEYS.scheduleRules, CONFIG_KEYS.requestTypes, CONFIG_KEYS.documentTypes, CONFIG_KEYS.species, CONFIG_KEYS.sizes, CONFIG_KEYS.breeds]
+    [CONFIG_KEYS.scheduleRules, CONFIG_KEYS.requestTypes, CONFIG_KEYS.documentTypes, CONFIG_KEYS.species, CONFIG_KEYS.breeds]
       .map((key) => [key, "first", firstSignal]),
   );
 
@@ -88,5 +88,5 @@ it("keeps successful options available when another setting fails and clears the
   if (cancel) cancel();
   runEffect();
   expect(api.getSchedule).toHaveBeenCalledTimes(1);
-  expect(api.getConfig).toHaveBeenCalledTimes(6);
+  expect(api.getConfig).toHaveBeenCalledTimes(5);
 });

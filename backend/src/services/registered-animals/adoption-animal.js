@@ -17,9 +17,9 @@ export async function registerAdoptionAnimal(client, { adoption, existingAnimalI
   const existing = existingAnimalId
     ? await findOwnedAnimal(client, { id: existingAnimalId, municipalityId, internal: true, lock: true })
     : null;
-  const animal = existing || (await client.query(`INSERT INTO animals (name,species,sex,size,metadata)
-    VALUES ($1,$2,$3,$4,$5::jsonb) RETURNING *`, [adoption.animal_name, adoption.species, adoption.sex,
-    adoption.size || null, JSON.stringify({ source: "adoption", adoption_id: adoption.id, registration: { age: adoption.age || "" } })])).rows[0];
+  const animal = existing || (await client.query(`INSERT INTO animals (name,species,sex,metadata)
+    VALUES ($1,$2,$3,$4::jsonb) RETURNING *`, [adoption.animal_name, adoption.species, adoption.sex,
+    JSON.stringify({ source: "adoption", adoption_id: adoption.id, registration: { age: adoption.age || "" } })])).rows[0];
   await adoptionEvent(client, { adoption: { ...adoption, animal_id: animal.id },
     type: AnimalRecordType.ADOPTION_REGISTRATION, title: "Cadastro para adoção", at: adoption.created_at, userId });
   return animalView(animal);

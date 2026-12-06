@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
-import { DoseUnit, DosageMethod } from "../../../shared/medication-settings-contract.js";
-import { AttendanceDoseSource, suggestAttendanceDose } from "../../../shared/quick-attendance-contract.js";
+import { ConcentrationUnit, DosePerKgUnit, DoseUnit, DosageMethod } from "../../../shared/medication-settings-contract.js";
+import { AttendanceDoseSource, evaluateMedicationDose, suggestAttendanceDose } from "../../../shared/quick-attendance-contract.js";
 import { RECEPTION_WORKFLOW_KEY, receptionVisits } from "../../../shared/request-reception-contract.js";
 import { resolveRequestProcedures } from "../../../shared/request-procedure-contract.js";
 import type { AnyRecord } from "../../types";
@@ -11,10 +11,11 @@ import { QuickAttendanceRow } from "./quick-attendance-row";
 
 const types = [{ id: "clinic", name: "Castração" }, { id: "chip", name: "Microchipagem" }];
 const rule = { id: "rule", speciesIds: ["dog"], sexes: [],
-  method: DosageMethod.PROPORTIONAL, minimumWeightKg: "1", maximumWeightKg: "30", doseMgKg: "1", volumeMl: "", maximumVolumeMl: "" };
+  method: DosageMethod.PROPORTIONAL, minimumWeightKg: "1", maximumWeightKg: "30",
+  dosePerKg: "1", doseUnit: DosePerKgUnit.MASS, volumeMl: "" };
 const medication = {
   id: "medication", name: "Amostra de teste", version: 2, procedureIds: ["clinic"],
-  concentration: "10", rules: [rule],
+  concentration: "10", concentrationUnit: ConcentrationUnit.MASS, rules: [rule],
 };
 const options: QuickOptions = { species: [{ id: "dog", name: "Canino" }],
   sexes: ["Macho", "Fêmea"], medications: [medication] };
@@ -132,20 +133,43 @@ it("preserves an entered routine dose and requires its confirmation against an u
   expect(quickVisit(row, manual, unavailable)).toBeNull();
 });
 
-it("uses fixed volumes only in the inclusive band and suppresses unsafe or imprecise calculations", () => {
+it("uses fixed volumes in consecutive ranges and rejects ambiguous or imprecise automatic doses", () => {
   const fixed = { ...rule, method: DosageMethod.FIXED, volumeMl: "0,25", minimumWeightKg: "8", maximumWeightKg: "12" };
-  for (const weight of ["8", "10", "12"]) {
+  for (const weight of ["8", "10", "11.999"]) {
     expect(suggestAttendanceDose({ ...medication, rules: [fixed] }, row.animal, weight, options)).toEqual({ quantity: "0.25", unit: "mL" });
   }
-  expect(suggestAttendanceDose({ ...medication, rules: [fixed] }, row.animal, "12.001", options)).toBeNull();
-  expect(suggestAttendanceDose({ ...medication, rules: [{ ...fixed, maximumVolumeMl: "0.2" }] }, row.animal, "11", options)).toBeNull();
+  expect(suggestAttendanceDose({ ...medication, rules: [fixed] }, row.animal, "12", options)).toBeNull();
+  const nextRange = { ...fixed, id: "next", minimumWeightKg: "12", maximumWeightKg: "20", volumeMl: "0.5" };
+  for (const weight of ["12", "12.001"]) {
+    expect(suggestAttendanceDose({ ...medication, rules: [fixed, nextRange] }, row.animal, weight, options)?.quantity).toBe("0.5");
+  }
   expect(suggestAttendanceDose({ ...medication, concentration: "3" }, row.animal, "8", options)).toBeNull();
   expect(suggestAttendanceDose({ ...medication, rules: [rule, { ...rule, id: "overlap" }] }, row.animal, "11", options)).toBeNull();
 });
 
+it("uses compatible units and leaves approximations for manual entry in the grid", () => {
+  const activityRule = { ...rule, doseUnit: DosePerKgUnit.ACTIVITY };
+  const activity = { ...medication, concentrationUnit: ConcentrationUnit.ACTIVITY, rules: [activityRule] };
+  expect(suggestAttendanceDose(activity, row.animal, "9", options)?.quantity).toBe("0.9");
+  expect(suggestAttendanceDose({ ...activity, concentrationUnit: ConcentrationUnit.MASS }, row.animal, "9", options)).toBeNull();
+  const direct = { ...medication, concentration: "", rules: [{ ...rule, doseUnit: DosePerKgUnit.VOLUME, dosePerKg: "0.1" }] };
+  expect(suggestAttendanceDose(direct, row.animal, "9", options)?.quantity).toBe("0.9");
+
+  const repeating = { ...medication, concentration: "3" };
+  expect(evaluateMedicationDose(repeating, row.animal, row.weight, options)).toMatchObject({
+    estimate: { quantity: "2.833333", below: false },
+  });
+  const configured = { ...options, medications: [repeating] };
+  const draft = initialQuickDraft(row);
+  expect(quickVisit(row, draft, configured)).toBeNull();
+  const html = renderToStaticMarkup(<QuickAttendanceRow row={row} draft={draft} options={configured} busy={false} selected={false}
+    onChange={noop} onOpen={noop} onSelect={noop} onClinicalDetails={noop} />);
+  expect(html).toContain("≈ 2,833333 mL · informe a dose aplicada");
+});
+
 it("excludes legacy rules and selects by species, sex and weight", () => {
   const legacy = { speciesIds: ["dog"], sexes: ["Fêmea"], method: DosageMethod.FIXED, referenceQuantity: "2" };
-  const specific = { ...rule, id: "specific", sexes: ["Fêmea"], doseMgKg: "3", minimumWeightKg: "5", maximumWeightKg: "15" };
+  const specific = { ...rule, id: "specific", sexes: ["Fêmea"], dosePerKg: "3", minimumWeightKg: "5", maximumWeightKg: "15" };
   const configured = { ...medication, rules: [rule, legacy, specific] };
   expect(suggestAttendanceDose({ ...medication, rules: [legacy] }, row.animal, "10", options)).toBeNull();
   expect(suggestAttendanceDose(configured, { ...row.animal, sex: "Fêmea" }, "10", options)?.quantity).toBe("3");
@@ -154,9 +178,13 @@ it("excludes legacy rules and selects by species, sex and weight", () => {
   expect(suggestAttendanceDose(configured, { ...row.animal, sex: "" }, "10", options)).toBeNull();
 });
 
-it("renders all volumes in one medication line and offers the anesthesia set on non-castration rows", () => {
-  const anesthetic = { ...medication, id: "anesthesia", name: "Amostra dois", anesthesia: true };
-  const configured = { ...options, medications: [medication, anesthetic] };
+it("renders each medication linked to the selected procedures once and keeps manual addition available", () => {
+  const second = { ...medication, id: "second", name: "Amostra dois", procedureIds: ["clinic", "chip"] };
+  const configured = { ...options, medications: [medication, second] };
+  const procedures = [...row.procedures, ...chip.procedures];
+  const combined = { ...row, procedures };
+  expect(quickMedications(combined, initialQuickDraft(combined), configured).map(({ medicationId }) => medicationId))
+    .toEqual([medication.id, second.id]);
   const html = renderToStaticMarkup(<QuickAttendanceRow row={row} draft={initialQuickDraft(row)} options={configured}
     busy={false} selected={false} onChange={noop} onOpen={noop} onSelect={noop} onClinicalDetails={noop} />);
   expect(html.match(/<tr class="quick-attendance-medications"/g)).toHaveLength(1);
@@ -164,5 +192,6 @@ it("renders all volumes in one medication line and offers the anesthesia set on 
   expect(html).not.toContain("05/12/2026");
   const unrelated = renderToStaticMarkup(<QuickAttendanceRow row={chip} draft={initialQuickDraft(chip)} options={configured}
     busy={false} selected={false} onChange={noop} onOpen={noop} onSelect={noop} onClinicalDetails={noop} />);
-  expect(unrelated).toContain(">Anestesia</button>");
+  expect(unrelated).not.toContain(">Anestesia</button>");
+  expect(unrelated).toContain("Adicionar medicamento");
 });

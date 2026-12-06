@@ -1,7 +1,7 @@
 import { DEFINED_BREED_TYPE, withoutStaleBreed } from "../../../../shared/breed-options-contract.js";
 import { MAX_REQUEST_ANIMALS } from "../../../../shared/request-types-contract.js";
 import { AnimalListAction, FlowScreen } from "./flow-contract.js";
-import { breedChoices, flowOptions, neighborhoodField, procedureOptions, sizeOptions, speciesOptions } from "./flow-catalog.js";
+import { breedChoices, flowOptions, neighborhoodField, procedureOptions, speciesOptions } from "./flow-catalog.js";
 import { notice, screen, shownText, text } from "./flow-response.js";
 import { PROCEDURES_CHANGED_NOTICE, syncDocumentsWithProcedures } from "./flow-progress.js";
 import { animalAsForm, animalFormIssues, blankAnimalForm, formAsAnimal, readAnimalForm } from "./animal-form.js";
@@ -28,7 +28,7 @@ function renderAnimal(ctx, { message = "" } = {}) {
   const breeds = breedChoices(form, catalog);
   const neighborhood = neighborhoodField(catalog);
   const actions = [
-    ...(animals.length < MAX_REQUEST_ANIMALS ? [{ id: AnimalListAction.ADD, title: "Adicionar outro animal" }, { id: AnimalListAction.REPEAT, title: "Repetir os dados do anterior", description: "Mesma espécie, porte, raça, bairro e procedimentos." }] : []),
+    ...(animals.length < MAX_REQUEST_ANIMALS ? [{ id: AnimalListAction.ADD, title: "Adicionar outro animal" }, { id: AnimalListAction.REPEAT, title: "Repetir os dados do anterior", description: "Mesma espécie, raça, bairro e procedimentos." }] : []),
     ...(animals.length > 1 ? [{ id: AnimalListAction.APPLY_TO_ALL, title: "Aplicar a todos", description: "Os procedimentos do Animal 1 para todos os animais." }] : []),
     { id: AnimalListAction.EDIT, title: "Editar um animal" },
     { id: AnimalListAction.REMOVE, title: "Remover um animal" },
@@ -39,14 +39,14 @@ function renderAnimal(ctx, { message = "" } = {}) {
     modo_form: Boolean(progress.form),
     mostrar_extra: progress.form?.showExtra === true || (editing && hasAnimalDetails(form)),
     titulo_animal: editing ? `Editando animal ${progress.form.index + 1}` : `Animal ${animals.length + 1}`,
-    procedimentos: procedureOptions(catalog), especies: speciesOptions(catalog), portes: sizeOptions(catalog),
+    procedimentos: procedureOptions(catalog), especies: speciesOptions(catalog),
     racas: flowOptions(breeds.map((breed) => ({ id: breed.name, title: breed.name }))),
     raca_visivel: form.breedType === DEFINED_BREED_TYPE, raca_lista_visivel: breeds.length > 0, raca_texto_visivel: breeds.length === 0,
     bairros: neighborhood.options, bairro_lista_visivel: neighborhood.listed,
     init_requestTypeIds: form.requestTypeIds, init_species: form.species, init_sex: form.sex, init_breedType: form.breedType,
     init_breedDescription: breeds.some((breed) => breed.name === form.breedDescription) ? form.breedDescription : "",
     init_breedDescription_texto: breeds.length ? "" : form.breedDescription || form.breedDescription_texto,
-    init_size: form.size, init_neighborhood: neighborhood.listed ? form.neighborhood || form.neighborhood_texto : "",
+    init_neighborhood: neighborhood.listed ? form.neighborhood || form.neighborhood_texto : "",
     init_neighborhood_texto: neighborhood.listed ? "" : form.neighborhood || form.neighborhood_texto,
     init_name: form.name, init_coat: form.coat, init_age: form.age, init_dewormed: form.dewormed, init_vaccinated: form.vaccinated,
     init_illnessHistory: form.illnessHistory, init_food: form.food,
@@ -120,7 +120,7 @@ export async function chooseAnimalAction(ctx, { renderSchedule }) {
   if (choice === AnimalListAction.ADD) { progress.form = { index: null, animal: blankAnimalForm() }; return renderAnimal(ctx); }
   if (choice === AnimalListAction.REPEAT && animals.length) {
     const last = animalAsForm(animals[animals.length - 1]);
-    progress.form = { index: null, showExtra: hasAnimalDetails(last), animal: { ...blankAnimalForm(), species: last.species, size: last.size, breedType: last.breedType,
+    progress.form = { index: null, showExtra: hasAnimalDetails(last), animal: { ...blankAnimalForm(), species: last.species, breedType: last.breedType,
       breedDescription: last.breedDescription, neighborhood: last.neighborhood, requestTypeIds: last.requestTypeIds } };
     return renderAnimal(ctx);
   }

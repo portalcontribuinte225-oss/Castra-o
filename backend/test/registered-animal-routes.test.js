@@ -13,7 +13,7 @@ import { registeredAnimalDatabase, ANIMAL_TEST_MUNICIPALITY as MUNICIPALITY, ANI
 
 const clientFetch = globalThis.fetch;
 const tutor = { id: USER, role: "tutor", municipalityId: MUNICIPALITY };
-const animalData = { name: "Animal próprio", species: "Cão", sex: "Fêmea", size: "Pequeno", breedType: "Indefinida", microchip: "declared123" };
+const animalData = { name: "Animal próprio", species: "Cão", sex: "Fêmea", breedType: "Indefinida", microchip: "declared123" };
 
 async function fixture(t, { registered = true, unknownTutorship = false } = {}) {
   const previous = { query: pool.query, connect: pool.connect, secret: process.env.JWT_SECRET };

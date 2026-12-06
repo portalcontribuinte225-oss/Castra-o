@@ -3,7 +3,7 @@ import { RequestKind, RequestStatus } from "../../../shared/request-contract.js"
 import { RequestHistoryEvent } from "../../../shared/request-history-contract.js";
 import { ProcedureStatus } from "../../../shared/request-procedure-contract.js";
 import { AdoptionStatus } from "../../../shared/adoption-contract.js";
-import { adoptionSummary, adoptionsInRange, animalCounts, animalProfile, countLabels, requestOrigins } from "./animal-metrics";
+import { adoptionSummary, adoptionsInRange, animalCounts, animalProfile, animalWeightBands, countLabels, requestOrigins } from "./animal-metrics";
 import { DashboardPeriod, periodRange } from "./dashboard-period";
 import { TEST_NOW, testRequest } from "./dashboard-test-requests";
 import { loadConcentration, personLoads, queueBySector, teamSummary } from "./team-metrics";
@@ -115,6 +115,19 @@ describe("dashboard animals and adoption", () => {
     expect(requestOrigins(requests, range)).toEqual([
       { label: "Formulário público", value: 1 }, { label: "WhatsApp", value: 1 }, { label: "Cadastro interno", value: 1 },
     ]);
+  });
+
+  it("groups the last weight of each animal by its measurement day, including finalized visits", () => {
+    const measurement = (animalId: string, weight: string, weighedAt: string) => ({ animalId, weight, weighedAt });
+    const records = [
+      testRequest({ createdAt: "2026-01-01T12:00:00", municipality_id: "first", status: RequestStatus.COMPLETED,
+        weightMeasurements: [measurement("same", "4.999", "2026-11-10T13:00:00Z"), measurement("older", "20", "2026-11-10T13:00:00Z")] }),
+      testRequest({ municipality_id: "first",
+        weightMeasurements: [measurement("same", "10", "2026-11-11T13:00:00Z"), measurement("outside", "5", "2026-11-10T01:00:00Z")] }),
+      testRequest({ municipality_id: "second", weightMeasurements: [measurement("same", "5", "2026-11-12T13:00:00Z")] }),
+    ];
+    const selected = periodRange(DashboardPeriod.CUSTOM, { from: "2026-11-10", to: "2026-11-12" });
+    expect(animalWeightBands(records, selected).map(({ value }) => value)).toEqual([0, 1, 1, 1]);
   });
 
   it("dates an adoption by the day of adoption and measures the time it took", () => {

@@ -1,7 +1,7 @@
 export function buildRequestPayload(payload: Record<string, unknown>, user?: { name?: string; email?: string; municipalityId?: string }) {
   return {
     animal_name: payload.animalName || payload.animal_name,
-    species: payload.species, size: payload.size,
+    species: payload.species,
     animal_id: payload.animal_id || payload.animalId || "",
     animal_microchip: payload.animal_microchip || payload.animalMicrochip || "",
     request_type: payload.requestType || payload.request_type,

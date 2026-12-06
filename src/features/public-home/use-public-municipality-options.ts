@@ -8,7 +8,6 @@ const PUBLIC_OPTION_CONFIGS = [
   ["requestTypes", CONFIG_KEYS.requestTypes],
   ["documentTypes", CONFIG_KEYS.documentTypes],
   ["speciesOptions", CONFIG_KEYS.species],
-  ["sizeOptions", CONFIG_KEYS.sizes],
   ["breeds", CONFIG_KEYS.breeds],
 ] as const;
 
@@ -21,7 +20,6 @@ const EMPTY_OPTIONS: MunicipalityOptions = {
   requestTypes: [],
   documentTypes: [],
   speciesOptions: [],
-  sizeOptions: [],
   breeds: [],
 };
 

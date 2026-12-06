@@ -3,7 +3,7 @@ import { api } from "../../api";
 import { CONFIG_KEYS } from "../../domain";
 import { loadMunicipalityRecord } from "../municipal-documents/document-municipality";
 
-const optionKeys = [CONFIG_KEYS.requestTypes, CONFIG_KEYS.documentTypes, CONFIG_KEYS.species, CONFIG_KEYS.sizes, CONFIG_KEYS.breeds, CONFIG_KEYS.neighborhoods, "ai"];
+const optionKeys = [CONFIG_KEYS.requestTypes, CONFIG_KEYS.documentTypes, CONFIG_KEYS.species, CONFIG_KEYS.breeds, CONFIG_KEYS.neighborhoods, "ai"];
 
 // The municipality's own record: the declaration names it and the requirement shows its header. Without it both still read well,
 // so it never keeps the form from opening.

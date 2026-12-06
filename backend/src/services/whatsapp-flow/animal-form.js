@@ -18,7 +18,7 @@ const ids = (value) => [...new Set((Array.isArray(value) ? value : []).filter((i
 export function readAnimalForm(payload) {
   return {
     requestTypeIds: ids(payload.requestTypeIds), species: text(payload.species), sex: text(payload.sex), breedType: text(payload.breedType),
-    breedDescription: text(payload.breedDescription), breedDescription_texto: text(payload.breedDescription_texto), size: text(payload.size),
+    breedDescription: text(payload.breedDescription), breedDescription_texto: text(payload.breedDescription_texto),
     neighborhood: text(payload.neighborhood), neighborhood_texto: text(payload.neighborhood_texto), name: text(payload.name),
     coat: text(payload.coat), age: text(payload.age), dewormed: text(payload.dewormed), vaccinated: text(payload.vaccinated),
     illnessHistory: text(payload.illnessHistory), food: text(payload.food),
@@ -31,7 +31,7 @@ export const blankAnimalForm = () => readAnimalForm({});
 export function animalAsForm(animal) {
   return {
     ...blankAnimalForm(), requestTypeIds: ids(animal.requestTypeIds), species: animal.species || "", sex: animal.sex || "",
-    breedType: animal.breedType || "", breedDescription: animal.breedDescription || "", size: animal.size || "", neighborhood: animal.neighborhood || "",
+    breedType: animal.breedType || "", breedDescription: animal.breedDescription || "", neighborhood: animal.neighborhood || "",
     name: animal.name || "", coat: animal.coat || "", age: animal.age || "", dewormed: flowAnswer(HEALTH_VALUES, animal.dewormed),
     vaccinated: flowAnswer(HEALTH_VALUES, animal.vaccinated), illnessHistory: flowAnswer(HEALTH_VALUES, animal.illnessHistory), food: flowAnswer(FOOD_VALUES, animal.food),
   };
@@ -49,7 +49,6 @@ export function animalFormIssues(form, catalog, label) {
   else if (form.requestTypeIds.some((id) => !known.has(id))) issues.push(`Escolha os procedimentos da lista${label}.`);
   if (!catalog.species.some((item) => item.name === form.species)) issues.push(`Selecione a espécie${label}.`);
   if (!ANIMAL_SEX_OPTIONS.includes(form.sex)) issues.push(`Selecione o sexo${label}.`);
-  if (!catalog.sizes.some((item) => item.name === form.size)) issues.push(`Selecione o porte${label}.`);
   if (!BREED_TYPES.includes(form.breedType)) issues.push(`Informe se a raça é definida ou indefinida${label}.`);
   const neighborhood = neighborhoodOf(form);
   if (!neighborhood) issues.push(`Informe o bairro${label}.`);
@@ -62,7 +61,7 @@ export function animalFormIssues(form, catalog, label) {
 export function formAsAnimal(form, catalog) {
   const neighborhood = neighborhoodOf(form);
   return {
-    name: form.name, species: form.species, sex: form.sex, breedType: form.breedType, breedDescription: breedOf(form), size: form.size,
+    name: form.name, species: form.species, sex: form.sex, breedType: form.breedType, breedDescription: breedOf(form),
     weight: "", age: form.age, birthDate: "", coat: form.coat,
     neighborhood: catalog.neighborhoodNames.length ? matchNeighborhood(catalog, neighborhood) : neighborhood,
     hasChip: "", microchip: "", dewormed: HEALTH_VALUES[form.dewormed] || "", vaccinated: HEALTH_VALUES[form.vaccinated] || "",

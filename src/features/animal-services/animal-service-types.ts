@@ -5,7 +5,6 @@ export interface AnimalSummary {
   name?: string;
   species?: string;
   sex?: string;
-  size?: string;
   microchip?: string | null;
   confirmedMicrochip?: string;
   declaredMicrochip?: string;

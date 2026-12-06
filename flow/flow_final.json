@@ -731,35 +731,6 @@
           "type": "boolean",
           "__example__": true
         },
-        "portes": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "id": {
-                "type": "string"
-              },
-              "title": {
-                "type": "string"
-              },
-              "description": {
-                "type": "string"
-              }
-            }
-          },
-          "__example__": [
-            {
-              "id": "pequeno",
-              "title": "Pequeno",
-              "description": "Até 10 kg"
-            },
-            {
-              "id": "medio",
-              "title": "Médio",
-              "description": "De 10 a 25 kg"
-            }
-          ]
-        },
         "bairros": {
           "type": "array",
           "items": {
@@ -821,10 +792,6 @@
         "init_breedDescription_texto": {
           "type": "string",
           "__example__": ""
-        },
-        "init_size": {
-          "type": "string",
-          "__example__": "medio"
         },
         "init_neighborhood": {
           "type": "string",
@@ -972,7 +939,6 @@
                     "breedType": "${form.breedType}",
                     "breedDescription": "${form.breedDescription}",
                     "breedDescription_texto": "${form.breedDescription_texto}",
-                    "size": "${form.size}",
                     "neighborhood": "${form.neighborhood}",
                     "neighborhood_texto": "${form.neighborhood_texto}",
                     "name": "${form.name}",
@@ -994,7 +960,6 @@
                     "breedType": "${form.breedType}",
                     "breedDescription": "${form.breedDescription}",
                     "breedDescription_texto": "${form.breedDescription_texto}",
-                    "size": "${form.size}",
                     "neighborhood": "${form.neighborhood}",
                     "neighborhood_texto": "${form.neighborhood_texto}",
                     "name": "${form.name}",
@@ -1024,7 +989,6 @@
                     "breedType": "${form.breedType}",
                     "breedDescription": "${form.breedDescription}",
                     "breedDescription_texto": "${form.breedDescription_texto}",
-                    "size": "${form.size}",
                     "neighborhood": "${form.neighborhood}",
                     "neighborhood_texto": "${form.neighborhood_texto}",
                     "name": "${form.name}",
@@ -1106,14 +1070,6 @@
                     "visible": "${data.raca_texto_visivel}"
                   }
                 ]
-              },
-              {
-                "type": "RadioButtonsGroup",
-                "name": "size",
-                "label": "Qual o porte?",
-                "required": true,
-                "data-source": "${data.portes}",
-                "init-value": "${data.init_size}"
               },
               {
                 "type": "If",
@@ -1268,7 +1224,6 @@
                     "breedType": "${form.breedType}",
                     "breedDescription": "${form.breedDescription}",
                     "breedDescription_texto": "${form.breedDescription_texto}",
-                    "size": "${form.size}",
                     "neighborhood": "${form.neighborhood}",
                     "neighborhood_texto": "${form.neighborhood_texto}",
                     "name": "${form.name}",

@@ -2,6 +2,13 @@ export const MEDICATION_SETTINGS_CONFIG_KEY = "castragestao:medications";
 
 export const DoseUnit = Object.freeze({ MASS: "mg", VOLUME: "mL" });
 export const DOSE_UNITS = Object.freeze(Object.values(DoseUnit));
+export const DosePerKgUnit = Object.freeze({ MASS: "mg/kg", ACTIVITY: "UI/kg", VOLUME: "mL/kg" });
+export const ConcentrationUnit = Object.freeze({ MASS: "mg/mL", ACTIVITY: "UI/mL" });
+export const DOSE_CONCENTRATION_UNIT = Object.freeze({
+  [DosePerKgUnit.MASS]: ConcentrationUnit.MASS,
+  [DosePerKgUnit.ACTIVITY]: ConcentrationUnit.ACTIVITY,
+  [DosePerKgUnit.VOLUME]: "",
+});
 export const DosageMethod = Object.freeze({ PROPORTIONAL: "proportional", FIXED: "fixed" });
 export const MEDICATION_NAME_MAX_LENGTH = 120;
 export const MEDICATION_DECIMAL_MAX_LENGTH = 32;

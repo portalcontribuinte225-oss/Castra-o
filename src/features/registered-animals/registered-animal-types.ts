@@ -5,7 +5,6 @@ export interface RegisteredAnimal {
   name: string;
   species: string;
   sex?: string;
-  size?: string;
   breed?: string;
   breedType?: string;
   breedDescription?: string;

@@ -8,9 +8,9 @@ import "./styles.css";
 import type { AnyRecord } from "./types";
 import {
   CONFIG_KEYS, CONFIG_KEYS_LIST, GLOBAL_MUNICIPALITY_FILTER_KEY, accessRequesterTypes, aiProviderOptions,
-  DEFAULT_DOCUMENT_MINIMUM_CONFIDENCE, filterByMunicipalityScope, displayText, formatSizeRange,
+  DEFAULT_DOCUMENT_MINIMUM_CONFIDENCE, filterByMunicipalityScope, displayText,
   getItemMunicipalityId, initialAiSettings, initialBreeds, initialNeighborhoods, initialDocumentTypes,
-  initialMunicipalities, initialRequestTypes, initialSizes, initialSpecies, initialTeams,
+  initialMunicipalities, initialRequestTypes, initialSpecies, initialTeams,
   normalizeDocumentType, normalizeRequest, requestResultLabel, requestTypeLabel, textToCriteriaList, triageStatusTone,
 } from "./domain";
 import { ConfigActiveToggle, ConfigField, ConfigRow, ConfigSectionHeader, ConfigSelectField, ConfigStatusFilter, configFieldStyle, configTextareaStyle, EmptyState, InfoTile, ModalHeader, PanelHeader, StatusBadge } from "./components/ui";
@@ -222,7 +222,6 @@ export default function App() {
             requestTypes={input.context?.requestTypes || options(CONFIG_KEYS.requestTypes)}
             documentTypes={input.context?.documentTypes || options(CONFIG_KEYS.documentTypes)}
             speciesOptions={options(CONFIG_KEYS.species)}
-            sizeOptions={options(CONFIG_KEYS.sizes)}
             breeds={options(CONFIG_KEYS.breeds)}
             neighborhoods={options(CONFIG_KEYS.neighborhoods)}
             aiSettings={input.options.ai || initialAiSettings}
@@ -244,7 +243,6 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
   const [requestTypes, setRequestTypes] = useState([]);
   const [documentTypes, setDocumentTypes] = useState([]);
   const [speciesOptions, setSpeciesOptions] = useState([]);
-  const [sizeOptions, setSizeOptions] = useState([]);
   const [breeds, setBreeds] = useState([]);
   const [neighborhoods, setNeighborhoods] = useState([]);
   const [municipalities, setMunicipalities] = useState(initialMunicipalities);
@@ -329,7 +327,6 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
           setRequestTypes(configEntries.flatMap(({ municipality, values }) => scopeConfigItems(values[CONFIG_KEYS.requestTypes], municipality)));
           setDocumentTypes(configEntries.flatMap(({ municipality, values }) => scopeConfigItems(values[CONFIG_KEYS.documentTypes], municipality)));
           setSpeciesOptions(configEntries.flatMap(({ municipality, values }) => scopeConfigItems(values[CONFIG_KEYS.species], municipality)));
-          setSizeOptions(configEntries.flatMap(({ municipality, values }) => scopeConfigItems(values[CONFIG_KEYS.sizes], municipality)));
           setBreeds(configEntries.flatMap(({ municipality, values }) => scopeConfigItems(values[CONFIG_KEYS.breeds], municipality)));
           setNeighborhoods(configEntries.flatMap(({ municipality, values }) => scopeConfigItems(values[CONFIG_KEYS.neighborhoods], municipality)));
           setTeams({
@@ -349,7 +346,6 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
       [CONFIG_KEYS.requestTypes, setRequestTypes],
       [CONFIG_KEYS.documentTypes, setDocumentTypes],
       [CONFIG_KEYS.species, setSpeciesOptions],
-      [CONFIG_KEYS.sizes, setSizeOptions],
       [CONFIG_KEYS.breeds, setBreeds],
       [CONFIG_KEYS.neighborhoods, setNeighborhoods],
       [CONFIG_KEYS.teams, (value) => setTeams(value, false)],
@@ -378,7 +374,6 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
   useEffect(() => { if (canPersistRequestSettings && loadedConfigKeys[CONFIG_KEYS.requestTypes]) api.setConfig(CONFIG_KEYS.requestTypes, requestTypes).catch(() => {}); }, [canPersistRequestSettings, loadedConfigKeys, requestTypes]);
   useEffect(() => { if (canPersistRequestSettings && loadedConfigKeys[CONFIG_KEYS.documentTypes]) api.setConfig(CONFIG_KEYS.documentTypes, documentTypes).catch(() => {}); }, [canPersistRequestSettings, loadedConfigKeys, documentTypes]);
   useEffect(() => { if (canPersistAnimalClassification && loadedConfigKeys[CONFIG_KEYS.species]) api.setConfig(CONFIG_KEYS.species, speciesOptions).catch(() => {}); }, [canPersistAnimalClassification, loadedConfigKeys, speciesOptions]);
-  useEffect(() => { if (canPersistAnimalClassification && loadedConfigKeys[CONFIG_KEYS.sizes]) api.setConfig(CONFIG_KEYS.sizes, sizeOptions).catch(() => {}); }, [canPersistAnimalClassification, loadedConfigKeys, sizeOptions]);
   useEffect(() => { if (persistTeams && canPersistTenantConfig && loadedConfigKeys[CONFIG_KEYS.teams]) api.setConfig(CONFIG_KEYS.teams, teams).catch(() => {}); }, [persistTeams, canPersistTenantConfig, loadedConfigKeys, teams]);
 
   const aiConfigMunicipalityId = currentUser
@@ -620,7 +615,6 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
   const scopedRequestTypes = filterByMunicipalityScope(requestTypes, scopedMunicipalityId);
   const scopedDocumentTypes = filterByMunicipalityScope(documentTypes, scopedMunicipalityId);
   const scopedSpeciesOptions = filterByMunicipalityScope(speciesOptions, scopedMunicipalityId);
-  const scopedSizeOptions = filterByMunicipalityScope(sizeOptions, scopedMunicipalityId);
   const scopedBreeds = filterByMunicipalityScope(breeds, scopedMunicipalityId);
   const scopedNeighborhoods = filterByMunicipalityScope(neighborhoods, scopedMunicipalityId);
   const scopedScheduleRules = filterByMunicipalityScope(scheduleRules, scopedMunicipalityId);
@@ -922,8 +916,6 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
             setDocumentTypes={setDocumentTypes}
             speciesOptions={scopedSpeciesOptions}
             setSpeciesOptions={setSpeciesOptions}
-            sizeOptions={scopedSizeOptions}
-            setSizeOptions={setSizeOptions}
             breeds={scopedBreeds}
             setBreeds={setBreeds}
             neighborhoods={scopedNeighborhoods}
@@ -1104,7 +1096,6 @@ function TutorDashboard({ requests, currentUser, replaceDocument }: AnyRecord) {
                     <InfoTile label="Nome" value={animal.name || "—"} />
                     <InfoTile label="Espécie" value={animal.species || "—"} />
                     <InfoTile label="Sexo" value={animal.sex || "—"} />
-                    <InfoTile label="Porte" value={animal.size || "—"} />
                     <InfoTile label="Raça" value={animalBreed} />
                     <InfoTile label="Microchip" value={microchip} />
                     <InfoTile label="Nascimento / Idade" value={animal.birthDate || animal.age || "—"} />
@@ -1173,7 +1164,6 @@ function AdminDashboard({
   requestTypes = initialRequestTypes,
   documentTypes = initialDocumentTypes,
   speciesOptions = initialSpecies,
-  sizeOptions = initialSizes,
   breeds = initialBreeds,
   neighborhoods = initialNeighborhoods,
   refreshRequests,
@@ -1439,7 +1429,6 @@ function AdminDashboard({
                 requestTypes={requestTypes}
                 aiSettings={aiSettings}
                 speciesOptions={speciesOptions}
-                sizeOptions={sizeOptions}
                 breeds={breeds}
                 neighborhoods={neighborhoods}
               />
@@ -1520,8 +1509,6 @@ function ConfigView({
   setDocumentTypes,
   speciesOptions = initialSpecies,
   setSpeciesOptions,
-  sizeOptions = initialSizes,
-  setSizeOptions,
   breeds = initialBreeds,
   setBreeds,
   neighborhoods = initialNeighborhoods,
@@ -1555,9 +1542,7 @@ function ConfigView({
   const [editingRequestTypeId, setEditingRequestTypeId] = useState(null);
   const [requestTypeSaving, setRequestTypeSaving] = useState(false);
   const [requestTypeSaveError, setRequestTypeSaveError] = useState("");
-  const [editingSizeId, setEditingSizeId] = useState(null);
   const [newSpecies, setNewSpecies] = useState({ name: "", active: true });
-  const [newSize, setNewSize] = useState({ name: "", weightStart: "", weightEnd: "", weightUnit: "kg", active: true });
   const emptyDocumentForm = {
     name: "",
     expectedDocument: "",
@@ -1846,59 +1831,6 @@ function ConfigView({
     }
     setConfigModal("document");
   }
-  function createSize(payload: AnyRecord = {}) {
-    const nextSize = {
-      id: `porte_${Date.now()}`,
-      name: payload.name || "",
-      weightStart: payload.weightStart || "",
-      weightEnd: payload.weightEnd || "",
-      weightUnit: payload.weightUnit || "kg",
-      active: payload.active !== false,
-      municipalityId: payload.municipalityId || configMunicipalityScopeId,
-    };
-    setSizeOptions?.((current) => [
-      ...current,
-      { ...nextSize, description: formatSizeRange(nextSize) },
-    ]);
-  }
-
-  function saveSize(payload: AnyRecord = {}) {
-    const nextSize = {
-      name: payload.name || "",
-      weightStart: payload.weightStart || "",
-      weightEnd: payload.weightEnd || "",
-      weightUnit: payload.weightUnit || "kg",
-      active: payload.active !== false,
-    };
-    if (editingSizeId) {
-      setSizeOptions?.((current) =>
-        current.map((size) =>
-          matchesScopedConfigItem(size, editingSizeId) ? { ...size, ...nextSize, description: formatSizeRange(nextSize) } : size,
-        ),
-      );
-      return;
-    }
-    createSize(nextSize);
-  }
-
-  function openSizeModal(size = null) {
-    if (size) {
-      setEditingSizeId(size.id);
-      setNewSize({
-        name: size.name || "",
-        weightStart: size.weightStart || "",
-        weightEnd: size.weightEnd || "",
-        weightUnit: size.weightUnit || "kg",
-        active: size.active !== false,
-      });
-    } else {
-      setEditingSizeId(null);
-      setNewSize({ name: "", weightStart: "", weightEnd: "", weightUnit: "kg", active: true });
-    }
-    setConfigModal("size");
-  }
-
-
   function openMunicipalityModal(municipality = null) {
     if (municipality) {
       setEditingMunicipalityId(municipality.id);
@@ -1981,11 +1913,6 @@ function ConfigView({
       setSpeciesOptions?.((current) => mergeScopedConfigItems(
         current,
         scopeConfigItems(createdConfigs[CONFIG_KEYS.species], createdMunicipalityScope),
-        created.id,
-      ));
-      setSizeOptions?.((current) => mergeScopedConfigItems(
-        current,
-        scopeConfigItems(createdConfigs[CONFIG_KEYS.sizes], createdMunicipalityScope),
         created.id,
       ));
       setBreeds?.((current) => mergeScopedConfigItems(
@@ -2223,7 +2150,6 @@ function ConfigView({
   const filteredRequestTypes = filterByConfigStatus(requestTypes);
   const filteredMunicipalities = filterByConfigStatus(municipalities);
   const filteredScheduleRules = filterByConfigStatus(scheduleRules);
-  const filteredSizes = filterByConfigStatus(sizeOptions);
   const filteredSpecies = filterByConfigStatus(speciesOptions);
   const filteredDocumentTypes = filterByConfigStatus(documentTypes);
   const filteredSectors = filterByConfigStatus(dedupeMunicipalityItems(teams.sectors || []));
@@ -2455,10 +2381,6 @@ function ConfigView({
             ))}
           </div>
         </Card>
-      )}
-
-      {configTab === SettingsScreen.SIZES && (
-        <SimpleConfigList title="Portes" items={filteredSizes} allItems={sizeOptions} filterValue={configStatusFilter} onFilterChange={setConfigStatusFilter} onCreate={() => openSizeModal()} onEdit={openSizeModal} showDescription />
       )}
 
       {configTab === SettingsScreen.SPECIES && (
@@ -2947,32 +2869,6 @@ function ConfigView({
         </ConfigDialogBackdrop>
       )}
 
-      {configModal === "size" && (
-        <ConfigDialogBackdrop>
-          <form className="config-modal compact config-environment-modal" role="dialog" aria-modal="true" aria-label={editingSizeId ? "Editar porte" : "Criar porte"} onSubmit={(event) => { event.preventDefault(); saveSize(newSize); setNewSize({ name: "", weightStart: "", weightEnd: "", weightUnit: "kg", active: true }); setEditingSizeId(null); setConfigModal(null); }}>
-            <ModalHeader
-              title={editingSizeId ? "Editar porte" : "Criar porte"}
-              onClose={() => { setConfigModal(null); setEditingSizeId(null); setNewSize({ name: "", weightStart: "", weightEnd: "", weightUnit: "kg", active: true }); }}
-            />
-            <div className="config-modal-options">
-              <ConfigActiveToggle
-                checked={newSize.active !== false}
-                onChange={(checked) => setNewSize((current) => ({ ...current, active: checked }))}
-              />
-            </div>
-            <ConfigField label="Nome" value={newSize.name} onChange={(value) => setNewSize((current) => ({ ...current, name: value }))} />
-            <div className="size-range-grid">
-              <ConfigField label="De" value={newSize.weightStart} placeholder="0" onChange={(value) => setNewSize((current) => ({ ...current, weightStart: value }))} />
-              <ConfigField label="Até" value={newSize.weightEnd} placeholder="5" onChange={(value) => setNewSize((current) => ({ ...current, weightEnd: value }))} />
-              <ConfigField label="Unidade" value={newSize.weightUnit} placeholder="kg" onChange={(value) => setNewSize((current) => ({ ...current, weightUnit: value }))} />
-            </div>
-            <div className="form-actions">
-              <Button type="submit">Salvar</Button>
-            </div>
-          </form>
-        </ConfigDialogBackdrop>
-      )}
-
       {configModal === "document" && (
         <ConfigDialogBackdrop>
           <form
@@ -3088,7 +2984,7 @@ function ConfigView({
 
 }
 
-function SimpleConfigList({ title, items, allItems = items, filterValue = "active", onFilterChange, onCreate, onEdit, showDescription = false }: AnyRecord) {
+function SimpleConfigList({ title, items, allItems = items, filterValue = "active", onFilterChange, onCreate, onEdit }: AnyRecord) {
   return (
     <Card className="config-panel wide">
       <ConfigSectionHeader title={title} createLabel="Criar item" onCreate={onCreate}>
@@ -3110,7 +3006,6 @@ function SimpleConfigList({ title, items, allItems = items, filterValue = "activ
             <span className="config-list-index">{index + 1}</span>
             <span className="config-list-main">
               <strong>{item.name || "Item sem nome"}</strong>
-              {showDescription && <span>{formatSizeRange(item) || "Faixa de peso não informada"}</span>}
             </span>
             <small className={item.active === false ? "schedule-status inactive" : "schedule-status active"}>
               {item.active === false ? "Inativo" : "Ativo"}

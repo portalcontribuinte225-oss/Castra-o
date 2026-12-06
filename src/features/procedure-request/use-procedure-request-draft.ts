@@ -241,14 +241,13 @@ export function useProcedureRequestDraft({
     filledAnimals.forEach((animal, index) => {
       if (registered) {
         if (needsProcedure(animal)) issues.push("Selecione o tipo de solicitação.");
-        if (!animal.species || !animal.sex || !animal.size || !animal.breedType) issues.push("O cadastro do animal está incompleto. Procure o atendimento para conferência.");
+        if (!animal.species || !animal.sex || !animal.breedType) issues.push("O cadastro do animal está incompleto. Procure o atendimento para conferência.");
         return;
       }
       const label = filledAnimals.length > 1 ? ` do animal ${index + 1}` : " do animal";
       if (needsProcedure(animal)) issues.push(`Escolha ao menos um procedimento${label}.`);
       if (!animal.species) issues.push(`Selecione a espécie${label}.`);
       if (!animal.sex) issues.push(`Selecione o sexo${label}.`);
-      if (!animal.size) issues.push(`Selecione o porte${label}.`);
       if (!animal.breedType) issues.push(`Informe se a raça é definida ou indefinida${label}.`);
       if (!animal.neighborhood) issues.push(`Informe o bairro${label}.`);
     });
@@ -286,7 +285,6 @@ export function useProcedureRequestDraft({
           needsProcedure(animal),
           !animal.species,
           !animal.sex,
-          !animal.size,
           !animal.breedType,
           !animal.neighborhood,
         ])

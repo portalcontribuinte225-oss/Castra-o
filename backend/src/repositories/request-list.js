@@ -3,7 +3,7 @@ import { isGlobalUser } from "../tenant.js";
 // Keep the fields used by the workspace, including the signed review metadata, out of the attachment payloads.
 const summaryColumns = `id, municipality_id, protocol, request_type, status, origin, tags,
   tutor_id, tutor_name, tutor_email, cpf, phone, address, neighborhood, city, state, cep,
-  animal_id, animal_microchip, animal_name, species, size, animals, municipality,
+  animal_id, animal_microchip, animal_name, species, animals, municipality,
   assigned_sector, responsible_unit, schedule_date, schedule_location_name, schedule_address,
   schedule_address_url, schedule_municipality, signed_at, notes, workflow_data, history,
   created_at, updated_at,

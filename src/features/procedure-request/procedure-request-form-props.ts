@@ -16,7 +16,6 @@ export interface ProcedureRequestFormProps {
   requestTypes?: AnyRecord[];
   aiSettings?: AnyRecord;
   speciesOptions?: AnyRecord[];
-  sizeOptions?: AnyRecord[];
   documentTypes?: AnyRecord[];
   breeds?: AnyRecord[];
   neighborhoods?: AnyRecord[];

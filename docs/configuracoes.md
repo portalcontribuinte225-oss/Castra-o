@@ -7,7 +7,7 @@ O administrador padrão recebe todas as permissões municipais. O Master continu
 | Permissão | Telas que ela libera |
 | --- | --- |
 | Bairros | Município → Bairros |
-| Classificação animal | Espécies, Raças e Portes |
+| Classificação animal | Espécies e Raças |
 | Configuração de solicitações | Tipos de documentos e Tipos de solicitação |
 | Regras de agenda | Configuração de horários, vagas, locais e recorrência |
 
