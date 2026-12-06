@@ -39,7 +39,6 @@ import { AccessRequestsView } from "./features/access-requests/access-requests-v
 import { AgendaView } from "./features/agenda/agenda-view";
 import { canEditRequests, useRequestActions } from "./features/request-actions/request-actions";
 import { ProcessPreviewModal } from "./features/process-modal/process-modal";
-import { ProcessTab } from "./features/process-modal/process-labels";
 import { ReportsView } from "./features/reports/reports-view";
 import { ActiveFiltersBar } from "./features/request-filters/active-filters-bar";
 import { StaffNotificationBell } from "./features/staff-notifications/staff-notification-bell";
@@ -1198,7 +1197,7 @@ function AdminDashboard({
   // The filters panel edits a draft; null means the panel is closed.
   const [filtersDraft, setFiltersDraft] = useState<RequestListFilters | null>(null);
   const [createRequestOpen, setCreateRequestOpen] = useState(false);
-  const [previewTab, setPreviewTab] = useState<ProcessTab.ANIMALS>();
+  const [previewReception, setPreviewReception] = useState(false);
   // The request just made at the counter: the modal shows its last screen until it is closed.
   const [createdRequest, setCreatedRequest] = useState<AnyRecord | null>(null);
   function closeCreateRequest() {
@@ -1225,14 +1224,14 @@ function AdminDashboard({
     confirmSpecialRequest,
   } = useRequestActions({ patchRequest, runProcedureAction, currentUser, teams, showToast });
 
-  function openRequestPreview(request: AnyRecord, tab?: ProcessTab.ANIMALS) {
-    setPreviewTab(tab);
+  function openRequestPreview(request: AnyRecord, openReception = false) {
+    setPreviewReception(openReception);
     openRequest(request);
   }
 
   useEffect(() => {
     if (!notificationRequest) return;
-    setPreviewTab(undefined);
+    setPreviewReception(false);
     openLoadedRequest(notificationRequest);
     setNotificationRequest(null);
   }, [notificationRequest, openLoadedRequest, setNotificationRequest]);
@@ -1360,7 +1359,7 @@ function AdminDashboard({
                 )}
               </span></td>
               {canManageRequest && <td>{!isAccessRequest && <RegisterArrivalButton request={request} requestTypes={requestTypes} today={today}
-                onChooseVisit={() => openRequestPreview(request, ProcessTab.ANIMALS)} onSave={applyProcedureAction}
+                onChooseVisit={() => openRequestPreview(request, true)} onSave={applyProcedureAction}
                 onError={(detail) => showToast?.({ title: "Não foi possível registrar a chegada", tone: "warning", detail })} />}</td>}
             </tr>
           );
@@ -1389,7 +1388,7 @@ function AdminDashboard({
         <ProcessPreviewModal
           key={preview.id}
           preview={preview}
-          initialTab={previewTab}
+          openReception={previewReception}
           onRetry={retryPreview}
           readOnly={!canManageRequest}
           canRegisterProcedure={canRegisterProcedure}

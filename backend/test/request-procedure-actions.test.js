@@ -210,6 +210,30 @@ test("reception releases only the animal received and weighed for the confirmed 
   assert.equal(row().animals[1].procedures[0].status, ProcedureStatus.SCHEDULED);
 });
 
+test("a recorded arrival blocks removal only for the corresponding animal and visit", async (t) => {
+  const date = scheduleLocalDate();
+  const firstSlot = { date, slotTime: "08:00", occurrenceKey: `day:${DAY_ID}` };
+  const laterSlot = { ...firstSlot, slotTime: "09:00" };
+  const procedure = (requestTypeId, schedule) => ({ requestTypeId, schedule, status: ProcedureStatus.SCHEDULED });
+  const existing = twoAnimalRequest({ status: RequestStatus.SCHEDULED, schedule_date: date, updated_at: "2026-11-02T00:00:00Z", animals: [
+    { id: ANIMAL_ID, name: "Bidu", procedures: [procedure("castration", firstSlot), procedure("microchip", laterSlot)] },
+    { id: SECOND_ANIMAL_ID, name: "Mel", procedures: [procedure("castration", firstSlot)] },
+  ] });
+  const { call, row } = await fixture(t, existing);
+  const received = receptionVisits(existing, resolveRequestProcedures(existing, REQUEST_TYPES))[0];
+  const versionBeforeArrival = row().updated_at;
+  assert.equal((await call({ action: ProcedureAction.REGISTER_ARRIVAL, data: { animalIndex: 0, slotKey: received.slotKey } })).status, 200);
+  const remove = (animalIndex, requestTypeId) => ({ action: ProcedureAction.REMOVE,
+    data: { target: target(animalIndex, requestTypeId), reason: "Tutor solicitou a retirada" } });
+  assert.equal((await call({ ...remove(0, "castration"), expectedUpdatedAt: versionBeforeArrival })).status, 409);
+  const blocked = await call(remove(0, "castration"));
+  assert.equal(blocked.status, 409);
+  assert.match(blocked.body.error, /após o registro de chegada/);
+  assert.equal((await call(remove(0, "microchip"))).status, 200);
+  assert.equal((await call(remove(1, "castration"))).status, 200);
+  assert.deepEqual(statusesOf(row()), [[ProcedureStatus.SCHEDULED, ProcedureStatus.REMOVED], [ProcedureStatus.REMOVED]]);
+});
+
 const quickInput = (medication = {}) => ({
   action: ProcedureAction.QUICK_ATTENDANCE,
   data: { visits: [{ animalIndex: 0, weight: "8,5", microchip: "", requestTypeIds: ["castration"],

@@ -6,6 +6,8 @@ import {
   openProcedureSelections, resolveRequestProcedures, scheduleFromRequest,
 } from "../../../shared/request-procedure-contract.js";
 import { RequestOrigin, RequestStatus } from "../../../shared/request-contract.js";
+import { RequestDocumentStage } from "../../../shared/document-reuse-contract.js";
+import { receptionVisits } from "../../../shared/request-reception-contract.js";
 import { displayScheduleDate, procedureGroupScheduleSelection, scheduleDate, scheduleLocalDate } from "../../../shared/schedule-contract.js";
 import { Button } from "../../components/button";
 import { DocumentPreviewModal } from "../../components/document-preview-modal";
@@ -19,7 +21,7 @@ import { neighborhoodNames } from "../neighborhoods/neighborhoods";
 import { TutorDataTab } from "../tutor-data/tutor-data-tab";
 import { generateProcessReportPdf } from "../process-report/process-report-pdf";
 import { AttachmentsTab } from "./attachments-tab";
-import { buildAttachmentRows, canReviewAttachment, isBlockingAttachment } from "./attachment-rows";
+import { AttachmentState, buildAttachmentRows, canReviewAttachment, isBlockingAttachment } from "./attachment-rows";
 import { AbsenceDialog, FinishAttendanceDialog } from "./process-attendance-dialogs";
 import { AssignDialog, NoteDialog, RejectDialog, UnsavedChangesDialog } from "./process-dialogs";
 import { downloadProcessFile } from "./process-document-preview";
@@ -30,11 +32,12 @@ import { ProcessHeader } from "./process-header";
 import { ProcessHistoryTab } from "./process-history-tab";
 import { ProcessTab, processAnimalLabel } from "./process-labels";
 import { ProcessPreviewStatus } from "./process-types";
-import type { AppointmentSlot, ProcessActionResult, ProcedureOperation, ProcedureTarget, ProcessPreview } from "./process-types";
+import type { AppointmentSlot, ProcessActionResult, ProcedureOperation, ProcedureTarget, ProcessPreview, ReceptionVisit } from "./process-types";
 import { PROCEDURE_ACTION_PERMISSIONS, WorkspaceAction } from "../../../shared/config-permission-contract.js";
-import { RequestAnimalsTab } from "./request-animals-tab";
+import { RequestAnimalsTable } from "./request-animals-table";
 import { RescheduleDialog } from "./reschedule-dialog";
 import { getSpecialRequestSection, specialRequestConfirmLabel } from "./special-request-sections";
+import { TriageReception } from "./triage-reception";
 import { useAttachmentActions } from "./use-attachment-actions";
 
 enum DialogKind { ASSIGN, RESCHEDULE, ABSENCE, REMOVE, FINISH, SPECIAL_REJECT, UNSAVED }
@@ -53,7 +56,7 @@ interface ProcessModalProps {
   users?: AnyRecord[];
   municipalities?: AnyRecord[];
   currentUserId?: string;
-  initialTab?: ProcessTab.ANIMALS;
+  openReception?: boolean;
   returnFocus?: HTMLElement | null;
   onClose: () => void;
   onTutorSaved?: (request: AnyRecord) => void | Promise<void>;
@@ -98,7 +101,7 @@ function AppointmentSummary({ requested, current, status, tone }: { requested: A
 
 export function ProcessModal({ request, readOnly = true, canRegisterProcedure = !readOnly, canViewHistory = !readOnly,
   neighborhoods = [], requestTypes = [], documentTypes = [], sectors = [], users = [], municipalities = [],
-  currentUserId = "", initialTab, returnFocus, onClose, onTutorSaved, onAssign, onRejectProcess, onConfirmSpecial,
+  currentUserId = "", openReception = false, returnFocus, onClose, onTutorSaved, onAssign, onRejectProcess, onConfirmSpecial,
   onProcedureAction, onUpdateDocuments }: ProcessModalProps) {
   const workflow = request.workflow_data || request.workflowData || {};
   const municipality = municipalities.find((item) => item.id === request.municipalityId) || null;
@@ -109,7 +112,7 @@ export function ProcessModal({ request, readOnly = true, canRegisterProcedure = 
   const SpecialSection = getSpecialRequestSection(request);
   const internal = request.origin === RequestOrigin.INTERNAL;
   const kind = normalizeRequestType(request.request_type || request.type);
-  const [tab, setTab] = useState<ProcessTab>(initialTab ?? (SpecialSection ? ProcessTab.ANIMALS : ProcessTab.ATTACHMENTS));
+  const [tab, setTab] = useState(SpecialSection ? ProcessTab.SPECIAL : ProcessTab.TRIAGE_RECEPTION);
   const [tutorVisited, setTutorVisited] = useState(false);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [actionError, setActionError] = useState<{ dialog: Dialog | null; message: string } | null>(null);
@@ -129,6 +132,9 @@ export function ProcessModal({ request, readOnly = true, canRegisterProcedure = 
   useModalFocus(overlay, true, returnFocus);
 
   const animals = resolveRequestProcedures(request, localTypes);
+  const visits: ReceptionVisit[] = receptionVisits(request, animals);
+  const today = scheduleLocalDate();
+  const todayVisits = visits.filter((visit) => scheduleDate(visit.schedule.date) === today);
   const attachments = useAttachmentActions(request, municipality, onUpdateDocuments);
   const pending = busy || tutorBusy || Boolean(attachments.busyId) || attachments.uploadingEvidence;
   const closed = isClosedRequest(request);
@@ -151,7 +157,7 @@ export function ProcessModal({ request, readOnly = true, canRegisterProcedure = 
   let reservationUnavailable = "";
   if (!confirmed && animalCount > 0) {
     if (!selection) reservationUnavailable = "A reserva atual não identifica um único horário.";
-    else if (selection.date < scheduleLocalDate()) reservationUnavailable = "A data da reserva já passou.";
+    else if (selection.date < today) reservationUnavailable = "A data da reserva já passou.";
     else if (reservationFailure?.version === requestVersion) reservationUnavailable = reservationFailure.message;
   }
   const originalSchedule = workflow[REQUESTED_SCHEDULE_KEY];
@@ -173,7 +179,9 @@ export function ProcessModal({ request, readOnly = true, canRegisterProcedure = 
       protocol: request.protocol, fileName,
     },
   });
-  const documentsBlocked = rows.some(isBlockingAttachment);
+  const needsCorrection = request.documentStage === RequestDocumentStage.CORRECTION
+    || rows.some((row) => isBlockingAttachment(row) && row.state === AttachmentState.REJECTED);
+  const documentsBlocked = needsCorrection || request.documentStage === RequestDocumentStage.PENDING || rows.some(isBlockingAttachment);
   const scheduleBlocked = procedureWarning || (documentsBlocked ? "Aprove os documentos obrigatórios do processo."
       : assignmentRequired ? assignmentMessage : "");
   const documentDraft = !internal && rows.some((row) => canReviewAttachment(row) && attachments.decisions[row.id]);
@@ -254,6 +262,25 @@ export function ProcessModal({ request, readOnly = true, canRegisterProcedure = 
   const appointmentStatus = request.status === RequestStatus.COMPLETED ? POSITIVE_CLOSURE
     : closed || isAwaitingProcedureClosure(request) ? requestResultLabel(request)
       : confirmed ? "Confirmado" : request.documentStage ? requestResultLabel(request) : "Aguardando confirmação";
+  const awaitingConfirmation = editable && !confirmed && !canClose && animalCount > 0;
+  const confirmationBlocked = scheduleBlocked || reservationUnavailable;
+  const readyVisits = todayVisits.filter(({ weight }) => Boolean(weight)).length;
+  const documentStatus = needsCorrection ? "Aguardando correção" : documentsBlocked ? "Pendente" : "Concluída";
+  let receptionStatus = "";
+  if (!closed && !canClose) {
+    if (documentsBlocked) receptionStatus = "Aguardando análise dos documentos";
+    else if (!confirmed) receptionStatus = "Aguardando confirmação da agenda";
+    else if (todayVisits.length) receptionStatus = `${readyVisits} de ${todayVisits.length} pronto${todayVisits.length === 1 ? "" : "s"}`;
+    else if (visits.some(({ schedule }) => scheduleDate(schedule.date) > today)) receptionStatus = "Aguardando a data agendada";
+  }
+  const attachmentsContent = <AttachmentsTab rows={rows} reviewRequired={!internal} canReview={editable}
+    hasAssignedUser={Boolean(request.assignedUserId)} canAttach={editable} busy={pending}
+    uploadingEvidence={attachments.uploadingEvidence} error={attachments.error}
+    onPreview={(row, trigger) => { attachmentTrigger.current = trigger; void attachments.open(row); }} onDownload={attachments.save}
+    decisions={attachments.decisions} onDecision={attachments.markDecision} onDecisionNote={attachments.changeDecisionNote}
+    onApprove={SpecialSection ? undefined : async (row) => { if (await attachments.approve(row)) setHistoryCount(undefined); }}
+    onSaveReviews={async (marked) => { if (await attachments.saveReviews(marked)) setHistoryCount(undefined); }}
+    onEvidence={attachments.attachEvidence} />;
 
   return (
     <ProcessDialogErrorContext.Provider value={dialog ? currentError : ""}>
@@ -263,8 +290,8 @@ export function ProcessModal({ request, readOnly = true, canRegisterProcedure = 
             appointment={SpecialSection ? <StatusBadge status={request.status} /> : <AppointmentSummary requested={requested} current={retainedSchedules}
               tone={request.status === RequestStatus.CANCELLED || rejected ? "negative" : confirmed || closed ? "positive" : "neutral"}
               status={appointmentStatus} />}
-            tabs={[{ id: ProcessTab.ATTACHMENTS, label: "Análise de documentos" },
-              { id: ProcessTab.ANIMALS, label: SpecialSection ? specialTitle : "Animais da solicitação" },
+            tabs={[...(SpecialSection ? [{ id: ProcessTab.ATTACHMENTS, label: "Análise de documentos" }, { id: ProcessTab.SPECIAL, label: specialTitle }]
+              : [{ id: ProcessTab.TRIAGE_RECEPTION, label: "Triagem e recepção" }]),
               { id: ProcessTab.TUTOR, label: "Dados do tutor" },
               ...(canViewHistory ? [{ id: ProcessTab.HISTORY, label: "Histórico", count: historyCount ?? (request.rawHistory.length + 1), icon: <History size={15} aria-hidden="true" /> }] : [])]}
             activeTab={tab} panelId={panelId} busy={pending} reportLoading={reportLoading} onTab={changeTab} onReport={downloadReport}
@@ -272,23 +299,31 @@ export function ProcessModal({ request, readOnly = true, canRegisterProcedure = 
           <div ref={body} className="prm-body" role="tabpanel" id={panelId} aria-labelledby={`${panelId}-${tab}`}>
             {reportError && <p className="form-error-msg" role="alert">{reportError}</p>}
             {!dialog && currentError && <p className="form-error-msg" role="alert">{currentError}</p>}
-            {tab === ProcessTab.ATTACHMENTS && <AttachmentsTab rows={rows} reviewRequired={!internal} canReview={editable}
-              hasAssignedUser={Boolean(request.assignedUserId)} canAttach={editable} busy={pending}
-              uploadingEvidence={attachments.uploadingEvidence} error={attachments.error}
-              onPreview={(row, trigger) => { attachmentTrigger.current = trigger; void attachments.open(row); }} onDownload={attachments.save}
-              decisions={attachments.decisions} onDecision={attachments.markDecision} onDecisionNote={attachments.changeDecisionNote}
-              onSaveReviews={async (marked) => { if (await attachments.saveReviews(marked)) setHistoryCount(undefined); }}
-              onEvidence={attachments.attachEvidence} />}
-            {tab === ProcessTab.ANIMALS && (SpecialSection ? <SpecialSection request={request} /> : <>
-              {procedureWarning && <p className="prm-muted-note" role="status">{procedureWarning}</p>}
-              <RequestAnimalsTab request={request} animals={animals} readOnly={!editable || pending || !onProcedureAction} canRemove={proceduresEditable && !pending}
-                onSave={async (process, operation, title) => {
-                  const result = await onProcedureAction?.(process, operation, title);
-                  if (result?.ok) setHistoryCount(undefined);
-                  return result ?? { ok: false, message: "Não foi possível atualizar a recepção." };
-                }}
-                onRemove={(target) => setDialog({ kind: DialogKind.REMOVE, target })} />
-            </>)}
+            {tab === ProcessTab.ATTACHMENTS && attachmentsContent}
+            {tab === ProcessTab.SPECIAL && SpecialSection && <SpecialSection request={request} />}
+            {tab === ProcessTab.TRIAGE_RECEPTION && <TriageReception documentsPending={documentsBlocked} openReception={openReception}
+              documentStatus={documentStatus}
+              receptionStatus={receptionStatus} awaitingConfirmation={awaitingConfirmation} documents={attachmentsContent}
+              reception={<>
+                {awaitingConfirmation && <div className="prm-reception-confirm">
+                  <div>
+                    {current.length === 1 && <span>Horário solicitado: {slotLabel(current[0])}</span>}
+                    {confirmationBlocked && <p className="prm-muted-note" id={`${panelId}-confirmation-note`}>{confirmationBlocked}</p>}
+                  </div>
+                  <Button disabled={pending || Boolean(confirmationBlocked) || !onProcedureAction}
+                    aria-describedby={confirmationBlocked ? `${panelId}-confirmation-note` : undefined}
+                    onClick={() => void act({ action: ProcedureAction.CONFIRM_SCHEDULE }, "Agendamento confirmado")}>Confirmar agenda</Button>
+                </div>}
+                {procedureWarning && !awaitingConfirmation && <p className="prm-muted-note" role="status">{procedureWarning}</p>}
+                <RequestAnimalsTable request={request} animals={animals} visits={visits}
+                  readOnly={!editable || documentsBlocked || pending || !onProcedureAction} canRemove={proceduresEditable && !pending && Boolean(onProcedureAction)}
+                  onSave={async (process, operation, title) => {
+                    const result = await onProcedureAction?.(process, operation, title);
+                    if (result?.ok) setHistoryCount(undefined);
+                    return result ?? { ok: false, message: "Não foi possível atualizar a recepção." };
+                  }}
+                  onRemove={(target) => setDialog({ kind: DialogKind.REMOVE, target })} />
+              </>} />}
             {tutorVisited && <div hidden={tab !== ProcessTab.TUTOR}>
               <TutorDataTab requestId={request.id} municipalityId={request.municipalityId} neighborhoodNames={neighborhoodNames(neighborhoods.filter(local))}
                 readOnly={!editable} busy={busy} onBusy={setTutorBusy} onDirtyChange={setTutorDirty}
@@ -302,7 +337,6 @@ export function ProcessModal({ request, readOnly = true, canRegisterProcedure = 
             canMarkAbsent={scheduled.length > 0} scheduleBlocked={scheduleBlocked}
             reservationUnavailable={reservationUnavailable} actionsSlot={setTutorSlot}
             onAssign={() => setDialog({ kind: DialogKind.ASSIGN })}
-            onConfirmSchedule={() => act({ action: ProcedureAction.CONFIRM_SCHEDULE }, "Agendamento confirmado")}
             onReschedule={() => setDialog({ kind: DialogKind.RESCHEDULE })}
             onAbsent={() => setDialog({ kind: DialogKind.ABSENCE })} onFinish={() => setDialog({ kind: DialogKind.FINISH })}
             specialActions={SpecialSection ? (editable ? <>

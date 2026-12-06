@@ -18,7 +18,6 @@ interface ProcessFooterProps {
   scheduleBlocked: string;
   reservationUnavailable: string;
   onAssign: () => void;
-  onConfirmSchedule: () => void;
   onReschedule: () => void;
   onAbsent: () => void;
   onFinish: () => void;
@@ -30,11 +29,9 @@ function supportsMouseHover(event: ReactPointerEvent<HTMLElement>) {
   return event.pointerType === "mouse" && window.matchMedia("(hover: hover)").matches;
 }
 
-function ScheduleMenu({ busy, confirmed, canClose, canReschedule, canMarkAbsent, awaitingConfirmation, scheduleBlocked, reservationUnavailable,
-  noteId, onConfirmSchedule, onReschedule, onAbsent, onFinish }:
-  Pick<ProcessFooterProps, "busy" | "confirmed" | "canClose" | "canMarkAbsent" | "scheduleBlocked" | "reservationUnavailable"
-    | "onConfirmSchedule" | "onReschedule" | "onAbsent" | "onFinish">
-  & { canReschedule: boolean; awaitingConfirmation: boolean; noteId?: string }) {
+function ScheduleMenu({ busy, canClose, canReschedule, canMarkAbsent, scheduleBlocked, onReschedule, onAbsent, onFinish }:
+  Pick<ProcessFooterProps, "busy" | "canClose" | "canMarkAbsent" | "scheduleBlocked" | "onReschedule" | "onAbsent" | "onFinish">
+  & { canReschedule: boolean }) {
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -42,9 +39,7 @@ function ScheduleMenu({ busy, confirmed, canClose, canReschedule, canMarkAbsent,
   const [position, setPosition] = useState<{ right: number; bottom: number } | null>(null);
   const open = Boolean(position);
   const label = "Gerir agendamento";
-  const confirmationBlocked = confirmed ? "A agenda já foi confirmada." : scheduleBlocked || reservationUnavailable;
   const items = [
-    { label: "Confirmar Agenda", icon: Check, disabled: !awaitingConfirmation || Boolean(confirmationBlocked), run: onConfirmSchedule, title: confirmationBlocked, tone: "positive" },
     { label: "Reagendar", icon: CalendarDays, disabled: !canReschedule, run: onReschedule, title: scheduleBlocked, tone: "neutral" },
     { label: "Atendimento Encerrado", icon: Check, disabled: !canClose, run: onFinish,
       title: "Classifique todos os procedimentos antes de concluir", tone: "positive" },
@@ -85,7 +80,7 @@ function ScheduleMenu({ busy, confirmed, canClose, canReschedule, canMarkAbsent,
   }, [open]);
 
   return <>
-    <Button ref={trigger} aria-haspopup="menu" aria-expanded={open} aria-controls={id} aria-describedby={noteId}
+    <Button ref={trigger} aria-haspopup="menu" aria-expanded={open} aria-controls={id}
       onPointerEnter={(event) => { if (supportsMouseHover(event)) show(); }} onPointerLeave={leave}
       onClick={(event) => {
         if (open && event.detail !== 0 && !window.matchMedia("(hover: hover)").matches) setPosition(null);
@@ -121,27 +116,22 @@ function ScheduleMenu({ busy, confirmed, canClose, canReschedule, canMarkAbsent,
 export function ProcessFooter(props: ProcessFooterProps) {
   const { tab, readOnly, canRegisterProcedure = !readOnly, closed, busy, responsible, onAssign, actionsSlot, specialActions,
     confirmed, canClose, hasOpenProcedures, scheduleBlocked, reservationUnavailable } = props;
-  const noteId = useId();
-  const animalsTab = tab === ProcessTab.ANIMALS;
-  const awaitingConfirmation = !readOnly && !confirmed && !canClose && !closed && hasOpenProcedures;
-  const showSchedule = (!readOnly || canRegisterProcedure) && !closed && specialActions === undefined && (animalsTab || tab === ProcessTab.ATTACHMENTS);
   const canReschedule = !readOnly && hasOpenProcedures && !scheduleBlocked && (confirmed || Boolean(reservationUnavailable));
-  const scheduleNote = showSchedule && !closed && hasOpenProcedures
-    ? [scheduleBlocked, awaitingConfirmation ? reservationUnavailable : ""].filter(Boolean).join(" ") : "";
+  const showSchedule = tab === ProcessTab.TRIAGE_RECEPTION && !closed && (!readOnly || canRegisterProcedure)
+    && (confirmed || canReschedule || (canRegisterProcedure && canClose));
   return (
     <footer className="prm-footer" aria-label="Ações do processo">
       <div className="prm-footer-start">
         <Button variant="outline" disabled={readOnly || closed || busy} title={responsible} onClick={onAssign}><User size={15} aria-hidden="true" /> Definir responsável</Button>
       </div>
       {tab === ProcessTab.TUTOR && <div className="prm-footer-end" ref={actionsSlot} />}
-      {(animalsTab || showSchedule) && (
+      {((tab === ProcessTab.SPECIAL && specialActions) || showSchedule) && (
         <div className="prm-footer-end">
-          {animalsTab && specialActions}
+          {tab === ProcessTab.SPECIAL && specialActions}
           {showSchedule && <ScheduleMenu {...props} canClose={canRegisterProcedure && canClose} canMarkAbsent={canRegisterProcedure && props.canMarkAbsent}
-            canReschedule={canReschedule} awaitingConfirmation={awaitingConfirmation} noteId={scheduleNote ? noteId : undefined} />}
+            canReschedule={canReschedule} />}
         </div>
       )}
-      {scheduleNote && <p className="prm-footer-note prm-muted-note" id={noteId} role="status">{scheduleNote}</p>}
     </footer>
   );
 }

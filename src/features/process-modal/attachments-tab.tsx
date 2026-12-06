@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from "react";
-import { Download, Eye, FileText, Paperclip } from "lucide-react";
+import { Check, Download, Eye, FileText, Paperclip } from "lucide-react";
 import { COMPLEMENTARY_DOCUMENT_NAME, DocumentReviewStatus, MAX_DOCUMENT_REVIEW_NOTE, isComplementaryDocument } from "../../../shared/document-reuse-contract.js";
 import { AiAnalysisDetails } from "../document-analysis/ai-analysis-details";
 import { Button } from "../../components/button";
@@ -24,6 +24,7 @@ interface AttachmentsTabProps {
   error: string;
   onPreview: (row: AttachmentRow, trigger: HTMLButtonElement) => void;
   onDownload: (row: AttachmentRow) => void;
+  onApprove?: (row: AttachmentRow) => void;
   decisions: Record<string, AttachmentReviewDraft>;
   onDecision: (id: string, decision: ReviewStatus) => void;
   onDecisionNote: (id: string, note: string) => void;
@@ -32,7 +33,7 @@ interface AttachmentsTabProps {
 }
 
 export function AttachmentsTab({ rows, reviewRequired, canReview, hasAssignedUser, canAttach, busy, uploadingEvidence, error,
-  decisions, onPreview, onDownload, onDecision, onDecisionNote, onSaveReviews, onEvidence }: AttachmentsTabProps) {
+  decisions, onPreview, onDownload, onApprove, onDecision, onDecisionNote, onSaveReviews, onEvidence }: AttachmentsTabProps) {
   const blocking = rows.filter(isBlockingAttachment);
   const assignmentNoteId = useId();
   const reviewable = reviewRequired && canReview ? rows.filter(canReviewAttachment) : [];
@@ -79,11 +80,13 @@ export function AttachmentsTab({ rows, reviewRequired, canReview, hasAssignedUse
               onClick={() => onDownload(row)}><Download size={16} aria-hidden="true" /></Button>
           </div>}
           {pendingReview && <div className="prm-review-columns">
-            <label className="prm-review-choice" data-tone="positive">
+            {onApprove ? <Button variant="icon" data-tone="positive" title="Deferir" aria-label={`Deferir ${row.title}`}
+              aria-describedby={showAssignmentNote ? assignmentNoteId : undefined} disabled={busy || !hasAssignedUser}
+              onClick={() => onApprove(row)}><Check size={18} aria-hidden="true" /></Button> : <label className="prm-review-choice" data-tone="positive">
               <input type="checkbox" aria-label={`Deferir ${row.title}`} checked={draft?.decision === DocumentReviewStatus.APPROVED}
                 aria-describedby={showAssignmentNote ? assignmentNoteId : undefined} disabled={busy || !hasAssignedUser}
                 onChange={() => onDecision(row.id, DocumentReviewStatus.APPROVED)} />
-            </label>
+            </label>}
             <label className="prm-review-choice" data-tone="negative">
               <input type="checkbox" aria-label={`Indeferir ${row.title}`} checked={draft?.decision === DocumentReviewStatus.REJECTED}
                 disabled={busy} onChange={() => onDecision(row.id, DocumentReviewStatus.REJECTED)} />
@@ -103,7 +106,7 @@ export function AttachmentsTab({ rows, reviewRequired, canReview, hasAssignedUse
   return (
     <div className="prm-attachments">
       {error && <p className="form-error-msg" role="alert">{error}</p>}
-      <h3 className="prm-section-title">Conferência de documentos</h3>
+      {!onApprove && <h3 className="prm-section-title">Conferência de documentos</h3>}
       {showAssignmentNote && <p className="prm-muted-note" id={assignmentNoteId}>Atribua um usuário ao processo antes de deferir documentos.</p>}
       <div className="process-attachments-list">
         {requestDocument && rowView(requestDocument)}
@@ -116,8 +119,8 @@ export function AttachmentsTab({ rows, reviewRequired, canReview, hasAssignedUse
         {regular.map((row) => rowView(row))}
       </div>
       {blocking.length > 0 && <p className="prm-documents-warning"><strong>Pendência documental.</strong> A confirmação de agendamentos fica disponível após o deferimento de: {blocking.map((row) => row.title).join(", ")}.</p>}
-      {reviewable.length > 0 && <div className="tw:mt-3 tw:flex tw:justify-end">
-        <Button disabled={busy || !marked.length || incomplete} onClick={() => onSaveReviews(marked)}>Salvar</Button>
+      {(onApprove ? marked.length > 0 : reviewable.length > 0) && <div className="tw:mt-3 tw:flex tw:justify-end">
+        <Button disabled={busy || !marked.length || incomplete} onClick={() => onSaveReviews(marked)}>{onApprove ? "Confirmar indeferimento" : "Salvar"}</Button>
       </div>}
       {(canAttach || complementary.length > 0) && <div className="process-attachments-list prm-complementary">
         {complementary.map((row) => rowView(row, true))}

@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { MAX_REQUEST_DOCUMENTS, MAX_REQUEST_JSON_BYTES } from "../../../shared/document-reuse-contract.js";
+import { DocumentReviewStatus, MAX_REQUEST_DOCUMENTS, MAX_REQUEST_JSON_BYTES } from "../../../shared/document-reuse-contract.js";
 import { downloadProcessFile, prepareProcessDocumentPreview } from "./process-document-preview";
 import type { AnyRecord } from "../../types";
 import { readFileAsDataUrl } from "../../utils";
@@ -63,15 +63,19 @@ export function useAttachmentActions(request: AnyRecord, municipality: AnyRecord
     setDecisions((current) => current[id] ? { ...current, [id]: { ...current[id], note } } : current);
   }
 
-  function saveReviews(rows: AttachmentRow[]) {
+  function submitReviews(rows: AttachmentRow[], decisionFor: (id: string) => AttachmentReviewDraft) {
     return run("review", async () => {
       try {
         const documentReviews = rows.map((row) => {
-          const { decision, note } = decisions[row.id];
+          const { decision, note } = decisionFor(row.id);
           return buildDocumentReviewDecision(row.document?.attachmentId, decision, note);
         });
         const saved = await saveDocuments({ documentReviews }, "", "Não foi possível salvar a análise de documentos.");
-        if (saved) setDecisions({});
+        if (saved) setDecisions((current) => {
+          const remaining = { ...current };
+          for (const row of rows) delete remaining[row.id];
+          return remaining;
+        });
         return saved;
       } catch (failure) {
         setError(failure instanceof Error ? failure.message : "Não foi possível salvar a análise de documentos.");
@@ -79,6 +83,9 @@ export function useAttachmentActions(request: AnyRecord, municipality: AnyRecord
       }
     });
   }
+
+  const saveReviews = (rows: AttachmentRow[]) => submitReviews(rows, (id) => decisions[id]);
+  const approve = (row: AttachmentRow) => submitReviews([row], () => ({ decision: DocumentReviewStatus.APPROVED, note: "" }));
 
   async function attachEvidence(files: File[]) {
     if (active.current || uploadingEvidence) return;
@@ -102,5 +109,5 @@ export function useAttachmentActions(request: AnyRecord, municipality: AnyRecord
   }
 
   return { preview, closePreview: () => setPreview(null), busyId, uploadingEvidence, error, open, save,
-    decisions, markDecision, changeDecisionNote, saveReviews, attachEvidence };
+    decisions, markDecision, changeDecisionNote, saveReviews, approve, attachEvidence };
 }

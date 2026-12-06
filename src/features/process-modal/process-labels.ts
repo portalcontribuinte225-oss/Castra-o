@@ -3,7 +3,8 @@ import type { ProcessAnimal } from "./process-types";
 
 export enum ProcessTab {
   ATTACHMENTS = "anexos",
-  ANIMALS = "animais",
+  SPECIAL = "solicitacao",
+  TRIAGE_RECEPTION = "triagem-recepcao",
   TUTOR = "tutor",
   HISTORY = "historico",
 }

@@ -9,7 +9,7 @@ import { DocumentSequence } from "../../../../shared/document-number-contract.js
 import { nextDocumentNumber } from "../../repositories/document-numbers.js";
 import { checkProcedureSchedule } from "../schedule/schedule-booking.js";
 import { assertRequiredDocumentsApproved } from "../documents/document-review-state.js";
-import { RECEPTION_WORKFLOW_KEY, receptionVisits } from "../../../../shared/request-reception-contract.js";
+import { RECEPTION_WORKFLOW_KEY, procedureReceptionVisit, receptionVisits } from "../../../../shared/request-reception-contract.js";
 import { applyReception, requireWeighedVisit } from "./procedure-reception.js";
 
 function fail(message, status = 409, code) {
@@ -109,9 +109,11 @@ function applyOutcomes({ request, animals, input, stamp, addEvent }) {
   });
 }
 
-function applyRemoval(animals, input, stamp, addEvent) {
+function applyRemoval({ request, animals, input, stamp, addEvent }) {
   const { animal, procedure } = findTarget(animals, input.target);
   if (!isOpenProcedure(procedure)) fail("Este procedimento já tem um resultado.");
+  const visit = procedureReceptionVisit(receptionVisits(request, animals), input.target.animalIndex, procedure);
+  if (visit?.record?.arrivedAt) fail("O procedimento não pode ser removido após o registro de chegada.");
   Object.assign(procedure, stamp, { status: ProcedureStatus.REMOVED, removalReason: input.reason });
   addEvent("Procedimento removido", `${nameOf(animal, input.target.animalIndex)} · ${procedure.name} · Motivo: ${input.reason}`, RequestHistoryCategory.SCHEDULE);
 }
@@ -180,7 +182,7 @@ export async function applyProcedureAction(client, { request, animals, input, se
       outcomes = applyOutcomes(context);
       break;
     case ProcedureAction.REMOVE:
-      applyRemoval(animals, input, stamp, addEvent);
+      applyRemoval(context);
       break;
     case ProcedureAction.PRESCRIPTION:
       await applyPrescriptions(client, context);

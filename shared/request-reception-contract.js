@@ -10,6 +10,11 @@ export function receptionSlotKey(schedule) {
   return JSON.stringify([date, schedule.occurrenceKey || "", schedule.slotTime || "", schedule.occurrenceKey ? "" : schedule.locationName || ""]);
 }
 
+export function procedureReceptionVisit(visits, animalIndex, procedure) {
+  const slotKey = receptionSlotKey(procedure.schedule);
+  return visits.find((visit) => visit.animalIndex === animalIndex && visit.slotKey === slotKey);
+}
+
 export function receptionVisits(request, animals) {
   const workflow = request.workflow_data || request.workflowData;
   const records = Array.isArray(workflow?.[RECEPTION_WORKFLOW_KEY]) ? workflow[RECEPTION_WORKFLOW_KEY] : [];

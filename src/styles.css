@@ -6932,6 +6932,34 @@ main {
 .prm-attachments { display: flex; flex-direction: column; min-height: 100%; }
 .prm-complementary { margin-top: auto; padding-top: 14px; }
 
+.prm-triage { display: grid; gap: 12px; }
+.prm-triage-section { min-width: 0; border: 1px solid var(--prm-line); border-radius: var(--ui-radius-lg); }
+.prm-triage-section h2 { margin: 0; border-radius: inherit; font-size: inherit; }
+.prm-triage-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: inherit;
+  background: var(--ink-50);
+  color: inherit;
+  text-align: start;
+  font-weight: 600;
+}
+.prm-triage-trigger:hover { background: var(--ui-page); }
+.prm-triage-trigger[aria-expanded="true"] { border-end-start-radius: 0; border-end-end-radius: 0; }
+.prm-triage-trigger[aria-expanded="true"] svg { transform: rotate(180deg); }
+.prm-triage-trigger small { display: block; color: var(--ui-muted); font-weight: 400; }
+.prm-triage-content { padding: 12px; }
+.prm-reception-confirm { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+.prm-reception-grid { min-width: 34rem; }
+.prm-reception-grid thead th:nth-last-child(2) { width: 8rem; }
+.prm-reception-grid :is(th, td):last-child { width: 6rem; text-align: end; }
+.prm-reception-grid td[rowspan] { vertical-align: top; }
+
 .prm-modal .process-attachment-row {
   display: flex;
   align-items: center;
@@ -7168,7 +7196,6 @@ main {
 }
 
 .prm-footer-end { margin-left: auto; max-width: 100%; flex-wrap: wrap; justify-content: flex-end; }
-.prm-footer-note { flex-basis: 100%; }
 .prm-footer [data-ui-button] { padding: 8px 12px; }
 .prm-footer [aria-expanded="true"][aria-haspopup="menu"] svg:last-child { transform: rotate(180deg); }
 
