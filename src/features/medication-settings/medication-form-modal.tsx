@@ -45,7 +45,7 @@ export function MedicationFormModal({
 
   return (
     <ConfigDialogBackdrop>
-      <form className="config-modal compact config-environment-modal medication-settings-modal" role="dialog" aria-modal="true"
+      <form className="config-modal compact medication-settings-modal" role="dialog" aria-modal="true"
         aria-label={title} onSubmit={(event) => { event.preventDefault(); if (dirty && !saving) onSave(); }}>
         <ModalHeader title={title} onClose={onClose} />
         <fieldset disabled={saving} className="medication-form">
@@ -66,9 +66,9 @@ export function MedicationFormModal({
             <span>Sugerir nos procedimentos</span>
             <MultiSelectDropdown label="Procedimentos com sugestão automática" placeholder="Somente seleção manual"
               items={options.procedures.map(({ id, name: label }) => ({ id, label }))}
-              selectedIds={draft.procedureIds ?? []} disableWhenEmpty emptyText="Nenhum procedimento ativo."
+              selectedIds={draft.procedureIds ?? []} disableWhenEmpty inlinePanel emptyText="Nenhum procedimento ativo."
               invalid={Boolean(details.fields?.procedureIds)} errorText={details.fields?.procedureIds}
-              onChange={(procedureIds) => changeParameters({ procedureIds })} onClear={() => changeParameters({ procedureIds: [] })} />
+              onChange={(procedureIds) => changeParameters({ procedureIds })} />
             {(draft.procedureIds ?? []).some((id) => !options.procedures.some((procedure) => procedure.id === id)) &&
               <Button variant="outline" className="tw:justify-self-start" onClick={() =>
                 changeParameters({ procedureIds: (draft.procedureIds ?? []).filter((id) => options.procedures.some((procedure) => procedure.id === id)) })}>
@@ -105,9 +105,9 @@ export function MedicationFormModal({
                 onRemove={() => change({ rules: draft.rules.filter(({ id }) => id !== rule.id) })} />
             ))}
           </section>
+          {error && <p className="form-error" role="alert">{error}</p>}
+          {message && <p className="tw:m-0 tw:text-sm" role="status">{message}</p>}
         </fieldset>
-        {error && <p className="form-error" role="alert">{error}</p>}
-        {message && <p className="tw:m-0 tw:text-sm" role="status">{message}</p>}
         <div className="medication-form-actions">
           <Button type="button" variant="outline" disabled={saving} onClick={onClose}>Cancelar</Button>
           {options.canApprove && draft.rules.some(({ approval }) => !approval) && (

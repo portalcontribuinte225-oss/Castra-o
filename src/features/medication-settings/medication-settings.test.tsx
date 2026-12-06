@@ -25,6 +25,9 @@ it("uses the full modal for a new medication and preloads fields and approval wh
   }} />);
   expect(created).toContain('aria-label="Criar medicamento"');
   expect(edited).toContain('aria-label="Editar medicamento"');
+  for (const html of [created, edited]) {
+    expect(html).toMatch(/class="modal-header">[\s\S]*?<fieldset class="medication-form">[\s\S]*?<\/fieldset><div class="medication-form-actions">/);
+  }
   for (const label of ["Concentração (mg/mL)", "Limites de dosagem", "Configuração de dosagem", "Sugerir nos procedimentos", "Método de dose", "Qtd. de referência", "Peso de ref. (kg)"]) {
     expect(created).toContain(label);
     expect(edited).toContain(label);
@@ -47,6 +50,7 @@ it("renders server messages beside the supplied draft and sends a payload withou
     onChange={noop} onClose={noop} onSave={noop} onApprove={noop} />);
   expect(html).toContain('value="0,25"');
   expect(html).toContain("Regra conflitante");
+  expect(html).toMatch(/<fieldset class="medication-form">[\s\S]*?role="alert">Revise os campos<\/p><\/fieldset>/);
   expect(html).not.toContain("Aprovar selecionadas");
   expect(medicationInput(draft).rules[0]).not.toHaveProperty("approval");
 });

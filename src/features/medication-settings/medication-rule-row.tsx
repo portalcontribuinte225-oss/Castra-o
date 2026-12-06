@@ -59,13 +59,13 @@ export function MedicationRuleRow({
           <span>Espécie</span>
           <MultiSelectDropdown label={`Espécies da regra ${number}`} placeholder={species.length ? "Selecione" : "Sem opções"}
             items={species.map(({ id, name }) => ({ id, label: name }))} selectedIds={rule.speciesIds}
-            emptyText="Nenhuma espécie ativa." disableWhenEmpty invalid={missingSpecies}
+            emptyText="Nenhuma espécie ativa." disableWhenEmpty inlinePanel invalid={missingSpecies}
             onChange={(ids) => onChange(withRuleSpecies(rule, ids, breeds))} />
         </div>
         <div className={configFieldStyle}>
           <span>Raça</span>
           <MultiSelectDropdown label={`Raças da regra ${number}`} placeholder={rule.speciesIds.length ? "Todas" : "Sem espécie"} items={breedOptions}
-            selectedIds={rule.breedIds} disableWhenEmpty invalid={missingBreeds}
+            selectedIds={rule.breedIds} disableWhenEmpty inlinePanel invalid={missingBreeds}
             emptyText={rule.speciesIds.length ? "Nenhuma raça ativa." : "Selecione uma espécie."}
             onChange={(ids) => onChange({ breedIds: ids })}
             onClear={() => onChange({ breedIds: [] })} />
@@ -73,7 +73,7 @@ export function MedicationRuleRow({
         <div className={configFieldStyle}>
           <span>Sexo</span>
           <MultiSelectDropdown label={`Sexos da regra ${number}`} placeholder="Todos" items={sexOptions}
-            selectedIds={rule.sexes} emptyText="Nenhum sexo disponível."
+            selectedIds={rule.sexes} inlinePanel emptyText="Nenhum sexo disponível."
             onChange={(ids) => onChange({ sexes: ids })} onClear={() => onChange({ sexes: [] })} />
         </div>
         <ConfigField label={fixed ? "Dose fixa" : "Qtd. de referência"} value={rule.referenceQuantity} inputMode="decimal" maxLength={MEDICATION_DECIMAL_MAX_LENGTH}
