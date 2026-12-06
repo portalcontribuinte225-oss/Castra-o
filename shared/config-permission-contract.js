@@ -135,7 +135,7 @@ const actionItem = (id, label, children = []) => ({ field: WORKSPACE_ACTION_FIEL
 const attendanceItems = (ids) => ids.map((id) => ({ field: ATTENDANCE_PERMISSION_FIELD, id, label: attendancePermissionLabels[id], children: [] }));
 const settingsPermissionItems = WORKSPACE_SETTINGS_SECTIONS.map(({ id, label, permission, screens }) => {
   if (!permission) return { id, label, children: screens.map((screen) => configItem(screen.permission, screen.label)) };
-  if (permission === WorkspaceConfig.MEDICATIONS) return configItem(permission, label, [actionItem(WorkspaceAction.APPROVE_DOSAGES, "Aprovar dosagens")]);
+  if (permission === WorkspaceConfig.MEDICATIONS) return configItem(permission, label, [actionItem(WorkspaceAction.APPROVE_DOSAGES, "Configurar dosagens")]);
   return configItem(permission, permission === WorkspaceConfig.REQUEST_SETTINGS ? "Configuração de solicitações" : label);
 });
 

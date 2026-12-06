@@ -11,7 +11,7 @@ export function MedicationSettings({ municipalityId }: { municipalityId: string 
   return (
     <>
       <Card className="config-panel wide">
-        <ConfigSectionHeader title="Medicamentos" createLabel={catalog && !loading && !loadError ? "Novo medicamento" : undefined}
+        <ConfigSectionHeader title="Medicamentos" createLabel={catalog?.canEditDosages && !loading && !loadError ? "Novo medicamento" : undefined}
           onCreate={() => settings.open()} />
         {loading && <p role="status">Carregando medicamentos...</p>}
         {loadError && (
@@ -27,7 +27,7 @@ export function MedicationSettings({ municipalityId }: { municipalityId: string 
               <ConfigRow key={medication.id} type="button" onClick={() => settings.open(medication)} aria-label={`Editar ${medication.name}`}>
                 <span className="config-list-main tw:px-4">
                   <strong>{medication.name}</strong>
-                  <span>{medication.rules.filter(({ approval }) => approval).length} de {medication.rules.length} regras aprovadas</span>
+                  <span>{medication.rules.length} {medication.rules.length === 1 ? "regra" : "regras"} de dosagem</span>
                 </span>
               </ConfigRow>
             ))}
@@ -37,8 +37,7 @@ export function MedicationSettings({ municipalityId }: { municipalityId: string 
       {draft && catalog && (
         <MedicationFormModal draft={draft} options={catalog} dirty={settings.dirty} saving={settings.saving}
           message={settings.message} error={settings.error} details={settings.details}
-          onChange={settings.change} onClose={settings.close} onSave={() => void settings.persist()}
-          onApprove={(ruleIds) => void settings.persist(ruleIds)} />
+          onChange={settings.change} onClose={settings.close} onSave={() => void settings.persist()} />
       )}
     </>
   );

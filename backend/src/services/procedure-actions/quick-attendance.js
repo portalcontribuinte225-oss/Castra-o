@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { ANIMAL_SEX_OPTIONS } from "../../../../shared/animal-contract.js";
-import { DOSE_UNITS, MEDICATION_SETTINGS_CONFIG_KEY, hasLegacyMedicationBreedRestriction, positiveMedicationDecimal } from "../../../../shared/medication-settings-contract.js";
+import { DOSE_UNITS, MEDICATION_SETTINGS_CONFIG_KEY, hasWeightRange, positiveMedicationDecimal } from "../../../../shared/medication-settings-contract.js";
 import {
-  AttendanceDoseSource, MAX_ATTENDANCE_MEDICATIONS, attendanceWeight, suggestAttendanceDose,
+  AttendanceDoseSource, MAX_ATTENDANCE_MEDICATIONS, attendanceWeight, doseWithinConfiguredMaximum, suggestAttendanceDose,
 } from "../../../../shared/quick-attendance-contract.js";
 import { MAX_REQUEST_ANIMALS, MAX_REQUEST_TYPES_PER_ANIMAL } from "../../../../shared/request-types-contract.js";
 import { isMicrochipProcedure, ProcedureStatus } from "../../../../shared/request-procedure-contract.js";
@@ -30,13 +30,11 @@ export async function quickAttendanceOptions(municipalityId, database) {
     readConfigValue(MEDICATION_SETTINGS_CONFIG_KEY, municipalityId, database),
     loadMedicationOptions(municipalityId, database),
   ]);
-  const medications = (catalog ?? []).map(({ id, name, version, limits, concentration, rules, procedureIds = [] }) => {
-    const approved = rules.filter((rule) => rule.approval && !hasLegacyMedicationBreedRestriction(rule));
-    const allReferencesAvailable = approved.every((rule) =>
-      rule.speciesIds.every((id) => options.species.some((species) => species.id === id)));
-    const usableRules = allReferencesAvailable ? approved.map(({ approval: _approval, breedIds: _legacy, ...rule }) => rule) : [];
+  const medications = (catalog ?? []).map(({ id, name, version, anesthesia = false, concentration, rules, procedureIds = [] }) => {
+    const usableRules = rules.filter((rule) => hasWeightRange(rule)
+      && rule.speciesIds.every((id) => options.species.some((species) => species.id === id)));
     const links = procedureIds.filter((id) => options.procedures.some((procedure) => procedure.id === id));
-    return { id, name, version, limits, concentration, procedureIds: links, rules: usableRules };
+    return { id, name, version, anesthesia, concentration, procedureIds: links, rules: usableRules };
   });
   return { species: options.species, medications, sexes: ANIMAL_SEX_OPTIONS };
 }
@@ -99,13 +97,16 @@ export async function prepareQuickAttendance(client, { request, animals, visits,
     if (Boolean(microchip) !== performed.some(({ name }) => isMicrochipProcedure(name))) {
       throw httpError(400, "Informe o microchip somente quando a microchipagem for realizada.");
     }
-    const automatic = medications.some(({ source }) => source === AttendanceDoseSource.SUGGESTED);
-    const registered = automatic
+    const registered = medications.length
       ? animalView(await findOwnedAnimal(client, { id: animalId, municipalityId, internal: true, lock: true }))
       : null;
+    if (medications.length && !registered) throw httpError(409, "Confira o cadastro do animal antes de registrar os medicamentos.");
     const clinicalMedications = medications.map(({ medicationId, quantity, unit, version, source }) => {
       const medication = options.medications.find(({ id }) => id === medicationId);
       if (!medication || medication.version !== version) throw httpError(409, "O catálogo mudou. Atualize a tela e revise os medicamentos.");
+      if (!doseWithinConfiguredMaximum(medication, registered, recordedWeight, options, quantity, unit)) {
+        throw httpError(409, "Confira a unidade e o teto de dose cadastrado para este animal.");
+      }
       if (source === AttendanceDoseSource.SUGGESTED) {
         const dose = suggestAttendanceDose(medication, registered, recordedWeight, options);
         if (dose?.quantity !== quantity || dose.unit !== unit) {

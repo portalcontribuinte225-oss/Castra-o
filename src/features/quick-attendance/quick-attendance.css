@@ -1,19 +1,18 @@
 .data-grid-table.quick-attendance-table {
-  min-width: 73rem;
+  min-width: 59rem;
   table-layout: fixed;
 }
 
-.quick-attendance-table th:nth-child(1) { width: 10%; }
-.quick-attendance-table th:nth-child(2) { width: 12%; }
-.quick-attendance-table th:nth-child(3) { width: 16%; }
-.quick-attendance-table th:nth-child(4) { width: 16%; }
-.quick-attendance-table th:nth-child(5) { width: 7%; }
-.quick-attendance-table th:nth-child(6) { width: 13%; }
-.quick-attendance-table th:nth-child(7) { width: 14%; }
-.quick-attendance-table th:nth-child(8) { width: 12%; }
+.quick-attendance-table th:nth-child(1) { width: 15%; }
+.quick-attendance-table th:nth-child(2) { width: 16%; }
+.quick-attendance-table th:nth-child(3) { width: 24%; }
+.quick-attendance-table th:nth-child(4) { width: 9%; }
+.quick-attendance-table th:nth-child(5) { width: 17%; }
+.quick-attendance-table th:nth-child(6) { width: 19%; text-align: end; }
 
 .quick-attendance-table td { vertical-align: middle; }
 .quick-attendance-table td > strong { display: block; }
+.quick-attendance-table .data-grid-identity .data-grid-link { white-space: nowrap; }
 .quick-attendance-table .multi-select-trigger { height: 44px; }
 
 .quick-attendance-table input[type="checkbox"] {
@@ -22,11 +21,29 @@
   accent-color: var(--ui-action);
 }
 
-.quick-attendance-dose { display: grid; grid-template-columns: minmax(0, 1fr) 4.25rem; gap: 6px; }
-.quick-attendance-dose select { padding-inline: 8px; }
 .quick-attendance-actions { justify-content: end; }
 .quick-attendance-actions [data-ui-icon-button] { width: 2rem; height: 2.25rem; }
-.quick-attendance-extra td { padding-block: 4px 7px; }
+.quick-attendance-medications td { padding-block: 2px 6px; border-top: 0; }
+.quick-attendance-medication-list {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+.quick-attendance-medication {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  padding-inline-start: 8px;
+  border-inline-start: 1px solid var(--ui-border);
+}
+.quick-attendance-medication :is(input, select) { height: 34px; padding-inline: 8px; }
+.quick-attendance-medication-select { width: 11rem; }
+.quick-attendance-medication-volume { width: 4.75rem; }
+.quick-attendance-medication-unit { width: 4rem; }
+.quick-attendance-medication [data-ui-icon-button] { width: 2rem; height: 2rem; }
 .quick-attendance-feedback td { background: var(--ui-page); padding-block: 5px; }
 
 @media (pointer: coarse) {

@@ -1,0 +1,9 @@
+# Plano de implementação — Dosagem por faixa e simulador
+
+- Origem: desenhos e regras aprovados na conversa em 06/12/2026. Escopo fullstack, sem alteração de esquema.
+- Medicamentos: manter concentração e procedimentos vinculados na ficha. Cada regra tem espécie, sexo, peso mínimo e máximo, método e um valor. No método proporcional, dividir dose em mg/kg vezes o peso pela concentração. No volume fixo, usar o volume cadastrado dentro da faixa. Manter teto opcional por regra e exibir a fórmula.
+- Simulador único por medicamento: receber espécie, sexo e peso, mostrar a regra, a conta e o volume com o mesmo cálculo usado em Procedimento. O peso de teste fica somente na interface.
+- Retirar peso de referência, limites globais de dose, estado Rascunho e aprovação em etapa separada. O Salvar com a permissão existente de dosagens ativa as regras válidas e registra autor, versão e parâmetros. Os registros antigos permanecem armazenados até revisão. A tela preserva o valor antigo para consulta, sem reutilizar faixas ou concentrações que não foram informadas.
+- Procedimento: remover data e hora da grade, colocar medicamentos e volumes lado a lado numa linha sob o animal, manter as ações da grade e o registro revisado pela equipe. Medicamentos vinculados entram automaticamente. Para outros procedimentos, o botão Anestesia carrega os medicamentos marcados para esse conjunto. Regra ausente, ambígua ou acima do teto deixa o volume calculado em branco.
+- Reusar contratos, permissões e isolamento municipal. Preservar histórico de atendimentos e o fluxo de receita existente. Não preencher configurações clínicas por inferência.
+- Validar fórmulas, limites inclusivos, sobreposição, regras antigas, permissão, dados da agenda e integridade do registro. Rodar typecheck, testes, build e conferência no navegador em duas larguras. Finalizar em commit local explícito.

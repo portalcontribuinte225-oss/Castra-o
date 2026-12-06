@@ -11,7 +11,7 @@ import type { AnyRecord } from "../../types";
 import type { ProcedureOperation, ProcessActionResult } from "../process-modal/process-types";
 import { initialQuickDraft, quickRows, quickVisit } from "./quick-attendance-model";
 import type { QuickDraft, QuickOptions, QuickRow, QuickVisit } from "./quick-attendance-model";
-import { QuickAttendanceRow } from "./quick-attendance-row";
+import { PROCEDURE_DATA_COLUMNS, QuickAttendanceRow } from "./quick-attendance-row";
 import { QuickAttendanceClinical } from "./quick-attendance-clinical";
 import "./quick-attendance.css";
 
@@ -150,7 +150,7 @@ export function QuickAttendance({ municipalityId, requests, requestTypes, today,
           ref={(input) => { if (input) input.indeterminate = batch.length > 0 && !allReadySelected; }} checked={allReadySelected}
           disabled={busy || refreshing || !ready.length}
           onChange={(event) => setSelected(event.target.checked ? ready.map(({ row }) => row.key) : [])} />Protocolo</span>,
-        "Animal", "Procedimento", "Medicamento", "Peso (kg)", "Dose", "Número do microchip", "Ações",
+        ...PROCEDURE_DATA_COLUMNS,
       ]}>{rows.map((row) => <QuickAttendanceRow key={row.key} row={row} draft={drafts[row.key] || initialQuickDraft(row)}
         options={options} busy={busy || refreshing} selected={batch.some(({ row: item }) => item.key === row.key)} error={errors[row.key]}
         onSelect={(checked) => setSelected((current) => checked ? [...new Set([...current, row.key])] : current.filter((key) => key !== row.key))}

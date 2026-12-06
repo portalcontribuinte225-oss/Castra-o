@@ -21,45 +21,32 @@ const OTHER = "22222222-2222-4222-8222-222222222222";
 const species = [{ id: "dog", name: "Canino" }, { id: "cat", name: "Felino" }];
 const options = { species };
 const rule = (overrides = {}) => ({
-  id: randomUUID(), speciesIds: ["dog"], sexes: [],
-  referenceQuantity: "0,250", unit: DoseUnit.MASS, referenceWeightKg: "1", ...overrides,
+  id: randomUUID(), speciesIds: ["dog"], sexes: [], method: DosageMethod.PROPORTIONAL,
+  minimumWeightKg: "4", maximumWeightKg: "12", doseMgKg: "0,250", ...overrides,
 });
-const draft = (rules, overrides = {}) => ({ version: null, name: "Amostra de teste", rules, ...overrides });
+const draft = (rules, overrides = {}) => ({ version: null, name: "Amostra de teste", concentration: "2", rules, ...overrides });
 
-test("validates decimals, coherent limit units and the municipality's reference catalogs", () => {
+test("validates decimal inputs, weight ranges, concentration and fixed volume ceilings", () => {
   const input = rule();
-  const normalized = validateMedication(draft([input], {
-    concentration: "01,250", limits: { minimum: "0,0100", maximum: "10.00", unit: DoseUnit.VOLUME },
-  }), options);
+  const normalized = validateMedication(draft([input], { concentration: "01,250" }), options);
   assert.equal(normalized.concentration, "1.25");
-  assert.equal(normalized.rules[0].referenceQuantity, "0.25");
-  assert.deepEqual(normalized.limits, { minimum: "0.01", maximum: "10", unit: DoseUnit.VOLUME });
-  for (const overrides of [{ referenceWeightKg: "0" }, { referenceQuantity: "1e9" }, { unit: "L" },
-    { speciesIds: ["foreign"] }, { speciesIds: ["cat"], breedIds: ["poodle"] }, { sexes: ["other"] }]) {
-    assert.throws(() => validateMedication(draft([{ ...input, ...overrides }]), options), (error) => (
-      error.status === 400 && Boolean(error.details.rules[input.id])
-    ));
+  assert.equal(normalized.rules[0].doseMgKg, "0.25");
+  for (const patch of [{ minimumWeightKg: "0" }, { maximumWeightKg: "3" }, { doseMgKg: "1e9" },
+    { speciesIds: ["foreign"] }, { sexes: ["other"] }, { method: DosageMethod.FIXED, maximumVolumeMl: "0.9", volumeMl: "1" }]) {
+    assert.throws(() => validateMedication(draft([{ ...input, ...patch }]), options), (error) => Boolean(error.details?.rules[input.id]));
   }
-  assert.throws(() => validateMedication(draft([input], {
-    limits: { minimum: "10", maximum: "2", unit: DoseUnit.MASS },
-  }), options), (error) => Boolean(error.details.fields.limits));
-  assert.throws(() => validateMedication(draft([input], {
-    limits: { maximum: "2", unit: DoseUnit.VOLUME },
-  }), options), (error) => Boolean(error.details.rules[input.id]));
+  assert.throws(() => validateMedication(draft([input], { concentration: "" }), options), { status: 400 });
+  assert.equal(validateMedication(draft([rule({ method: DosageMethod.FIXED, volumeMl: "1" })], { concentration: "" }), options).rules[0].volumeMl, "1");
 });
 
-test("checks overlap at equal specificity by species and sex", () => {
+test("rejects overlapping inclusive ranges at equal specificity and allows adjacent separate ranges", () => {
   const general = rule();
-  const bySexOfOtherSpecies = rule({ speciesIds: ["cat"], sexes: ["Fêmea"] });
+  const otherSpecies = rule({ speciesIds: ["cat"] });
   const bySex = rule({ sexes: ["Fêmea"] });
-  assert.equal(validateMedication(draft([general, bySexOfOtherSpecies, bySex]), options).rules.length, 3);
-  const overlap = rule({ speciesIds: ["cat", "dog"], sexes: ["Fêmea"] });
-  assert.throws(() => validateMedication(draft([general, overlap, bySex]), options), (error) => (
-    error.status === 400 && Boolean(error.details.rules[overlap.id]) && Boolean(error.details.rules[bySex.id])
-    && !error.details.rules[general.id]
-  ));
-  assert.throws(() => validateMedication(draft([general, rule()]), options), { status: 400 });
-  assert.throws(() => validateMedication(draft([general, rule({ sexes: ["Macho", "Fêmea"] })]), options), { status: 400 });
+  const nextRange = rule({ minimumWeightKg: "12.001", maximumWeightKg: "25" });
+  assert.equal(validateMedication(draft([general, otherSpecies, bySex, nextRange]), options).rules.length, 4);
+  const overlap = rule({ minimumWeightKg: "12", maximumWeightKg: "25" });
+  assert.throws(() => validateMedication(draft([general, overlap]), options), (error) => Boolean(error.details?.rules[overlap.id]));
 });
 
 async function fixture(t, savedMedications = []) {
@@ -147,125 +134,59 @@ async function fixture(t, savedMedications = []) {
   return { access, audit, editor, clinician, noRegistry, denied, tutor, groups, failAudit: () => { failAudit = true; } };
 }
 
-test("dosage approval requires settings and medications, accepts legacy grants and can be delegated without clinical access or CRMV", async (t) => {
-  const { access, editor, clinician, denied, tutor, noRegistry, audit } = await fixture(t);
+test("saving dosages is authorized, versioned and audited for the caller's municipality", async (t) => {
+  const { access, editor, clinician, denied, tutor, noRegistry, audit, failAudit } = await fixture(t);
   assert.equal((await access("GET", "/medications")).status, 401);
   for (const token of [denied.token, tutor]) assert.equal((await access("GET", "/medications", token)).status, 403);
   const catalog = await (await access("GET", `/medications?municipalityId=${OTHER}`, editor.token)).json();
   assert.deepEqual(catalog.species, species);
-  assert.equal(catalog.canApprove, false);
-  const clinicalCatalog = await (await access("GET", "/medications", noRegistry.token)).json();
-  assert.equal(clinicalCatalog.canApprove, true);
+  assert.equal(catalog.canEditDosages, false);
+  assert.equal((await (await access("GET", "/medications", noRegistry.token)).json()).canEditDosages, true);
+
   const path = `/medications/${randomUUID()}`;
-  assert.equal((await access("PUT", path, editor.token, draft([rule({ speciesIds: ["foreign"] })]))).status, 400);
-  const inputRule = rule({ approval: { userId: "untrusted" } });
-  const secondRule = rule({ sexes: ["Fêmea"] });
-  const response = await access("PUT", `${path}?municipalityId=${OTHER}`, editor.token, draft([inputRule, secondRule]));
+  assert.equal((await access("PUT", path, editor.token, draft([rule()]))).status, 403);
+  assert.equal((await access("PUT", path, clinician.token, draft([rule()], { procedureIds: ["outside"] }))).status, 400);
+  const first = rule();
+  const response = await access("PUT", `${path}?municipalityId=${OTHER}`, clinician.token, draft([first], { procedureIds: ["visit"], anesthesia: true }));
   assert.equal(response.status, 200);
   const saved = await response.json();
-  assert.equal(saved.rules[0].approval, null);
-  const approve = { version: saved.version, ruleIds: [inputRule.id], registry: "UNTRUSTED" };
-  assert.equal((await access("POST", `${path}/approval`, editor.token, approve)).status, 403);
-  assert.equal((await access("POST", `${path}/approval`, denied.token, approve)).status, 403);
-  const approvedResponse = await access("POST", `${path}/approval`, clinician.token, approve);
-  assert.equal(approvedResponse.status, 200);
-  const approved = await approvedResponse.json();
-  assert.equal(approved.rules[0].approval.userId, clinician.id);
-  assert.equal(approved.rules[0].approval.registry, "CRMV TESTE");
-  assert.ok(Number.isFinite(Date.parse(approved.rules[0].approval.at)));
-  assert.equal(audit[1][2], CITY);
-  assert.deepEqual(JSON.parse(audit[1][6]), { operation: "approve", ruleIds: [inputRule.id], version: 2 });
-  const secondResponse = await access("POST", `${path}/approval`, noRegistry.token, {
-    version: approved.version, ruleIds: [secondRule.id], registry: "UNTRUSTED",
-  });
-  assert.equal(secondResponse.status, 200);
-  const secondApproval = (await secondResponse.json()).rules[1].approval;
-  assert.equal(secondApproval.userId, noRegistry.id);
-  assert.equal(Object.hasOwn(secondApproval, "registry"), false);
-  assert.ok(Number.isFinite(Date.parse(secondApproval.at)));
+  assert.equal(saved.version, 1);
+  assert.equal(saved.anesthesia, true);
+  assert.equal(audit[0][2], CITY);
+  assert.deepEqual(JSON.parse(audit[0][6]).configuration.rules, saved.rules);
+  assert.deepEqual((await quickAttendanceOptions(CITY, pool)).medications[0].rules, saved.rules);
+  assert.equal((await access("POST", `${path}/approval`, clinician.token, { version: 1, ruleIds: [first.id] })).status, 404);
+  assert.equal((await access("PUT", path, clinician.token, { ...saved, version: null })).status, 409);
+
+  const update = { ...saved, rules: [{ ...saved.rules[0], method: DosageMethod.FIXED, volumeMl: "1,5" }] };
+  const updatedResponse = await access("PUT", path, noRegistry.token, update);
+  assert.equal(updatedResponse.status, 200);
+  const updated = await updatedResponse.json();
+  assert.equal(updated.version, 2);
+  assert.equal(updated.rules[0].volumeMl, "1.5");
+  assert.equal((await access("PUT", path, clinician.token, saved)).status, 409);
+  failAudit();
+  assert.equal((await access("PUT", path, clinician.token, { ...updated, name: "Sem auditoria" })).status, 500);
+  const after = await (await access("GET", "/medications", clinician.token)).json();
+  assert.deepEqual(after.medications[0], updated);
   assert.equal((await access("GET", `/config/${encodeURIComponent(MEDICATION_SETTINGS_CONFIG_KEY)}?municipalityId=${CITY}`)).status, 404);
 });
 
-test("keeps approval through equivalent edits, reopens changed rules and detects stale saves and approvals", async (t) => {
-  const { access, clinician, failAudit, audit } = await fixture(t);
-  const path = `/medications/${randomUUID()}`;
-  const defaults = [rule(), rule({ sexes: ["Fêmea"] })];
-  const apply = async (method, suffix, body) => {
-    const response = await access(method, path + suffix, clinician.token, body);
-    assert.equal(response.status, 200);
-    return response.json();
-  };
-  const created = await apply("PUT", "", draft(defaults));
-  const versioned = await apply("POST", "/approval", { version: created.version, ruleIds: defaults.map(({ id }) => id) });
-  const edited = await apply("PUT", "", { ...versioned, name: "Ficha renomeada", rules: defaults });
-  assert.deepEqual(edited.rules.map(({ approval }) => approval), versioned.rules.map(({ approval }) => approval));
-
-  const staleSave = await access("PUT", path, clinician.token, versioned);
-  assert.equal(staleSave.status, 409);
-  const staleApproval = await access("POST", `${path}/approval`, clinician.token, { version: versioned.version, ruleIds: [defaults[0].id] });
-  assert.equal(staleApproval.status, 409);
-
-  const updated = await apply("PUT", "", { ...edited, rules: [edited.rules[0], { ...edited.rules[1], referenceQuantity: "0,5" }] });
-  assert.ok(updated.rules[0].approval);
-  assert.equal(updated.rules[1].approval, null);
-  const reopened = await apply("PUT", "", { ...updated, concentration: "2" });
-  assert.ok(reopened.rules.every(({ approval }) => approval === null));
-
-  failAudit();
-  assert.equal((await access("PUT", path, clinician.token, { ...reopened, name: "Mudança sem auditoria" })).status, 500);
-  const catalog = await (await access("GET", "/medications", clinician.token)).json();
-  assert.deepEqual(catalog.medications[0], reopened);
-  assert.equal(audit.length, 5);
-});
-
-test("retires breed-restricted approvals until the rule is saved and approved under the current scope", async (t) => {
+test("old dosage is shown for review and remains outside the calculator until saved with an explicit range", async (t) => {
   const id = randomUUID();
-  const approval = { userId: randomUUID(), at: new Date().toISOString() };
-  const general = rule({ referenceQuantity: "0.25", approval });
-  const legacy = rule({ referenceQuantity: "0.25", sexes: ["Fêmea"], breedIds: ["poodle"], approval });
-  const savedMedication = { ...draft([general, legacy]), id, version: 1, concentration: "",
-    limits: { minimum: "", maximum: "", unit: DoseUnit.MASS } };
-  const { access, clinician } = await fixture(t, [savedMedication]);
+  const old = { id: randomUUID(), speciesIds: ["dog"], sexes: [], unit: DoseUnit.VOLUME, referenceQuantity: "1", referenceWeightKg: "20",
+    approval: { userId: randomUUID() } };
+  const { access, clinician } = await fixture(t, [{ ...draft([old]), id, version: 1 }]);
   const path = `/medications/${id}`;
   const catalog = await (await access("GET", "/medications", clinician.token)).json();
   const editable = catalog.medications[0];
-  assert.equal(Object.hasOwn(catalog, "breeds"), false);
-  assert.deepEqual(editable.rules[0].approval, approval);
-  assert.equal(editable.rules[1].approval, null);
-  assert.equal(editable.rules[1].scopeReviewRequired, true);
-  assert.equal(Object.hasOwn(editable.rules[1], "breedIds"), false);
-  assert.deepEqual((await quickAttendanceOptions(CITY, pool)).medications[0].rules.map(({ id }) => id), [general.id]);
-  assert.equal((await access("POST", `${path}/approval`, clinician.token, { version: 1, ruleIds: [legacy.id] })).status, 400);
-
-  const savedResponse = await access("PUT", path, clinician.token, editable);
-  assert.equal(savedResponse.status, 200);
-  const updated = await savedResponse.json();
-  assert.deepEqual(updated.rules[0].approval, approval);
-  assert.equal(updated.rules[1].approval, null);
-  assert.equal(Object.hasOwn(updated.rules[1], "scopeReviewRequired"), false);
-  assert.equal((await access("POST", `${path}/approval`, clinician.token, { version: updated.version, ruleIds: [legacy.id] })).status, 200);
-  assert.deepEqual((await quickAttendanceOptions(CITY, pool)).medications[0].rules.map(({ id }) => id), [general.id, legacy.id]);
-});
-
-test("validates procedure links, preserves legacy rules, and reopens approvals after changing routine links or method", async (t) => {
-  const { access, clinician } = await fixture(t);
-  const path = `/medications/${randomUUID()}`;
-  const first = rule();
-  const send = async (method, suffix, payload) => {
-    const response = await access(method, path + suffix, clinician.token, payload);
-    assert.equal(response.status, 200);
-    return response.json();
-  };
-  assert.equal((await access("PUT", path, clinician.token, draft([first], { procedureIds: ["outside"] }))).status, 400);
-  const saved = await send("PUT", "", draft([first]));
-  assert.equal(saved.rules[0].method, DosageMethod.PROPORTIONAL);
-  const approved = await send("POST", "/approval", { version: saved.version, ruleIds: [first.id] });
-  const linked = await send("PUT", "", { ...approved, procedureIds: ["visit"] });
-  assert.deepEqual(linked.procedureIds, ["visit"]);
-  assert.equal(linked.rules[0].approval, null);
-  const reapproved = await send("POST", "/approval", { version: linked.version, ruleIds: [first.id] });
-  const fixed = await send("PUT", "", { ...reapproved, rules: [{ ...first, method: DosageMethod.FIXED, referenceWeightKg: "" }] });
-  assert.equal(fixed.rules[0].method, DosageMethod.FIXED);
-  assert.equal(fixed.rules[0].referenceWeightKg, "");
-  assert.equal(fixed.rules[0].approval, null);
+  assert.equal(editable.rules[0].priorDose, "1 mL para 20 kg");
+  assert.equal(editable.rules[0].scopeReviewRequired, true);
+  assert.deepEqual((await quickAttendanceOptions(CITY, pool)).medications[0].rules, []);
+  assert.equal((await access("PUT", path, clinician.token, editable)).status, 400);
+  const update = { ...editable, rules: [rule({ id: old.id, method: DosageMethod.FIXED, volumeMl: "1" })] };
+  assert.equal((await access("PUT", path, clinician.token, update)).status, 200);
+  const active = (await quickAttendanceOptions(CITY, pool)).medications[0].rules[0];
+  assert.equal(active.id, old.id);
+  assert.equal(active.minimumWeightKg, "4");
 });

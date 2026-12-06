@@ -7,8 +7,8 @@ export const MEDICATION_NAME_MAX_LENGTH = 120;
 export const MEDICATION_DECIMAL_MAX_LENGTH = 32;
 export const MAX_MEDICATION_RULES = 100;
 
-export function hasLegacyMedicationBreedRestriction(rule) {
-  return Array.isArray(rule?.breedIds) && rule.breedIds.length > 0;
+export function hasWeightRange(rule) {
+  return Boolean(rule?.minimumWeightKg && rule?.maximumWeightKg);
 }
 
 export function positiveMedicationDecimal(value) {

@@ -5987,35 +5987,13 @@ form textarea:where(:not([data-ui-input])):focus,
   container: medication-form / inline-size;
 }
 
-.medication-main-fields,
-.medication-limit-fields {
+.medication-editor,
+.medication-main-fields {
   display: grid;
   gap: 10px 12px;
 }
 
-.medication-limits > summary {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 32px;
-  color: var(--ui-ink-soft);
-  font-size: .875rem;
-  font-weight: 600;
-  cursor: pointer;
-  list-style: none;
-}
-
-.medication-limits > summary::-webkit-details-marker {
-  display: none;
-}
-
-.medication-limits[open] > summary svg {
-  rotate: 180deg;
-}
-
-.medication-limit-fields {
-  margin-top: 6px;
-}
+.medication-editor { min-width: 0; margin: 0; padding: 0; border: 0; }
 
 .medication-dosage {
   display: grid;
@@ -6037,7 +6015,8 @@ form textarea:where(:not([data-ui-input])):focus,
   padding: 10px 0;
 }
 
-.medication-dosage-header h3 {
+.medication-dosage-header h3,
+.medication-simulator h3 {
   margin: 0;
   font-size: .875rem;
 }
@@ -6055,6 +6034,38 @@ form textarea:where(:not([data-ui-input])):focus,
   align-items: end;
   gap: 10px;
 }
+
+.medication-rule-summary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 16px;
+  color: var(--ui-ink-soft);
+  font-size: .875rem;
+}
+
+.medication-rule-summary > :first-child { flex: 1 1 13rem; }
+.medication-rule-summary > label { max-width: 10rem; }
+.medication-simulator {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-page);
+  container: medication-dosage / inline-size;
+  font-size: .875rem;
+}
+
+.medication-simulator-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 8px;
+}
+.medication-simulator-heading output { color: var(--ui-accent-strong); font-weight: 600; }
 
 .medication-form :is([data-ui-input], select, .multi-select-trigger) {
   height: 44px;
@@ -6081,20 +6092,11 @@ form textarea:where(:not([data-ui-input])):focus,
     grid-template-columns: minmax(0, 1fr) minmax(190px, .52fr);
   }
 
-  .medication-limit-fields {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
 }
 
 @container medication-dosage (min-width: 416px) {
   .medication-rule-fields {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-@container medication-dosage (min-width: 700px) {
-  .medication-rule-fields {
-    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(112px, 1fr) 86px minmax(105px, .95fr);
   }
 }
 

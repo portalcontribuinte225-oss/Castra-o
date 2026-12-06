@@ -64,16 +64,14 @@ export function useMedicationSettings(municipalityId: string) {
     clearFeedback();
   }
 
-  async function persist(ruleIds?: string[]) {
-    if (!draft || saveRequest.current || (ruleIds && (dirty || draft.version === null || !catalog?.canApprove))) return;
+  async function persist() {
+    if (!draft || saveRequest.current || !catalog?.canEditDosages) return;
     const request = new AbortController();
     saveRequest.current = request;
     setSaving(true);
     clearFeedback();
     try {
-      const saved = ruleIds
-        ? await api.approveMedicationRules(municipalityId, draft.id, draft.version, ruleIds, request.signal)
-        : await api.saveMedication(municipalityId, draft.id, medicationInput(draft), request.signal);
+      const saved = await api.saveMedication(municipalityId, draft.id, medicationInput(draft), request.signal);
       if (request.signal.aborted) return;
       setCatalog((current) => {
         if (!current) return current;
@@ -84,7 +82,7 @@ export function useMedicationSettings(municipalityId: string) {
       });
       setDraft(saved);
       setDirty(false);
-      setMessage(ruleIds ? "Regras aprovadas." : "Medicamento salvo.");
+      setMessage("Medicamento salvo.");
     } catch (reason) {
       if (request.signal.aborted) return;
       setError(apiErrorMessage(reason, "Não foi possível atualizar o medicamento."));

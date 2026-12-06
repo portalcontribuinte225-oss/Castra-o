@@ -134,9 +134,9 @@ function animalHistoryPath(id: string, municipalityId: string, cursor = "") {
   return "/animals/" + encodeURIComponent(id) + "/history?" + new URLSearchParams({ municipalityId, cursor });
 }
 
-function medicationSettingsPath(municipalityId: string, id?: string, approval = false) {
+function medicationSettingsPath(municipalityId: string, id?: string) {
   const resource = id ? `/${encodeURIComponent(id)}` : "";
-  return `/medication-settings${resource}${approval ? "/approval" : ""}?${new URLSearchParams({ municipalityId })}`;
+  return `/medication-settings${resource}?${new URLSearchParams({ municipalityId })}`;
 }
 
 export const api = {
@@ -148,9 +148,6 @@ export const api = {
   },
   async saveMedication(municipalityId: string, id: string, input: MedicationInput, signal: AbortSignal): Promise<Medication> {
     return request("PUT", medicationSettingsPath(municipalityId, id), input, "json", { signal });
-  },
-  async approveMedicationRules(municipalityId: string, id: string, version: number, ruleIds: string[], signal: AbortSignal): Promise<Medication> {
-    return request("POST", medicationSettingsPath(municipalityId, id, true), { version, ruleIds }, "json", { signal });
   },
   async login(identifier: string, password: string, audience: string = AuthAudience.STAFF, municipalityId = "", options?: AuthRequestOptions) {
     const version = ++sessionMutationVersion;

@@ -1,6 +1,6 @@
 import { isClosedRequest, isMicrochipProcedure, needsProcedureAssignment, resolveRequestProcedures } from "../../../shared/request-procedure-contract.js";
 import { receptionVisits } from "../../../shared/request-reception-contract.js";
-import { AttendanceDoseSource, MAX_ATTENDANCE_MEDICATIONS, attendanceWeight, isRoutineMedication, suggestAttendanceDose } from "../../../shared/quick-attendance-contract.js";
+import { AttendanceDoseSource, MAX_ATTENDANCE_MEDICATIONS, attendanceWeight, doseWithinConfiguredMaximum, evaluateMedicationDose, isRoutineMedication } from "../../../shared/quick-attendance-contract.js";
 import { positiveMedicationDecimal } from "../../../shared/medication-settings-contract.js";
 import { scheduleDate } from "../../../shared/schedule-contract.js";
 import type { AnyRecord } from "../../types";
@@ -71,9 +71,12 @@ export function changeQuickWeight(draft: QuickDraft, weight: string): QuickDraft
 
 export function medicationValue(row: QuickRow, draft: QuickDraft, item: MedicationDraft, options: QuickOptions) {
   const medication = options.medications.find(({ id }) => id === item.medicationId);
-  const suggestion = item.manual ? null : suggestAttendanceDose(medication, row.animal, draft.weight, options);
+  const calculation = item.manual ? null : evaluateMedicationDose(medication, row.animal, draft.weight, options);
+  const suggestion = calculation?.dose;
   const catalogChanged = item.manual && medication !== undefined && item.reviewedMedicationVersion !== medication.version;
-  return { medication, suggestion, catalogChanged, requiresReview: item.review || catalogChanged, quantity: item.manual ? item.quantity : suggestion?.quantity || "",
+  const exceedsMaximum = item.manual && Boolean(item.quantity && item.unit && medication)
+    && !doseWithinConfiguredMaximum(medication, row.animal, draft.weight, options, item.quantity, item.unit);
+  return { medication, calculation, suggestion, catalogChanged, exceedsMaximum, requiresReview: item.review || catalogChanged, quantity: item.manual ? item.quantity : suggestion?.quantity || "",
     unit: item.manual ? item.unit : suggestion?.unit || item.unit };
 }
 
@@ -106,9 +109,9 @@ export function quickVisit(row: QuickRow, draft: QuickDraft, options: QuickOptio
   const entries = quickMedications(row, draft, options);
   if (entries.length > MAX_ATTENDANCE_MEDICATIONS) return null;
   for (const item of entries) {
-    const { medication, quantity, unit, requiresReview } = medicationValue(row, draft, item, options);
+    const { medication, quantity, unit, requiresReview, exceedsMaximum } = medicationValue(row, draft, item, options);
     const value = positiveMedicationDecimal(quantity);
-    if (!medication || !value || !unit || requiresReview) return null;
+    if (!medication || !value || !unit || requiresReview || exceedsMaximum) return null;
     medications.push({ medicationId: medication.id, version: medication.version, unit, quantity: value,
       source: item.manual ? AttendanceDoseSource.MANUAL : AttendanceDoseSource.SUGGESTED });
   }

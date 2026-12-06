@@ -8,7 +8,7 @@ import { WorkspaceAction } from "../../../../shared/config-permission-contract.j
 import { httpError } from "../http-error.js";
 import { activeInMunicipality } from "../request-procedures.js";
 import { SPECIES_CONFIG_KEY, compareByName } from "../../../../shared/breed-options-contract.js";
-import { DosageMethod, MAX_MEDICATION_RULES, MEDICATION_SETTINGS_CONFIG_KEY, hasLegacyMedicationBreedRestriction } from "../../../../shared/medication-settings-contract.js";
+import { DoseUnit, DosageMethod, MEDICATION_SETTINGS_CONFIG_KEY, hasWeightRange } from "../../../../shared/medication-settings-contract.js";
 import { validateMedication } from "./medication-validation.js";
 
 export async function loadMedicationOptions(municipalityId, database) {
@@ -25,17 +25,25 @@ export async function loadMedicationOptions(municipalityId, database) {
 }
 
 function medicationView(medication) {
-  return { ...medication, rules: medication.rules.map(({ breedIds, ...rule }) => hasLegacyMedicationBreedRestriction({ breedIds })
-    ? { ...rule, approval: null, scopeReviewRequired: true } : rule) };
+  const { limits, rules, ...details } = medication;
+  return { ...details, rules: rules.map((rule) => {
+    if (hasWeightRange(rule)) return rule;
+    const { id, speciesIds, sexes, method = DosageMethod.PROPORTIONAL, referenceQuantity, referenceWeightKg, unit } = rule;
+    const volume = [referenceQuantity, unit].filter(Boolean).join(" ");
+    const priorDose = volume && referenceWeightKg ? `${volume} para ${referenceWeightKg} kg` : volume;
+    return { id, speciesIds, sexes, method, minimumWeightKg: "", maximumWeightKg: "", doseMgKg: "",
+      volumeMl: method === DosageMethod.FIXED && unit === DoseUnit.VOLUME ? referenceQuantity : "", maximumVolumeMl: "", priorDose,
+      scopeReviewRequired: true };
+  }) };
 }
 
 export async function loadMedicationCatalog(municipalityId, user, database = pool) {
-  const [medications, options, canApprove] = await Promise.all([
+  const [medications, options, canEditDosages] = await Promise.all([
     readConfigValue(MEDICATION_SETTINGS_CONFIG_KEY, municipalityId, database),
     loadMedicationOptions(municipalityId, database),
     userHasWorkspaceAction(user, municipalityId, WorkspaceAction.APPROVE_DOSAGES, database),
   ]);
-  return { medications: (medications ?? []).map(medicationView), ...options, canApprove };
+  return { medications: (medications ?? []).map(medicationView), ...options, canEditDosages };
 }
 
 async function updateMedication(municipalityId, id, version, update, { database, audit }, changes) {
@@ -59,56 +67,10 @@ async function updateMedication(municipalityId, id, version, update, { database,
   return saved;
 }
 
-export async function saveMedication(municipalityId, id, input, { audit, database = pool }) {
+export async function saveMedication(municipalityId, id, input, { audit, user, database = pool }) {
+  if (!(await userHasWorkspaceAction(user, municipalityId, WorkspaceAction.APPROVE_DOSAGES, database))) {
+    throw httpError(403, "Sem permissão para configurar dosagens.");
+  }
   const next = validateMedication(input, await loadMedicationOptions(municipalityId, database));
-  return updateMedication(municipalityId, id, input.version, (previous) => {
-    const parametersChanged = previous?.concentration !== next.concentration
-      || previous?.limits.minimum !== next.limits.minimum
-      || previous?.limits.maximum !== next.limits.maximum
-      || previous?.limits.unit !== next.limits.unit
-      || !sameSelection(previous?.procedureIds ?? [], next.procedureIds);
-    const previousRules = new Map(previous?.rules.map((rule) => [rule.id, rule]));
-    const rules = next.rules.map((rule) => {
-      const stored = previousRules.get(rule.id);
-      const unchanged = !parametersChanged && stored && !hasLegacyMedicationBreedRestriction(stored)
-        && stored.referenceQuantity === rule.referenceQuantity
-        && stored.referenceWeightKg === rule.referenceWeightKg && stored.unit === rule.unit
-        && (stored.method ?? DosageMethod.PROPORTIONAL) === rule.method
-        && sameSelection(stored.speciesIds, rule.speciesIds)
-        && sameSelection(stored.sexes, rule.sexes);
-      return { ...rule, approval: unchanged ? stored.approval : null };
-    });
-    return { ...next, rules };
-  }, { audit, database }, { operation: "save", ruleIds: next.rules.map(({ id: ruleId }) => ruleId) });
-}
-
-function sameSelection(left, right) {
-  return left.length === right.length && left.every((id, index) => id === right[index]);
-}
-
-export async function approveMedicationRules(municipalityId, id, input, professional, { audit, database = pool }) {
-  if (!(await userHasWorkspaceAction(professional.user, municipalityId, WorkspaceAction.APPROVE_DOSAGES, database))) {
-    throw httpError(403, "Sem permissão para aprovar dosagens.");
-  }
-  const registry = professional.registry?.trim() || undefined;
-  const ruleIds = input?.ruleIds;
-  if (!Array.isArray(ruleIds) || !ruleIds.length || ruleIds.length > MAX_MEDICATION_RULES
-    || ruleIds.some((ruleId) => !isUuid(ruleId)) || new Set(ruleIds).size !== ruleIds.length || input.version === null) {
-    throw httpError(400, "Selecione as regras salvas que deseja aprovar.");
-  }
-  const selected = new Set(ruleIds);
-  const options = await loadMedicationOptions(municipalityId, database);
-  const updated = await updateMedication(municipalityId, id, input.version, (previous) => {
-    if (previous.rules.some((rule) => selected.has(rule.id) && hasLegacyMedicationBreedRestriction(rule))) {
-      throw httpError(400, "Revise e salve as regras antigas antes de aprovar a dosagem.");
-    }
-    const current = previous.rules.filter((rule) => !hasLegacyMedicationBreedRestriction(rule));
-    validateMedication({ ...previous, rules: current }, options);
-    const draftIds = new Set(current.filter(({ approval }) => !approval).map(({ id: ruleId }) => ruleId));
-    if (ruleIds.some((ruleId) => !draftIds.has(ruleId))) throw httpError(400, "Selecione apenas regras em rascunho deste medicamento.");
-    const approval = { userId: professional.user.id, registry, at: new Date().toISOString() };
-    const rules = previous.rules.map((rule) => selected.has(rule.id) ? { ...rule, approval } : rule);
-    return { ...previous, rules };
-  }, { audit, database }, { operation: "approve", ruleIds });
-  return medicationView(updated);
+  return updateMedication(municipalityId, id, input.version, () => next, { audit, database }, { operation: "save", configuration: next });
 }

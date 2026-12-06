@@ -11,10 +11,10 @@ import { QuickAttendanceRow } from "./quick-attendance-row";
 
 const types = [{ id: "clinic", name: "Castração" }, { id: "chip", name: "Microchipagem" }];
 const rule = { id: "rule", speciesIds: ["dog"], sexes: [],
-  referenceQuantity: "1", referenceWeightKg: "10", unit: DoseUnit.MASS };
+  method: DosageMethod.PROPORTIONAL, minimumWeightKg: "1", maximumWeightKg: "30", doseMgKg: "1", volumeMl: "", maximumVolumeMl: "" };
 const medication = {
   id: "medication", name: "Amostra de teste", version: 2, procedureIds: ["clinic"],
-  limits: { minimum: "", maximum: "", unit: DoseUnit.MASS }, concentration: "", rules: [rule],
+  concentration: "10", rules: [rule],
 };
 const options: QuickOptions = { species: [{ id: "dog", name: "Canino" }],
   sexes: ["Macho", "Fêmea"], medications: [medication] };
@@ -31,7 +31,7 @@ function received(item: AnyRecord, weights: (string | undefined)[]) {
 const readyRequest = received(request, ["8.5", "8"]);
 const [row, chip] = quickRows([readyRequest], types, "05/12/2026");
 
-it("turns a linked, approved medication into a reviewed draft with just the measured weight", () => {
+it("turns a linked medication into a reviewed draft with just the measured weight", () => {
   expect(quickRows([readyRequest], types, "06/12/2026")).toHaveLength(0);
   expect(quickRows([request], types)).toHaveLength(0);
   expect(quickRows([received(request, ["8.5", undefined])], types).map(({ animal }) => animal.name)).toEqual(["Lua"]);
@@ -41,10 +41,10 @@ it("turns a linked, approved medication into a reviewed draft with just the meas
     draft={draft} options={options} selected={false} busy={false} onChange={noop} onOpen={noop} onSelect={noop} onClinicalDetails={noop} />);
   expect(quickMedications(chip, initialQuickDraft(chip), options)).toHaveLength(0);
   const draft = initial;
-  expect(renderRow(draft)).toContain("Dose sugerida");
-  expect(renderRow(draft)).toContain('value="0,85"');
+  expect(renderRow(draft)).toContain("Editar dose");
+  expect(renderRow(draft)).toContain("0,85 mL");
   expect(quickVisit(row, draft, options)?.medications).toEqual([{
-    medicationId: medication.id, version: medication.version, quantity: "0.85", unit: DoseUnit.MASS, source: AttendanceDoseSource.SUGGESTED,
+    medicationId: medication.id, version: medication.version, quantity: "0.85", unit: DoseUnit.VOLUME, source: AttendanceDoseSource.SUGGESTED,
   }]);
   expect(quickVisit(row, { ...draft, dismissed: [medication.id] }, options)?.medications).toEqual([]);
   expect(quickVisit(row, { ...draft, requestVersion: "old" }, options)).toBeNull();
@@ -103,7 +103,7 @@ it("requires explicit review of a manual dose after changing weight and a chip o
   const html = renderToStaticMarkup(<QuickAttendanceRow row={chip} draft={draftChip} options={options}
     selected={false} busy={false} onChange={noop} onOpen={noop} onSelect={noop} onClinicalDetails={noop} />);
   expect(html).toContain("Número do microchip");
-  expect(html).toMatch(/disabled="" aria-label="Selecionar Pingo para finalizar"/);
+  expect(html).toMatch(/disabled=""[^>]*aria-label="Selecionar Pingo para finalizar"/);
 });
 
 it("preserves an entered routine dose and requires its confirmation against an updated catalog", () => {
@@ -119,7 +119,7 @@ it("preserves an entered routine dose and requires its confirmation against an u
     const html = renderToStaticMarkup(<QuickAttendanceRow row={row} draft={manual} options={changed} selected={false}
       busy={false} onChange={noop} onOpen={noop} onSelect={noop} onClinicalDetails={noop} />);
     expect(html).toContain('value="1"');
-    expect(html).toContain("O cadastro do medicamento mudou.");
+    expect(html).toContain("O cadastro do medicamento mudou");
     expect(html).toContain("Confirmar dose manual");
 
     const confirmed = { ...manual, medications: [{ ...entry, reviewedMedicationVersion: 3 }] };
@@ -132,22 +132,37 @@ it("preserves an entered routine dose and requires its confirmation against an u
   expect(quickVisit(row, manual, unavailable)).toBeNull();
 });
 
-it("uses approved fixed quantities and suppresses ambiguous, invalid, out-of-bounds and rounded suggestions", () => {
-  const fixed = { ...rule, method: DosageMethod.FIXED, referenceWeightKg: "", referenceQuantity: "0,25" };
-  expect(suggestAttendanceDose({ ...medication, rules: [fixed] }, row.animal, "12", options)).toEqual({ quantity: "0.25", unit: "mg" });
-  expect(suggestAttendanceDose({ ...medication, limits: { minimum: "", maximum: "0.1", unit: DoseUnit.MASS }, rules: [fixed] }, row.animal, "12", options)).toBeNull();
-  expect(suggestAttendanceDose({ ...medication, limits: { minimum: "", maximum: "0.3", unit: DoseUnit.VOLUME },
-    concentration: "2", rules: [fixed] }, row.animal, "12", options)?.quantity).toBe("0.25");
-  expect(suggestAttendanceDose({ ...medication, rules: [{ ...rule, referenceWeightKg: "3" }] }, row.animal, "1", options)).toBeNull();
-  expect(suggestAttendanceDose({ ...medication, rules: [rule, { ...rule, id: "another" }] }, row.animal, "12", options)).toBeNull();
+it("uses fixed volumes only in the inclusive band and suppresses unsafe or imprecise calculations", () => {
+  const fixed = { ...rule, method: DosageMethod.FIXED, volumeMl: "0,25", minimumWeightKg: "8", maximumWeightKg: "12" };
+  for (const weight of ["8", "10", "12"]) {
+    expect(suggestAttendanceDose({ ...medication, rules: [fixed] }, row.animal, weight, options)).toEqual({ quantity: "0.25", unit: "mL" });
+  }
+  expect(suggestAttendanceDose({ ...medication, rules: [fixed] }, row.animal, "12.001", options)).toBeNull();
+  expect(suggestAttendanceDose({ ...medication, rules: [{ ...fixed, maximumVolumeMl: "0.2" }] }, row.animal, "11", options)).toBeNull();
+  expect(suggestAttendanceDose({ ...medication, concentration: "3" }, row.animal, "8", options)).toBeNull();
+  expect(suggestAttendanceDose({ ...medication, rules: [rule, { ...rule, id: "overlap" }] }, row.animal, "11", options)).toBeNull();
 });
 
-it("excludes legacy rules and chooses between current rules by species and sex", () => {
-  const specific = { ...rule, id: "breed-rule", breedIds: ["poodle"], referenceQuantity: "2" };
-  expect(suggestAttendanceDose({ ...medication, rules: [specific] }, row.animal, "10", options)).toBeNull();
-  const bySex = { ...rule, id: "sex-rule", sexes: ["Fêmea"], referenceQuantity: "3" };
-  const configured = { ...medication, rules: [rule, specific, bySex] };
+it("excludes legacy rules and selects by species, sex and weight", () => {
+  const legacy = { speciesIds: ["dog"], sexes: ["Fêmea"], method: DosageMethod.FIXED, referenceQuantity: "2" };
+  const specific = { ...rule, id: "specific", sexes: ["Fêmea"], doseMgKg: "3", minimumWeightKg: "5", maximumWeightKg: "15" };
+  const configured = { ...medication, rules: [rule, legacy, specific] };
+  expect(suggestAttendanceDose({ ...medication, rules: [legacy] }, row.animal, "10", options)).toBeNull();
   expect(suggestAttendanceDose(configured, { ...row.animal, sex: "Fêmea" }, "10", options)?.quantity).toBe("3");
   expect(suggestAttendanceDose(configured, { ...row.animal, sex: "Macho" }, "10", options)?.quantity).toBe("1");
+  expect(suggestAttendanceDose(configured, { ...row.animal, sex: "Fêmea" }, "4", options)?.quantity).toBe("0.4");
   expect(suggestAttendanceDose(configured, { ...row.animal, sex: "" }, "10", options)).toBeNull();
+});
+
+it("renders all volumes in one medication line and offers the anesthesia set on non-castration rows", () => {
+  const anesthetic = { ...medication, id: "anesthesia", name: "Amostra dois", anesthesia: true };
+  const configured = { ...options, medications: [medication, anesthetic] };
+  const html = renderToStaticMarkup(<QuickAttendanceRow row={row} draft={initialQuickDraft(row)} options={configured}
+    busy={false} selected={false} onChange={noop} onOpen={noop} onSelect={noop} onClinicalDetails={noop} />);
+  expect(html.match(/<tr class="quick-attendance-medications"/g)).toHaveLength(1);
+  expect(html.match(/>0,85 mL<\/button>/g)).toHaveLength(2);
+  expect(html).not.toContain("05/12/2026");
+  const unrelated = renderToStaticMarkup(<QuickAttendanceRow row={chip} draft={initialQuickDraft(chip)} options={configured}
+    busy={false} selected={false} onChange={noop} onOpen={noop} onSelect={noop} onClinicalDetails={noop} />);
+  expect(unrelated).toContain(">Anestesia</button>");
 });

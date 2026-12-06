@@ -7,22 +7,24 @@ export interface MedicationRuleInput {
   id: string;
   speciesIds: string[];
   sexes: string[];
-  referenceQuantity: string;
-  unit: MedicationUnit;
-  method?: MedicationDosageMethod;
-  referenceWeightKg: string;
+  method: MedicationDosageMethod;
+  minimumWeightKg: string;
+  maximumWeightKg: string;
+  doseMgKg: string;
+  volumeMl: string;
+  maximumVolumeMl: string;
 }
 
 export interface MedicationRule extends MedicationRuleInput {
-  approval: { userId: string; registry?: string; at: string } | null;
   scopeReviewRequired?: boolean;
+  priorDose?: string;
 }
 
 export interface MedicationInput {
   version: number | null;
   name: string;
   concentration: string;
-  limits: { minimum: string; maximum: string; unit: MedicationUnit };
+  anesthesia?: boolean;
   procedureIds?: string[];
   rules: MedicationRuleInput[];
 }
@@ -41,10 +43,10 @@ export interface MedicationCatalog {
   medications: Medication[];
   species: MedicationSpecies[];
   procedures: MedicationSpecies[];
-  canApprove: boolean;
+  canEditDosages: boolean;
 }
 
 export interface MedicationErrors {
-  fields?: Partial<Record<"name" | "concentration" | "limits" | "procedureIds", string>>;
+  fields?: Partial<Record<"name" | "concentration" | "procedureIds", string>>;
   rules?: Record<string, string>;
 }

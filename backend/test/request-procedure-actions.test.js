@@ -66,10 +66,9 @@ async function fixture(t, existing, { requiredDocument = false, requiredDocument
     const group = { id: "clinical", allowedMenuItems: [REQUESTS_MENU_ITEM, ClinicalRecordPermission.READ], allowedConfigItems: [ClinicalRecordPermission.WRITE] };
     if (!memberships.some(({ user }) => user.id === STAFF.id)) memberships.push({ user: STAFF, group });
     configuration.set("castragestao:species", [{ id: "dog", name: "Canino" }]);
-    configuration.set(MEDICATION_SETTINGS_CONFIG_KEY, [{ id: MEDICATION_ID, name: "Amostra de teste", version: 2, concentration: "",
-      limits: { minimum: "", maximum: "", unit: DoseUnit.MASS }, rules: [{
-        id: "rule", speciesIds: ["dog"], breedIds: [], sexes: [], referenceQuantity: "1", referenceWeightKg: "10",
-        unit: DoseUnit.MASS, approval: { userId: STAFF.id },
+    configuration.set(MEDICATION_SETTINGS_CONFIG_KEY, [{ id: MEDICATION_ID, name: "Amostra de teste", version: 2, concentration: "10", rules: [{
+        id: "rule", speciesIds: ["dog"], sexes: [], method: "proportional", minimumWeightKg: "1", maximumWeightKg: "20",
+        doseMgKg: "1", maximumVolumeMl: "1",
       }] }]);
   }
   if (memberships.length) {
@@ -109,7 +108,7 @@ async function fixture(t, existing, { requiredDocument = false, requiredDocument
     if (sql.includes("SELECT a.* FROM animals a WHERE")) {
       assert.equal(values[1], MUNICIPALITY_ID);
       assert.ok([ANIMAL_ID, SECOND_ANIMAL_ID].includes(values[0]));
-      return { rows: [{ id: values[0], status: "ATIVO", species: "Canino" }] };
+      return { rows: [{ id: values[0], status: "ATIVO", species: "Canino", sex: "Macho" }] };
     }
     if (sql.startsWith("SELECT id FROM animals WHERE microchip=") || sql.startsWith("INSERT INTO audit_logs")) return { rows: [] };
     if (sql.startsWith("UPDATE animals SET microchip=")) return { rows: [{ id: values[0], microchip: values[1] }] };
@@ -174,7 +173,7 @@ function weighVisits(row) {
 
 function quickRequest(overrides = {}) {
   return weighVisits(twoAnimalRequest({ status: "AGENDADA", updated_at: "2026-11-02T00:00:00Z",
-    animals: [{ id: ANIMAL_ID, name: "Bidu", species: "Canino", requestTypeIds: ["castration"] }], ...overrides }));
+    animals: [{ id: ANIMAL_ID, name: "Bidu", species: "Canino", sex: "Macho", requestTypeIds: ["castration"] }], ...overrides }));
 }
 
 test("reception releases only the animal received and weighed for the confirmed visit", async (t) => {
@@ -237,7 +236,7 @@ test("a recorded arrival blocks removal only for the corresponding animal and vi
 const quickInput = (medication = {}) => ({
   action: ProcedureAction.QUICK_ATTENDANCE,
   data: { visits: [{ animalIndex: 0, weight: "8,5", microchip: "", requestTypeIds: ["castration"],
-    medications: [{ medicationId: MEDICATION_ID, quantity: "0,85", unit: DoseUnit.MASS,
+    medications: [{ medicationId: MEDICATION_ID, quantity: "0,85", unit: DoseUnit.VOLUME,
       version: 2, source: AttendanceDoseSource.SUGGESTED, ...medication }] }] },
 });
 
@@ -275,6 +274,7 @@ test("quick attendance validates permissions, dose revisions and persists a visi
   assert.equal((await call(quickInput(), { user: { ...STAFF, municipalityId: OTHER_MUNICIPALITY_ID } })).status, 404);
   assert.equal((await call(quickInput({ version: 1 }))).status, 409);
   assert.equal((await call(quickInput({ quantity: "1" }))).status, 409);
+  assert.equal((await call(quickInput({ quantity: "1.1", source: AttendanceDoseSource.MANUAL }))).status, 409);
   assert.equal(clinicalVisits.length, 0);
   const saved = await call(quickInput());
   assert.equal(saved.status, 200);
@@ -282,7 +282,7 @@ test("quick attendance validates permissions, dose revisions and persists a visi
   assert.equal(row().history.at(-1).event, RequestHistoryEvent.ATTENDANCE_CLOSED);
   assert.equal(clinicalVisits[0].professionalRegistry, STAFF.professionalRegistry);
   assert.equal(clinicalVisits[0].weightKg, 8.5);
-  assert.equal(clinicalVisits[0].medications[0].dose, "0.85 mg");
+  assert.equal(clinicalVisits[0].medications[0].dose, "0.85 mL");
   assert.equal((await call({ ...quickInput(), expectedUpdatedAt: existing.updated_at })).status, 409);
   assert.equal(clinicalVisits.length, 1);
 });
@@ -299,7 +299,7 @@ test("quick attendance remains available to staff with clinical permission and n
 });
 
 test("a failed clinical write rolls back the procedure and the visit", async (t) => {
-  const existing = quickRequest({ animals: [{ id: ANIMAL_ID, name: "Bidu", species: "Canino", requestTypeIds: ["castration", "microchip"] }] });
+  const existing = quickRequest({ animals: [{ id: ANIMAL_ID, name: "Bidu", species: "Canino", sex: "Macho", requestTypeIds: ["castration", "microchip"] }] });
   const { call, row, clinicalVisits } = await fixture(t, existing, { quick: true, failClinicalVisit: true });
   assert.equal((await call(quickInput())).status, 500);
   assert.equal(row().status, "AGENDADA");
@@ -308,7 +308,7 @@ test("a failed clinical write rolls back the procedure and the visit", async (t)
 });
 
 test("quick attendance keeps the other procedure scheduled after a partial success", async (t) => {
-  const existing = quickRequest({ animals: [{ id: ANIMAL_ID, name: "Bidu", species: "Canino", requestTypeIds: ["castration", "microchip"] }] });
+  const existing = quickRequest({ animals: [{ id: ANIMAL_ID, name: "Bidu", species: "Canino", sex: "Macho", requestTypeIds: ["castration", "microchip"] }] });
   const { call, row, clinicalVisits } = await fixture(t, existing, { quick: true });
   assert.equal((await call(quickInput())).status, 200);
   assert.equal(row().status, "AGENDADA");
