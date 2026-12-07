@@ -3717,7 +3717,7 @@ form textarea:where(:not([data-ui-input])):focus {
   }
 
 
-  main:where(:not(.login-page--request, .tutor-access-shell--form)) {
+  main:where(:not(.login-page--request, .tutor-access-shell--form, :has(> .data-grid-page))) {
     padding-bottom: 64px !important;
   }
 

@@ -87,7 +87,11 @@ describe("request filter controls", () => {
 
     expect(html).toContain('data-managed-dialog=""');
     expect(html).toMatch(/role="dialog" aria-modal="true" aria-labelledby="([^"]+)"[\s\S]*<h3[^>]*id="\1"[^>]*>Filtros<\/h3>/);
-    expect(html).toMatch(/<button[^>]*aria-label="Fechar filtros"[^>]*data-ui-close-button=""/);
+    const header = html.match(/<header\b[^>]*>([\s\S]*?)<\/header>/)?.[1];
+    expect(header).toContain("Relatórios");
+    expect(header).toContain(">Filtros</h3>");
+    expect(header).toMatch(/<button[^>]*aria-label="Fechar filtros"[^>]*data-ui-close-button=""/);
+    expect(header).not.toContain('type="checkbox"');
     expect(html).toMatch(/<input[^>]*aria-label="Buscar responsável\.\.\."[^>]*data-ui-input=""/);
     expect(html).toContain('type="checkbox"');
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Limpar<\/button>/);

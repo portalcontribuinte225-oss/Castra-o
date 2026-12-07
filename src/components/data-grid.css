@@ -7,17 +7,34 @@
   background: var(--surface);
 }
 
-.app-shell:has(> main > .data-grid-page) { min-block-size: 100dvh; }
+body:has(.app-shell > main > .data-grid-page) { min-block-size: 100dvh; }
+
+.app-shell:has(> main > .data-grid-page) {
+  block-size: 100dvh;
+  min-block-size: 0;
+  grid-template-rows: minmax(0, 1fr);
+  overflow: clip;
+}
+
+.app-shell:has(> main > .data-grid-page) > .sidebar { block-size: 100%; }
 
 .app-shell > main:has(> .data-grid-page) {
   display: flex;
   flex-direction: column;
-  block-size: 100dvh;
+  min-block-size: 0;
 }
 
 @media (max-width: 1120px) {
+  .app-shell:has(> main > .data-grid-page) {
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+
   .app-shell > main:has(> .data-grid-page) {
-    block-size: calc(100dvh - env(safe-area-inset-bottom, 0px));
+    padding-block-end: 12px;
+  }
+
+  .app-shell:has(> main > .data-grid-page) > .mobile-bottom-nav {
+    position: static;
   }
 }
 
@@ -32,6 +49,16 @@
 
 main:has(> .data-grid-page) > .topbar,
 :is(.data-grid-page, .data-grid-pane) > :not(.data-grid-scroll, .data-grid-pane) { flex-shrink: 0; }
+
+/* In a short viewport the controls can take up the entire grid height. Let the workspace scroll as one area. */
+@media (max-height: 480px) {
+  .app-shell > main:has(> .data-grid-page) {
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+  }
+
+  .data-grid-page { flex: 0 0 auto; }
+}
 
 .data-grid-scroll[data-sticky-header] {
   --data-grid-header-height: 2.5rem;
