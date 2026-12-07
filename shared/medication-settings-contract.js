@@ -18,12 +18,17 @@ export function hasWeightRange(rule) {
   return Boolean(rule?.minimumWeightKg && rule?.maximumWeightKg);
 }
 
-export function positiveMedicationDecimal(value) {
+export function nonNegativeMedicationDecimal(value) {
   if (typeof value !== "string") return "";
   const text = value.trim();
   if (text.length > MEDICATION_DECIMAL_MAX_LENGTH || !/^\d+(?:[,.]\d+)?$/.test(text)) return "";
   const [whole, fraction = ""] = text.split(/[,.]/);
   const integer = whole.replace(/^0+(?=\d)/, "");
   const decimal = fraction.replace(/0+$/, "");
-  return decimal ? `${integer}.${decimal}` : integer === "0" ? "" : integer;
+  return decimal ? `${integer}.${decimal}` : integer;
+}
+
+export function positiveMedicationDecimal(value) {
+  const decimal = nonNegativeMedicationDecimal(value);
+  return decimal === "0" ? "" : decimal;
 }

@@ -3,7 +3,7 @@ import {
   ConcentrationUnit, DOSE_CONCENTRATION_UNIT, DosePerKgUnit, DosageMethod,
   MAX_MEDICATION_RULES, MEDICATION_NAME_MAX_LENGTH, positiveMedicationDecimal,
 } from "../../../../shared/medication-settings-contract.js";
-import { attendanceWeight, exclusiveWeightBoundary } from "../../../../shared/quick-attendance-contract.js";
+import { exclusiveWeightBoundary, inclusiveWeightBoundary } from "../../../../shared/quick-attendance-contract.js";
 import { isUuid } from "../../repositories/request-tracking.js";
 import { httpError } from "../http-error.js";
 
@@ -23,7 +23,7 @@ function readRule(input, speciesIds, concentration, concentrationUnit) {
   if (!sexes) return { error: "Revise os sexos selecionados." };
   const method = input.method;
   if (!Object.values(DosageMethod).includes(method)) return { error: "Escolha um método de dosagem válido." };
-  const minimumWeightKg = attendanceWeight(input.minimumWeightKg);
+  const minimumWeightKg = inclusiveWeightBoundary(input.minimumWeightKg);
   const maximumWeightKg = exclusiveWeightBoundary(input.maximumWeightKg);
   if (!minimumWeightKg || !maximumWeightKg || Number(minimumWeightKg) >= Number(maximumWeightKg)) {
     return { error: "Informe uma faixa de peso com limite superior maior que o peso inicial." };

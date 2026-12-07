@@ -147,13 +147,14 @@ it("preserves an entered routine dose and requires its confirmation against an u
 });
 
 it("uses fixed volumes in consecutive ranges and rejects ambiguous or imprecise automatic doses", () => {
-  const fixed = { ...rule, method: DosageMethod.FIXED, volumeMl: "0,25", minimumWeightKg: "8", maximumWeightKg: "12" };
-  for (const weight of ["8", "10", "11.999"]) {
+  const fixed = { ...rule, method: DosageMethod.FIXED, volumeMl: "0,25", minimumWeightKg: "0", maximumWeightKg: "10" };
+  for (const weight of ["0,5", "9,99", "9.999"]) {
     expect(suggestAttendanceDose({ ...medication, rules: [fixed] }, row.animal, weight, options)).toEqual({ quantity: "0.25", unit: "mL" });
   }
-  expect(suggestAttendanceDose({ ...medication, rules: [fixed] }, row.animal, "12", options)).toBeNull();
-  const nextRange = { ...fixed, id: "next", minimumWeightKg: "12", maximumWeightKg: "20", volumeMl: "0.5" };
-  for (const weight of ["12", "12.001"]) {
+  expect(suggestAttendanceDose({ ...medication, rules: [fixed] }, row.animal, "0", options)).toBeNull();
+  expect(suggestAttendanceDose({ ...medication, rules: [fixed] }, row.animal, "10", options)).toBeNull();
+  const nextRange = { ...fixed, id: "next", minimumWeightKg: "10", maximumWeightKg: "20", volumeMl: "0.5" };
+  for (const weight of ["10", "10.001"]) {
     expect(suggestAttendanceDose({ ...medication, rules: [fixed, nextRange] }, row.animal, weight, options)?.quantity).toBe("0.5");
   }
   expect(suggestAttendanceDose({ ...medication, concentration: "3" }, row.animal, "8", options)).toBeNull();

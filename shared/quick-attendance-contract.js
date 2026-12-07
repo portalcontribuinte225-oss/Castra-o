@@ -1,4 +1,4 @@
-import { DOSE_CONCENTRATION_UNIT, DoseUnit, DosageMethod, hasWeightRange, positiveMedicationDecimal } from "./medication-settings-contract.js";
+import { DOSE_CONCENTRATION_UNIT, DoseUnit, DosageMethod, hasWeightRange, nonNegativeMedicationDecimal, positiveMedicationDecimal } from "./medication-settings-contract.js";
 
 export const MAX_ATTENDANCE_MEDICATIONS = 30;
 export const AttendanceDoseSource = Object.freeze({ SUGGESTED: "suggested", MANUAL: "manual" });
@@ -6,14 +6,18 @@ export const DoseEvaluationStatus = Object.freeze({ INCOMPLETE: "incomplete", NO
 
 const MAX_WEIGHT_KG = 1000;
 const WEIGHT_SCALE = 1000;
+const MIN_WEIGHT_KG = 1 / WEIGHT_SCALE;
 
-function readWeight(value, maximum) {
-  const weight = positiveMedicationDecimal(value);
-  return weight && /^\d+(?:\.\d{1,3})?$/.test(weight) && Number(weight) <= maximum ? weight : "";
+function readWeight(value, minimum, maximum) {
+  const weight = nonNegativeMedicationDecimal(value);
+  if (!/^\d+(?:\.\d{1,3})?$/.test(weight)) return "";
+  const kg = Number(weight);
+  return kg >= minimum && kg <= maximum ? weight : "";
 }
 
-export const attendanceWeight = (value) => readWeight(value, MAX_WEIGHT_KG);
-export const exclusiveWeightBoundary = (value) => readWeight(value, MAX_WEIGHT_KG + 1 / WEIGHT_SCALE);
+export const attendanceWeight = (value) => readWeight(value, MIN_WEIGHT_KG, MAX_WEIGHT_KG);
+export const inclusiveWeightBoundary = (value) => readWeight(value, 0, MAX_WEIGHT_KG);
+export const exclusiveWeightBoundary = (value) => readWeight(value, MIN_WEIGHT_KG, MAX_WEIGHT_KG + MIN_WEIGHT_KG);
 
 export function exclusiveEndOfInclusiveRange(value) {
   const weight = attendanceWeight(value);
@@ -67,7 +71,7 @@ export function evaluateMedicationDose(medication, animal, weightInput, options)
   }
   const candidates = ruleCandidates(medication.rules, animal, options).filter(({ rule }) => {
     if (!hasWeightRange(rule)) return false;
-    const minimum = attendanceWeight(rule.minimumWeightKg);
+    const minimum = inclusiveWeightBoundary(rule.minimumWeightKg);
     const maximum = exclusiveWeightBoundary(rule.maximumWeightKg);
     return minimum && maximum && Number(minimum) <= Number(weight) && Number(weight) < Number(maximum);
   });

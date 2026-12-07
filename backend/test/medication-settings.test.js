@@ -33,7 +33,8 @@ test("validates decimal inputs, weight ranges, concentration and fixed volumes",
   const normalized = validateMedication(draft([input], { concentration: "01,250" }), options);
   assert.equal(normalized.concentration, "1.25");
   assert.equal(normalized.rules[0].dosePerKg, "0.25");
-  for (const patch of [{ minimumWeightKg: "0" }, { maximumWeightKg: "3" }, { dosePerKg: "1e9" }, { doseUnit: DosePerKgUnit.ACTIVITY },
+  for (const patch of [{ minimumWeightKg: "" }, { minimumWeightKg: "-0,5" }, { maximumWeightKg: "0" }, { maximumWeightKg: "3" },
+    { dosePerKg: "1e9" }, { doseUnit: DosePerKgUnit.ACTIVITY },
     { doseUnit: "g/kg" }, { speciesIds: ["foreign"] }, { sexes: ["other"] }, { method: DosageMethod.FIXED, volumeMl: "0" }]) {
     assert.throws(() => validateMedication(draft([{ ...input, ...patch }]), options), (error) => Boolean(error.details?.rules[input.id]));
   }
@@ -152,11 +153,12 @@ test("saving dosages is authorized, versioned and audited for the caller's munic
   const path = `/medications/${randomUUID()}`;
   assert.equal((await access("PUT", path, editor.token, draft([rule()]))).status, 403);
   assert.equal((await access("PUT", path, clinician.token, draft([rule()], { procedureIds: ["outside"] }))).status, 400);
-  const first = rule();
+  const first = rule({ minimumWeightKg: "0,00" });
   const response = await access("PUT", `${path}?municipalityId=${OTHER}`, clinician.token, draft([first], { procedureIds: ["visit"], anesthesia: true }));
   assert.equal(response.status, 200);
   const saved = await response.json();
   assert.equal(saved.version, 1);
+  assert.equal(saved.rules[0].minimumWeightKg, "0");
   assert.equal(Object.hasOwn(saved, "anesthesia"), false);
   assert.equal(audit[0][2], CITY);
   assert.deepEqual(JSON.parse(audit[0][6]).configuration.rules, saved.rules);
