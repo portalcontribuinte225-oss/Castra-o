@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { CheckCircle2, Edit3, Eye, HeartHandshake, LayoutDashboard, ListChecks, PawPrint, Plus, Trash2, Users } from "lucide-react";
+import { CheckCircle2, Edit3, Eye, HeartHandshake, LayoutDashboard, ListChecks, PawPrint, Plus, Trash2 } from "lucide-react";
 import { api, apiErrorMessage } from "../../api";
 import { useMunicipalAdoptions } from "./use-municipal-adoptions";
 import { Button } from "../../components/button";
 import { DataGrid } from "../../components/data-grid";
 import { FilterGroup, FiltersDrawer } from "../../components/filters-drawer";
-import { FiltersToolbar } from "../../components/filters-toolbar";
+import { ClearFiltersButton, OpenFiltersButton } from "../../components/filters-toolbar";
 import { fieldFrameStyle } from "../../components/input";
 import { useModalFocus } from "../../components/modal-focus";
 import { EmptyState } from "../../components/ui";
@@ -64,9 +64,6 @@ export function AdoptionView({
     const defaults = defaultAdoptionFilters[key];
     return total + (values.length === defaults.length && values.every((value) => defaults.includes(value)) ? 0 : Math.max(1, values.length));
   }, 0);
-  const hasStatusShortcut = adoptionFilters.status.length === 1 && adoptionFilters.status[0] === AdoptionStatus.AVAILABLE;
-  const hasInterestShortcut = adoptionFilters.interest.length === 1 && adoptionFilters.interest[0] === "with";
-
   function toggleFilter(key: AdoptionFilterGroup, value: string) {
     setAdoptionFilters((current) => ({ ...current, [key]: current[key].includes(value) ? current[key].filter((item) => item !== value) : [...current[key], value] }));
   }
@@ -209,16 +206,7 @@ export function AdoptionView({
             Cadastrar animal
           </Button>
         )}
-        <div className="tw:ml-auto tw:flex tw:min-w-0 tw:flex-wrap tw:items-center tw:gap-2 tw:max-[760px]:ml-0">
-          {canManageAdoptions && (
-          <FiltersToolbar sectionLabel="Adoção" activePillCount={activeFilterCount} drawerOpen={drawerOpen} onOpenDrawer={() => setDrawerOpen(true)}
-            shortcuts={[
-              { label: "Disponíveis", icon: <HeartHandshake size={14} aria-hidden="true" />, active: hasStatusShortcut, count: counts.status[AdoptionStatus.AVAILABLE] ?? 0,
-                onToggle: () => setAdoptionFilters((current) => ({ ...current, status: hasStatusShortcut ? defaultAdoptionFilters.status : [AdoptionStatus.AVAILABLE] })) },
-              { label: "Com interessados", icon: <Users size={14} aria-hidden="true" />, active: hasInterestShortcut, count: counts.interest.with ?? 0,
-                onToggle: () => setAdoptionFilters((current) => ({ ...current, interest: hasInterestShortcut ? [] : ["with"] })) },
-            ]} onClearFilters={activeFilterCount ? () => setAdoptionFilters(defaultAdoptionFilters) : undefined} />
-          )}
+        <nav aria-label="Filtros de adoção" className="tw:ml-auto tw:flex tw:min-w-0 tw:flex-wrap tw:items-center tw:justify-end tw:gap-2 tw:max-[760px]:w-full">
           <select className={`${fieldFrameStyle} tw:h-10 tw:max-w-full`} aria-label="Ordenar adoções" value={sortOrder} onChange={(event) => setSortOrder(event.target.value)}>
             {adoptionSortOptions.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
           </select>
@@ -230,7 +218,13 @@ export function AdoptionView({
               <ListChecks size={15} aria-hidden="true" />
             </Button>
           </div>
-        </div>
+          {canManageAdoptions && (
+            <>
+              {activeFilterCount > 0 && <ClearFiltersButton onClick={() => setAdoptionFilters(defaultAdoptionFilters)} />}
+              <OpenFiltersButton activePillCount={activeFilterCount} drawerOpen={drawerOpen} onOpenDrawer={() => setDrawerOpen(true)} />
+            </>
+          )}
+        </nav>
       </div>
 
       <div ref={resultsPanel} className={`data-grid-pane${adoptionViewMode === "grid" ? " adoption-results-cards" : ""}`}

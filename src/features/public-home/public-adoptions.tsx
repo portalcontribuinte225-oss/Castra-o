@@ -7,7 +7,7 @@ import type { AnyRecord } from "../../types";
 import { Button } from "../../components/button";
 import { Card } from "../../components/card";
 import { CloseButton } from "../../components/close-button";
-import { Input, fieldControlStyle } from "../../components/input";
+import { Input } from "../../components/input";
 import { formatPhone } from "../../utils";
 import { isMobilePhone, MOBILE_PHONE_MESSAGE } from "../../../shared/phone-contract.js";
 import { AdoptionAnimalCard } from "../adoption/adoption-animal-card";
@@ -18,8 +18,12 @@ import type { SharedAdoption } from "../adoption-share/use-shared-adoption";
 import { SharedAdoptionNotice } from "../adoption-share/shared-adoption-notice";
 import { getAnimalGradient, getAnimalPhotos, normalizeAdoptionAnimal } from "../adoption/adoption-model";
 import { usePublicAdoptions } from "./use-public-adoptions";
-import { adoptionFilterGroups } from "../adoption/adoption-filters";
-import type { AdoptionFilterGroup } from "../adoption/adoption-filters";
+
+const speciesOptions = [
+  { value: "", label: "Todos" },
+  { value: "canino", label: "Cães" },
+  { value: "felino", label: "Gatos" },
+];
 
 interface PublicAdoptionsProps {
   municipalityId: string;
@@ -27,8 +31,8 @@ interface PublicAdoptionsProps {
 }
 
 export function PublicAdoptions({ municipalityId, sharedAdoption = null }: PublicAdoptionsProps) {
-  const [filters, setFilters] = useState({ species: "", sex: "", age: "" });
-  const { animals, loading, failed, hasMore, loadMore, updateAnimal } = usePublicAdoptions(municipalityId, filters);
+  const [species, setSpecies] = useState("");
+  const { animals, loading, failed, hasMore, loadMore, updateAnimal } = usePublicAdoptions(municipalityId, species);
   const galleryEnd = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!galleryEnd.current || loading || failed || !hasMore) return;
@@ -64,7 +68,6 @@ export function PublicAdoptions({ municipalityId, sharedAdoption = null }: Publi
   const adoptionName = selectedAnimal ? selectedAnimal.name || selectedAnimal.animal_name || "Animal" : "";
   // With the interest form open (or sent), the photos give way to a thumbnail beside the name.
   const compactProfile = showInterestForm || interestSent;
-  const publicFilterKeys = ["species", "sex", "age"] as const satisfies readonly AdoptionFilterGroup[];
   const acceptsInterest = (animal: AnyRecord) => !animal.status || animal.status === AdoptionStatus.AVAILABLE;
   // The animal of a shared link opens on its own once it has been found.
   const sharedAnimalId = sharedAdoption?.state === SharedAdoptionState.AVAILABLE ? sharedAdoption.animal?.id || "" : "";
@@ -142,15 +145,18 @@ export function PublicAdoptions({ municipalityId, sharedAdoption = null }: Publi
           <h2>Quem está esperando por você</h2>
           <p className="adoption-showcase-subtitle">Cada adoção abre espaço para salvar outro animal</p>
         </div>
-        <div className="showcase-filter-pills">
-          {publicFilterKeys.map((key) => <select className={fieldControlStyle} key={key} aria-label={adoptionFilterGroups[key].title}
-            value={filters[key]} onChange={(event) => {
-              const { value } = event.target;
-              setFilters((current) => ({ ...current, [key]: value }));
-            }}>
-            <option value="">{adoptionFilterGroups[key].title}</option>
-            {adoptionFilterGroups[key].options.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
-          </select>)}
+        <div className="showcase-filter-pills" role="group" aria-label="Espécie do animal">
+          {speciesOptions.map(({ value, label }) => (
+            <Button
+              key={value}
+              variant="custom"
+              aria-pressed={species === value}
+              className="tw:border-card-border tw:bg-card-surface tw:font-semibold tw:text-[#7a6f60] tw:hover:bg-[#f0e9da] tw:aria-pressed:border-ui-ink tw:aria-pressed:bg-ui-ink tw:aria-pressed:text-white"
+              onClick={() => setSpecies(value)}
+            >
+              {label}
+            </Button>
+          ))}
         </div>
       </div>
 
@@ -160,7 +166,7 @@ export function PublicAdoptions({ municipalityId, sharedAdoption = null }: Publi
         {animals.length === 0 && (
           <div className="adoption-filter-empty" role="status">
             {loading ? "Carregando animais para adoção..." : failed ? "Não foi possível carregar os animais para adoção." :
-              Object.values(filters).some(Boolean) ? "Nenhum animal encontrado com estes filtros." : "Nenhum animal disponível para adoção no momento."}
+              species ? "Nenhum animal encontrado para esta espécie." : "Nenhum animal disponível para adoção no momento."}
           </div>
         )}
         {animals.map((animal) => {

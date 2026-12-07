@@ -14,10 +14,10 @@ interface AdoptionCatalog {
   failed: boolean;
 }
 
-export function usePublicAdoptions(municipalityId: string, { species = "", sex = "", age = "" } = {}) {
+export function usePublicAdoptions(municipalityId: string, species = "") {
   const [result, setResult] = useState<AdoptionCatalog | null>(null);
   const [requested, setRequested] = useState({ key: "", page: 1, attempt: 0 });
-  const key = JSON.stringify([municipalityId, species, sex, age]);
+  const key = JSON.stringify([municipalityId, species]);
   if (requested.key !== key) setRequested({ key, page: 1, attempt: 0 });
   const page = requested.key === key ? requested.page : 1;
   const attempt = requested.key === key ? requested.attempt : 0;
@@ -28,7 +28,7 @@ export function usePublicAdoptions(municipalityId: string, { species = "", sex =
     if (!municipalityId) return;
     const controller = new AbortController();
     const { signal } = controller;
-    api.getPublicAdoptions({ municipalityId, species, sex, age, page }, signal).then((data) => {
+    api.getPublicAdoptions({ municipalityId, species, page }, signal).then((data) => {
       if (signal.aborted) return;
       setResult((current) => {
         const animals = new Map((page > 1 && current?.key === key ? current.animals : []).map((animal) => [animal.id, animal]));
@@ -42,7 +42,7 @@ export function usePublicAdoptions(municipalityId: string, { species = "", sex =
         settledPage: page, attempt, failed: true }));
     });
     return () => controller.abort();
-  }, [municipalityId, species, sex, age, page, attempt, key]);
+  }, [municipalityId, species, page, attempt, key]);
 
   function updateAnimal(updated: AnyRecord) {
     setResult((current) => {

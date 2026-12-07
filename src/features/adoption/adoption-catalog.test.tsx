@@ -31,6 +31,15 @@ it.each([0, 24, 30, 105])("renders the internal catalog and an initial public ba
   expect(panel).not.toContain("Registros por página");
   expect(gallery).not.toContain("Carregar mais");
   expect(panel).toContain('aria-label="Animais para adoção"');
+  if (total === 0) {
+    expect(gallery).toMatch(/<button[^>]*aria-pressed="true"[^>]*>Todos<\/button>/);
+    expect(gallery).toMatch(/<button[^>]*aria-pressed="false"[^>]*>Cães<\/button>/);
+    expect(gallery).toMatch(/<button[^>]*aria-pressed="false"[^>]*>Gatos<\/button>/);
+    expect(gallery).not.toMatch(/<select\b/);
+    const toolbar = panel.match(/<nav[^>]*aria-label="Filtros de adoção"[^>]*>([\s\S]*?)<\/nav>/)?.[1];
+    expect(toolbar).toMatch(/Ordenar adoções[\s\S]*aria-label="Grade"[\s\S]*aria-label="Lista"[\s\S]*>Filtros<\/button>$/);
+    expect(toolbar).not.toMatch(/Disponíveis|Com interessados/);
+  }
   if (total === 30) {
     for (const name of olderAnimals) {
       expect(gallery).toContain(`Ver detalhes de ${name}`);

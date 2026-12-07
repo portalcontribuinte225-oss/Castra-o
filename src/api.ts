@@ -288,7 +288,7 @@ export const api = {
     "GET", municipalityId ? `/adoptions?municipalityId=${encodeURIComponent(municipalityId)}` : "/adoptions", undefined, "json", { signal },
   ),
   getPublicAdoption: (id: string) => request("GET", `/adoptions/${encodeURIComponent(id)}/public`),
-  getPublicAdoptions: (params: { municipalityId: string; species: string; sex: string; age: string; page: number }, signal?: AbortSignal):
+  getPublicAdoptions: (params: { municipalityId: string; species: string; page: number }, signal?: AbortSignal):
     Promise<{ items: AnyRecord[]; total: number; page: number; pageSize: number }> =>
     request("GET", `/adoptions/gallery?${new URLSearchParams({ ...params, page: String(params.page) })}`, undefined, "json", { signal }),
   getAdoptionGallerySettings: (municipalityId: string, signal?: AbortSignal): Promise<{ showInProgress: boolean }> =>

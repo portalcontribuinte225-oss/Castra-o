@@ -22,9 +22,9 @@ beforeEach(() => {
   });
 });
 
-function render(municipalityId: string, filters = {}) {
+function render(municipalityId: string, species = "") {
   index = 0;
-  return usePublicAdoptions(municipalityId, filters);
+  return usePublicAdoptions(municipalityId, species);
 }
 
 const pageOf = (items: { id: string }[], page = 1, total = items.length, pageSize = 30) => ({ items, page, total, pageSize });
@@ -71,19 +71,45 @@ it("loads the next page, avoids duplicate cards, and starts from page one for a 
   apiMock.mockResolvedValueOnce(pageOf([{ id: "a" }], 1, 2, 1))
     .mockResolvedValueOnce(pageOf([{ id: "a" }, { id: "b" }], 2, 2, 1))
     .mockResolvedValueOnce(pageOf([{ id: "b" }]));
-  render("city");
+  render("city", "canino");
   runEffect();
   await Promise.resolve();
-  const first = render("city");
+  const first = render("city", "canino");
   expect(first.hasMore).toBe(true);
   first.loadMore();
-  render("city");
+  render("city", "canino");
   runEffect();
   await Promise.resolve();
-  expect(render("city")).toMatchObject({ animals: [{ id: "a" }, { id: "b" }], hasMore: false });
-  expect(render("city", { species: "felino" }).animals).toEqual([]);
+  expect(render("city", "canino")).toMatchObject({ animals: [{ id: "a" }, { id: "b" }], hasMore: false });
+  expect(render("city", "felino").animals).toEqual([]);
   runEffect();
   await Promise.resolve();
-  expect(apiMock.mock.calls.map(([params]) => [params.species, params.page])).toEqual([["", 1], ["", 2], ["felino", 1]]);
-  expect(render("city", { species: "felino" }).animals).toMatchObject([{ id: "b" }]);
+  expect(apiMock.mock.calls.map(([params]) => [params.species, params.page])).toEqual([["canino", 1], ["canino", 2], ["felino", 1]]);
+  expect(render("city", "felino").animals).toMatchObject([{ id: "b" }]);
+});
+
+it("discards a pending page from the previous species and retries the selected catalog", async () => {
+  const getAdoptions = vi.mocked(api.getPublicAdoptions);
+  let resolveDogs!: (response: ReturnType<typeof pageOf>) => void;
+  const pendingDogs = new Promise<ReturnType<typeof pageOf>>((resolve) => { resolveDogs = resolve; });
+  getAdoptions.mockReturnValueOnce(pendingDogs)
+    .mockRejectedValueOnce(new Error("Catalog temporarily unavailable"))
+    .mockResolvedValueOnce(pageOf([{ id: "cat" }]));
+
+  render("city", "canino");
+  const cancelDogs = runEffect();
+  expect(render("city", "felino")).toMatchObject({ animals: [], loading: true });
+  if (cancelDogs) cancelDogs();
+  runEffect();
+  expect(getAdoptions.mock.calls[0][1]?.aborted).toBe(true);
+  await vi.waitFor(() => expect(render("city", "felino").failed).toBe(true));
+  render("city", "felino").loadMore();
+  render("city", "felino");
+  runEffect();
+  await Promise.resolve();
+  resolveDogs(pageOf([{ id: "dog" }]));
+  await pendingDogs;
+
+  expect(getAdoptions.mock.calls.map(([params]) => [params.species, params.page])).toEqual([["canino", 1], ["felino", 1], ["felino", 1]]);
+  expect(render("city", "felino")).toMatchObject({ animals: [{ id: "cat" }], failed: false });
 });

@@ -17,7 +17,6 @@ interface FilterShortcut {
 interface FiltersToolbarProps {
   sectionLabel?: string;
   shortcut?: FilterShortcut;
-  shortcuts?: FilterShortcut[];
   procedures?: { active: boolean; onToggle: () => void };
   activePillCount: number;
   drawerOpen: boolean;
@@ -28,7 +27,6 @@ interface FiltersToolbarProps {
 export function FiltersToolbar({
   sectionLabel = "Solicitações",
   shortcut,
-  shortcuts = shortcut ? [shortcut] : [],
   procedures,
   activePillCount,
   drawerOpen,
@@ -37,32 +35,42 @@ export function FiltersToolbar({
 }: FiltersToolbarProps) {
   return (
     <nav className="tw:flex tw:flex-wrap tw:gap-2 tw:max-[760px]:w-full" aria-label={`Filtros de ${sectionLabel.toLowerCase()}`}>
-      {!procedures?.active && shortcuts.map((shortcut) => (
-        <Button key={shortcut.label} variant="custom" className={filterControlStyle} data-active={shortcut.active} aria-pressed={shortcut.active} onClick={shortcut.onToggle}>
+      {!procedures?.active && shortcut && (
+        <Button variant="custom" className={filterControlStyle} data-active={shortcut.active} aria-pressed={shortcut.active} onClick={shortcut.onToggle}>
           {shortcut.icon}
           {shortcut.label}
           <span className={filterCountStyle}>{shortcut.count}</span>
         </Button>
-      ))}
+      )}
       {procedures && (
         <Button variant="custom" className={filterControlStyle} onClick={procedures.onToggle}>
           {procedures.active && <ArrowLeft size={14} aria-hidden="true" />}
           {procedures.active ? "Voltar à lista" : "Procedimento"}
         </Button>
       )}
-      <Button
-        variant="custom"
-        className={filterControlStyle}
-        data-active={activePillCount > 0}
-        aria-haspopup="dialog"
-        aria-expanded={drawerOpen}
-        onClick={onOpenDrawer}
-      >
-        <SlidersHorizontal size={14} aria-hidden="true" />
-        Filtros
-        {activePillCount > 0 && <span className={filterCountStyle}>{activePillCount}</span>}
-      </Button>
-      {onClearFilters && <Button variant="outline" className="tw:shrink-0 tw:whitespace-nowrap" onClick={onClearFilters}>Limpar filtros</Button>}
+      <OpenFiltersButton activePillCount={activePillCount} drawerOpen={drawerOpen} onOpenDrawer={onOpenDrawer} />
+      {onClearFilters && <ClearFiltersButton onClick={onClearFilters} />}
     </nav>
   );
+}
+
+export function OpenFiltersButton({ activePillCount, drawerOpen, onOpenDrawer }: Pick<FiltersToolbarProps, "activePillCount" | "drawerOpen" | "onOpenDrawer">) {
+  return (
+    <Button
+      variant="custom"
+      className={filterControlStyle}
+      data-active={activePillCount > 0}
+      aria-haspopup="dialog"
+      aria-expanded={drawerOpen}
+      onClick={onOpenDrawer}
+    >
+      <SlidersHorizontal size={14} aria-hidden="true" />
+      Filtros
+      {activePillCount > 0 && <span className={filterCountStyle}>{activePillCount}</span>}
+    </Button>
+  );
+}
+
+export function ClearFiltersButton({ onClick }: { onClick: () => void }) {
+  return <Button variant="outline" className="tw:shrink-0 tw:whitespace-nowrap" onClick={onClick}>Limpar filtros</Button>;
 }
