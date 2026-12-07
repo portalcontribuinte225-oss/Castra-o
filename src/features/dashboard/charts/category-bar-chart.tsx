@@ -26,6 +26,7 @@ interface CategoryBarChartProps {
   barLabelKey?: string;
   minColumnWidth?: number;
   showZeroValues?: boolean;
+  emptyText?: string;
 }
 
 const COLUMNS_HEIGHT = 240;
@@ -43,10 +44,10 @@ function shortLabel(value: unknown, maxChars = MAX_CATEGORY_CHARS): string {
 // rounded data ends, the value at the tip while there are few, and a tooltip on each mark.
 export function CategoryBarChart({
   data, series, caption, layout = BarLayout.COLUMNS, format = formatNumber, maxValue, hourly = false,
-  missingValueLabel, barLabelKey, minColumnWidth = 0, showZeroValues = false,
+  missingValueLabel, barLabelKey, minColumnWidth = 0, showZeroValues = false, emptyText,
 }: CategoryBarChartProps) {
   const hasPositiveValues = data.some((row) => series.some((item) => Number(row[item.key]) > 0));
-  if (!data.length || (!hasPositiveValues && !hourly && !barLabelKey && !showZeroValues)) return <ChartEmpty />;
+  if (!data.length || (!hasPositiveValues && !barLabelKey && !showZeroValues)) return <ChartEmpty text={emptyText} />;
   const bars = layout === BarLayout.BARS;
   // While every bar carries its value at the tip, the value axis and its grid would only repeat it.
   const labelled = Boolean(barLabelKey || minColumnWidth) || (bars && showZeroValues) || (!hourly && data.length <= MAX_LABELLED_BARS);

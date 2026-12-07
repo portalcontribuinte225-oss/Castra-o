@@ -1,5 +1,4 @@
 import { AdoptionVisitStatus } from "../../../shared/adoption-contract.js";
-import { scheduleLocalDate } from "../../../shared/schedule-contract.js";
 import { adoptionVisitLabels } from "../adoption/adoption-visit-data";
 import type { DashboardAdoption } from "./dashboard-adoption-data";
 import { fromInputDate, type PeriodRange, type SeriesGrouping } from "./dashboard-period";
@@ -16,8 +15,7 @@ export function adoptionTotal(adoptions: DashboardAdoption["adoptions"]) {
 }
 
 export function adoptionTimeline(adoptions: DashboardAdoption["adoptions"], range: PeriodRange, grouping: SeriesGrouping, now: Date) {
-  const today = fromInputDate(scheduleLocalDate(now))!;
-  return sumSeries({ adoptions: adoptions.map(({ date, count }) => ({ date: fromInputDate(date), value: count })) }, range, grouping, today);
+  return sumSeries({ adoptions: adoptions.map(({ date, count }) => ({ date: fromInputDate(date), value: count })) }, range, grouping, now);
 }
 
 export function adoptionWait(adoptions: DashboardAdoption["adoptions"]) {

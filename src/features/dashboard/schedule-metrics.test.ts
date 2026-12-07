@@ -9,7 +9,7 @@ import type { AnyRecord } from "../../types";
 import type { DashboardVisitReservation } from "./dashboard-adoption-data";
 import { DashboardPeriod, periodRange } from "./dashboard-period";
 import { TEST_NOW, testRequest } from "./dashboard-test-requests";
-import { dayUsages, entryMatrix, noShowCount, noShowsByTime, occupancyByLocation, occupancyByTime, occupancyByWeekday, scheduleCapacityByKind, scheduleSummary } from "./schedule-metrics";
+import { dayUsages, entryMatrix, noShowsByTime, occupancyByLocation, occupancyByTime, occupancyByWeekday, scheduleCapacityByKind, scheduleSummary } from "./schedule-metrics";
 
 const range = periodRange(DashboardPeriod.LAST_30_DAYS, { from: "", to: "" }, TEST_NOW);
 
@@ -179,14 +179,26 @@ describe("dashboard agenda", () => {
       testRequest({ status: "CANCELADA", preferredSchedule: "10/11/2026", scheduleSlotTime: "08:15" }),
       testRequest({ status: "REALIZADA", preferredSchedule: "11/11/2026" }),
     ];
-    const { hours, withoutTime } = noShowsByTime(requests, range);
+    const { hours, withoutTime, total } = noShowsByTime(requests, range);
 
     expect(hours).toHaveLength(24);
     expect(hours[0]).toMatchObject({ label: "00h", value: 1 });
     expect(hours[8]).toEqual({ label: "08h", value: 1, detail: "2 agendamentos com resultado · Taxa de faltas: 50%" });
     expect(hours[23]).toEqual({ label: "23h", value: 0, detail: "0 agendamentos com resultado" });
     expect(withoutTime).toEqual({ label: "Sem horário", value: 1, detail: "2 agendamentos com resultado · Taxa de faltas: 50%" });
-    expect(noShowCount(requests, range)).toBe(3);
+    expect(total).toBe(3);
+  });
+
+  it("counts one absence per appointment in a request with multiple procedure results", () => {
+    const done = { status: ProcedureStatus.DONE, schedule: { date: "10/11/2026", occurrenceKey: "day:first", slotTime: "08:00" } };
+    const missed = { status: ProcedureStatus.NO_SHOW, schedule: { date: "11/11/2026", occurrenceKey: "day:second", slotTime: "09:30" } };
+    const request = testRequest({ status: RequestStatus.SCHEDULED, animals: [{
+      procedures: [done, missed, missed, { ...done, status: ProcedureStatus.NO_SHOW }],
+    }] });
+    const result = noShowsByTime([request], range);
+    expect(result.total).toBe(1);
+    expect(result.hours[8]).toMatchObject({ value: 0 });
+    expect(result.hours[9]).toMatchObject({ value: 1 });
   });
 
   it("places each request of the period on its weekday and two-hour band, skipping dates without a time", () => {
@@ -200,5 +212,12 @@ describe("dashboard agenda", () => {
     expect(matrix.rows[0].label).toBe("Segunda");
     expect(matrix.rows[0].values[4]).toBe(2);
     expect(matrix.rows.flatMap((row) => row.values).reduce((total, value) => total + value, 0)).toBe(2);
+  });
+
+  it("places UTC registrations near midnight on the previous São Paulo weekday", () => {
+    const requests = [testRequest({ createdAt: "2026-11-17T01:45:00Z" })];
+    const matrix = entryMatrix(requests, range);
+    expect(matrix.rows[0].values[11]).toBe(1);
+    expect(matrix.rows[1].values[0]).toBe(0);
   });
 });

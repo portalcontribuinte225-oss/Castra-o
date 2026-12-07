@@ -6,6 +6,7 @@ interface HeatMatrixProps {
   data: MatrixData;
   caption: string;
   rowHeader: string;
+  emptyText?: string;
   // The sentence a cell reads out on hover and to screen readers.
   describe: (row: string, column: number, value: number) => string;
 }
@@ -20,9 +21,9 @@ export function heatStep(value: number, max: number): number {
 
 // A table whose cells darken with their count (one hue, light to dark), the count printed in each cell; the table itself is
 // the accessible view.
-export function HeatMatrix({ data, caption, rowHeader, describe }: HeatMatrixProps) {
+export function HeatMatrix({ data, caption, rowHeader, describe, emptyText }: HeatMatrixProps) {
   const max = Math.max(0, ...data.rows.flatMap((row) => row.values));
-  if (!max) return <ChartEmpty />;
+  if (!max) return <ChartEmpty text={emptyText} />;
   return (
     <figure className="dash-chart">
       <div className="dash-heat-scroll">
@@ -36,7 +37,7 @@ export function HeatMatrix({ data, caption, rowHeader, describe }: HeatMatrixPro
           </thead>
           <tbody>
             {data.rows.map((row) => (
-              <tr key={row.id ?? row.label}>
+              <tr key={row.label}>
                 <th scope="row">{row.label}</th>
                 {row.values.map((value, column) => (
                   <td key={data.columns[column]} className={`dash-heat-cell is-step-${heatStep(value, max)}`} title={describe(row.label, column, value)}>

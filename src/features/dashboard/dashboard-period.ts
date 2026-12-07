@@ -1,3 +1,5 @@
+import { scheduleLocalDate } from "../../../shared/schedule-contract.js";
+
 export enum DashboardTab {
   OVERVIEW = "overview",
   QUEUE = "queue",
@@ -21,11 +23,10 @@ export enum SeriesGrouping {
   MONTH = "month",
 }
 
-// A span of time from `start` (inclusive) to `end` (exclusive). A preset has no end, so the agenda days ahead still count;
-// a range typed by hand ends the day after its last day.
+// A span of time from `start` (inclusive) to `end` (exclusive).
 export interface PeriodRange {
   start: Date;
-  end: Date | null;
+  end: Date;
 }
 
 // The two days typed in the period fields, as the date inputs give them ("yyyy-mm-dd").
@@ -72,10 +73,16 @@ export function fromInputDate(text: string): Date | null {
   return match ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])) : null;
 }
 
+export function municipalDay(date: Date): Date {
+  return fromInputDate(scheduleLocalDate(date))!;
+}
+
 // The span a choice covers: a preset counts back from today; typed days run from the first to the last, whichever order
 // they came in.
 export function periodRange(period: DashboardPeriod, typed: TypedRange, now = new Date()): PeriodRange {
-  if (period !== DashboardPeriod.CUSTOM) return { start: addDays(startOfDay(now), -PRESET_DAYS[period]), end: null };
+  if (period !== DashboardPeriod.CUSTOM) return {
+    start: addDays(startOfDay(now), -PRESET_DAYS[period]), end: addDays(startOfDay(now), 1),
+  };
   const from = fromInputDate(typed.from) || startOfDay(now);
   const to = fromInputDate(typed.to) || startOfDay(now);
   const [first, last] = from <= to ? [from, to] : [to, from];
@@ -83,23 +90,23 @@ export function periodRange(period: DashboardPeriod, typed: TypedRange, now = ne
 }
 
 // The span of the same length right before, to compare with.
-export function previousPeriodRange(range: PeriodRange, now = new Date()): PeriodRange {
-  const length = daysBetween(range.start, range.end || addDays(startOfDay(now), 1));
+export function previousPeriodRange(range: PeriodRange): PeriodRange {
+  const length = daysBetween(range.start, range.end);
   return { start: addDays(range.start, -length), end: range.start };
 }
 
 // The days the period fields show for a range: its first day and its last (today, for a preset).
-export function typedRangeOf(range: PeriodRange, now = new Date()): TypedRange {
-  return { from: toInputDate(range.start), to: toInputDate(range.end ? addDays(range.end, -1) : now) };
+export function typedRangeOf(range: PeriodRange): TypedRange {
+  return { from: toInputDate(range.start), to: toInputDate(addDays(range.end, -1)) };
 }
 
 export function isInRange(date: Date | null, range: PeriodRange): boolean {
-  return Boolean(date) && (date as Date) >= range.start && (!range.end || (date as Date) < range.end);
+  return date !== null && date >= range.start && date < range.end;
 }
 
 // How the lines over time group their points: by day up to a month, by week up to four months, by month beyond.
-export function seriesGrouping(range: PeriodRange, now = new Date()): SeriesGrouping {
-  const days = daysBetween(range.start, range.end || addDays(startOfDay(now), 1));
+export function seriesGrouping(range: PeriodRange): SeriesGrouping {
+  const days = daysBetween(range.start, range.end);
   if (days <= 31) return SeriesGrouping.DAY;
   if (days <= 120) return SeriesGrouping.WEEK;
   return SeriesGrouping.MONTH;

@@ -28,7 +28,8 @@ export function QueueTab({ data }: { data: DashboardData }) {
       </div>
       <div className="dash-grid">
         <ChartPanel title="Idade da fila" subtitle="Há quanto tempo as solicitações em aberto hoje esperam.">
-          <CategoryBarChart data={ages} series={[{ key: "value", label: "Solicitações" }]} caption="Solicitações em aberto por tempo de espera" />
+          <CategoryBarChart data={ages} series={[{ key: "value", label: "Solicitações" }]} caption="Solicitações em aberto por tempo de espera"
+            emptyText="Nenhuma solicitação em aberto com data de entrada." />
         </ChartPanel>
         <ChartPanel title="Até onde as solicitações chegam" subtitle="Dos pedidos de procedimento do período, quantos foram agendados e quantos realizados.">
           <CategoryBarChart
@@ -37,14 +38,17 @@ export function QueueTab({ data }: { data: DashboardData }) {
             layout={BarLayout.BARS}
             format={formatPercent}
             maxValue={100}
+            emptyText="Nenhuma solicitação de procedimento recebida no período."
             caption="Parte das solicitações do período que chegou a cada etapa"
           />
         </ChartPanel>
         <ChartPanel title="Encerradas sem atendimento" subtitle="Por que as solicitações saíram da fila no período.">
-          <SharePie items={outcomes} caption="Solicitações encerradas sem atendimento por motivo" />
+          <SharePie items={outcomes} caption="Solicitações encerradas sem atendimento por motivo"
+            emptyText="Nenhum cancelamento ou indeferimento no período." />
         </ChartPanel>
-        <ChartPanel title="Tempo até realizar" subtitle="Média de dias entre a entrada e o procedimento, pela data do procedimento.">
-          <TimeLineChart data={times} series={[{ key: "days", label: "Dias até realizar" }]} format={formatDays} caption="Média de dias até realizar, por período" />
+        <ChartPanel title="Tempo até concluir" subtitle="Média de dias entre a entrada e a conclusão da solicitação de procedimento.">
+          <TimeLineChart data={times} series={[{ key: "days", label: "Dias até concluir" }]} format={formatDays}
+            caption="Média de dias até concluir, por período" emptyText="Nenhuma solicitação de procedimento concluída com datas no período." />
         </ChartPanel>
       </div>
     </>

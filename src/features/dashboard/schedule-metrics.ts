@@ -6,10 +6,10 @@ import { allocateScheduleBookings, buildScheduleOccurrences, requestScheduleBook
 import { adoptionVisitBooking } from "../../../shared/adoption-contract.js";
 import type { DashboardVisitReservation } from "./dashboard-adoption-data";
 import type { ChartItem, MatrixData } from "./dashboard-data";
-import { addDays, fromInputDate, isInRange, toInputDate, type PeriodRange } from "./dashboard-period";
+import { addDays, fromInputDate, isInRange, municipalDay, toInputDate, type PeriodRange } from "./dashboard-period";
 import { WEEKDAY_NAMES, WEEKDAY_SHORT_NAMES, formatNumber, formatPercent, pluralize } from "./dashboard-format";
 import { percent, sum } from "./metric-math";
-import { arrivedInRange, closedInRange, isCompletedRequest, isNoShowRequest, isProcedureRequestRecord } from "./request-outcome";
+import { appointmentOutcomes, arrivedInRange, createdDateOf, isProcedureRequestRecord } from "./request-outcome";
 
 export interface SlotUsage {
   time: string;
@@ -71,10 +71,6 @@ export function dayUsages(
   }).sort((left, right) => left.date.getTime() - right.date.getTime());
 }
 
-function scheduleToday(now: Date): Date {
-  return fromInputDate(scheduleLocalDate(now))!;
-}
-
 export function daysInRange(usages: DayUsage[], range: PeriodRange): DayUsage[] {
   return usages.filter((usage) => isInRange(usage.date, range));
 }
@@ -82,7 +78,7 @@ export function daysInRange(usages: DayUsage[], range: PeriodRange): DayUsage[] 
 // The agenda days of the range that already came (today included): occupancy is measured on them only, since the days
 // ahead are still being booked.
 export function pastDaysInRange(usages: DayUsage[], range: PeriodRange, now: Date): DayUsage[] {
-  const today = scheduleToday(now);
+  const today = municipalDay(now);
   return daysInRange(usages, range).filter((usage) => usage.date <= today);
 }
 
@@ -92,7 +88,7 @@ export function scheduleSummary(usages: DayUsage[], range: PeriodRange, now: Dat
   const inRange = pastDaysInRange(usages, range, now);
   const vacancies = sum(inRange.map((day) => day.vacancies));
   const used = sum(inRange.map((day) => day.used));
-  const today = scheduleToday(now);
+  const today = municipalDay(now);
   const ahead = usages.filter((day) => day.date >= today);
   const next = ahead.find((day) => day.vacancies > day.used);
   return {
@@ -119,11 +115,6 @@ export function scheduleCapacityByKind(usages: DayUsage[]) {
     total.used += usage.used;
   }
   return capacity;
-}
-
-// How many booked tutors did not come to their visit in the period.
-export function noShowCount(requests: AnyRecord[], range: PeriodRange): number {
-  return closedInRange(requests, range).filter(isNoShowRequest).length;
 }
 
 interface OccupancyTotal {
@@ -197,28 +188,30 @@ function noShowsItem(label: string, { visits, noShows }: VisitTotal) {
 
 export function noShowsByTime(requests: AnyRecord[], range: PeriodRange) {
   const totals = new Map<string, VisitTotal>();
-  for (const request of closedInRange(requests, range)) {
-    if (!isProcedureRequestRecord(request)) continue;
-    const noShow = isNoShowRequest(request);
-    if (!noShow && !isCompletedRequest(request)) continue;
-    const hour = scheduledHour(request.scheduleSlotTime);
+  for (const { date, time, missed } of requests.flatMap(appointmentOutcomes)) {
+    if (!isInRange(date, range)) continue;
+    const hour = scheduledHour(time);
     const total = totals.get(hour) ?? { visits: 0, noShows: 0 };
-    totals.set(hour, { visits: total.visits + 1, noShows: total.noShows + Number(noShow) });
+    totals.set(hour, { visits: total.visits + 1, noShows: total.noShows + Number(missed) });
   }
   const withoutTime = totals.get(NO_TIME_LABEL);
   return {
     hours: DAY_HOURS.map((hour) => noShowsItem(hour, totals.get(hour) ?? { visits: 0, noShows: 0 })),
     withoutTime: withoutTime ? noShowsItem(NO_TIME_LABEL, withoutTime) : null,
+    total: sum([...totals.values()].map(({ noShows }) => noShows)),
   };
 }
 
-// The moment a request was registered, only when the stored value carries a time: a bare date would pile every older
-// request at midnight.
-function createdMomentOf(request: AnyRecord): Date | null {
+const municipalHourFormat = new Intl.DateTimeFormat("en-GB", { timeZone: "America/Sao_Paulo", hour: "2-digit", hourCycle: "h23" });
+
+function createdHourOf(request: AnyRecord): number | null {
   const raw = request.createdAt || request.created_at;
-  if (raw instanceof Date) return raw;
   const text = String(raw || "");
-  return /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(text) ? parseAnyDate(text) : null;
+  const local = text.match(/^\d{4}-\d{2}-\d{2}[T ](\d{2}):\d{2}(?::\d{2}(?:\.\d+)?)?$/);
+  if (local) return Number(local[1]);
+  if (!(raw instanceof Date) && !/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(text)) return null;
+  const moment = parseAnyDate(raw);
+  return moment ? Number(municipalHourFormat.format(moment)) : null;
 }
 
 export function hourBandLabel(column: number): string {
@@ -230,8 +223,9 @@ export function entryMatrix(requests: AnyRecord[], range: PeriodRange): MatrixDa
   const columns = Array.from({ length: 24 / HOUR_BAND }, (_, column) => `${column * HOUR_BAND}h`);
   const counts = WEEK_ORDER.map(() => columns.map(() => 0));
   arrivedInRange(requests, range).forEach((request) => {
-    const created = createdMomentOf(request);
-    if (created) counts[WEEK_ORDER.indexOf(created.getDay())][Math.floor(created.getHours() / HOUR_BAND)] += 1;
+    const created = createdDateOf(request);
+    const hour = createdHourOf(request);
+    if (created && hour !== null && hour >= 0 && hour < 24) counts[WEEK_ORDER.indexOf(created.getDay())][Math.floor(hour / HOUR_BAND)] += 1;
   });
   return { columns, rows: WEEK_ORDER.map((weekday, row) => ({ label: WEEKDAY_NAMES[weekday], values: counts[row] })) };
 }

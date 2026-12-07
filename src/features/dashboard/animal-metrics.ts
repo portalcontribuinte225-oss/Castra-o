@@ -2,9 +2,8 @@ import type { AnyRecord } from "../../types";
 import { normalizeText } from "../../utils";
 import { RequestOrigin } from "../../../shared/request-contract.js";
 import { attendanceWeight } from "../../../shared/quick-attendance-contract.js";
-import { scheduleLocalDate } from "../../../shared/schedule-contract.js";
 import { NOT_INFORMED_LABEL, type ChartItem } from "./dashboard-data";
-import { fromInputDate, isInRange, type PeriodRange } from "./dashboard-period";
+import { isInRange, municipalDay, type PeriodRange } from "./dashboard-period";
 import { percent } from "./metric-math";
 import { arrivedInRange, servedAnimalsOf } from "./request-outcome";
 
@@ -61,7 +60,7 @@ export function animalWeightBands(requests: AnyRecord[], range: PeriodRange): Ch
       const weight = attendanceWeight(measurement?.weight);
       const measuredAt = Date.parse(measurement?.weighedAt);
       if (!measurement?.animalId || !weight || !Number.isFinite(measuredAt)) continue;
-      const day = fromInputDate(scheduleLocalDate(new Date(measuredAt)));
+      const day = municipalDay(new Date(measuredAt));
       if (!isInRange(day, range)) continue;
       const key = JSON.stringify([request.municipality_id || request.municipalityId, measurement.animalId]);
       const previous = latest.get(key);
@@ -93,8 +92,10 @@ export function animalCounts(requests: AnyRecord[], range: PeriodRange): AnimalC
 // Where the requests of the period came from: the public form, WhatsApp or the staff's own registration.
 export function requestOrigins(requests: AnyRecord[], range: PeriodRange): ChartItem[] {
   const arrived = arrivedInRange(requests, range);
-  return [RequestOrigin.PUBLIC, RequestOrigin.WHATSAPP, RequestOrigin.INTERNAL].map((origin) => ({
+  const items = [RequestOrigin.PUBLIC, RequestOrigin.WHATSAPP, RequestOrigin.INTERNAL].map((origin) => ({
     label: ORIGIN_LABELS[origin],
     value: arrived.filter((request) => (request.origin || RequestOrigin.PUBLIC) === origin).length,
   }));
+  const otherOrigins = arrived.filter((request) => request.origin && !Object.prototype.hasOwnProperty.call(ORIGIN_LABELS, request.origin)).length;
+  return otherOrigins ? [...items, { label: "Outras origens", value: otherOrigins }] : items;
 }

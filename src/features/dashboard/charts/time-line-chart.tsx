@@ -1,6 +1,6 @@
-import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { CartesianGrid, Dot, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { EMPTY_VALUE, formatNumber } from "../dashboard-format";
-import type { SeriesPoint } from "../time-series";
+import { showSeriesMarker, type SeriesPoint } from "../time-series";
 import { seriesColor } from "./chart-colors";
 import { ChartLegend, LegendMark } from "./chart-legend";
 import { ChartEmpty } from "./chart-panel";
@@ -17,21 +17,19 @@ interface TimeLineChartProps {
   series: ChartSeries[];
   caption: string;
   format?: (value: number) => string;
+  emptyText?: string;
 }
 
 export const AXIS_TICK = { fill: "var(--type-color-muted)", fontSize: 12 };
 const PLOT_HEIGHT = 240;
-// Up to this many points each one gets its marker; beyond it the line alone reads better.
-const MAX_MARKED_POINTS = 14;
 
 function hasValue(value: SeriesPoint[string]): value is number {
   return typeof value === "number";
 }
 
 // A line over time: 2px lines, a hairline grid, a crosshair tooltip that lists every series at the hovered point.
-export function TimeLineChart({ data, series, caption, format = formatNumber }: TimeLineChartProps) {
-  if (!data.some((point) => series.some((item) => hasValue(point[item.key])))) return <ChartEmpty />;
-  const marked = data.length <= MAX_MARKED_POINTS;
+export function TimeLineChart({ data, series, caption, format = formatNumber, emptyText }: TimeLineChartProps) {
+  if (!data.some((point) => series.some((item) => hasValue(point[item.key])))) return <ChartEmpty text={emptyText} />;
   return (
     <figure className="dash-chart">
       {series.length > 1 && <ChartLegend items={series.map((item, slot) => ({ label: item.label, color: seriesColor(slot) }))} mark={LegendMark.LINE} />}
@@ -52,7 +50,9 @@ export function TimeLineChart({ data, series, caption, format = formatNumber }: 
               name={item.label}
               stroke={seriesColor(slot)}
               strokeWidth={2}
-              dot={marked ? { r: 4, strokeWidth: 2, stroke: "var(--surface)", fill: seriesColor(slot) } : false}
+              dot={({ index, cx, cy }) => showSeriesMarker(data, item.key, index)
+                ? <Dot cx={cx} cy={cy} r={4} strokeWidth={2} stroke="var(--surface)" fill={seriesColor(slot)} />
+                : null}
               activeDot={{ r: 5, strokeWidth: 2, stroke: "var(--surface)" }}
             />
           ))}

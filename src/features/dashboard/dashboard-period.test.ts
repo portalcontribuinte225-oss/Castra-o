@@ -9,7 +9,7 @@ import {
   seriesGrouping,
   typedRangeOf,
 } from "./dashboard-period";
-import { averageSeries, countSeries } from "./time-series";
+import { averageSeries, countSeries, showSeriesMarker } from "./time-series";
 import { TEST_NOW } from "./dashboard-test-requests";
 
 const NOTHING_TYPED = { from: "", to: "" };
@@ -17,12 +17,13 @@ const NOTHING_TYPED = { from: "", to: "" };
 describe("dashboard period", () => {
   it("counts a preset back from today and compares it with the span of the same length right before", () => {
     const current = periodRange(DashboardPeriod.LAST_30_DAYS, NOTHING_TYPED, TEST_NOW);
-    const previous = previousPeriodRange(current, TEST_NOW);
-    expect(current).toEqual({ start: new Date(2026, 9, 18), end: null });
+    const previous = previousPeriodRange(current);
+    expect(current).toEqual({ start: new Date(2026, 9, 18), end: new Date(2026, 10, 18) });
     expect(previous).toEqual({ start: new Date(2026, 8, 17), end: new Date(2026, 9, 18) });
     expect(isInRange(new Date(2026, 9, 17, 23, 0), previous)).toBe(true);
     expect(isInRange(new Date(2026, 9, 18), previous)).toBe(false);
     expect(isInRange(null, current)).toBe(false);
+    expect(isInRange(new Date(2026, 10, 18), current)).toBe(false);
   });
 
   it("runs a typed range from its first to its last day, in either order, and shows those days back", () => {
@@ -30,13 +31,13 @@ describe("dashboard period", () => {
     expect(range).toEqual({ start: new Date(2026, 2, 1), end: new Date(2026, 3, 1) });
     expect(isInRange(new Date(2026, 2, 31, 23, 59), range)).toBe(true);
     expect(isInRange(new Date(2026, 3, 1), range)).toBe(false);
-    expect(typedRangeOf(range, TEST_NOW)).toEqual({ from: "2026-03-01", to: "2026-03-31" });
-    expect(previousPeriodRange(range, TEST_NOW)).toEqual({ start: new Date(2026, 0, 29), end: new Date(2026, 2, 1) });
-    expect(typedRangeOf(periodRange(DashboardPeriod.LAST_90_DAYS, NOTHING_TYPED, TEST_NOW), TEST_NOW)).toEqual({ from: "2026-08-19", to: "2026-11-17" });
+    expect(typedRangeOf(range)).toEqual({ from: "2026-03-01", to: "2026-03-31" });
+    expect(previousPeriodRange(range)).toEqual({ start: new Date(2026, 0, 29), end: new Date(2026, 2, 1) });
+    expect(typedRangeOf(periodRange(DashboardPeriod.LAST_90_DAYS, NOTHING_TYPED, TEST_NOW))).toEqual({ from: "2026-08-19", to: "2026-11-17" });
   });
 
   it("groups by day up to a month, by week up to four months and by month beyond", () => {
-    const grouping = (period: DashboardPeriod, typed = NOTHING_TYPED) => seriesGrouping(periodRange(period, typed, TEST_NOW), TEST_NOW);
+    const grouping = (period: DashboardPeriod, typed = NOTHING_TYPED) => seriesGrouping(periodRange(period, typed, TEST_NOW));
     expect(grouping(DashboardPeriod.LAST_30_DAYS)).toBe(SeriesGrouping.DAY);
     expect(grouping(DashboardPeriod.LAST_90_DAYS)).toBe(SeriesGrouping.WEEK);
     expect(grouping(DashboardPeriod.LAST_12_MONTHS)).toBe(SeriesGrouping.MONTH);
@@ -72,15 +73,20 @@ describe("dashboard time series", () => {
   });
 
   it("starts the weeks on Monday and keeps every week of the period", () => {
-    const range = { start: new Date(2026, 10, 2), end: null };
+    const range = { start: new Date(2026, 10, 2), end: new Date(2026, 10, 18) };
     const points = countSeries({ entries: [new Date(2026, 10, 15), new Date(2026, 10, 16)] }, range, SeriesGrouping.WEEK, TEST_NOW);
     expect(points.map((point) => point.label)).toEqual(["02/11", "09/11", "16/11"]);
     expect(points.map((point) => point.entries)).toEqual([0, 1, 1]);
   });
 
   it("leaves a gap, not a zero, where an average has nothing to average", () => {
-    const range = { start: new Date(2026, 10, 15), end: null };
+    const range = { start: new Date(2026, 10, 15), end: new Date(2026, 10, 18) };
     const points = averageSeries({ days: [{ date: new Date(2026, 10, 15), value: 4 }, { date: new Date(2026, 10, 15), value: 6 }] }, range, SeriesGrouping.DAY, TEST_NOW);
     expect(points.map((point) => point.days)).toEqual([5, null, null]);
+  });
+
+  it("marks an isolated measurement even in a long series", () => {
+    const points = Array.from({ length: 20 }, (_, i) => ({ label: String(i), days: i === 8 ? 0 : null }));
+    expect(points.flatMap((_, index) => showSeriesMarker(points, "days", index) ? [index] : [])).toEqual([8]);
   });
 });

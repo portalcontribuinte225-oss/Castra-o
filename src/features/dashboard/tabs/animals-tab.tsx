@@ -23,17 +23,19 @@ export function AnimalsTab({ data }: { data: DashboardData }) {
       </div>
       <div className="dash-grid">
         <ChartPanel title="Espécie" subtitle="Os animais das solicitações do período.">
-          <SharePie items={profile.species} showCount caption="Animais das solicitações do período por espécie" />
+          <SharePie items={profile.species} showCount caption="Animais das solicitações do período por espécie"
+            emptyText="Nenhum animal nas solicitações do período." />
         </ChartPanel>
         <ChartPanel title="Peso aferido" subtitle="Último peso de cada animal no período">
           <CategoryBarChart data={weights} series={[{ key: "value", label: "Animais" }]} layout={BarLayout.BARS}
-            caption="Animais pesados por faixa de peso" />
+            caption="Animais pesados por faixa de peso" emptyText="Nenhuma pesagem clínica registrada no período." />
         </ChartPanel>
         <ChartPanel title="Sexo" subtitle="Machos e fêmeas entre os animais do período.">
-          <SharePie items={profile.sex} showCount caption="Animais das solicitações do período por sexo" />
+          <SharePie items={profile.sex} showCount caption="Animais das solicitações do período por sexo"
+            emptyText="Nenhum animal nas solicitações do período." />
         </ChartPanel>
         <ChartPanel title="Origem das solicitações" subtitle="Por onde a demanda chega.">
-          <SharePie items={origins} showCount caption="Solicitações do período por origem" />
+          <SharePie items={origins} showCount caption="Solicitações do período por origem" emptyText="Nenhuma solicitação recebida no período." />
         </ChartPanel>
       </div>
     </>

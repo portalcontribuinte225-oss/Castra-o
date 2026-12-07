@@ -39,12 +39,14 @@ export function TeamTab({ data }: { data: DashboardData }) {
             series={[{ key: "assigned", label: "Recebidas" }, { key: "closed", label: "Encerradas" }]}
             layout={BarLayout.BARS}
             showZeroValues
+            emptyText="Nenhuma pessoa ativa ou com movimentação no período."
             caption="Solicitações recebidas e encerradas no período, por pessoa"
           />
         </ChartPanel>
         <ChartPanel title="Fila por setor" subtitle="Onde as solicitações em aberto hoje estão paradas.">
           <CategoryBarChart data={sectors} series={[{ key: "value", label: "Em aberto" }]}
-            layout={BarLayout.BARS} showZeroValues caption="Solicitações em aberto por setor" />
+            layout={BarLayout.BARS} showZeroValues caption="Solicitações em aberto por setor"
+            emptyText="Nenhum setor ativo ou com fila em aberto." />
         </ChartPanel>
       </div>
     </>

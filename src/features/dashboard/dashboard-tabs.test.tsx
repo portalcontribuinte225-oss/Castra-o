@@ -23,18 +23,20 @@ const EMPTY_ADOPTION: DashboardAdoption = {
 
 function dashboardData(fields: Partial<DashboardData> = {}): DashboardData {
   const range = periodRange(DashboardPeriod.LAST_30_DAYS, { from: "", to: "" }, TEST_NOW);
+  const adoption = fields.adoption ?? { loading: false, data: EMPTY_ADOPTION };
   return {
     requests: [],
     scheduleUsages: [],
-    adoption: { loading: false, data: EMPTY_ADOPTION },
+    adoption,
+    scheduleNotice: "data" in adoption ? undefined : adoption,
     neighborhoods: [],
     municipalities: [],
     requestTypes: [],
     teams: { users: [], sectors: [] },
     currentUser: null,
     range,
-    previous: previousPeriodRange(range, TEST_NOW),
-    grouping: seriesGrouping(range, TEST_NOW),
+    previous: previousPeriodRange(range),
+    grouping: seriesGrouping(range),
     now: TEST_NOW,
     ...fields,
   };
@@ -134,6 +136,20 @@ describe("dashboard tabs", () => {
     expect(renderToStaticMarkup(<AdoptionTab data={error} />)).toContain("Tentar novamente");
   });
 
+  it("shows a request source failure and keeps the overview's volume visible on an agenda-only failure", () => {
+    const view = renderToStaticMarkup(<DashboardView requestStatus={{ loading: false, error: "Falha nas solicitações" }}
+      retryRequests={() => {}} />);
+    expect(view).toContain("Falha nas solicitações");
+    expect(view).toContain("Tentar novamente");
+    expect(view).not.toContain("Entradas e realizadas");
+    const overview = renderToStaticMarkup(<OverviewTab data={dashboardData({
+      scheduleNotice: { loading: false, error: "Falha na agenda" },
+    })} />);
+    expect(overview).toContain("Onde está o volume");
+    expect(overview).toContain("Falha na agenda");
+    expect(overview).not.toContain("Vagas ocupadas por tipo de agenda</caption>");
+  });
+
   it("combines the capacity of both locations in the calendar cell", () => {
     const date = "12/11/2026";
     const scheduleDays = [
@@ -171,7 +187,7 @@ describe("dashboard tabs", () => {
   it("renders same-day completion as zero days in the time chart", () => {
     const requests = [testRequest({ status: "REALIZADA", createdAt: "2026-11-12T08:00:00", preferredSchedule: "12/11/2026" })];
     const html = renderToStaticMarkup(<QueueTab data={dashboardData({ requests })} />);
-    expect(html).toContain("Média de dias até realizar, por período</caption>");
+    expect(html).toContain("Média de dias até concluir, por período</caption>");
     expect(html).toContain(">0 dias</td>");
   });
 

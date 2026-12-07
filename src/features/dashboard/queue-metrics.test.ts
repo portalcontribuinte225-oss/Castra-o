@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { NO_SHOW_CANCEL_REASON } from "../../../shared/notification-contract.js";
 import { LEGACY_REJECTION_CANCEL_REASON, RequestKind, RequestStatus } from "../../../shared/request-contract.js";
+import { RequestHistoryEvent } from "../../../shared/request-history-contract.js";
+import { ProcedureStatus } from "../../../shared/request-procedure-contract.js";
 import { DashboardPeriod, periodRange } from "./dashboard-period";
 import { TEST_NOW, testRequest } from "./dashboard-test-requests";
 import { periodTotals, queueAlerts, volumeParts } from "./overview-metrics";
@@ -26,6 +28,23 @@ describe("dashboard overview numbers", () => {
     expect(totals.entries).toBe(0);
     expect(totals.completed).toBe(1);
     expect(totals.averageDaysToComplete).toBe(193);
+  });
+
+  it("uses the actual closure date and the appointment date for their respective indicators", () => {
+    const selected = periodRange(DashboardPeriod.CUSTOM, { from: "2026-11-16", to: "2026-11-16" });
+    const request = testRequest({ status: RequestStatus.COMPLETED, createdAt: "2026-11-10T08:00:00",
+      preferredSchedule: "15/11/2026", rawHistory: [{ event: RequestHistoryEvent.ATTENDANCE_CLOSED,
+        status: RequestStatus.COMPLETED, at: "2026-11-17T01:00:00Z" }] });
+    expect(periodTotals([request], selected)).toMatchObject({ completed: 1, attendanceRate: null, averageDaysToComplete: 6 });
+  });
+
+  it("derives attendance from procedure appointments even when the request is still open", () => {
+    const date = "10/11/2026";
+    const request = testRequest({ status: RequestStatus.SCHEDULED, animals: [{ procedures: [
+      { status: ProcedureStatus.DONE, schedule: { date, slotTime: "08:00" } },
+      { status: ProcedureStatus.NO_SHOW, schedule: { date, slotTime: "10:00" } },
+    ] }] });
+    expect(periodTotals([request], range)).toMatchObject({ completed: 0, attendanceRate: 50 });
   });
 
   it("has no attendance when nobody was due to come", () => {
@@ -69,6 +88,11 @@ describe("dashboard queue", () => {
     const requests = [testRequest(), testRequest({ status: "AGENDADA" }), testRequest({ status: "REALIZADA", preferredSchedule: "12/11/2026" }), noShow("13/11/2026")];
     expect(conversionFunnel(requests, range).map((stage) => stage.value)).toEqual([100, 75, 25]);
     expect(conversionFunnel([], range)).toEqual([]);
+  });
+
+  it("does not infer an appointment from a completed request with no booking", () => {
+    const unscheduled = testRequest({ status: RequestStatus.COMPLETED });
+    expect(conversionFunnel([unscheduled], range).map(({ value }) => value)).toEqual([100, 0, 100]);
   });
 
   it("sums up today's queue by stage and wait, the cancellations of the period and the rescheduled requests", () => {

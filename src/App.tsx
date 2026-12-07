@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api } from "./api";
+import { api, apiErrorMessage } from "./api";
 import {
   Activity, BarChart3, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Hand, HeartHandshake,
   KeyRound, LayoutDashboard, ListChecks, LogOut, MapPin, Menu, MessageCircle, Plus, ClipboardList, Search, Settings, ShieldCheck,
@@ -239,6 +239,7 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
   const [aiConfig, setAiConfig] = useState<{ scope: string; settings: AnyRecord | null } | null>(null);
   const [aiConfigAttempt, setAiConfigAttempt] = useState(0);
   const [scheduleDays, setScheduleDays] = useState<AnyRecord[]>([]);
+  const [loadedSchedule, setLoadedSchedule] = useState<{ scope: string; error: string }>();
   const [scheduleRevision, setScheduleRevision] = useState(0);
   const [scheduleRules, setScheduleRules] = useState([]);
   const [permissionGroups, setPermissionGroups] = useState([]);
@@ -262,6 +263,8 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
   const [accessLink, setAccessLink] = useState(() => readAccessLink(window.location.search));
   const [globalMunicipalityFilterId, setGlobalMunicipalityFilterId] = useState(localStorage.getItem(GLOBAL_MUNICIPALITY_FILTER_KEY) || "");
   const activeMunicipalityId = isGlobalRole(currentUser?.role) ? globalMunicipalityFilterId : currentUser?.municipalityId || "";
+  const scheduleMunicipality = isGlobalRole(currentUser?.role) ? "" : currentUser?.municipalityId || "";
+  const scheduleScope = JSON.stringify([currentUser?.id, scheduleMunicipality, scheduleRevision]);
   const { toasts, showToast, dismissToast } = useToastQueue(JSON.stringify([currentUser?.id, activeMunicipalityId]));
   const [globalSearch, setGlobalSearch] = useState("");
   const [configMenuOpen, setConfigMenuOpen] = useState(() => location.view === "config");
@@ -416,14 +419,19 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
   }, [currentUser?.id, currentUser?.role]);
 
   useEffect(() => {
-    if (!currentUser) return;
+    if (!userId) return;
     const controller = new AbortController();
-    const municipalityId = isGlobalRole(currentUser.role) ? "" : currentUser.municipalityId || "";
-    api.getSchedule(municipalityId, controller.signal).then((days) => {
-      if (!controller.signal.aborted) setScheduleDays(Array.isArray(days) ? days : []);
-    }).catch((error) => { if (!controller.signal.aborted) console.error(error); });
+    api.getSchedule(scheduleMunicipality, controller.signal).then((days) => {
+      if (controller.signal.aborted) return;
+      setScheduleDays(Array.isArray(days) ? days : []);
+      setLoadedSchedule({ scope: scheduleScope, error: "" });
+    }).catch((error) => {
+      if (!controller.signal.aborted) setLoadedSchedule({
+        scope: scheduleScope, error: apiErrorMessage(error, "Não foi possível carregar a agenda."),
+      });
+    });
     return () => controller.abort();
-  }, [currentUser?.id, currentUser?.role, currentUser?.municipalityId, scheduleRevision]);
+  }, [userId, scheduleMunicipality, scheduleScope]);
 
   function recordScheduleRuleSave({ rule, days }: { rule: AnyRecord; days: AnyRecord[] }) {
     const isSameMunicipality = (item: AnyRecord) => getItemMunicipalityId(item) === rule.municipalityId;
@@ -891,6 +899,11 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
             canRegisterProcedure={canPerformRequestAction(WorkspaceAction.REGISTER_PROCEDURES)}
             canIssuePrescription={canPerformRequestAction(WorkspaceAction.ISSUE_PRESCRIPTIONS)}
             scheduleDays={scopedScheduleDays}
+            scheduleStatus={{
+              loading: !tenantConfigReady || loadedSchedule?.scope !== scheduleScope,
+              error: loadedSchedule?.scope === scheduleScope ? loadedSchedule.error : "",
+            }}
+            retrySchedule={() => setScheduleRevision((revision) => revision + 1)}
             requestTypes={scopedRequestTypes}
             documentTypes={scopedDocumentTypes}
             setRequestTypes={setRequestTypes}

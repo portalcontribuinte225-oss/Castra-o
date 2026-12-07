@@ -15,6 +15,7 @@ interface SharePieProps {
   showCount?: boolean;
   showZeroValues?: boolean;
   colors?: Readonly<Record<string, string>>;
+  emptyText?: string;
 }
 
 const PLOT_HEIGHT = 240;
@@ -43,9 +44,9 @@ function SliceLabel({ cx, cy, midAngle, outerRadius, percent: share, payload }: 
 
 // A whole split in up to six parts (the rest folds into "Outros"), as a full pie: each slice prints its share, a 2px gap
 // in the surface colour separates them, and the legend names them in the same order.
-export function SharePie({ items, caption, showCount = false, showZeroValues = false, colors }: SharePieProps) {
+export function SharePie({ items, caption, showCount = false, showZeroValues = false, colors, emptyText }: SharePieProps) {
   const total = sum(items.map((item) => item.value));
-  if (!items.length || (!total && !showZeroValues)) return <ChartEmpty />;
+  if (!items.length || (!total && !showZeroValues)) return <ChartEmpty text={emptyText} />;
   const slices = foldCategories(items).map((item, slot) => ({
     ...item, fill: colors?.[item.label] ?? categoryColor(item.label, slot), share: percent(item.value, total),
   }));
@@ -65,7 +66,7 @@ export function SharePie({ items, caption, showCount = false, showZeroValues = f
           />
           <Tooltip content={(props) => <ChartTooltip active={props.active} payload={props.payload} format={(value) => `${formatNumber(value)} (${formatPercent(percent(value, total))})`} />} />
         </PieChart>
-      </ResponsiveContainer> : <ChartEmpty />}
+      </ResponsiveContainer> : <ChartEmpty text={emptyText} />}
       <ChartLegend stacked items={slices.map((slice) => ({
         label: slice.label, color: slice.fill, value: showCount ? formatNumber(slice.value) : undefined,
       }))} />

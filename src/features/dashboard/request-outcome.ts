@@ -1,10 +1,11 @@
 import type { AnyRecord } from "../../types";
-import { normalizeScheduleDateText } from "../../domain";
 import { parseAnyDate } from "../../analytics";
 import { RequestStatus, isProcedureRequest, requestStatusOf } from "../../../shared/request-contract.js";
 import { NO_SHOW_CANCEL_REASON } from "../../../shared/notification-contract.js";
-import { ProcedureStatus, hasStoredProcedures } from "../../../shared/request-procedure-contract.js";
-import { daysBetween, isInRange, type PeriodRange } from "./dashboard-period";
+import { ProcedureStatus, hasStoredProcedures, scheduleFromRequest } from "../../../shared/request-procedure-contract.js";
+import { findRequestClosure, isScheduleChangeEntry, RequestHistoryEvent } from "../../../shared/request-history-contract.js";
+import { scheduleDate, scheduleSlotTime } from "../../../shared/schedule-contract.js";
+import { daysBetween, fromInputDate, isInRange, municipalDay, type PeriodRange } from "./dashboard-period";
 
 // Why a cancelled request left the queue.
 export enum CancelCause {
@@ -43,26 +44,72 @@ export function isNoShowRequest(request: AnyRecord): boolean {
   return isProcedureRequestRecord(request) && cancelCauseOf(request) === CancelCause.NO_SHOW;
 }
 
-export function createdDateOf(request: AnyRecord): Date | null {
-  return parseAnyDate(request.createdAt || request.created_at);
+export function hasHadAppointment(request: AnyRecord): boolean {
+  if (request.status === RequestStatus.SCHEDULED || isNoShowRequest(request) || scheduleDateOf(request)) return true;
+  const history = request.rawHistory;
+  if (Array.isArray(history) && history.some((event) =>
+    (event?.event === RequestHistoryEvent.SCHEDULE_CONFIRMED && !event.notification) || isScheduleChangeEntry(event))) return true;
+  return hasStoredProcedures(request) && request.animals.some((animal: AnyRecord) =>
+    Array.isArray(animal?.procedures) && animal.procedures.some((procedure: AnyRecord) => scheduleDate(procedure?.schedule?.date)));
 }
 
-// The agenda day the request is booked for, as "dd/mm/yyyy" (or "" when it has none).
-function scheduleDayTextOf(request: AnyRecord): string {
-  const text = normalizeScheduleDateText(request.preferredSchedule || request.appointment);
-  return /^\d{2}\/\d{2}\/\d{4}/.test(text) ? text.slice(0, 10) : "";
+export function dashboardRecordDate(value: unknown): Date | null {
+  const text = typeof value === "string" ? value : "";
+  const localDate = text.match(/^(\d{4}-\d{2}-\d{2})[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/)?.[1];
+  const day = scheduleDate(localDate || text);
+  if (day) return fromInputDate(day);
+  const timestamp = parseAnyDate(value);
+  return timestamp ? municipalDay(timestamp) : null;
+}
+
+export function createdDateOf(request: AnyRecord): Date | null {
+  return dashboardRecordDate(request.createdAt || request.created_at);
 }
 
 function scheduleDateOf(request: AnyRecord): Date | null {
-  return parseAnyDate(scheduleDayTextOf(request));
+  return fromInputDate(scheduleDate(scheduleFromRequest(request)?.date));
 }
 
-// When a closed request reached its outcome: the day of its visit for a completed request or a no-show, the last update for
-// any other cancellation. An open request has none.
 export function outcomeDateOf(request: AnyRecord): Date | null {
   if (isOpenRequest(request)) return null;
+  const history = request.rawHistory || request.history;
+  const closure = Array.isArray(history) ? findRequestClosure(history, requestStatusOf(request)) : undefined;
+  const closedAt = dashboardRecordDate(closure?.at);
+  if (closedAt) return closedAt;
   const visit = isCompletedRequest(request) || isNoShowRequest(request) ? scheduleDateOf(request) : null;
-  return visit || parseAnyDate(request.updatedAt || request.updated_at) || createdDateOf(request);
+  return visit || dashboardRecordDate(request.updatedAt || request.updated_at) || createdDateOf(request);
+}
+
+interface AppointmentOutcome {
+  date: Date;
+  time: string;
+  missed: boolean;
+}
+
+export function appointmentOutcomes(request: AnyRecord): AppointmentOutcome[] {
+  if (!isProcedureRequestRecord(request)) return [];
+  if (!hasStoredProcedures(request)) {
+    const missed = isNoShowRequest(request);
+    const date = scheduleDateOf(request) || (missed ? outcomeDateOf(request) : null);
+    const time = scheduleSlotTime(scheduleFromRequest(request)?.slotTime || request.scheduleSlotTime);
+    return date && (missed || isCompletedRequest(request)) ? [{ date, time, missed }] : [];
+  }
+  const visits = new Map<string, AppointmentOutcome>();
+  for (const animal of request.animals) {
+    for (const procedure of Array.isArray(animal?.procedures) ? animal.procedures : []) {
+      const missed = procedure?.status === ProcedureStatus.NO_SHOW;
+      if (!missed && procedure?.status !== ProcedureStatus.DONE) continue;
+      const slot = procedure.schedule;
+      const scheduledDay = scheduleDate(slot?.date);
+      const date = fromInputDate(scheduledDay);
+      if (!date) continue;
+      const time = scheduleSlotTime(slot?.slotTime);
+      const key = JSON.stringify([scheduledDay, slot?.occurrenceKey || slot?.locationName || "", time]);
+      const previous = visits.get(key);
+      visits.set(key, { date, time, missed: missed && (previous?.missed ?? true) });
+    }
+  }
+  return [...visits.values()];
 }
 
 // The requests whose outcome happened in the range.
@@ -86,7 +133,7 @@ export function servedAnimalsOf(request: AnyRecord): { animal: AnyRecord; dates:
     const procedures = Array.isArray(animal?.procedures) ? animal.procedures : [];
     const dates = procedures
       .filter((procedure) => procedure?.status === ProcedureStatus.DONE)
-      .map((procedure) => parseAnyDate(procedure.schedule?.date) || parseAnyDate(procedure.updatedAt) || outcome)
+      .map((procedure) => dashboardRecordDate(procedure.updatedAt) || dashboardRecordDate(procedure.schedule?.date) || outcome)
       .filter((date): date is Date => date !== null);
     return dates.length ? [{ animal, dates }] : [];
   });
@@ -105,5 +152,5 @@ export function daysToCompleteOf(request: AnyRecord): number | null {
 // How many days an open request has been waiting.
 export function waitingDaysOf(request: AnyRecord, now: Date): number | null {
   const created = createdDateOf(request);
-  return created ? Math.max(daysBetween(created, now), 0) : null;
+  return created ? Math.max(daysBetween(created, municipalDay(now)), 0) : null;
 }

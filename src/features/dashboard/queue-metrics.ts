@@ -10,9 +10,9 @@ import {
   cancelCauseOf,
   closedInRange,
   daysToCompleteOf,
+  hasHadAppointment,
   isCancelledRequest,
   isCompletedRequest,
-  isNoShowRequest,
   isOpenRequest,
   isProcedureRequestRecord,
   isRejectedRequest,
@@ -62,12 +62,11 @@ export function queueAges(requests: AnyRecord[], now: Date): ChartItem[] {
   return WAITING_BANDS.map((band) => ({ label: band.label, value: ages.filter((days) => days >= band.from && days <= band.to).length }));
 }
 
-// How far the requests that arrived in the period got, as a share of all that arrived: booked (still booked, completed or
-// a no-show) and completed.
+// Which milestones the requests that arrived in the period reached.
 export function conversionFunnel(requests: AnyRecord[], range: PeriodRange): ChartItem[] {
   const arrived = arrivedInRange(requests, range).filter(isProcedureRequestRecord);
   if (!arrived.length) return [];
-  const booked = arrived.filter((request) => request.status === RequestStatus.SCHEDULED || isCompletedRequest(request) || isNoShowRequest(request)).length;
+  const booked = arrived.filter(hasHadAppointment).length;
   const completed = arrived.filter(isCompletedRequest).length;
   return [
     { label: "Recebidas", value: 100, detail: requestCount(arrived.length) },

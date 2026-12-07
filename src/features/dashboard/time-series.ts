@@ -1,8 +1,15 @@
-import { SeriesGrouping, addDays, isInRange, startOfDay, type PeriodRange } from "./dashboard-period";
+import { SeriesGrouping, addDays, isInRange, municipalDay, startOfDay, type PeriodRange } from "./dashboard-period";
 import { formatDayMonth, formatMonthYear } from "./dashboard-format";
 
 // One point of a line over time: its label and, per series key, a value (null where an average has nothing to average).
 export type SeriesPoint = { label: string } & Record<string, number | string | null>;
+
+const MAX_MARKED_POINTS = 14;
+
+export function showSeriesMarker(data: SeriesPoint[], key: string, index: number): boolean {
+  return typeof data[index]?.[key] === "number" && (data.length <= MAX_MARKED_POINTS
+    || (typeof data[index - 1]?.[key] !== "number" && typeof data[index + 1]?.[key] !== "number"));
+}
 
 export interface DatedValue {
   date: Date | null;
@@ -36,14 +43,10 @@ function bucketLabel(start: Date, grouping: SeriesGrouping): string {
   return grouping === SeriesGrouping.MONTH ? formatMonthYear(start) : formatDayMonth(start);
 }
 
-// The last moment a line reaches: the end of the range, or now when the range is still open or ends ahead.
-function lastMoment(range: PeriodRange, now: Date): Date {
-  return range.end && range.end <= now ? new Date(range.end.getTime() - 1) : now;
-}
-
 // Every bucket from the start of the range to its last moment, in calendar order, so a stretch without records still shows.
-function timeBuckets(range: PeriodRange, grouping: SeriesGrouping, now: Date): Bucket[] {
-  const last = bucketStart(lastMoment(range, now), grouping);
+function timeBuckets(range: PeriodRange, grouping: SeriesGrouping, today: Date): Bucket[] {
+  const lastDay = addDays(range.end, -1);
+  const last = bucketStart(lastDay < today ? lastDay : today, grouping);
   const buckets: Bucket[] = [];
   for (let cursor = bucketStart(range.start, grouping); cursor <= last; cursor = nextBucketStart(cursor, grouping)) {
     buckets.push({ key: bucketKey(cursor), label: bucketLabel(cursor, grouping) });
@@ -59,9 +62,11 @@ function aggregateSeries(
   reduce: (values: number[]) => number | null,
 ): SeriesPoint[] {
   const keys = Object.keys(series);
-  const kept = keys.map((key) => series[key].filter((item) => isInRange(item.date, range) && (item.date as Date) <= now));
+  const today = municipalDay(now);
+  const tomorrow = addDays(today, 1);
+  const kept = keys.map((key) => series[key].filter((item) => item.date && item.date < tomorrow && isInRange(item.date, range)));
   if (!kept.some((items) => items.length > 0)) return [];
-  const buckets = timeBuckets(range, grouping, now);
+  const buckets = timeBuckets(range, grouping, today);
   const positions = new Map(buckets.map((bucket, position) => [bucket.key, position]));
   const grouped = keys.map(() => buckets.map((): number[] => []));
   kept.forEach((items, serie) => items.forEach((item) => {

@@ -24,6 +24,8 @@ import { ScheduleTab } from "./tabs/schedule-tab";
 import { TeamTab } from "./tabs/team-tab";
 import { dayUsages } from "./schedule-metrics";
 import { useDashboardAdoption } from "./use-dashboard-adoption";
+import { ChartPanel } from "./charts/chart-panel";
+import { DashboardDataNotice } from "./dashboard-data-notice";
 
 const TABS: { id: DashboardTab; label: string; view: (props: { data: DashboardData }) => JSX.Element }[] = [
   { id: DashboardTab.OVERVIEW, label: "Visão geral", view: OverviewTab },
@@ -49,6 +51,10 @@ export function DashboardView({
   teams = initialTeams,
   currentUser = null,
   selectedMunicipalityId = "",
+  requestStatus = { loading: false, error: "" },
+  retryRequests,
+  scheduleStatus = { loading: false, error: "" },
+  retrySchedule,
 }: AnyRecord) {
   const [tab, setTab] = useState(DashboardTab.OVERVIEW);
   const [customRange, setCustomRange] = useState<TypedRange | null>(null);
@@ -60,8 +66,8 @@ export function DashboardView({
       ? periodRange(DashboardPeriod.CUSTOM, customRange, calendarDay)
       : periodRange(DashboardPeriod.LAST_90_DAYS, { from: "", to: "" }, calendarDay);
     return {
-      range, shown: typedRangeOf(range, calendarDay), previous: previousPeriodRange(range, calendarDay),
-      grouping: seriesGrouping(range, calendarDay),
+      range, shown: typedRangeOf(range), previous: previousPeriodRange(range),
+      grouping: seriesGrouping(range),
     };
   }, [customRange, today]);
   const occurrences = useMemo(() => buildScheduleOccurrences(scheduleDays, scheduleRules), [scheduleDays, scheduleRules]);
@@ -72,11 +78,15 @@ export function DashboardView({
     reservationsThrough: lastOccurrence > today ? lastOccurrence : today,
   });
   const reservations = "data" in adoption ? adoption.data.reservations : undefined;
+  const scheduleNotice = scheduleStatus.loading || scheduleStatus.error
+    ? { ...scheduleStatus, retry: retrySchedule } : "data" in adoption ? undefined : adoption;
   const scheduleUsages = useMemo(() => (
-    reservations ? dayUsages(occurrences, requests, today, reservations) : []
-  ), [occurrences, requests, today, reservations]);
+    reservations && (tab === DashboardTab.OVERVIEW || tab === DashboardTab.SCHEDULE)
+      ? dayUsages(occurrences, requests, today, reservations) : []
+  ), [occurrences, requests, today, reservations, tab]);
   const data: DashboardData = {
     requests, scheduleUsages, adoption, neighborhoods, municipalities, requestTypes, teams, currentUser, range,
+    scheduleNotice,
     previous, grouping, now,
   };
   // An edited date starts a custom range and keeps the other date as shown.
@@ -106,7 +116,11 @@ export function DashboardView({
           </label>
         </div>
       </div>
-      <ActiveTab data={data} />
+      {tab !== DashboardTab.ADOPTION && (requestStatus.loading || requestStatus.error) ? (
+        <ChartPanel title="Solicitações">
+          <DashboardDataNotice {...requestStatus} retry={retryRequests} />
+        </ChartPanel>
+      ) : <ActiveTab data={data} />}
     </section>
   );
 }

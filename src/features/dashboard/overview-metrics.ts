@@ -1,18 +1,17 @@
 import type { AnyRecord } from "../../types";
 import { RequestStatus } from "../../../shared/request-contract.js";
 import type { ChartItem } from "./dashboard-data";
-import type { PeriodRange, SeriesGrouping } from "./dashboard-period";
+import { isInRange, type PeriodRange, type SeriesGrouping } from "./dashboard-period";
 import { average, percent } from "./metric-math";
 import {
   arrivedInRange,
+  appointmentOutcomes,
   closedInRange,
   createdDateOf,
   daysToCompleteOf,
   isCancelledRequest,
   isCompletedRequest,
-  isNoShowRequest,
   isOpenRequest,
-  isProcedureRequestRecord,
   isRejectedRequest,
   outcomeDateOf,
   waitingDaysOf,
@@ -39,12 +38,11 @@ const LATE_QUEUE_DAYS = 7;
 export function periodTotals(requests: AnyRecord[], range: PeriodRange): PeriodTotals {
   const closed = closedInRange(requests, range);
   const completed = closed.filter(isCompletedRequest);
-  const visits = completed.filter(isProcedureRequestRecord).length;
-  const noShows = closed.filter(isNoShowRequest).length;
+  const appointments = requests.flatMap(appointmentOutcomes).filter(({ date }) => isInRange(date, range));
   return {
     entries: arrivedInRange(requests, range).length,
     completed: completed.length,
-    attendanceRate: percent(visits, visits + noShows),
+    attendanceRate: percent(appointments.filter(({ missed }) => !missed).length, appointments.length),
     averageDaysToComplete: average(completed.map(daysToCompleteOf).filter((days): days is number => days !== null)),
   };
 }
