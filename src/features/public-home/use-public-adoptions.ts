@@ -8,6 +8,7 @@ interface AdoptionCatalog {
   animals: AnyRecord[];
   total: number;
   page: number;
+  pageSize: number;
   settledPage: number;
   attempt: number;
   failed: boolean;
@@ -32,11 +33,12 @@ export function usePublicAdoptions(municipalityId: string, { species = "", sex =
       setResult((current) => {
         const animals = new Map((page > 1 && current?.key === key ? current.animals : []).map((animal) => [animal.id, animal]));
         for (const item of data.items) animals.set(item.id, normalizeAdoptionAnimal(item));
-        return { key, animals: [...animals.values()], total: data.total, page: data.page, settledPage: page, attempt, failed: false };
+        return { key, animals: [...animals.values()], total: data.total, page: data.page, pageSize: data.pageSize, settledPage: page, attempt, failed: false };
       });
     }).catch(() => {
       if (!signal.aborted) setResult((current) => ({ key, animals: current?.key === key ? current.animals : [],
         total: current?.key === key ? current.total : 0, page: current?.key === key ? current.page : 0,
+        pageSize: current?.key === key ? current.pageSize : 0,
         settledPage: page, attempt, failed: true }));
     });
     return () => controller.abort();
@@ -52,8 +54,10 @@ export function usePublicAdoptions(municipalityId: string, { species = "", sex =
     });
   }
 
+  const hasMore = Boolean(catalog && catalog.page * catalog.pageSize < catalog.total);
+
   function loadMore() {
-    if (loading || !catalog) return;
+    if (loading || !catalog || (!hasMore && !catalog.failed)) return;
     setRequested({ key, page: catalog.page + 1, attempt: attempt + 1 });
   }
 
@@ -61,7 +65,7 @@ export function usePublicAdoptions(municipalityId: string, { species = "", sex =
     animals: catalog?.animals ?? [],
     loading,
     failed: !loading && Boolean(catalog?.failed),
-    hasMore: Boolean(catalog && catalog.animals.length < catalog.total),
+    hasMore,
     loadMore,
     updateAnimal,
   };

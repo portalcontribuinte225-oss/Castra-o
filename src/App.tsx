@@ -51,6 +51,7 @@ import { canOpenAttendanceDesk } from "./features/whatsapp-attendance/attendance
 import { ACCESS_REQUEST_SOURCE, RequestFilterDimension, isRequestFiltersEmpty } from "./features/request-filters/request-filters";
 import { RequestFiltersDrawer } from "./features/request-filters/request-filters-drawer";
 import { FiltersToolbar } from "./components/filters-toolbar";
+import { AdoptionGallerySetting } from "./features/adoption/adoption-gallery-setting";
 import { DataGrid, DataGridRow, DataGridState } from "./components/data-grid";
 import { GridPagination } from "./components/grid-pagination";
 import { lastGridPage, localGridPage, useGridPagination } from "./components/use-grid-pagination";
@@ -2208,6 +2209,7 @@ function ConfigView({
                 </ConfigRow>
               ))}
             </div>
+            {configMunicipalityScopeId && <AdoptionGallerySetting key={configMunicipalityScopeId} municipalityId={configMunicipalityScopeId} />}
           </div>
         );
       })()}

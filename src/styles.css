@@ -8444,7 +8444,6 @@ form textarea:where(:not([data-ui-input])):focus,
   padding: 0;
 }
 
-.adoption-command-controls,
 .ag-header-row {
   justify-content: space-between;
 }
@@ -8732,7 +8731,6 @@ main,
   flex-wrap: wrap !important;
 }
 
-.adoption-command-controls,
 .ag-header-row {
   justify-content: flex-start !important;
 }
@@ -8747,7 +8745,6 @@ main,
   }
 }
 /* Primary create action alignment: right side of the same action row */
-.adoption-command-controls,
 .ag-header-row {
   align-items: center !important;
 }
@@ -8775,33 +8772,6 @@ main,
   background: #156b48 !important;
   box-shadow: 0 10px 22px rgba(31, 138, 95, 0.20) !important;
   transform: translateY(-1px) !important;
-}
-/* Adoção: one clean action row, with create button on the right */
-.adoption-command-controls {
-  display: flex !important;
-  align-items: center !important;
-  justify-content: space-between !important;
-  gap: 12px !important;
-  flex-wrap: nowrap !important;
-}
-
-.adoption-toolbar-actions {
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: flex-end !important;
-  gap: 8px !important;
-  flex: 0 0 auto !important;
-}
-
-@media (max-width: 1180px) {
-  .adoption-command-controls {
-    flex-wrap: wrap !important;
-  }
-
-  .adoption-toolbar-actions {
-    width: 100% !important;
-    flex-basis: 100% !important;
-  }
 }
 /* Adoção: remove remaining beige and soften automatic highlight banner */
 .adoption-drawer-interest {
@@ -9112,10 +9082,6 @@ small,
   justify-content: flex-end !important;
   gap: 8px !important;
   flex-wrap: wrap !important;
-}
-
-.adoption-toolbar-actions {
-  margin-left: auto !important;
 }
 
 @media (max-width: 760px) {

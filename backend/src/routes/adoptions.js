@@ -2,9 +2,9 @@ import { Router } from "express";
 import { firstNonEmptyValue } from "../first-non-empty-value.js";
 import { normalizeChip, withoutAnimalSize } from "../services/registered-animals/animal-data.js";
 import { pool } from "../db/index.js";
-import { auth, optionalAuth, requireRole, requireWorkspaceMenu } from "../middleware/auth.js";
+import { auth, optionalAuth, requireConfigItem, requireRole, requireWorkspaceMenu } from "../middleware/auth.js";
 import { requireOperationalMunicipality } from "../middleware/operational-municipality.js";
-import { WorkspaceMenu } from "../../../shared/config-permission-contract.js";
+import { WorkspaceConfig, WorkspaceMenu } from "../../../shared/config-permission-contract.js";
 import { userHasWorkspaceMenu } from "../services/config-permission.js";
 import { findAdoption } from "../repositories/adoptions.js";
 import { pagePublicAdoptions } from "../repositories/adoption-share.js";
@@ -26,6 +26,7 @@ const router = Router();
 const requireAdoptionScreen = requireWorkspaceMenu(WorkspaceMenu.ADOPTION);
 const requireAdoptionOperator = [requireRole(...ADOPTION_OPERATOR_ROLES), (req, res, next) =>
   isInternalUser(req.user) ? requireAdoptionScreen(req, res, next) : next(), requireOperationalMunicipality];
+const requireGalleryConfiguration = [requireConfigItem(WorkspaceConfig.GENERAL_DATA), requireOperationalMunicipality];
 const requireStaffScope = (req, res, next) => req.user && isInternalUser(req.user)
   ? requireOperationalMunicipality(req, res, next) : next();
 const MAX_ADOPTION_PHOTOS = 5;
@@ -109,7 +110,7 @@ router.get("/", optionalAuth, requireStaffScope, async (req, res) => {
   }
 });
 
-router.get("/gallery-settings", auth, requireAdoptionOperator, async (req, res) => {
+router.get("/gallery-settings", auth, ...requireGalleryConfiguration, async (req, res) => {
   try {
     res.set("Cache-Control", "no-store").json(await adoptionGallerySettings(req.operationalMunicipalityId));
   } catch {
@@ -132,7 +133,7 @@ router.get("/gallery", async (req, res) => {
   }
 });
 
-router.put("/gallery-settings", auth, requireAdoptionOperator, async (req, res) => {
+router.put("/gallery-settings", auth, ...requireGalleryConfiguration, async (req, res) => {
   const { showInProgress } = req.body || {};
   if (typeof showInProgress !== "boolean") return res.status(400).json({ error: "Informe a visibilidade dos animais em adoção." });
   try {

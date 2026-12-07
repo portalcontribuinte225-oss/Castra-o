@@ -28,6 +28,17 @@ interface PublicAdoptionsProps {
 export function PublicAdoptions({ municipalityId, sharedAdoption = null }: PublicAdoptionsProps) {
   const [filters, setFilters] = useState({ species: "", sex: "", age: "" });
   const { animals, loading, failed, hasMore, loadMore, updateAnimal } = usePublicAdoptions(municipalityId, filters);
+  const galleryEnd = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!galleryEnd.current || loading || failed || !hasMore) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      observer.disconnect();
+      loadMore();
+    }, { rootMargin: "0px 0px 320px 0px" });
+    observer.observe(galleryEnd.current);
+    return () => observer.disconnect();
+  }, [failed, hasMore, loadMore, loading]);
   const [selectedAnimal, setSelectedAnimal] = useState(null);
   const [photoIndex, setPhotoIndex] = useState(0);
   // The photo each card is showing, so the window opens on it.
@@ -169,8 +180,10 @@ export function PublicAdoptions({ municipalityId, sharedAdoption = null }: Publi
           );
         })}
       </div>
-      {(hasMore || failed) && <div className="tw:mt-4 tw:flex tw:justify-center">
-        <Button variant="outline" disabled={loading} onClick={loadMore}>{loading ? "Carregando..." : failed ? "Tentar novamente" : "Carregar mais"}</Button>
+      {hasMore && <div ref={galleryEnd} className="tw:h-px" aria-hidden="true" />}
+      {loading && animals.length > 0 && <p className="tw:text-center" role="status">Carregando animais para adoção...</p>}
+      {failed && <div className="tw:mt-4 tw:flex tw:justify-center">
+        <Button variant="outline" onClick={loadMore}>Tentar novamente</Button>
       </div>}
     </section>
 

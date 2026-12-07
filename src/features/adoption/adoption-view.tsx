@@ -6,9 +6,7 @@ import { Button } from "../../components/button";
 import { DataGrid } from "../../components/data-grid";
 import { FilterGroup, FiltersDrawer } from "../../components/filters-drawer";
 import { FiltersToolbar } from "../../components/filters-toolbar";
-import { GridPagination } from "../../components/grid-pagination";
-import { lastGridPage, localGridPage, useGridPagination } from "../../components/use-grid-pagination";
-import { fieldControlStyle } from "../../components/input";
+import { fieldFrameStyle } from "../../components/input";
 import { useModalFocus } from "../../components/modal-focus";
 import { EmptyState } from "../../components/ui";
 import { initialSpecies } from "../../domain";
@@ -46,9 +44,6 @@ export function AdoptionView({
   const [isRemovingInterest, setIsRemovingInterest] = useState(false);
   const [interestsError, setInterestsError] = useState("");
   const [processBusy, setProcessBusy] = useState(false);
-  const [gallerySettings, setGallerySettings] = useState<{ municipalityId: string; showInProgress: boolean }>();
-  const [gallerySaving, setGallerySaving] = useState(false);
-  const [galleryError, setGalleryError] = useState("");
   const interestsRequest = useRef<{ animalId: string; controller: AbortController } | null>(null);
   const [confirmation, setConfirmation] = useState<{ animal: AnyRecord; trigger: HTMLButtonElement } | null>(null);
   const canManageAdoptions = isGlobalRole(currentUser.role) || ADOPTION_OPERATOR_ROLES.includes(normalizeText(currentUser.role));
@@ -58,25 +53,12 @@ export function AdoptionView({
   const resultsPanel = useRef<HTMLDivElement>(null);
   useModalFocus(drawerLayer, Boolean(selectedAdoptionAnimal), drawerTrigger.current);
   useEffect(() => () => interestsRequest.current?.controller.abort(), []);
-  useEffect(() => {
-    if (!drawerOpen || !canManageAdoptions || !selectedMunicipalityId) return;
-    const controller = new AbortController();
-    setGalleryError("");
-    api.getAdoptionGallerySettings(selectedMunicipalityId, controller.signal).then(({ showInProgress }) => {
-      if (!controller.signal.aborted) setGallerySettings({ municipalityId: selectedMunicipalityId, showInProgress });
-    }).catch((error) => {
-      if (!controller.signal.aborted) setGalleryError(apiErrorMessage(error, "Não foi possível carregar as opções da galeria."));
-    });
-    return () => controller.abort();
-  }, [drawerOpen, canManageAdoptions, selectedMunicipalityId]);
   const { matching, counts } = adoptionFilterResults(adoptionAnimals, adoptionFilters);
-  const paging = useGridPagination("adoptions", JSON.stringify([selectedMunicipalityId, adoptionFilters, sortOrder]));
-  const page = Math.min(paging.page, lastGridPage(matching.length, paging.pageSize));
   useEffect(() => {
     const results = resultsPanel.current;
     if (results) (results.querySelector<HTMLElement>(".data-grid-scroll") || results).scrollTop = 0;
-  }, [adoptionFilters, sortOrder, page, paging.pageSize, adoptionViewMode, selectedMunicipalityId]);
-  const displayedAnimals = localGridPage(sortAdoptionResults(matching, sortOrder), page, paging.pageSize);
+  }, [adoptionFilters, sortOrder, adoptionViewMode, selectedMunicipalityId]);
+  const displayedAnimals = sortAdoptionResults(matching, sortOrder);
   const activeFilterCount = adoptionFilterKeys.reduce((total, key) => {
     const values = adoptionFilters[key];
     const defaults = defaultAdoptionFilters[key];
@@ -84,25 +66,11 @@ export function AdoptionView({
   }, 0);
   const hasStatusShortcut = adoptionFilters.status.length === 1 && adoptionFilters.status[0] === AdoptionStatus.AVAILABLE;
   const hasInterestShortcut = adoptionFilters.interest.length === 1 && adoptionFilters.interest[0] === "with";
-  const currentGallery = gallerySettings?.municipalityId === selectedMunicipalityId ? gallerySettings : undefined;
 
   function toggleFilter(key: AdoptionFilterGroup, value: string) {
     setAdoptionFilters((current) => ({ ...current, [key]: current[key].includes(value) ? current[key].filter((item) => item !== value) : [...current[key], value] }));
   }
 
-  async function toggleGallery() {
-    if (!currentGallery || gallerySaving) return;
-    setGallerySaving(true);
-    setGalleryError("");
-    try {
-      const settings = await api.updateAdoptionGallerySettings(currentGallery.municipalityId, !currentGallery.showInProgress);
-      setGallerySettings({ ...currentGallery, ...settings });
-    } catch (error) {
-      setGalleryError(apiErrorMessage(error, "Não foi possível salvar as opções da galeria."));
-    } finally {
-      setGallerySaving(false);
-    }
-  }
   function restoreAvailableAdoptionFocus(trigger: HTMLButtonElement | null) {
     requestAnimationFrame(() => {
       if (trigger?.isConnected) return;
@@ -225,7 +193,7 @@ export function AdoptionView({
   function saveAdoptionConfirmation(animalId: string, updated: AnyRecord) {
     const normalized = normalizeAdoptionAnimal(updated);
     setAdoptionAnimals((current) => current.map((item) => item.id === animalId ? { ...item, ...normalized } : item));
-      setSelectedAdoptionAnimal((current) => current && current.id === animalId ? { ...current, ...normalized } : current);
+    setSelectedAdoptionAnimal((current) => current && current.id === animalId ? { ...current, ...normalized } : current);
     closeAdoptionConfirmation();
   }
 
@@ -234,8 +202,15 @@ export function AdoptionView({
 
   return (
     <section className="data-grid-page adoption-workspace">
-      <div ref={adoptionToolbar} className="page-toolbar adoption-command-controls">
+      <div ref={adoptionToolbar} className="page-toolbar">
         {canManageAdoptions && (
+          <Button variant="custom" className={`${adoptionPrimaryButtonStyle} tw:whitespace-nowrap`} onClick={(event) => openAnimalForm(event.currentTarget)}>
+            <Plus size={16} aria-hidden="true" />
+            Cadastrar animal
+          </Button>
+        )}
+        <div className="tw:ml-auto tw:flex tw:min-w-0 tw:flex-wrap tw:items-center tw:gap-2 tw:max-[760px]:ml-0">
+          {canManageAdoptions && (
           <FiltersToolbar sectionLabel="Adoção" activePillCount={activeFilterCount} drawerOpen={drawerOpen} onOpenDrawer={() => setDrawerOpen(true)}
             shortcuts={[
               { label: "Disponíveis", icon: <HeartHandshake size={14} aria-hidden="true" />, active: hasStatusShortcut, count: counts.status[AdoptionStatus.AVAILABLE] ?? 0,
@@ -243,10 +218,8 @@ export function AdoptionView({
               { label: "Com interessados", icon: <Users size={14} aria-hidden="true" />, active: hasInterestShortcut, count: counts.interest.with ?? 0,
                 onToggle: () => setAdoptionFilters((current) => ({ ...current, interest: hasInterestShortcut ? [] : ["with"] })) },
             ]} onClearFilters={activeFilterCount ? () => setAdoptionFilters(defaultAdoptionFilters) : undefined} />
-        )}
-
-        <div className="adoption-toolbar-actions tw:flex tw:flex-wrap tw:items-center tw:gap-2">
-          <select className={fieldControlStyle} aria-label="Ordenar adoções" value={sortOrder} onChange={(event) => setSortOrder(event.target.value)}>
+          )}
+          <select className={`${fieldFrameStyle} tw:h-10 tw:max-w-full`} aria-label="Ordenar adoções" value={sortOrder} onChange={(event) => setSortOrder(event.target.value)}>
             {adoptionSortOptions.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
           </select>
           <div role="group" className="tw:flex tw:gap-1.5" aria-label="Modo de visualização">
@@ -257,12 +230,6 @@ export function AdoptionView({
               <ListChecks size={15} aria-hidden="true" />
             </Button>
           </div>
-          {canManageAdoptions && (
-            <Button variant="custom" className={adoptionPrimaryButtonStyle} onClick={(event) => openAnimalForm(event.currentTarget)}>
-              <Plus size={16} aria-hidden="true" />
-              Cadastrar animal
-            </Button>
-          )}
         </div>
       </div>
 
@@ -355,18 +322,9 @@ export function AdoptionView({
           </tbody></DataGrid>
         )}
       </div>
-      <GridPagination {...paging} page={page} total={matching.length} />
       {drawerOpen && <FiltersDrawer sectionLabel="Adoção" onClose={() => setDrawerOpen(false)}>
         {adoptionFilterKeys.map((key) => <FilterGroup key={key} {...adoptionFilterGroups[key]} selected={adoptionFilters[key]} counts={counts[key]}
           onToggle={(value) => toggleFilter(key, value)} />)}
-        {canManageAdoptions && selectedMunicipalityId && <div className="tw:grid tw:gap-2 tw:border-t tw:border-card-border tw:pt-3">
-          {currentGallery && <label className="tw:flex tw:items-center tw:gap-2.5 tw:text-sm">
-            <input type="checkbox" className="tw:size-4 tw:accent-[#0f766e]" checked={currentGallery.showInProgress}
-              disabled={gallerySaving} onChange={() => void toggleGallery()} />
-            Exibir animais em adoção na galeria pública
-          </label>}
-          {galleryError && <p role="alert" className="form-error">{galleryError}</p>}
-        </div>}
       </FiltersDrawer>}
       {selectedAdoptionAnimal && (
         <AdoptionDetailsDrawer

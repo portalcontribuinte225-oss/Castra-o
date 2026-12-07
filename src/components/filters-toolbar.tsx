@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { Button } from "./button";
 
 const filterButtonStyle = "tw:border-card-border tw:bg-card-surface tw:font-medium tw:text-ui-text tw:hover:bg-card-page tw:data-[active=true]:border-ui-accent tw:data-[active=true]:bg-[var(--selected-bg)] tw:data-[active=true]:text-[color:var(--selected-ink)]";
-const flexibleFilterButtonStyle = `${filterButtonStyle} tw:min-w-0 tw:flex-1`;
+const filterControlStyle = `${filterButtonStyle} tw:shrink-0 tw:whitespace-nowrap tw:[&>svg]:shrink-0`;
 const filterCountStyle = "tw:rounded-full tw:bg-[var(--ink-200)] tw:px-1.5 tw:py-0.5 tw:text-xs tw:text-ui-text tw:tabular-nums";
 
 interface FilterShortcut {
@@ -38,21 +38,21 @@ export function FiltersToolbar({
   return (
     <nav className="tw:flex tw:flex-wrap tw:gap-2 tw:max-[760px]:w-full" aria-label={`Filtros de ${sectionLabel.toLowerCase()}`}>
       {!procedures?.active && shortcuts.map((shortcut) => (
-        <Button key={shortcut.label} variant="custom" className={flexibleFilterButtonStyle} data-active={shortcut.active} aria-pressed={shortcut.active} onClick={shortcut.onToggle}>
+        <Button key={shortcut.label} variant="custom" className={filterControlStyle} data-active={shortcut.active} aria-pressed={shortcut.active} onClick={shortcut.onToggle}>
           {shortcut.icon}
           {shortcut.label}
           <span className={filterCountStyle}>{shortcut.count}</span>
         </Button>
       ))}
       {procedures && (
-        <Button variant="custom" className={procedures.active ? `${filterButtonStyle} tw:shrink-0 tw:whitespace-nowrap` : flexibleFilterButtonStyle} onClick={procedures.onToggle}>
+        <Button variant="custom" className={filterControlStyle} onClick={procedures.onToggle}>
           {procedures.active && <ArrowLeft size={14} aria-hidden="true" />}
           {procedures.active ? "Voltar à lista" : "Procedimento"}
         </Button>
       )}
       <Button
         variant="custom"
-        className={flexibleFilterButtonStyle}
+        className={filterControlStyle}
         data-active={activePillCount > 0}
         aria-haspopup="dialog"
         aria-expanded={drawerOpen}
@@ -62,7 +62,7 @@ export function FiltersToolbar({
         Filtros
         {activePillCount > 0 && <span className={filterCountStyle}>{activePillCount}</span>}
       </Button>
-      {onClearFilters && <Button variant="outline" onClick={onClearFilters}>Limpar filtros</Button>}
+      {onClearFilters && <Button variant="outline" className="tw:shrink-0 tw:whitespace-nowrap" onClick={onClearFilters}>Limpar filtros</Button>}
     </nav>
   );
 }

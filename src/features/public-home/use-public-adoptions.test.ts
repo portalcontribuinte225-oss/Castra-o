@@ -27,7 +27,7 @@ function render(municipalityId: string, filters = {}) {
   return usePublicAdoptions(municipalityId, filters);
 }
 
-const pageOf = (items: { id: string }[], page = 1, total = items.length) => ({ items, page, total, pageSize: 30 });
+const pageOf = (items: { id: string }[], page = 1, total = items.length, pageSize = 30) => ({ items, page, total, pageSize });
 
 function runEffect() {
   return vi.mocked(useEffect).mock.lastCall![0]();
@@ -68,8 +68,8 @@ it("hides the old catalog immediately and discards a response from a previous mu
 
 it("loads the next page, avoids duplicate cards, and starts from page one for a new filter", async () => {
   const apiMock = vi.mocked(api.getPublicAdoptions);
-  apiMock.mockResolvedValueOnce(pageOf([{ id: "a" }], 1, 2))
-    .mockResolvedValueOnce(pageOf([{ id: "a" }, { id: "b" }], 2, 2))
+  apiMock.mockResolvedValueOnce(pageOf([{ id: "a" }], 1, 2, 1))
+    .mockResolvedValueOnce(pageOf([{ id: "a" }, { id: "b" }], 2, 2, 1))
     .mockResolvedValueOnce(pageOf([{ id: "b" }]));
   render("city");
   runEffect();

@@ -11,7 +11,7 @@ vi.mock("./use-municipal-adoptions", () => ({ useMunicipalAdoptions: vi.fn() }))
 
 const olderAnimals = ["Thor", "Mel", "Bob", "Luna", "Paçoca", "Belinha"];
 
-it.each([0, 24, 30, 105])("uses the same complete total and an initial batch for a catalog of %i animals", (total) => {
+it.each([0, 24, 30, 105])("renders the internal catalog and an initial public batch of %i animals without pagination controls", (total) => {
   const animals = Array.from({ length: total }, (_, index) => ({
     id: `animal-${index}`,
     name: olderAnimals[index - (total - olderAnimals.length)] ?? `Animal ${index + 1}`,
@@ -27,9 +27,9 @@ it.each([0, 24, 30, 105])("uses the same complete total and an initial batch for
   const gallery = renderToStaticMarkup(<PublicAdoptions municipalityId="municipality-a" />);
   const panel = renderToStaticMarkup(<AdoptionView currentUser={{ role: "master" }} selectedMunicipalityId="municipality-a" />);
   expect(gallery.match(/<article\b/g) ?? []).toHaveLength(Math.min(total, 30));
-  expect(panel.match(/<article\b/g) ?? []).toHaveLength(Math.min(total, 30));
-  expect(panel).toContain(`Mostrando ${total ? 1 : 0}–${Math.min(total, 30)} de ${total}`);
-  expect(gallery.includes("Carregar mais")).toBe(total > 30);
+  expect(panel.match(/<article\b/g) ?? []).toHaveLength(total);
+  expect(panel).not.toContain("Registros por página");
+  expect(gallery).not.toContain("Carregar mais");
   expect(panel).toContain('aria-label="Animais para adoção"');
   if (total === 30) {
     for (const name of olderAnimals) {
