@@ -59,8 +59,8 @@ export function defaultMunicipalitySchedules(neighborhoods, municipalityId) {
   const occurrences = fridays.map(({ date }) => {
     const draw = createHash("sha256").update(date).digest().readUInt32BE(0);
     const { name } = active[draw % active.length];
-    return { id: date, date, locationName: name, locationCep: DEFAULT_MUNICIPALITY_CEP, slots };
+    return { id: date, date, locationName: name, locationAddress: `Local de demonstração · ${name}`, locationCep: DEFAULT_MUNICIPALITY_CEP };
   });
   return [standard, { id: "buscao-2027", description: "Buscão", kind: ScheduleKind.CAMPAIGN,
-    period: SchedulePeriod.SINGLE_DAY, active: true, occurrences }];
+    period: SchedulePeriod.SINGLE_DAY, active: true, slots, occurrences }];
 }

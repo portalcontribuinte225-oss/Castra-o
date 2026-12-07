@@ -48,7 +48,7 @@ it("applies only the latest request when a CEP is entered again", async () => {
   await Promise.all([first, second]);
 
   expect(apply).toHaveBeenCalledTimes(1);
-  expect(apply).toHaveBeenCalledWith({ address: "Current street", neighborhood: "", city: "", state: "" });
+  expect(apply).toHaveBeenCalledWith({ address: "Current street", neighborhood: "", city: "", state: "" }, expect.any(AbortSignal));
   expect(render().status).toBe(CepLookupStatus.FOUND);
 });
 
@@ -71,7 +71,7 @@ it("returns the municipality and state for a general CEP without a street", asyn
   const search = render().searchCep("88820-000", apply);
   requests[0].respond({ localidade: "Içara", uf: "SC", logradouro: "", bairro: "" });
   await search;
-  expect(apply).toHaveBeenCalledWith({ address: "", neighborhood: "", city: "Içara", state: "SC" });
+  expect(apply).toHaveBeenCalledWith({ address: "", neighborhood: "", city: "Içara", state: "SC" }, expect.any(AbortSignal));
   expect(render().status).toBe(CepLookupStatus.FOUND);
 });
 

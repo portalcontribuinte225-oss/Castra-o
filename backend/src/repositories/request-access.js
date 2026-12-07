@@ -10,7 +10,10 @@ const accessible = (row) => (row && isProcedureRequest(row.request_type) ? row :
 
 export async function findPublicRequestStatus(municipalityId, protocol, database = pool) {
   const { rows } = await database.query(
-    `SELECT r.protocol, r.status, r.created_at, r.request_type, r.history, r.workflow_data->>'cancelReason' AS cancel_reason
+    `SELECT r.protocol, r.status, r.created_at, r.request_type, r.history, r.workflow_data->>'cancelReason' AS cancel_reason,
+            r.municipality_id, r.schedule_date, r.schedule_location_name, r.schedule_address, r.schedule_address_url,
+            jsonb_build_object('scheduleOccurrenceKey', r.workflow_data->'scheduleOccurrenceKey', 'scheduleSlotTime', r.workflow_data->'scheduleSlotTime',
+              'scheduleKind', r.workflow_data->'scheduleKind', 'schedulePublicName', r.workflow_data->'schedulePublicName', 'scheduleEndTime', r.workflow_data->'scheduleEndTime') AS workflow_data
      FROM requests r JOIN municipalities m ON m.id = r.municipality_id
      WHERE r.municipality_id = $1 AND r.protocol = $2 AND m.active = TRUE`,
     [municipalityId, protocol],

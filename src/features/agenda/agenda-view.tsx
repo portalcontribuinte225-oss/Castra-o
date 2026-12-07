@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { scheduleLocalDate } from "../../../shared/schedule-contract.js";
+import { buildScheduleOccurrences, scheduleLocalDate } from "../../../shared/schedule-contract.js";
 import { Button } from "../../components/button";
 import { Card } from "../../components/card";
 import type { AnyRecord } from "../../types";
@@ -16,6 +16,7 @@ import { buildAgendaFilterPills, clearAgendaFilter, filterAgendaVisits, initialA
 import type { AgendaFilters } from "./agenda-filters";
 import { AgendaFiltersDrawer } from "./agenda-filters-drawer";
 import { AgendaDayDrawer, AgendaList, DayAgenda, municipalityLabels } from "./agenda-visit-list";
+import { CampaignDayView } from "./campaign-day-view";
 
 const viewTabs: { id: AgendaViewMode; label: string }[] = [
   { id: "month", label: "Mês" },
@@ -44,6 +45,8 @@ export function AgendaView({
 }: AnyRecord) {
   const today = scheduleLocalDate();
   const [view, setView] = useState<AgendaViewMode>("month");
+  const [showCampaign, setShowCampaign] = useState(false);
+  const scheduleOccurrences = useMemo(() => buildScheduleOccurrences(scheduleDays, scheduleRules), [scheduleDays, scheduleRules]);
   const [date, setDate] = useState(() => calendarDate(today));
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const [filters, setFilters] = useState<AgendaFilters>(initialAgendaFilters);
@@ -105,7 +108,7 @@ export function AgendaView({
   return <section className="ag-root">
     <div className="tw:grid tw:min-w-0 tw:gap-2.5">
       <div className="page-toolbar ag-header-row">
-        <div className="ag-month-jump">
+        {!showCampaign && <div className="ag-month-jump">
           <select className="ag-select" aria-label="Mês" value={date.getMonth()} onChange={(event) => setDate(new Date(year, Number(event.target.value), 1))}>
             {MONTHS.map((label, index) => <option key={label} value={index}>{label}</option>)}
           </select>
@@ -114,19 +117,23 @@ export function AgendaView({
           </select>
           <Button variant="icon" onClick={() => moveDate(-1)} aria-label="Anterior"><ChevronLeft size={13} aria-hidden="true" /></Button>
           <Button variant="icon" onClick={() => moveDate(1)} aria-label="Próximo"><ChevronRight size={13} aria-hidden="true" /></Button>
-        </div>
+        </div>}
         <div className="ag-header-fill" />
         <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-2 tw:max-[900px]:w-full tw:max-[900px]:justify-center" role="group" aria-label="Visualização da agenda">
-          {viewTabs.map((tab) => <Button key={tab.id} ref={tab.id === view ? activeViewButton : undefined} variant="outline"
+          {viewTabs.map((tab) => <Button key={tab.id} ref={!showCampaign && tab.id === view ? activeViewButton : undefined} variant="outline"
             className="tw:aria-pressed:border-ui-accent tw:aria-pressed:bg-ui-accent-soft tw:aria-pressed:text-ui-accent-strong"
-            aria-pressed={tab.id === view} onClick={() => setView(tab.id)}>{tab.label}</Button>)}
+            aria-pressed={!showCampaign && tab.id === view} onClick={() => { setShowCampaign(false); setView(tab.id); }}>{tab.label}</Button>)}
+          <Button variant="outline" className="tw:aria-pressed:border-ui-accent tw:aria-pressed:bg-ui-accent-soft" aria-pressed={showCampaign}
+            ref={showCampaign ? activeViewButton : undefined} onClick={() => setShowCampaign(true)}>Dia do Buscão</Button>
         </div>
-        <FiltersToolbar sectionLabel="Agenda" activePillCount={filterPills.length} drawerOpen={filtersDraft !== null} onOpenDrawer={() => setFiltersDraft(filters)} />
+        {!showCampaign && <FiltersToolbar sectionLabel="Agenda" activePillCount={filterPills.length} drawerOpen={filtersDraft !== null} onOpenDrawer={() => setFiltersDraft(filters)} />}
       </div>
-      {filterPills.length > 0 && <ActiveFiltersBar resultCount={displayedVisits.length} pills={filterPills} canClear
+      {!showCampaign && filterPills.length > 0 && <ActiveFiltersBar resultCount={displayedVisits.length} pills={filterPills} canClear
         onClearDimension={(dimension) => setFilters((current) => clearAgendaFilter(current, dimension))} onClearAll={() => setFilters(initialAgendaFilters)} />}
     </div>
 
+    {showCampaign ? <CampaignDayView today={today} days={scheduleDays} rules={scheduleRules} occurrences={scheduleOccurrences} requests={requests}
+      requestTypes={requestTypes} municipalities={municipalities} onOpen={openProcess} onAction={canManageRequest ? runProcedureAction : undefined} /> : <>
     <div className="ag-summary-row">
       {summaryCards.map(({ label, count, color }) => <Card key={label}
         className="tw:grid tw:h-[clamp(66px,11vh,96px)] tw:content-center tw:justify-items-center tw:gap-1.5 tw:p-2 tw:text-center">
@@ -142,6 +149,7 @@ export function AgendaView({
       {view === "year" && <YearCalendar {...grid} onOpenMonth={(key) => { setDate(calendarDate(key)); setView("month"); }} />}
       {view === "list" && <AgendaList visits={displayedVisits} {...visitView} />}
     </div>
+    </>}
 
     {selectedDay && <AgendaDayDrawer date={selectedDay} day={getDay(selectedDay)} today={today} locations={locations} returnFocus={dayPanelReturnFocus.current}
       onClose={() => setSelectedDay(null)} onOpenProcess={(request) => {
@@ -167,6 +175,7 @@ export function AgendaView({
       sectors={activeSectors}
       users={activeUsers}
       municipalities={municipalities}
+      scheduleOccurrences={scheduleOccurrences}
       currentUserId={currentUser?.id || ""}
       returnFocus={processReturnFocus.current}
       onClose={closeProcess}

@@ -18,6 +18,11 @@ export interface AppointmentSlot {
   occurrenceKey?: string;
   slotTime?: string;
   locationName?: string;
+  endTime?: string;
+  kind?: string;
+  publicName?: string;
+  address?: string;
+  addressUrl?: string;
 }
 
 export interface ProcedureTarget {

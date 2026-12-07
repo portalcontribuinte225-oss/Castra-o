@@ -2,6 +2,7 @@ import { AuthCodeAction, AuthPurpose } from "../../../shared/auth-contract.js";
 import { AccreditationEmailUse, EmailUseKind, EmailVariable, getEmailUse } from "../../../shared/email-uses-contract.js";
 import { NoticeField, NotificationEvent, noticeDetailFields } from "../../../shared/notification-contract.js";
 import { notificationRequestFields, rejectionGuidance } from "./notifications/notification-message.js";
+import { requestAppointment, ScheduleKind, scheduleSlotLabel } from "../../../shared/schedule-contract.js";
 
 // What each e-mail says. The single EmailJS template (docs/emailjs-template.html) draws the layout and the identity of the municipality;
 // the system writes the subject, the title, the greeting, the paragraphs, the data rows, the code and the button.
@@ -121,14 +122,23 @@ function emailContent(use, name, { subject, paragraphs, details = [], code = "",
 // A notice of a request: the data rows come from the fields the notice may show the tutor, and the registration offers the tracking link.
 export function buildNoticeEmail(event, request) {
   const fields = notificationRequestFields(request);
+  const appointment = requestAppointment(request);
+  const campaign = appointment?.kind === ScheduleKind.CAMPAIGN && noticeDetailFields[event].includes(NoticeField.SCHEDULE_DATE);
+  if (campaign) {
+    fields[NoticeField.SCHEDULE_TIME] = scheduleSlotLabel(appointment);
+    fields[NoticeField.SCHEDULE_LOCATION_NAME] = [appointment.publicName || "Buscão", appointment.locationName].filter(Boolean).join(" · ");
+  }
   const confirmed = fields[NoticeField.SCHEDULE_CONFIRMED] === true;
   const labels = event === NotificationEvent.REQUEST_REGISTERED && !confirmed ? requestedLabels : detailLabels;
   const details = [NoticeField.PROTOCOL, ...noticeDetailFields[event]]
     .filter((field) => labels[field] && fields[field])
     .map((field) => ({ label: labels[field], value: String(fields[field]) }));
+  if (campaign && appointment.addressUrl) details.push({ label: "Mapa", value: appointment.addressUrl });
   const trackingUrl = event === NotificationEvent.REQUEST_REGISTERED ? fields[NoticeField.TRACKING_URL] : "";
   const message = notices[event]({ confirmed, requestType: fields[NoticeField.REQUEST_TYPE] });
-  return emailContent(event, request.tutor_name, { ...message, details, action: trackingUrl ? { url: trackingUrl, label: TRACKING_LABEL } : null });
+  const action = trackingUrl ? { url: trackingUrl, label: TRACKING_LABEL }
+    : campaign && appointment.addressUrl ? { url: appointment.addressUrl, label: "Ver no mapa" } : null;
+  return emailContent(event, request.tutor_name, { ...message, details, action });
 }
 
 // A message of the account: a code with its validity, or the warning that contacts or data changed.

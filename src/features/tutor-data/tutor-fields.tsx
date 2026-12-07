@@ -2,7 +2,8 @@ import { useEffect, useId, useRef } from "react";
 import type { ComponentProps } from "react";
 import { ConfigField, configFieldStyle } from "../../components/ui";
 import { fieldControlStyle } from "../../components/input";
-import { formatCep, formatCpf, formatPhone } from "../../utils";
+import { formatCep, formatCpf, formatPhone, normalizeText, onlyDigits } from "../../utils";
+import { lookupCep } from "../address/cep-lookup";
 import type { CepAddress } from "../address/cep-lookup";
 import { CepLookupStatus, useCepLookup } from "../address/use-cep-lookup";
 import { findNeighborhoodName, neighborhoodChoices } from "../neighborhoods/neighborhoods";
@@ -18,6 +19,8 @@ interface TutorFieldsProps {
   requiredFields?: readonly TutorField[];
   neighborhoodNames?: string[];
   issues?: Partial<Record<TutorField, string>>;
+  municipalityAddress?: { name: string; state: string; cep?: string };
+  onCepIssue?: (issue: string) => void;
 }
 
 type FieldProps = Omit<ComponentProps<typeof ConfigField>, "className" | "onChange" | "readOnly" | "value">;
@@ -36,12 +39,12 @@ const cepMessages: Partial<Record<CepLookupStatus, string>> = {
 };
 
 export function TutorFields({ values, onChange, title = "Dados do tutor", nameMaxLength = 160, disabled = false, readOnlyFields = [],
-  requiredFields = [], neighborhoodNames = [], issues = {} }: TutorFieldsProps) {
+  requiredFields = [], neighborhoodNames = [], issues = {}, municipalityAddress, onCepIssue }: TutorFieldsProps) {
   const fieldId = useId();
   const filledStreet = useRef("");
   const editable = Boolean(onChange) && !disabled;
   const { status, cancelLookup, searchCep } = useCepLookup(editable);
-  const cepMessage = cepMessages[status];
+  const cepMessage = issues.cep ? "" : cepMessages[status];
   const selectedNeighborhood = findNeighborhoodName(neighborhoodNames, values.neighborhood) || values.neighborhood;
   useEffect(() => {
     filledStreet.current = "";
@@ -51,11 +54,25 @@ export function TutorFields({ values, onChange, title = "Dados do tutor", nameMa
     if (!editable || readOnlyFields.includes(key)) return;
     const value = masks[key]?.(text) ?? text;
     onChange?.({ [key]: value });
-    if (key === "cep") void searchCep(value, applyCepAddress);
+    if (key === "cep") {
+      onCepIssue?.("");
+      void searchCep(value, applyCepAddress);
+    }
     else if (["address", "neighborhood", "city", "state"].includes(key)) cancelLookup();
   }
 
-  function applyCepAddress(found: CepAddress) {
+  async function applyCepAddress(found: CepAddress, signal: AbortSignal) {
+    if (municipalityAddress?.name) {
+      const sameState = normalizeText(found.state) === normalizeText(municipalityAddress.state);
+      const sameName = normalizeText(found.city) === normalizeText(municipalityAddress.name);
+      const referenceCep = onlyDigits(municipalityAddress.cep || "");
+      const reference = sameState && !sameName && referenceCep.length === 8 ? await lookupCep(referenceCep, signal) : null;
+      if (signal.aborted) return;
+      if (!sameState || (!sameName && normalizeText(found.city) !== normalizeText(reference?.city || ""))) {
+        onCepIssue?.(`Este CEP não pertence a ${municipalityAddress.name}/${municipalityAddress.state}.`);
+        return;
+      }
+    }
     const neighborhood = neighborhoodNames.length ? findNeighborhoodName(neighborhoodNames, found.neighborhood) : found.neighborhood;
     const fillStreet = found.address && (!values.address || values.address === filledStreet.current);
     if (fillStreet) filledStreet.current = found.address;
@@ -63,8 +80,8 @@ export function TutorFields({ values, onChange, title = "Dados do tutor", nameMa
       // A typed street may already include a number and complement.
       address: fillStreet ? found.address : values.address,
       neighborhood: neighborhood || values.neighborhood,
-      city: found.city || values.city,
-      state: found.state || values.state,
+      city: municipalityAddress?.name || found.city || values.city,
+      state: municipalityAddress?.state || found.state || values.state,
     });
   }
 

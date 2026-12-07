@@ -14,6 +14,8 @@ import { neighborhoodNames } from "../neighborhoods/neighborhoods";
 import { useBackLayer } from "../public-navigation/use-back-layer";
 import { animalForRequest } from "../registered-animals/registered-request-data";
 import { getAvailableScheduleSlot, selectScheduleOccurrence, useScheduleAvailability } from "../registered-animals/use-schedule-availability";
+import { useCampaignSchedule } from "../schedule-picker/use-campaign-schedule";
+import { ScheduleKind } from "../../../shared/schedule-contract.js";
 import { availableFollowUpContacts, emptyFollowUp, getFollowUpIssues } from "../request-follow-up/follow-up";
 import type { FollowUpValue } from "../request-follow-up/follow-up";
 import { useFollowUpPolicy } from "../request-follow-up/use-follow-up-policy";
@@ -44,8 +46,10 @@ export function useProcedureRequestDraft({
   neighborhoods = initialNeighborhoods,
   initialSchedule = "",
   initialScheduleOccurrenceKey = "",
+  initialCampaignNeighborhood,
   initialType = "",
   initialMunicipalityId = "",
+  municipality,
 }: ProcedureRequestFormProps) {
   const registered = Boolean(registeredContext);
   // The tutor's data already exist: the account of a tutor with a complete profile, or the registered animal.
@@ -53,6 +57,8 @@ export function useProcedureRequestDraft({
   const [requestData, setRequestData] = useState({
     tutor: registeredContext?.tutor.name || registeredContext?.tutor.tutor || (canManagePublicAnimalFlows(currentUser.role) ? "" : currentUser.name),
     ...tutorAddressOf(registeredContext?.tutor || currentUser),
+    ...(initialCampaignNeighborhood && !tutorKnown && { neighborhood: initialCampaignNeighborhood }),
+    ...(!internalSimple && municipality?.name && !tutorKnown && { city: municipality.name, state: municipality.state || "" }),
     cpf: registeredContext?.tutor.cpf || currentUser.cpf || "",
     email: currentUser.role === "tutor" ? registeredContext?.tutor.email ?? currentUser.email ?? "" : "",
     isFarmer: Boolean(currentUser.isFarmer || currentUser.is_farmer),
@@ -64,13 +70,17 @@ export function useProcedureRequestDraft({
     schedule: initialSchedule,
     municipalityId: initialMunicipalityId || currentUser.municipalityId || "",
     scheduleOccurrenceKey: initialScheduleOccurrenceKey,
+    scheduleSlotTime: "",
   });
-  const [animals, setAnimals] = useState<AnyRecord[]>([
+  const [animalEdits, setAnimals] = useState<AnyRecord[]>([
     registeredContext ? { ...animalForRequest(registeredContext.animal), requestTypeIds: [] } : blankAnimal(),
   ]);
+  const animals = animalEdits.map((animal) => !registered && !internalSimple && !animal.neighborhood && requestData.neighborhood
+    ? { ...animal, neighborhood: requestData.neighborhood } : animal);
   const [expandedAnimal, setExpandedAnimal] = useState(0);
   const [formStep, setFormStep] = useState<RequestStep>(RequestStep.TUTOR);
   const [submitAttempted, setSubmitAttempted] = useState(false);
+  const [cepIssue, setCepIssue] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [submissionError, setSubmissionError] = useState("");
   const [followUp, setFollowUp] = useState<FollowUpValue>(emptyFollowUp);
@@ -80,8 +90,17 @@ export function useProcedureRequestDraft({
   const followUpPolicy = useFollowUpPolicy(followUpMunicipalityId);
   // The notices go to the contacts typed in the first step (or the profile's), so nothing is typed twice.
   const tutorContacts = { email: requestData.email, phone: requestData.phone };
-  const availability = useScheduleAvailability(followUpMunicipalityId, initialSchedule);
-  const scheduleDays = availability.days;
+  const [scheduleKind, setScheduleKind] = useState(initialCampaignNeighborhood !== undefined ? ScheduleKind.CAMPAIGN : "");
+  const initialCampaign = initialCampaignNeighborhood !== undefined;
+  const normalAvailability = useScheduleAvailability(internalSimple || scheduleKind === ScheduleKind.REGULAR ? followUpMunicipalityId : "", initialCampaign ? "" : initialSchedule);
+  const campaign = useCampaignSchedule(scheduleKind === ScheduleKind.CAMPAIGN ? followUpMunicipalityId : "");
+  const availability = scheduleKind === ScheduleKind.CAMPAIGN ? { ...campaign, from: "", ready: !campaign.loading && !campaign.error } : normalAvailability;
+  const scheduleDays = internalSimple || scheduleKind === ScheduleKind.CAMPAIGN ? availability.days
+    : availability.days.filter((day) => day.kind !== ScheduleKind.CAMPAIGN);
+  const animalCount = Math.max(animals.length, 1);
+  const selectedDay = selectScheduleOccurrence(scheduleDays, requestData.schedule, requestData.scheduleOccurrenceKey, animalCount);
+  const selectedSlot = scheduleKind === ScheduleKind.CAMPAIGN && !requestData.scheduleSlotTime ? null
+    : getAvailableScheduleSlot(selectedDay, animalCount, requestData.scheduleSlotTime);
   useEffect(() => {
     if (!availability.ready || !requestData.schedule || requestData.scheduleOccurrenceKey) return;
     const day = selectScheduleOccurrence(scheduleDays, requestData.schedule, "", Math.max(animals.length, 1));
@@ -108,7 +127,7 @@ export function useProcedureRequestDraft({
 
   useEffect(() => {
     if (initialSchedule) {
-      setRequestData((current) => ({ ...current, schedule: initialSchedule, scheduleOccurrenceKey: initialScheduleOccurrenceKey }));
+      setRequestData((current) => ({ ...current, schedule: initialSchedule, scheduleOccurrenceKey: initialScheduleOccurrenceKey, scheduleSlotTime: "" }));
     }
   }, [initialSchedule, initialScheduleOccurrenceKey]);
 
@@ -140,6 +159,7 @@ export function useProcedureRequestDraft({
     : currentUser.role === "tutor" ? AnimalTutorship.WITH_TUTOR : requestData.tutorship;
   const requiresTutorIdentity = currentUser.role === "tutor" || tutorshipRequiresTutor(tutorship);
   const showsTutorFields = tutorship === AnimalTutorship.WITH_TUTOR && !tutorKnown;
+  const activeCepIssue = showsTutorFields ? cepIssue : "";
   const withoutTutor = tutorship === AnimalTutorship.WITHOUT_TUTOR && !tutorKnown;
   const reachableContacts = availableFollowUpContacts(tutorContacts, followUpPolicy.phoneEnabled);
   // A yes to the notices is sent only with a contact they can reach; without one the step says what is missing.
@@ -170,10 +190,17 @@ export function useProcedureRequestDraft({
   useBackLayer(backOnPage && declarationOpen, () => setDeclarationOpen(false));
   useBackLayer(backOnPage && Boolean(reusedPreview), () => setReusedPreview(null));
   function selectedScheduleHasCapacity() {
-    if (!requestData.schedule) return false;
-    const selectedDay = selectScheduleOccurrence(scheduleDays, requestData.schedule, requestData.scheduleOccurrenceKey, Math.max(animals.length, 1));
-    if (!selectedDay || isPastScheduleDay(selectedDay.date)) return false;
-    return Boolean(getAvailableScheduleSlot(selectedDay, Math.max(animals.length, 1)));
+    return Boolean(selectedDay && !isPastScheduleDay(selectedDay.date) && selectedSlot);
+  }
+
+  function chooseScheduleKind(kind: string) {
+    if (scheduleKind === kind) return;
+    setScheduleKind(kind);
+    setRequestData((current) => ({ ...current, schedule: "", scheduleOccurrenceKey: "", scheduleSlotTime: "" }));
+  }
+
+  function selectSchedule(date: string, occurrenceKey: string, time = "") {
+    setRequestData((current) => ({ ...current, schedule: date, scheduleOccurrenceKey: occurrenceKey, scheduleSlotTime: time }));
   }
 
   // Every change to the animals that can change the procedures of the whole request goes through here: what was attached for the old
@@ -268,6 +295,7 @@ export function useProcedureRequestDraft({
     if (requiresTutorIdentity && nameIssue) issues.push(nameIssue);
     if (!registered && contactIssues.email) issues.push(contactIssues.email);
     if (contactIssues.phone) issues.push(contactIssues.phone);
+    if (activeCepIssue) issues.push(activeCepIssue);
     if (followUp.enabled) {
       if (!followUpPolicy.ready) issues.push(followUpPolicy.error || "Aguarde o carregamento dos canais de acompanhamento.");
       issues.push(...noticesIssues);
@@ -282,7 +310,7 @@ export function useProcedureRequestDraft({
         Boolean(onRegisteredAnimal) && !firstRequest,
         !tutorship,
         ...(showsTutorFields ? [!cpfValid, nameIssue] : []),
-        contactIssues.email, contactIssues.phone,
+        contactIssues.email, contactIssues.phone, activeCepIssue,
         followUp.enabled === null,
         ...(followUp.enabled ? [!followUpPolicy.ready, ...noticesIssues] : []),
       ].filter(Boolean);
@@ -387,13 +415,13 @@ export function useProcedureRequestDraft({
     steps: { currentStepIndex, formStep, submitAttempted, stepInvalid: submitAttempted && getStepIssues(formStep).length > 0,
       navigateToStep },
     requester: { firstRequest, setFirstRequest, tutorship, tutorshipFixed, tutorKnown, requiresTutorIdentity,
-      requestData, setRequestData, updateRequestField, neighborhoodList, tutorContacts, followUp, setFollowUp, followUpPolicy,
+      requestData, setRequestData, updateRequestField, neighborhoodList, tutorContacts, followUp, setFollowUp, followUpPolicy, cepIssue, setCepIssue,
       nameIssue, nameInvalid: submitAttempted && requiresTutorIdentity && Boolean(nameIssue),
       cpfInvalid: submitAttempted && cpfRequired && !cpfValid },
     animalDraft: { registered, selectedRequestTypes, configuredRequestTypes, hasConfiguredTypes, breedContext, animals,
       expandedAnimal, setExpandedAnimal, addAnimal, duplicatePreviousAnimal, applyFirstProceduresToAll,
       changeProcedures, updateAnimal, selectSpecies, selectRegisteredProcedure, removeAnimal },
-    calendar: { availability, scheduleDays },
+    calendar: { availability, scheduleDays, scheduleKind, chooseScheduleKind, selectSchedule, selectedDay, selectedSlot },
     attachments,
     submission: { submit, submitting, submissionError, disabled: animalPhotoLoading || contextLoading
       || registeredContext?.eligibility?.canSubmit === false

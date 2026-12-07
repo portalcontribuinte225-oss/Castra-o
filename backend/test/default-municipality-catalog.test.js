@@ -48,7 +48,7 @@ test("Buscão offers 50 places over five Friday time ranges with the CEP on each
     assert.equal(day.vacancies, 50);
     assert.ok(["Centro", "Vila Nova"].includes(day.locationName));
     assert.equal(day.locationCep, "88820001");
-    assert.equal(day.locationAddress, "");
+    assert.equal(day.locationAddress, `Local de demonstração · ${day.locationName}`);
   }
   assert.equal(allocateScheduleAvailability(days, [])[0].slots.at(-1).endTime, "18:00");
 });

@@ -105,6 +105,9 @@ export function scheduleFromRequest(request) {
     locationName: request.schedule_location_name || request.scheduleLocationName || "",
     address: request.schedule_address || request.scheduleAddress || "",
     addressUrl: request.schedule_address_url || request.scheduleAddressUrl || "",
+    ...(workflow.scheduleKind && { kind: workflow.scheduleKind }),
+    ...(workflow.scheduleEndTime && { endTime: workflow.scheduleEndTime }),
+    ...(workflow.schedulePublicName && { publicName: workflow.schedulePublicName }),
   };
 }
 

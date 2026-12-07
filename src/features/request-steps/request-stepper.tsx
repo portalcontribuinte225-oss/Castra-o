@@ -35,9 +35,7 @@ export function RequestStepper({ stepIndex, stepInvalid }: RequestStepperProps) 
               <span aria-hidden="true" className={`tw:grid tw:size-[22px] tw:shrink-0 tw:place-items-center tw:rounded-full ${numberTone}`}>
                 {completed ? <CheckCircle2 size={13} strokeWidth={2.5} /> : index + 1}
               </span>
-              {label}
-              {completed && <span className="tw:sr-only">, concluída</span>}
-              {invalid && <span className="tw:sr-only">, revise os dados</span>}
+              <span>{label}{completed && <span className="tw:sr-only"> — etapa concluída</span>}{invalid && <span className="tw:sr-only"> — revise os dados</span>}</span>
             </span>
             {index < requestSteps.length - 1 && (
               <span aria-hidden="true" className={`${connectorStyle} ${completed ? "tw:bg-ui-accent/30" : "tw:bg-card-border"}`} />

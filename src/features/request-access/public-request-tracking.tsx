@@ -66,7 +66,9 @@ export function PublicRequestTracking({ municipalityId, municipalityName, initia
     </form>
     {tracking.result && <Card as="section" className="tw:grid tw:gap-3 tw:p-4">
       <h3 className="tw:m-0" role="status">Solicitação #{tracking.result.protocol} · {documentLabel || statusLabels[tracking.result.status]}</h3>
+      {tracking.result.appointment && <AppointmentSummary appointment={tracking.result.appointment} />}
       {events?.length ? <ProcessHistoryTimeline events={events} dateOnly /> : null}
     </Card>}
   </section>;
 }
+import { AppointmentSummary } from "../schedule-picker/appointment-summary";

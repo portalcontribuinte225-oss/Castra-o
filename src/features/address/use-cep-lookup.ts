@@ -25,7 +25,7 @@ export function useCepLookup(enabled = true, scope = "") {
     setStatus(CepLookupStatus.IDLE);
   }
 
-  async function searchCep(cep: string, onFound: (address: CepAddress) => void) {
+  async function searchCep(cep: string, onFound: (address: CepAddress, signal: AbortSignal) => void | Promise<void>) {
     cancelLookup();
     const digits = onlyDigits(cep);
     if (!enabled || digits.length !== 8) return;
@@ -35,10 +35,11 @@ export function useCepLookup(enabled = true, scope = "") {
     setStatus(CepLookupStatus.LOADING);
     const address = await lookupCep(digits, controller.signal);
     if (controller.signal.aborted) return;
+    if (address) await onFound(address, controller.signal);
+    if (controller.signal.aborted) return;
 
     currentLookup.current = null;
     setStatus(address ? CepLookupStatus.FOUND : CepLookupStatus.NOT_FOUND);
-    if (address) onFound(address);
   }
 
   return { status, cancelLookup, searchCep };

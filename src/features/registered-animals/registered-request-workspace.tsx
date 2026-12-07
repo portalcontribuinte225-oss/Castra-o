@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { Button } from "../../components/button";
 import { Card } from "../../components/card";
 import { RequestDoneCard } from "../request-requester/request-done-card";
+import { requestAppointment } from "../../../shared/schedule-contract.js";
 import { MUNICIPALITY_OPTION, useRequestOptions } from "./use-request-options";
 import { useRegisteredContext } from "./use-registered-context";
 import type { RegisteredRequestContext } from "./registered-animal-types";
@@ -38,7 +39,7 @@ export function RegisteredRequestWorkspace({ animalId, municipalityId, intent, o
   const requestTypes = submissionRequestTypes(Array.isArray(configured) ? configured : [], municipalityId);
   const requestTypeId = requestTypes.some(({ id }) => id === requestedTypeId) ? requestedTypeId : "";
   const context = useRegisteredContext(options.loading || options.error ? "" : animalId || "", requestTypeId);
-  if (created) return <RequestDoneCard protocol={created.protocol || ""} followUp={(created.workflow_data || created.workflowData)?.followUp} createRequirement={() => createRequirement(created, options.options[MUNICIPALITY_OPTION])} closeLabel={backLabel} onClose={() => { onComplete(); onBack(); }} />;
+  if (created) return <RequestDoneCard protocol={created.protocol || ""} appointment={requestAppointment(created)} followUp={(created.workflow_data || created.workflowData)?.followUp} createRequirement={() => createRequirement(created, options.options[MUNICIPALITY_OPTION])} closeLabel={backLabel} onClose={() => { onComplete(); onBack(); }} />;
   if (options.loading || (!options.error && animalId && !context.context && !context.error)) return <p role="status">Preparando a solicitação...</p>;
   if (options.error || (animalId && context.error && !context.context)) return <Card as="section" className="tw:grid tw:gap-3 tw:p-5">
     <p className="form-error" role="alert">{options.error || context.error}</p>

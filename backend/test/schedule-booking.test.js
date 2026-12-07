@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ScheduleKind, scheduleDate, buildScheduleOccurrences, allocateScheduleAvailability, resizeScheduleSlots } from "../../shared/schedule-contract.js";
-import { availabilityRange, reserveRequestSchedule, bookingChanged, checkProcedureSchedule } from "../src/services/schedule/schedule-booking.js";
+import { ScheduleKind, scheduleDate, buildScheduleOccurrences, allocateScheduleAvailability, resizeScheduleSlots, requestAppointment } from "../../shared/schedule-contract.js";
+import { availabilityRange, getCampaignAvailability, reserveRequestSchedule, bookingChanged, checkProcedureSchedule } from "../src/services/schedule/schedule-booking.js";
 import { ProcedureStatus } from "../../shared/request-procedure-contract.js";
 import { lockMunicipalSchedule } from "../src/services/schedule/schedule-lock.js";
 
@@ -113,6 +113,30 @@ test("internal unscheduled registration is allowed while public missing agenda i
   assert.equal(registered.schedule_date,null);
   await assert.rejects(reserveRequestSchedule(client,{body:input,municipalityId:MUNICIPALITY,user:{role:"tutor"},now}),{status:400});
   assert.equal(bookingChanged({workflow_data:{scheduleTime:"08:00"}},{workflow_data:{scheduleTime:"09:00"}}),true);
+});
+
+test("Buscão lists each future stop with per-slot capacity and retains the explicitly chosen full interval", async () => {
+  const slots = [{ time: "08:00", endTime: "10:00", vacancies: 10 }, { time: "10:00", endTime: "12:00", vacancies: 10 }];
+  const campaign = { id: "campaign", kind: ScheduleKind.CAMPAIGN, publicName: "Castramóvel", municipalityId: MUNICIPALITY, slots,
+    occurrences: [{ id: "a", date: "2026-12-20", locationName: "Centro", locationAddress: "Rua de teste", addressUrl: "https://example.org/mapa" },
+      { id: "b", date: "2027-06-05", locationName: "Vila Nova" }] };
+  const regular = { id: "regular", start: "2026-12-20", period: "single_day", slots };
+  const database = { query(sql, params) {
+    if (sql.includes("FROM schedule_days")) return { rows: [] };
+    if (sql.includes("FROM config")) return { rows: [{ value: [regular, campaign] }] };
+    assert.equal(params[0], MUNICIPALITY);
+    return { rows: [{ status: "NOVA", schedule_date: day.date, animals: [{}],
+      workflow_data: { scheduleOccurrenceKey: "rule:campaign:a:2026-12-20", scheduleSlotTime: "10:00" } },
+    { status: "NOVA", schedule_date: day.date, animals: [{}],
+      workflow_data: { scheduleOccurrenceKey: "rule:regular:2026-12-20", scheduleSlotTime: "08:00" } }] };
+  } };
+  const { days } = await getCampaignAvailability(database, { municipalityId: MUNICIPALITY, from: "2026-11-13" });
+  assert.deepEqual(days.map(({ date }) => date), ["20/12/2026", "05/06/2027"]);
+  assert.deepEqual(days[0].slots.map(({ remaining }) => remaining), [10, 9]);
+  const booked = await reserveRequestSchedule(database, { municipalityId: MUNICIPALITY, now,
+    body: { ...body(), workflow_data: { scheduleOccurrenceKey: days[0].occurrenceKey, scheduleSlotTime: "10:00" } } });
+  assert.deepEqual(requestAppointment(booked), { date: day.date, kind: ScheduleKind.CAMPAIGN, publicName: "Castramóvel",
+    locationName: "Centro", address: "Rua de teste", addressUrl: "https://example.org/mapa", time: "10:00", endTime: "12:00" });
 });
 
 test("changing the procedures of a booked request counts as a booking change", () => {

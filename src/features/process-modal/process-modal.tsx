@@ -8,7 +8,7 @@ import {
 import { RequestOrigin, RequestStatus } from "../../../shared/request-contract.js";
 import { RequestDocumentStage } from "../../../shared/document-reuse-contract.js";
 import { receptionVisits } from "../../../shared/request-reception-contract.js";
-import { displayScheduleDate, procedureGroupScheduleSelection, scheduleDate, scheduleLocalDate } from "../../../shared/schedule-contract.js";
+import { appointmentFromSchedule, buildScheduleOccurrences, displayScheduleDate, procedureGroupScheduleSelection, ScheduleKind, scheduleDate, scheduleLocalDate, scheduleSlotLabel } from "../../../shared/schedule-contract.js";
 import { Button } from "../../components/button";
 import { DocumentPreviewModal } from "../../components/document-preview-modal";
 import { useModalFocus } from "../../components/modal-focus";
@@ -39,6 +39,7 @@ import { RescheduleDialog } from "./reschedule-dialog";
 import { getSpecialRequestSection, specialRequestConfirmLabel } from "./special-request-sections";
 import { TriageReception } from "./triage-reception";
 import { useAttachmentActions } from "./use-attachment-actions";
+import { AppointmentSummary as VisitSummary } from "../schedule-picker/appointment-summary";
 
 enum DialogKind { ASSIGN, RESCHEDULE, ABSENCE, REMOVE, FINISH, SPECIAL_REJECT, UNSAVED }
 type Dialog = { kind: DialogKind.REMOVE; target: ProcedureTarget } | { kind: Exclude<DialogKind, DialogKind.REMOVE> };
@@ -55,6 +56,7 @@ interface ProcessModalProps {
   sectors?: AnyRecord[];
   users?: AnyRecord[];
   municipalities?: AnyRecord[];
+  scheduleOccurrences?: ReturnType<typeof buildScheduleOccurrences>;
   currentUserId?: string;
   openReception?: boolean;
   returnFocus?: HTMLElement | null;
@@ -83,8 +85,9 @@ export function ProcessPreviewModal({ preview, onRetry, ...props }: Omit<Process
 }
 
 function slotLabel(slot: AppointmentSlot) {
-  const dateTime = [displayScheduleDate(slot.date) || slot.date, slot.slotTime && `às ${slot.slotTime}`].filter(Boolean).join(" ");
-  return [dateTime, slot.locationName].filter(Boolean).join(" · ");
+  const time = scheduleSlotLabel({ time: slot.slotTime || "", endTime: slot.endTime });
+  const dateTime = [displayScheduleDate(slot.date) || slot.date, time && `às ${time}`].filter(Boolean).join(" ");
+  return [slot.kind === ScheduleKind.CAMPAIGN ? "Buscão" : "", dateTime, slot.locationName, slot.kind === ScheduleKind.CAMPAIGN ? slot.address : ""].filter(Boolean).join(" · ");
 }
 
 function AppointmentSummary({ requested, current, status, tone }: { requested: AppointmentSlot | null; current: AppointmentSlot[]; status: string; tone: string }) {
@@ -100,7 +103,7 @@ function AppointmentSummary({ requested, current, status, tone }: { requested: A
 }
 
 export function ProcessModal({ request, readOnly = true, canRegisterProcedure = !readOnly, canViewHistory = !readOnly,
-  neighborhoods = [], requestTypes = [], documentTypes = [], sectors = [], users = [], municipalities = [],
+  neighborhoods = [], requestTypes = [], documentTypes = [], sectors = [], users = [], municipalities = [], scheduleOccurrences = [],
   currentUserId = "", openReception = false, returnFocus, onClose, onTutorSaved, onAssign, onRejectProcess, onConfirmSpecial,
   onProcedureAction, onUpdateDocuments }: ProcessModalProps) {
   const workflow = request.workflow_data || request.workflowData || {};
@@ -161,8 +164,13 @@ export function ProcessModal({ request, readOnly = true, canRegisterProcedure = 
     else if (reservationFailure?.version === requestVersion) reservationUnavailable = reservationFailure.message;
   }
   const originalSchedule = workflow[REQUESTED_SCHEDULE_KEY];
-  const requested = originalSchedule === undefined ? scheduleFromRequest(request) : originalSchedule;
-  const retainedSchedules = current.length ? current : distinctProcedureSchedules(animals, () => true);
+  function describeSlot(slot: AppointmentSlot | null): AppointmentSlot | null {
+    const details = appointmentFromSchedule(slot, scheduleOccurrences, getItemMunicipalityId(request));
+    return slot && details ? { ...slot, ...details, slotTime: details.time } : slot;
+  }
+  const requested = describeSlot(originalSchedule === undefined ? scheduleFromRequest(request) : originalSchedule);
+  const retainedSchedules = (current.length ? current : distinctProcedureSchedules(animals, () => true)).map(describeSlot).filter(Boolean);
+  const campaignAppointments = retainedSchedules.filter((slot) => slot.kind === ScheduleKind.CAMPAIGN);
   const localDocumentTypes = documentTypes.filter(local);
   const documentDefinitions = requestDocumentTypes(SpecialSection ? request : {
     ...request, animals: animals.map(({ procedures }) => ({ requestTypeIds: procedures.filter(({ supplemental }) => !supplemental).map(({ requestTypeId }) => requestTypeId) })),
@@ -265,7 +273,8 @@ export function ProcessModal({ request, readOnly = true, canRegisterProcedure = 
   const awaitingConfirmation = editable && !confirmed && !canClose && animalCount > 0;
   const confirmationBlocked = scheduleBlocked || reservationUnavailable;
   const readyVisits = todayVisits.filter(({ weight }) => Boolean(weight)).length;
-  const documentStatus = needsCorrection ? "Aguardando correção" : documentsBlocked ? "Pendente" : "Concluída";
+  const documentReviewPending = documentsBlocked || (!internal && rows.some((row) => row.state === AttachmentState.PENDING));
+  const documentStatus = needsCorrection ? "Aguardando correção" : documentReviewPending ? "Pendente" : "Concluída";
   let receptionStatus = "";
   if (!closed && !canClose) {
     if (documentsBlocked) receptionStatus = "Aguardando análise dos documentos";
@@ -301,10 +310,11 @@ export function ProcessModal({ request, readOnly = true, canRegisterProcedure = 
             {!dialog && currentError && <p className="form-error-msg" role="alert">{currentError}</p>}
             {tab === ProcessTab.ATTACHMENTS && attachmentsContent}
             {tab === ProcessTab.SPECIAL && SpecialSection && <SpecialSection request={request} />}
-            {tab === ProcessTab.TRIAGE_RECEPTION && <TriageReception documentsPending={documentsBlocked} openReception={openReception}
+            {tab === ProcessTab.TRIAGE_RECEPTION && <TriageReception documentsPending={documentReviewPending} openReception={openReception}
               documentStatus={documentStatus}
               receptionStatus={receptionStatus} awaitingConfirmation={awaitingConfirmation} documents={attachmentsContent}
               reception={<>
+                {campaignAppointments.map((slot) => <VisitSummary key={`${slot.date}:${slot.occurrenceKey}:${slot.slotTime}`} appointment={{ ...slot, time: slot.slotTime }} />)}
                 {awaitingConfirmation && <div className="prm-reception-confirm">
                   <div>
                     {current.length === 1 && <span>Horário solicitado: {slotLabel(current[0])}</span>}

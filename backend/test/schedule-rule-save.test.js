@@ -82,6 +82,10 @@ async function fixture(t, access = {}) {
           assert.equal(values[0], lockedTown);
           return { rows: nextDays.filter((day) => day.schedule_rule_id === values[1]) };
         }
+        if (sql.includes("FROM requests")) {
+          assert.equal(values[0], lockedTown);
+          return { rows: access.bookings || [] };
+        }
         if (sql.startsWith("DELETE FROM schedule_days")) {
           assert.equal(values[0], lockedTown);
           nextDays = nextDays.filter((day) => day.schedule_rule_id !== values[1] || !values[2].includes(day.id));
@@ -144,8 +148,8 @@ test("regular locations and each campaign date save and clear their own optional
 
   const campaign = { ...RULE, id: "campaign", kind: ScheduleKind.CAMPAIGN,
     occurrences: [
-      { id: "first", date: "2027-02-05", locationName: "Centro", locationCep: "88820001", slots: RULE.slots },
-      { id: "second", date: "2027-02-12", locationName: "Vila Nova", locationCep: "88820-020", slots: RULE.slots },
+      { id: "first", date: "2027-02-05", locationName: "Centro", locationAddress: "Rua Central", locationCep: "88820001", slots: RULE.slots },
+      { id: "second", date: "2027-02-12", locationName: "Vila Nova", locationAddress: "Rua Nova", locationCep: "88820-020", slots: RULE.slots },
     ] };
   const saved = await state.save(campaign, { edit: false });
   assert.equal(saved.status, 201);
@@ -156,7 +160,7 @@ test("regular locations and each campaign date save and clear their own optional
   campaign.occurrences[0].locationCep = "";
   const edited = await state.save(campaign);
   assert.equal(edited.status, 200);
-  assert.deepEqual(buildScheduleOccurrences(edited.body.days, [edited.body.rule]).map(scheduleLocationAddress), ["", "CEP 88820-020"]);
+  assert.deepEqual(buildScheduleOccurrences(edited.body.days, [edited.body.rule]).map(scheduleLocationAddress), ["Rua Central", "Rua Nova · CEP 88820-020"]);
 });
 
 test("municipal administrators write schedule rules in their own municipality", async (t) => {

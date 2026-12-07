@@ -1,8 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { ChevronDown, MapPin, Search } from "lucide-react";
 import type { AnyRecord } from "../../types";
-import { Button } from "../../components/button";
-import { scheduleLocationAddress, scheduleSlotLabel } from "../../../shared/schedule-contract.js";
 
 export function MunicipalitySelectorChip({ municipalities, selectedMunicipalityId, onSelect, compact = false }: AnyRecord) {
   const [popoverOpen, setPopoverOpen] = useState(false);
@@ -97,34 +95,5 @@ export function MunicipalitySelectorChip({ municipalities, selectedMunicipalityI
         </>
       )}
     </div>
-  );
-}
-
-export function CampaignBanner({ scheduleDay, onJoin }: AnyRecord) {
-  if (!scheduleDay) return null;
-  const time = scheduleSlotLabel(scheduleDay.offeredSlot) || scheduleDay.startTime || "";
-  const address = scheduleLocationAddress(scheduleDay);
-  return (
-    <section className="mutirao-banner">
-      <span className="mutirao-banner-tag">Mutirão</span>
-      <div className="mutirao-banner-content">
-        <strong className="mutirao-banner-title">
-          Mutirão de castração {scheduleDay.locationName ? `em ${scheduleDay.locationName}` : ""}
-        </strong>
-        <div className="mutirao-banner-details">
-          <span>{scheduleDay.date}{time ? ` às ${time}` : ""}</span>
-          {address && (
-            scheduleDay.addressUrl ? (
-              <a href={scheduleDay.addressUrl} target="_blank" rel="noreferrer">{address}</a>
-            ) : (
-              <span>{address}</span>
-            )
-          )}
-        </div>
-      </div>
-      <Button variant="custom" className="tw:shrink-0 tw:border-[#c2410c] tw:bg-transparent tw:font-semibold tw:text-[#c2410c] tw:hover:bg-[#c2410c] tw:hover:text-[#fff7ed] tw:max-[640px]:w-full" onClick={onJoin}>
-        Quero participar
-      </Button>
-    </section>
   );
 }

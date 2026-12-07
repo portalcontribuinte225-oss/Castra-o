@@ -324,6 +324,8 @@ export const api = {
   ),
   getScheduleAvailability: (municipalityId: string, from: string, to: string, excludeRequestId = "") => request("GET",
     `/schedule/availability?${new URLSearchParams({ municipalityId, from, to, ...(excludeRequestId ? { excludeRequestId } : {}) })}`),
+  getCampaignSchedule: (municipalityId: string, kind: string, signal: AbortSignal) => request("GET",
+    `/schedule/availability?${new URLSearchParams({ municipalityId, kind })}`, undefined, "json", { signal }),
   saveScheduleRule: (rule: AnyRecord, editing: boolean): Promise<{ rule: AnyRecord; days: AnyRecord[] }> => request(
     editing ? "PUT" : "POST", editing ? `/schedule/rules/${encodeURIComponent(rule.id)}` : "/schedule/rules", rule,
   ),

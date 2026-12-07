@@ -1,6 +1,7 @@
 import type { AnyRecord } from "../../types";
 import { isRequestOnScheduleDate, requestTypeLabels } from "../../domain";
 import { RequestStage, getRequestStage, requestStageOptions, requestStageOrder } from "./request-stage";
+import { ScheduleKind } from "../../../shared/schedule-contract.js";
 
 export const ACCESS_REQUEST_SOURCE = "access_request";
 export const UNASSIGNED_ASSIGNEE_KEY = "__unassigned__";
@@ -15,6 +16,8 @@ export enum RequestFilterDimension {
   TYPES = "types",
   ASSIGNEES = "assignees",
   ARRIVAL = "arrival",
+  SCHEDULE_KIND = "scheduleKinds",
+  SCHEDULE_LOCATION = "scheduleLocations",
 }
 
 export const requestFilterDimensionLabels: Record<RequestFilterDimension, string> = {
@@ -22,7 +25,10 @@ export const requestFilterDimensionLabels: Record<RequestFilterDimension, string
   [RequestFilterDimension.TYPES]: "Tipo",
   [RequestFilterDimension.ASSIGNEES]: "Responsável",
   [RequestFilterDimension.ARRIVAL]: "Recepção",
+  [RequestFilterDimension.SCHEDULE_KIND]: "Tipo de agenda",
+  [RequestFilterDimension.SCHEDULE_LOCATION]: "Local/Bairro da parada",
 };
+export const scheduleKindOptions = [{ value: ScheduleKind.REGULAR, label: "Normal" }, { value: ScheduleKind.CAMPAIGN, label: "Buscão" }];
 
 export const confirmArrivalOption = { value: RequestFilterDimension.ARRIVAL, label: "Confirmar chegada" };
 
@@ -32,11 +38,14 @@ export interface RequestListFilters {
   assignees: string[];
   todayOnly: boolean;
   arrivalPending: boolean;
+  scheduleKinds?: string[];
+  scheduleLocations?: string[];
 }
 
 export interface RequestFilterContext {
   today: string;
   pendingArrivalIds?: ReadonlySet<string>;
+  appointments?: ReadonlyMap<string, { kind: string; locationName: string }>;
 }
 
 export interface RequestFilterOption {
@@ -50,6 +59,8 @@ export interface RequestFacetCounts {
   arrivalPending: number;
   types: Record<string, number>;
   assignees: Record<string, number>;
+  scheduleKinds?: Record<string, number>;
+  scheduleLocations?: Record<string, number>;
 }
 
 export interface ActiveFilterPill<Dimension extends string = RequestFilterDimension> {
@@ -74,6 +85,8 @@ interface ItemFacets {
   assigneeKey: string;
   isToday: boolean;
   arrivalPending: boolean;
+  scheduleKind: string;
+  scheduleLocation: string;
 }
 
 interface OmittedFilters {
@@ -82,6 +95,8 @@ interface OmittedFilters {
   assignees?: boolean;
   today?: boolean;
   arrival?: boolean;
+  scheduleKind?: boolean;
+  scheduleLocation?: boolean;
 }
 
 function isAccessRequestItem(item: AnyRecord): boolean {
@@ -92,8 +107,9 @@ export function requestAssigneeKey(item: AnyRecord): string {
   return item.assignedUserId || UNASSIGNED_ASSIGNEE_KEY;
 }
 
-function describeItem(item: AnyRecord, { today, pendingArrivalIds }: RequestFilterContext): ItemFacets {
+function describeItem(item: AnyRecord, { today, pendingArrivalIds, appointments }: RequestFilterContext): ItemFacets {
   const isAccessRequest = isAccessRequestItem(item);
+  const appointment = !isAccessRequest && appointments?.get(item.id);
   return {
     isAccessRequest,
     stage: getRequestStage(item),
@@ -101,6 +117,8 @@ function describeItem(item: AnyRecord, { today, pendingArrivalIds }: RequestFilt
     assigneeKey: requestAssigneeKey(item),
     isToday: !isAccessRequest && isRequestOnScheduleDate(item, today),
     arrivalPending: !isAccessRequest && pendingArrivalIds?.has(item.id) === true,
+    scheduleKind: appointment ? appointment.kind : "",
+    scheduleLocation: appointment ? appointment.locationName : "",
   };
 }
 
@@ -129,6 +147,8 @@ function matchesFilters(facets: ItemFacets, filters: RequestListFilters, omit: O
     && (omit.assignees || matchesAssignees(facets, filters.assignees))
     && (omit.today || matchesToday(facets, filters.todayOnly))
     && (omit.arrival || !filters.arrivalPending || facets.arrivalPending)
+    && (omit.scheduleKind || !filters.scheduleKinds?.length || filters.scheduleKinds.includes(facets.scheduleKind))
+    && (omit.scheduleLocation || !filters.scheduleLocations?.length || filters.scheduleLocations.includes(facets.scheduleLocation))
   );
 }
 
@@ -160,12 +180,16 @@ export function buildRequestFacetCounts(
 
   const types: Record<string, number> = {};
   const assignees: Record<string, number> = {};
+  const scheduleKinds: Record<string, number> = {};
+  const scheduleLocations: Record<string, number> = {};
   facetsList.forEach((facets) => {
     if (facets.isAccessRequest) return;
     if (matchesFilters(facets, filters, { types: true })) facets.typeKeys.forEach((key) => { types[key] = (types[key] || 0) + 1; });
     if (matchesFilters(facets, filters, { assignees: true })) {
       assignees[facets.assigneeKey] = (assignees[facets.assigneeKey] || 0) + 1;
     }
+    if (facets.scheduleKind && matchesFilters(facets, filters, { scheduleKind: true })) scheduleKinds[facets.scheduleKind] = (scheduleKinds[facets.scheduleKind] || 0) + 1;
+    if (facets.scheduleLocation && matchesFilters(facets, filters, { scheduleLocation: true })) scheduleLocations[facets.scheduleLocation] = (scheduleLocations[facets.scheduleLocation] || 0) + 1;
   });
 
   return {
@@ -176,6 +200,7 @@ export function buildRequestFacetCounts(
     arrivalPending: count((facets) => facets.arrivalPending && matchesFilters(facets, filters, { arrival: true })),
     types,
     assignees,
+    ...(context.appointments && { scheduleKinds, scheduleLocations }),
   };
 }
 
@@ -251,7 +276,9 @@ export function isRequestFiltersEmpty(filters: RequestListFilters): boolean {
     && filters.types.length === 0
     && filters.assignees.length === 0
     && !filters.todayOnly
-    && !filters.arrivalPending;
+    && !filters.arrivalPending
+    && !filters.scheduleKinds?.length
+    && !filters.scheduleLocations?.length;
 }
 
 export function summarizeLabels(labels: string[]): string {
@@ -273,13 +300,15 @@ function buildOptionPill(
 // The "today" toggle has its own button state, so it never gets a pill.
 export function buildActiveFilterPills(
   filters: RequestListFilters,
-  options: { types: RequestFilterOption[]; assignees: RequestFilterOption[] },
+  options: { types: RequestFilterOption[]; assignees: RequestFilterOption[]; locations?: RequestFilterOption[] },
 ): ActiveFilterPill[] {
   return [
     buildOptionPill(RequestFilterDimension.STAGES, requestStageOptions, filters.stages),
     buildOptionPill(RequestFilterDimension.TYPES, options.types, filters.types),
     buildOptionPill(RequestFilterDimension.ASSIGNEES, options.assignees, filters.assignees),
     filters.arrivalPending ? { dimension: confirmArrivalOption.value, label: confirmArrivalOption.label } : null,
+    buildOptionPill(RequestFilterDimension.SCHEDULE_KIND, scheduleKindOptions, filters.scheduleKinds || []),
+    buildOptionPill(RequestFilterDimension.SCHEDULE_LOCATION, options.locations || [], filters.scheduleLocations || []),
   ].filter((pill): pill is ActiveFilterPill => pill !== null);
 }
 

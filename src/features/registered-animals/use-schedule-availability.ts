@@ -12,6 +12,9 @@ export interface AvailableScheduleDay {
   locationAddress?: string;
   locationCep?: string;
   addressUrl?: string;
+  kind?: string;
+  publicName?: string;
+  hideSoldOut?: boolean;
   slots: AvailableScheduleSlot[];
   vacancies: number;
   remaining: number;
@@ -30,8 +33,8 @@ export function availabilityPeriod(preferredDate = "", now = new Date()) {
   return { from: localIsoDate(from), to: localIsoDate(to) };
 }
 
-export function getAvailableScheduleSlot(day: { slots?: AvailableScheduleSlot[] } | undefined, count = 1) {
-  return day?.slots?.find((slot) => slot.remaining >= count) || null;
+export function getAvailableScheduleSlot(day: { slots?: AvailableScheduleSlot[] } | undefined, count = 1, time = "") {
+  return day?.slots?.find((slot) => (!time || slot.time === time) && slot.remaining >= count) || null;
 }
 
 export function selectScheduleOccurrence<T extends { date: string; occurrenceKey: string; active?: boolean; slots?: AvailableScheduleSlot[] }>(days: T[], date: string, occurrenceKey = "", count = 1): T | undefined {

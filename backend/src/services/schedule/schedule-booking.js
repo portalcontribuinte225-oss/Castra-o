@@ -1,7 +1,7 @@
-import { buildScheduleOccurrences, allocateScheduleAvailability, requestScheduleBookings, matchesScheduleOccurrence, scheduleDate, displayScheduleDate, scheduleLocalDate, scheduleLocationAddress } from "../../../../shared/schedule-contract.js";
+import { buildScheduleOccurrences, allocateScheduleAvailability, requestScheduleBookings, matchesScheduleOccurrence, ScheduleKind, scheduleKind, scheduleDate, displayScheduleDate, scheduleLocalDate, scheduleLocationAddress } from "../../../../shared/schedule-contract.js";
 import { RequestStatus, isProcedureRequest, requestStatusOf } from "../../../../shared/request-contract.js";
 import { appointmentNumberOfAnimals, hasStoredProcedures } from "../../../../shared/request-procedure-contract.js";
-import { loadScheduleAvailability } from "../../repositories/schedule-availability.js";
+import { loadScheduleAvailability, loadScheduleCalendar, loadScheduleReservations } from "../../repositories/schedule-availability.js";
 import { isInternalUser } from "../../tenant.js";
 
 export const REQUEST_SCHEDULE_COLUMNS = Object.freeze([
@@ -20,6 +20,17 @@ export async function getAvailability(database, { municipalityId, from, to, excl
   const source = await loadScheduleAvailability(database, { municipalityId, from, to, excludeId });
   return { days: allocateScheduleAvailability(buildScheduleOccurrences(source.days, source.rules, from, to), source.requests), from, to };
 }
+export async function getCampaignAvailability(database, { municipalityId, from = scheduleLocalDate(), excludeId }) {
+  const { days, rules } = await loadScheduleCalendar(database, municipalityId);
+  const campaigns = rules.filter((rule) => scheduleKind(rule.kind) === ScheduleKind.CAMPAIGN);
+  const ruleIds = new Set(campaigns.map(({ id }) => id));
+  const stops = buildScheduleOccurrences(days.filter((day) => ruleIds.has(day.schedule_rule_id)), campaigns, from);
+  if (!stops.length) return { days: [] };
+  const dates = new Set(stops.map(({ date }) => date));
+  const calendar = buildScheduleOccurrences(days, rules, from, scheduleDate(stops.at(-1).date)).filter(({ date }) => dates.has(date));
+  const requests = await loadScheduleReservations(database, { municipalityId, dates: stops.map(({ date }) => date), excludeId });
+  return { days: allocateScheduleAvailability(calendar, requests).filter(({ kind }) => kind === ScheduleKind.CAMPAIGN) };
+}
 export async function reserveRequestSchedule(client, { body, municipalityId, user, internal = isInternalUser(user), excludeId, now = new Date() }) {
   const type = body.request_type ?? body.requestType ?? body.type;
   if ([RequestStatus.CANCELLED, RequestStatus.REJECTED].includes(requestStatusOf(body))) return body;
@@ -27,7 +38,7 @@ export async function reserveRequestSchedule(client, { body, municipalityId, use
   // The agenda is a fixed step of every procedure. Staff may register an unscheduled visit; public omission never grants that privilege.
   const required = !internal || Boolean(body.schedule_date || body.preferredSchedule || body.appointment);
   if (!required || !isProcedureRequest(type)) {
-    for (const key of ["scheduleOccurrenceKey", "scheduleSlotTime", "scheduleTime"]) delete workflow[key];
+    for (const key of ["scheduleOccurrenceKey", "scheduleSlotTime", "scheduleTime", "scheduleKind", "scheduleEndTime", "schedulePublicName"]) delete workflow[key];
     return { ...body, schedule_date: null, preferredSchedule: "", appointment: "", scheduleLocationName: "", schedule_location_name: "",
       scheduleAddress: "", schedule_address: "", scheduleAddressUrl: "", schedule_address_url: "", scheduleMunicipality: "", schedule_municipality: "",
       scheduleOccurrenceKey: "", scheduleSlotTime: "", scheduleTime: "", workflow_data: workflow };
@@ -45,7 +56,9 @@ export async function reserveRequestSchedule(client, { body, municipalityId, use
   return {
     ...body, schedule_date: displayScheduleDate(date), preferredSchedule: displayScheduleDate(date),
     schedule_location_name: day.locationName, schedule_address: scheduleLocationAddress(day), schedule_address_url: day.addressUrl,
-    schedule_municipality: body.municipality || "", workflow_data: { ...workflow, scheduleOccurrenceKey: day.occurrenceKey, scheduleSlotTime: slot.time, scheduleTime: slot.time },
+    schedule_municipality: body.municipality || "", workflow_data: { ...workflow, scheduleOccurrenceKey: day.occurrenceKey,
+      scheduleSlotTime: slot.time, scheduleTime: slot.time, scheduleEndTime: slot.endTime || "", scheduleKind: day.kind,
+      schedulePublicName: day.publicName || "" },
   };
 }
 // Check the whole open group under the municipal lock. The process's own places are excluded from occupancy.
@@ -60,6 +73,7 @@ export async function checkProcedureSchedule(client, { request, animals, selecti
   if (!slot) return { error: "Esse horário não existe mais na agenda.", status: 409 };
   if (slot.remaining < appointmentNumberOfAnimals(animals)) return { error: "Esse horário não tem vagas suficientes para os animais do processo.", status: 409 };
   return { schedule: { date: displayScheduleDate(date), occurrenceKey: day.occurrenceKey, slotTime: selection.time,
+    endTime: slot.endTime || "", kind: day.kind, publicName: day.publicName || "",
     locationName: day.locationName, address: scheduleLocationAddress(day), addressUrl: day.addressUrl } };
 }
 

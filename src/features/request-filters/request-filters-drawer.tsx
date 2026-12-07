@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { FilterGroup, FiltersDrawer } from "../../components/filters-drawer";
-import { RequestFilterDimension, confirmArrivalOption, isRequestFiltersEmpty, requestFilterDimensionLabels } from "./request-filters";
+import { RequestFilterDimension, confirmArrivalOption, isRequestFiltersEmpty, requestFilterDimensionLabels, scheduleKindOptions } from "./request-filters";
 import type { RequestFacetCounts, RequestFilterOption, RequestListFilters } from "./request-filters";
 import { requestStageOptions } from "./request-stage";
 import type { RequestStage } from "./request-stage";
@@ -13,6 +13,8 @@ interface RequestFiltersDrawerProps {
   counts: RequestFacetCounts;
   typeOptions: RequestFilterOption[];
   assigneeOptions: RequestFilterOption[];
+  locationOptions?: RequestFilterOption[];
+  onToggleSchedule?: (dimension: RequestFilterDimension.SCHEDULE_KIND | RequestFilterDimension.SCHEDULE_LOCATION, value: string) => void;
   onToggleArrival?: () => void;
   onToggleStage: (stage: RequestStage) => void;
   onToggleType: (value: string) => void;
@@ -31,6 +33,8 @@ export function RequestFiltersDrawer({
   counts,
   typeOptions,
   assigneeOptions,
+  locationOptions,
+  onToggleSchedule,
   onToggleArrival,
   onToggleStage,
   onToggleType,
@@ -79,6 +83,12 @@ export function RequestFiltersDrawer({
         onToggle={onToggleAssignee}
         searchPlaceholder="Buscar responsável..."
       />
+      {onToggleSchedule && <>
+        <FilterGroup title={requestFilterDimensionLabels[RequestFilterDimension.SCHEDULE_KIND]} options={scheduleKindOptions}
+          selected={filters.scheduleKinds || []} counts={counts.scheduleKinds || {}} onToggle={(value) => onToggleSchedule(RequestFilterDimension.SCHEDULE_KIND, value)} />
+        <FilterGroup title={requestFilterDimensionLabels[RequestFilterDimension.SCHEDULE_LOCATION]} options={locationOptions || []}
+          selected={filters.scheduleLocations || []} counts={counts.scheduleLocations || {}} onToggle={(value) => onToggleSchedule(RequestFilterDimension.SCHEDULE_LOCATION, value)} />
+      </>}
     </FiltersDrawer>
   );
 }

@@ -2,6 +2,7 @@ import { AuthAudience } from "../../../shared/auth-contract.js";
 import type { SessionUser } from "../tutor-access/auth-types";
 
 export interface ProcedureIntent {
+  campaignNeighborhood?: string;
   municipalityId: string;
   schedule?: string;
   scheduleOccurrenceKey?: string;

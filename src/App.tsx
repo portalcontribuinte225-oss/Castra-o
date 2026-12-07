@@ -42,7 +42,7 @@ import { canEditRequests, useRequestActions } from "./features/request-actions/r
 import { ProcessPreviewModal } from "./features/process-modal/process-modal";
 import { ReportsView } from "./features/reports/reports-view";
 import { StaffNotificationBell } from "./features/staff-notifications/staff-notification-bell";
-import { displayScheduleDate, scheduleLocalDate } from "../shared/schedule-contract.js";
+import { buildScheduleOccurrences, displayScheduleDate, requestAppointment, ScheduleKind, scheduleLocalDate, scheduleSlotLabel } from "../shared/schedule-contract.js";
 import { SidebarMunicipalityBrand } from "./components/sidebar-municipality-brand";
 import { REQUESTS_MENU_ITEM } from "../shared/staff-notifications-contract.js";
 import { ATTENDANCE_PERMISSION_FIELD, toggleAttendancePermission } from "../shared/whatsapp-attendance-contract.js";
@@ -207,6 +207,7 @@ export default function App() {
             municipality={input.options[MUNICIPALITY_OPTION]}
             initialSchedule={input.intent?.schedule || ""}
             initialScheduleOccurrenceKey={input.intent?.scheduleOccurrenceKey || ""}
+            initialCampaignNeighborhood={input.intent?.campaignNeighborhood}
             initialType={input.context?.requestTypes.find((type) => type.id === input.requestTypeId)?.name || input.intent?.requestTypeId || ""}
             onBack={input.onBack}
             onDone={input.onDone}
@@ -632,7 +633,7 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
     },
     adocao: {
       title: "Painel de ado\u00e7\u00e3o",
-      subtitle: "Acompanhe animais dispon\u00edveis, triagens, ado\u00e7\u00f5es e interessados.",
+      subtitle: "Acompanhe animais disponíveis, processos de adoção e interessados.",
     },
     agenda: {
       title: "Agenda",
@@ -1113,6 +1114,8 @@ function TutorDashboard({ requests, currentUser, replaceDocument }: AnyRecord) {
 
 function AdminDashboard({
   requests,
+  scheduleDays = [],
+  scheduleRules = [],
   notificationRequest,
   setNotificationRequest,
   currentUser,
@@ -1214,6 +1217,15 @@ function AdminDashboard({
     () => requests.filter((request) => matchesRequestSearch(request, globalSearch)),
     [requests, globalSearch],
   );
+  const scheduleOccurrences = useMemo(() => buildScheduleOccurrences(scheduleDays, scheduleRules), [scheduleDays, scheduleRules]);
+  const appointments = useMemo(() => {
+    const result = new Map<string, NonNullable<ReturnType<typeof requestAppointment>>>();
+    for (const request of requests) {
+      const appointment = requestAppointment(request, scheduleOccurrences);
+      if (appointment) result.set(request.id, appointment);
+    }
+    return result;
+  }, [requests, scheduleOccurrences]);
   const visibleAccessRequests = useMemo(
     () => (Array.isArray(accessRequests) ? accessRequests : [])
       .filter((item) => matchesAccessRequestSearch(item, globalSearch))
@@ -1258,6 +1270,7 @@ function AdminDashboard({
     pills: filterPills,
     typeOptions,
     assigneeOptions,
+    locationOptions,
   } = useRequestFilterResults({
     filters: visibleRequestFilters,
     normalizedRequests: requests,
@@ -1265,6 +1278,7 @@ function AdminDashboard({
     users: teams.users,
     today,
     pendingArrivalIds,
+    appointments,
   });
   function toggleProcedures() {
     if (!quickActive && requestFilters.arrivalPending) requestFilterActions.clearDimension(RequestFilterDimension.ARRIVAL);
@@ -1312,6 +1326,7 @@ function AdminDashboard({
           columns={["Protocolo", "Tutor", "Animal", "Procedimento solicitado", "Responsável", "Agenda", "Status", ...(canManageRequest ? ["Ações"] : [])]}><tbody>
         {localGridPage(activeRequests, page, paging.pageSize).map((request) => {
           const isAccessRequest = request.__source === ACCESS_REQUEST_SOURCE;
+          const appointment = appointments.get(request.id);
           const selfAssignment = canManageRequest && !isAccessRequest ? selfAssignmentFor(request) : null;
           const showRescheduled = request.status === RequestStatus.SCHEDULED && request.rescheduleCount > 0
             && !isAwaitingProcedureClosure(request);
@@ -1326,7 +1341,9 @@ function AdminDashboard({
               <td>{request.animals.map((animal) => displayText(animal.name)).join(", ") || "Animal não informado"}</td>
               <td>{isAccessRequest ? "Credenciamento" : requestTypeLabel(request)}</td>
               <td>{displayText(request.responsible) || "—"}</td>
-              <td>{request.preferredSchedule || request.appointment || "—"}</td>
+              <td>{appointment ? [appointment.date, scheduleSlotLabel(appointment)].filter(Boolean).join(" · ") : request.preferredSchedule || request.appointment || "—"}
+                {appointment?.kind === ScheduleKind.CAMPAIGN && <small className="tw:block"><span className="prm-reschedule-badge">{["Buscão", appointment.locationName].filter(Boolean).join(" · ")}</span></small>}
+              </td>
               <td>
                 {isClosedRequest(request) ? (
                   <span className={`tc-result-badge tc-result-badge--${request.status === RequestStatus.COMPLETED ? "success" : "canceled"}`}>
@@ -1360,6 +1377,8 @@ function AdminDashboard({
           counts={filterCounts}
           typeOptions={typeOptions}
           assigneeOptions={assigneeOptions}
+          locationOptions={locationOptions}
+          onToggleSchedule={requestFilterActions.toggleSchedule}
           onToggleArrival={canManageRequest ? toggleArrivalFilter : undefined}
           onToggleStage={requestFilterActions.toggleStage}
           onToggleType={requestFilterActions.toggleType}
@@ -1384,6 +1403,7 @@ function AdminDashboard({
           sectors={activeSectors}
           users={activeUsers}
           municipalities={municipalities}
+          scheduleOccurrences={scheduleOccurrences}
           currentUserId={currentUser?.id || ""}
           onClose={closeRequestPreview}
           onRejectProcess={rejectRequestFromProcess}
@@ -2788,7 +2808,7 @@ function ConfigView({
       )}
 
       {configModal === "agenda" && (
-        <ScheduleRuleDialog rule={editingScheduleRule} municipalities={municipalities} fixedMunicipalityId={configMunicipalityScopeId}
+        <ScheduleRuleDialog rule={editingScheduleRule} municipalities={municipalities} fixedMunicipalityId={configMunicipalityScopeId} neighborhoods={neighborhoods}
           onSaved={onScheduleRuleSaved} onClose={() => { setEditingScheduleRule(null); setConfigModal(null); }} />
       )}
       {configModal === "requestType" && (

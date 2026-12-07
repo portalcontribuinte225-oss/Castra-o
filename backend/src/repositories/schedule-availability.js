@@ -4,16 +4,26 @@ import { SCHEDULE_RULES_KEY, scheduleDate, displayScheduleDate } from "../../../
 export async function loadScheduleAvailability(database, { municipalityId, from, to, excludeId = null }) {
   const dates = [];
   for (let instant = Date.parse(`${from}T00:00:00Z`); instant <= Date.parse(`${to}T00:00:00Z`); instant += 86400000) {
-    const iso = scheduleDate(new Date(instant).toISOString().slice(0, 10));
-    dates.push(iso, displayScheduleDate(iso));
+    dates.push(new Date(instant).toISOString().slice(0, 10));
   }
+  const calendar = await loadScheduleCalendar(database, municipalityId);
+  return { ...calendar, requests: await loadScheduleReservations(database, { municipalityId, dates, excludeId }) };
+}
+
+export async function loadScheduleCalendar(database, municipalityId) {
   const { rows: days } = await database.query("SELECT * FROM schedule_days WHERE municipality_id = $1", [municipalityId]);
   const { rows: configuration } = await database.query("SELECT value FROM config WHERE key = $1 AND municipality_id = $2", [SCHEDULE_RULES_KEY, municipalityId]);
+  return { days, rules: Array.isArray(configuration[0]?.value) ? configuration[0].value : [] };
+}
+
+export async function loadScheduleReservations(database, { municipalityId, dates, excludeId = null }) {
+  const keys = [...new Set(dates.map(scheduleDate).filter(Boolean).flatMap((date) => [date, displayScheduleDate(date)]))];
+  if (!keys.length) return [];
   const { rows: requests } = await database.query(
     `SELECT id, status, schedule_date, animals, workflow_data FROM requests
      WHERE municipality_id = $1 AND (schedule_date = ANY($2::text[]) OR COALESCE(workflow_data->'procedureScheduleDates', '[]'::jsonb) ?| $2::text[])
        AND ($3::uuid IS NULL OR id <> $3::uuid)`,
-    [municipalityId, dates, excludeId],
+    [municipalityId, keys, excludeId],
   );
-  return { days, rules: Array.isArray(configuration[0]?.value) ? configuration[0].value : [], requests };
+  return requests;
 }

@@ -3,7 +3,9 @@ import { RequestStatus, requestStatusOf } from "../../../../shared/request-contr
 import { RequestDocumentStage } from "../../../../shared/document-reuse-contract.js";
 import { RequestDocumentHistoryTitle, RequestHistoryCategory, RequestHistoryEvent, RequestScheduleHistoryTitle } from "../../../../shared/request-history-contract.js";
 import { CLOSED_WITHOUT_ATTENDANCE, POSITIVE_CLOSURE } from "../../../../shared/request-procedure-contract.js";
-import { scheduleLocalDate } from "../../../../shared/schedule-contract.js";
+import { buildScheduleOccurrences, requestAppointment, ScheduleKind, scheduleDate, scheduleLocalDate } from "../../../../shared/schedule-contract.js";
+import { loadScheduleCalendar } from "../../repositories/schedule-availability.js";
+import { pool } from "../../db/index.js";
 import { consumeAuthLimit } from "../../repositories/auth-limits.js";
 import { findPublicRequestStatus } from "../../repositories/request-access.js";
 import { isUuid } from "../../repositories/request-tracking.js";
@@ -46,7 +48,7 @@ function movement(type, at) {
   return Number.isNaN(timestamp.getTime()) ? [] : [{ type, date: scheduleLocalDate(timestamp) }];
 }
 
-function publicStatus(request) {
+function publicStatus(request, appointment) {
   const history = Array.isArray(request.history) ? request.history : [];
   const status = requestStatusOf(request);
   const legacyEnd = status === RequestStatus.REJECTED && request.status === RequestStatus.CANCELLED
@@ -57,6 +59,7 @@ function publicStatus(request) {
   return {
     protocol: request.protocol,
     status,
+    ...(appointment?.kind === ScheduleKind.CAMPAIGN && { appointment }),
     ...(status === RequestStatus.NEW && Object.values(RequestDocumentStage).includes(documentStage) ? { documentStage } : {}),
     events: [
       ...movement(PublicRequestEvent.RECEIVED, request.created_at),
@@ -77,5 +80,11 @@ export async function getPublicRequestStatus(req, res) {
   if (!isPubliclyTrackableRequest(request) || !Object.values(RequestStatus).includes(request.status)) {
     throw authError(404, "Solicitação indisponível. Confira o protocolo e o município selecionado.");
   }
-  res.set("Cache-Control", "no-store").json(publicStatus(request));
+  const date = scheduleDate(request.schedule_date);
+  let appointment = requestAppointment(request);
+  if (date && request.workflow_data?.scheduleOccurrenceKey && !request.workflow_data.scheduleKind) {
+    const calendar = await loadScheduleCalendar(pool, municipalityId);
+    appointment = requestAppointment(request, buildScheduleOccurrences(calendar.days, calendar.rules, date, date));
+  }
+  res.set("Cache-Control", "no-store").json(publicStatus(request, appointment));
 }

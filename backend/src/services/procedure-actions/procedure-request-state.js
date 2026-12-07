@@ -5,7 +5,7 @@ import { RequestStatus } from "../../../../shared/request-contract.js";
 import { scheduleDate } from "../../../../shared/schedule-contract.js";
 import { REQUEST_SCHEDULE_COLUMNS } from "../schedule/schedule-booking.js";
 
-const SCHEDULE_WORKFLOW_KEYS = ["scheduleOccurrenceKey", "scheduleSlotTime", "scheduleTime"];
+const SCHEDULE_WORKFLOW_KEYS = ["scheduleOccurrenceKey", "scheduleSlotTime", "scheduleTime", "scheduleKind", "scheduleEndTime", "schedulePublicName"];
 const PROCEDURE_WORKFLOW_KEYS = ["procedureScheduleDates", "performedProcedures", "cancelReason", "rejectionReason", "rejectionNote", "previousSchedule"];
 const PROCEDURE_ANIMAL_FIELDS = ["procedures", "prescriptions", "doencas", "alergias", "confirmedMicrochip", "declaredMicrochip", "microchip", "hasChip", "microchipStatus"];
 
@@ -60,6 +60,9 @@ export function deriveProcedureRequestState(previous, animals, { close = false }
     for (const key of SCHEDULE_WORKFLOW_KEYS) delete workflow[key];
     if (nearest?.schedule.occurrenceKey) workflow.scheduleOccurrenceKey = nearest.schedule.occurrenceKey;
     if (nearest?.schedule.slotTime) Object.assign(workflow, { scheduleSlotTime: nearest.schedule.slotTime, scheduleTime: nearest.schedule.slotTime });
+    if (nearest?.schedule.kind) workflow.scheduleKind = nearest.schedule.kind;
+    if (nearest?.schedule.endTime) workflow.scheduleEndTime = nearest.schedule.endTime;
+    if (nearest?.schedule.publicName) workflow.schedulePublicName = nearest.schedule.publicName;
   }
   return { status, workflow, ...columns };
 }

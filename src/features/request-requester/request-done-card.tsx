@@ -3,10 +3,13 @@ import { Button } from "../../components/button";
 import { Card } from "../../components/card";
 import { FollowUpSummary } from "../request-follow-up/follow-up-summary";
 import { useRequirementDownload } from "./use-requirement-download";
+import { AppointmentSummary } from "../schedule-picker/appointment-summary";
+import type { AppointmentSummaryData } from "../schedule-picker/appointment-summary";
 
 interface RequestDoneCardProps {
   protocol: string;
   followUp?: { enabled: boolean; email?: string; phone?: string };
+  appointment?: AppointmentSummaryData | null;
   // Makes the request document (a PDF, as a data URL) when the person asks for it.
   createRequirement: () => Promise<string>;
   closeLabel: string;
@@ -15,7 +18,7 @@ interface RequestDoneCardProps {
 }
 
 // The last screen of a request, for the public page and for the staff's modal: the protocol, the notices and the request document.
-export function RequestDoneCard({ protocol, followUp, createRequirement, closeLabel, onClose, onTrack }: RequestDoneCardProps) {
+export function RequestDoneCard({ protocol, followUp, appointment, createRequirement, closeLabel, onClose, onTrack }: RequestDoneCardProps) {
   const requirement = useRequirementDownload(createRequirement, protocol);
 
   return (
@@ -24,6 +27,7 @@ export function RequestDoneCard({ protocol, followUp, createRequirement, closeLa
       <h3>Recebemos sua solicitação!</h3>
       <p>Ela está em análise.</p>
       <p>Protocolo oficial: <strong>{protocol}</strong></p>
+      {appointment && <AppointmentSummary appointment={appointment} />}
       <FollowUpSummary value={followUp} />
       <div className="tw:flex tw:flex-wrap tw:justify-center tw:gap-2">
         <Button onClick={onClose}>{closeLabel}</Button>

@@ -70,6 +70,14 @@ export function scheduleLocationAddress({ locationAddress = "", locationCep = ""
   const cep = typeof locationCep === "string" && /^\d{8}$/.test(locationCep) ? `CEP ${locationCep.slice(0, 5)}-${locationCep.slice(5)}` : "";
   return [locationAddress, cep].filter(Boolean).join(" · ");
 }
+
+export function scheduleMapUrl(value) {
+  if (typeof value !== "string" || !value.trim()) return "";
+  try {
+    const url = new URL(value);
+    return ["https:", "http:"].includes(url.protocol) && !url.username && !url.password ? url.href : "";
+  } catch { return ""; }
+}
 export function resizeScheduleSlots(slots, total, time = "08:00") {
   const current = normalizeSlots(slots);
   if (!total) return [];
@@ -85,7 +93,7 @@ function municipalityOf(value) {
   return value.municipalityId || value.municipality_id || "";
 }
 
-function scheduleKind(value) {
+export function scheduleKind(value) {
   if (value === ScheduleKind.REGULAR || value === ScheduleKind.CAMPAIGN) return value;
   const name = String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
   return name === ScheduleKind.CAMPAIGN || name === "mutirao" ? ScheduleKind.CAMPAIGN : ScheduleKind.REGULAR;
@@ -102,7 +110,7 @@ export function normalizeScheduleRule(input, municipalityId = municipalityOf(inp
 function occurrence(value, key, fallback = {}) {
   const date = scheduleDate(value.date || value.start);
   if (!date) return null;
-  const slots = normalizeSlots(value.slots, value.startTime || value.start_time || value.time || fallback.time, value.vacancies ?? fallback.vacancies);
+  const slots = normalizeSlots(value.slots || fallback.slots, value.startTime || value.start_time || value.time || fallback.time, value.vacancies ?? fallback.vacancies);
   const locationCep = value.locationCep || fallback.locationCep;
   return {
     id: value.id || key, occurrenceKey: key, date: displayScheduleDate(date), active: value.active !== false && fallback.active !== false,
@@ -110,7 +118,9 @@ function occurrence(value, key, fallback = {}) {
     municipalityId: municipalityOf(value) || municipalityOf(fallback),
     scheduleRuleId: value.schedule_rule_id || value.scheduleRuleId || fallback.scheduleRuleId || fallback.id || "",
     kind: scheduleKind(value.kind || fallback.kind), locationName: value.location_name || value.locationName || fallback.locationName || "",
-    locationAddress: value.location_address || value.locationAddress || fallback.locationAddress || "", addressUrl: value.address_url || value.addressUrl || fallback.addressUrl || "",
+    locationAddress: value.location_address || value.locationAddress || fallback.locationAddress || "", addressUrl: scheduleMapUrl(value.address_url || value.addressUrl || fallback.addressUrl),
+    ...(fallback.publicName && { publicName: fallback.publicName }),
+    ...(fallback.hideSoldOut === true && { hideSoldOut: true }),
     ...(locationCep && { locationCep }),
   };
 }
@@ -219,6 +229,25 @@ export function matchesScheduleOccurrence(day, key) {
   if (day.occurrenceKey === key || day.ruleOccurrenceKey === key) return true;
   // A rule that used a single date before it had a list of campaign dates used this key.
   return Boolean(day.ruleOccurrenceKey && key === ruleDayKey(day.scheduleRuleId, scheduleDate(day.date)));
+}
+
+export function requestAppointment(request, occurrences = []) {
+  const schedule = scheduleFromRequest(request);
+  return appointmentFromSchedule(schedule, occurrences, municipalityOf(request), request?.scheduleTime || request?.schedule_time || "");
+}
+
+export function appointmentFromSchedule(schedule, occurrences = [], municipalityId = "", time = "") {
+  if (!schedule) return null;
+  const date = scheduleDate(schedule.date);
+  const day = occurrences.find((item) => scheduleDate(item.date) === date
+    && (!municipalityId || item.municipalityId === municipalityId) && matchesScheduleOccurrence(item, schedule.occurrenceKey));
+  const slot = day?.slots.find(({ time }) => time === schedule.slotTime);
+  return {
+    date: displayScheduleDate(schedule.date), kind: schedule.kind || day?.kind || ScheduleKind.REGULAR,
+    publicName: schedule.publicName || day?.publicName || "", locationName: schedule.locationName || day?.locationName || "",
+    address: schedule.address || scheduleLocationAddress(day), addressUrl: scheduleMapUrl(schedule.addressUrl || day?.addressUrl),
+    time: schedule.slotTime || time, endTime: schedule.endTime || slot?.endTime || "",
+  };
 }
 // The places a request holds in the agenda. With procedures stored, each date, location and time of a procedure that holds a place
 // counts each animal once. Reports can include completed visits and no-shows through a given date.

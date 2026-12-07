@@ -30,7 +30,7 @@ export async function buildProcedureRequestPayload({
 }: PayloadOptions) {
   const count = Math.max(animals.length, 1);
   const selectedScheduleDay = selectScheduleOccurrence(scheduleDays, sent.schedule, sent.scheduleOccurrenceKey, count);
-  const selectedScheduleTime = getAvailableScheduleSlot(selectedScheduleDay, count)?.time || selectedScheduleDay?.startTime || "";
+  const selectedScheduleTime = getAvailableScheduleSlot(selectedScheduleDay, count, sent.scheduleSlotTime)?.time || "";
   const { requestType } = deriveRequestTypeFields(selectedRequestTypes);
   const mapsApiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || "";
   const addressString = [sent.address, sent.neighborhood, sent.city, sent.state, sent.cep].filter(Boolean).join(", ");
