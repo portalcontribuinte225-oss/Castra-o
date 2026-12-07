@@ -8,7 +8,8 @@ import { Button } from "../../components/button";
 import { Card } from "../../components/card";
 import { accessRequesterTypes } from "../../domain";
 import type { AnyRecord } from "../../types";
-import { formatCep, formatCpf, formatPhone, isValidCpf, isValidPhone } from "../../utils";
+import { formatCep, formatCpf, formatPhone, isValidCpf } from "../../utils";
+import { isMobilePhone, MOBILE_PHONE_MESSAGE } from "../../../shared/phone-contract.js";
 import { AddressFields } from "../address/address-fields";
 import type { AddressValues } from "../address/address-fields";
 import { useCepLookup } from "../address/use-cep-lookup";
@@ -45,7 +46,7 @@ export function accessRequestIssues(form: AccessRequestForm) {
     requesterType: accessRequesterTypes.some(({ id }) => id === form.requesterType) ? "" : "Escolha o tipo de solicitante.",
     responsibleName: form.responsibleName.trim() ? "" : "Informe o nome do responsável.",
     email: !email ? "Informe o e-mail para contato." : email.length > 254 || !EMAIL_PATTERN.test(email) ? "Informe um e-mail válido." : "",
-    phone: form.phone.trim() && !isValidPhone(form.phone) ? "Informe um telefone válido." : "",
+    phone: form.phone.trim() && !isMobilePhone(form.phone) ? MOBILE_PHONE_MESSAGE : "",
     responsibleCpf: cpf && (!/^[\d.\s-]+$/.test(cpf) || !isValidCpf(cpf)) ? "Informe um CPF válido." : "",
     organizationCnpj: form.requesterType === AccessRequesterType.ONG && cnpj && !isValidCnpj(cnpj) ? "Informe um CNPJ válido." : "",
     ...accessRequestAddressIssues(form),

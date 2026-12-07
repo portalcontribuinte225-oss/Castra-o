@@ -1,4 +1,5 @@
-import { isValidCpf, isValidPhone, normalizeCpf } from "../utils.js";
+import { isValidCpf, normalizeCpf } from "../utils.js";
+import { isMobilePhone, MOBILE_PHONE_MESSAGE } from "../../../shared/phone-contract.js";
 import { isValidCnpj, normalizeCnpj } from "../../../shared/cnpj-contract.js";
 import { accessRequestAddressIssues, normalizeAccessRequestAddress } from "../../../shared/access-request-address-contract.js";
 import { AccessRequestStatus, AccessRequesterDetails, AccessRequesterType } from "../../../shared/access-request-contract.js";
@@ -30,7 +31,7 @@ export async function createAccessRequest(body) {
   const addressIssue = Object.entries(accessRequestAddressIssues(address)).find(([, message]) => message);
   if (!responsibleName) invalidField("responsible_name", "Nome do responsável é obrigatório.");
   if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) invalidField("email", "Informe um e-mail válido.");
-  if (phone && !isValidPhone(phone)) invalidField("phone", "Informe um telefone válido.");
+  if (phone && !isMobilePhone(phone)) invalidField("phone", MOBILE_PHONE_MESSAGE);
   if (typeof cpf !== "string" || (cpf.trim() && (!/^[\d.\s-]+$/.test(cpf) || !isValidCpf(cpf)))) invalidField("responsible_cpf", "Informe um CPF válido.");
   if (typeof cnpj !== "string" || (cnpj.trim() && !isValidCnpj(cnpj))) invalidField("organization_cnpj", "Informe um CNPJ válido.");
   if (addressIssue) invalidField(addressIssue[0] === "number" ? "address_number" : addressIssue[0], addressIssue[1]);

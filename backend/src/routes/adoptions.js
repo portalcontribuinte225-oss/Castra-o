@@ -9,7 +9,8 @@ import { userHasWorkspaceMenu } from "../services/config-permission.js";
 import { findAdoption } from "../repositories/adoptions.js";
 import { pagePublicAdoptions } from "../repositories/adoption-share.js";
 import { isUuid } from "../repositories/request-tracking.js";
-import { normalizeCpf, isValidCpf, isValidPhone } from "../utils.js";
+import { normalizeCpf, isValidCpf } from "../utils.js";
+import { isMobilePhone, MOBILE_PHONE_MESSAGE } from "../../../shared/phone-contract.js";
 import { isInternalUser, pickMunicipalityId } from "../tenant.js";
 import { addAdoptionInterest, listAdoptionInterests, removeAdoptionInterest } from "../services/adoption-interests.js";
 import { adoptionGallerySettings, adoptionVisibleInGallery, canManageAdoptions, publicAdoption } from "../services/adoption-public-view.js";
@@ -182,7 +183,7 @@ router.post("/:id/interest", optionalAuth, async (req, res) => {
   const municipalityId = pickMunicipalityId(req);
   if (!isUuid(municipalityId) || !isUuid(req.params.id)) return res.status(400).json({ error: "Informe o município e o animal da adoção." });
   if (!name || !phone) return res.status(400).json({ error: "Nome e telefone sao obrigatorios." });
-  if (!isValidPhone(phone)) return res.status(400).json({ error: "Telefone invalido." });
+  if (!isMobilePhone(phone)) return res.status(400).json({ error: MOBILE_PHONE_MESSAGE });
   if (cpf && !isValidCpf(cpf)) return res.status(400).json({ error: "CPF invalido." });
 
   try {

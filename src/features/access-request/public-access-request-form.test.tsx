@@ -82,7 +82,7 @@ describe("what the credentialing form checks", () => {
 
   it("validates the two documents individually along with phone and address", () => {
     const issues = accessRequestIssues({ ...filled, phone: "123", responsibleCpf: "111.111.111-11", organizationCnpj: "12.ABC.345/01DE-36", cep: "8880", state: "S" });
-    expect(issues.phone).toBe("Informe um telefone válido.");
+    expect(issues.phone).toBe("Informe o celular completo, com DDD e o 9: (00) 00000-0000.");
     expect(issues.responsibleCpf).toBe("Informe um CPF válido.");
     expect(issues.organizationCnpj).toBe("Informe um CNPJ válido.");
     expect(issues.cep).toBe("Informe um CEP com 8 dígitos.");

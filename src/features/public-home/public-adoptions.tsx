@@ -8,7 +8,8 @@ import { Button } from "../../components/button";
 import { Card } from "../../components/card";
 import { CloseButton } from "../../components/close-button";
 import { Input, fieldControlStyle } from "../../components/input";
-import { formatPhone, isValidPhone } from "../../utils";
+import { formatPhone } from "../../utils";
+import { isMobilePhone, MOBILE_PHONE_MESSAGE } from "../../../shared/phone-contract.js";
 import { AdoptionAnimalCard } from "../adoption/adoption-animal-card";
 import { AdoptionStatus } from "../../../shared/adoption-contract.js";
 import { AdoptionPhotoCarousel, AdoptionPhotoThumb, MAX_ADOPTION_PHOTOS, carouselStartIndex } from "../adoption/adoption-photo-carousel";
@@ -56,7 +57,7 @@ export function PublicAdoptions({ municipalityId, sharedAdoption = null }: Publi
   // The name and the WhatsApp are required: the field that is missing turns red once the visitor tries to send.
   const interestIssues = {
     name: interestForm.name.trim() ? "" : "Informe seu nome completo.",
-    phone: isValidPhone(interestForm.phone) ? "" : "Informe um WhatsApp com DDD.",
+    phone: isMobilePhone(interestForm.phone) ? "" : MOBILE_PHONE_MESSAGE,
   };
   const adoptionOpen = Boolean(selectedAnimal);
   const adoptionPhotos = selectedAnimal ? getAnimalPhotos(selectedAnimal).slice(0, MAX_ADOPTION_PHOTOS) : [];
