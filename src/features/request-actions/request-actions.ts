@@ -2,9 +2,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { RequestKind, RequestStatus, RequestTag } from "../../../shared/request-contract.js";
 import { api, ApiError } from "../../api";
 import type { AnyRecord } from "../../types";
-import { getItemMunicipalityId, mergeTags, normalizeRequest } from "../../domain";
+import { getItemMunicipalityId, mergeTags, normalizeRequest, requestHasTag } from "../../domain";
 import { buildActionNotice } from "../notifications/notification-results";
 import { normalizeText } from "../../utils";
+import { getUserSectorIds } from "../teams/user-sectors";
 import { ProcessPreviewStatus } from "../process-modal/process-types";
 import type { ProcessActionResult, ProcedureOperation, ProcessPreview } from "../process-modal/process-types";
 import type { ToastNotice } from "../../components/toast-container";
@@ -46,6 +47,19 @@ export function useRequestActions({
 
   const activeUsers = teams.users?.filter((user: AnyRecord) => user.active !== false) || [];
   const activeSectors = teams.sectors?.filter((sector: AnyRecord) => sector.active !== false) || [];
+  const operator = activeUsers.find((user: AnyRecord) => user.id === currentUser?.id);
+
+  function selfAssignmentFor(request: AnyRecord) {
+    const municipalityId = getItemMunicipalityId(request);
+    if (!operator || !municipalityId || municipalityId !== getItemMunicipalityId(currentUser)
+      || request.status !== RequestStatus.NEW || request.assignedUserId || requestHasTag(request, RequestTag.ASSIGNED)) return null;
+
+    const memberIds = getUserSectorIds(operator);
+    const candidates = request.assignedSectorId ? [request.assignedSectorId] : [operator.sectorId, ...memberIds];
+    const sectorId = candidates.find((id) => memberIds.includes(id) && activeSectors.some((sector: AnyRecord) =>
+      sector.id === id && (!getItemMunicipalityId(sector) || getItemMunicipalityId(sector) === municipalityId)));
+    return sectorId ? { sectorId, userId: operator.id } : null;
+  }
 
   const openLoadedRequest = useCallback((request: AnyRecord) => {
     detailRead.current?.abort();
@@ -115,7 +129,7 @@ export function useRequestActions({
     } catch (failure) { return actionFailure(fallback, failure); }
   }
 
-  async function assignFromPreview(request: AnyRecord, assignment: AnyRecord = {}): Promise<ProcessActionResult> {
+  async function assignFromPreview(request: AnyRecord, assignment: AnyRecord = {}, openOnSuccess = false): Promise<ProcessActionResult> {
     const fallback = "Não foi possível atribuir o processo.";
     const sector = activeSectors.find((item: AnyRecord) => item.id === assignment.sectorId);
     const user = activeUsers.find((item: AnyRecord) => item.id === assignment.userId);
@@ -131,7 +145,8 @@ export function useRequestActions({
       const assumed = Boolean(user && user.id === currentUser?.id);
       const updated = await patchRequest?.(request.id, patch, assumed ? `Atendimento assumido · ${label}` : `Atendimento atribuído · ${label}`, getItemMunicipalityId(request));
       if (!updated) return actionFailure(fallback);
-      replacePreview(request, updated);
+      if (openOnSuccess) openLoadedRequest(updated);
+      else replacePreview(request, updated);
       const title = assumed ? "Processo assumido" : user ? "Responsável definido" : "Processo enviado à fila do setor";
       showToast?.(buildActionNotice(title, updated));
       return { ok: true };
@@ -178,6 +193,7 @@ export function useRequestActions({
     activeUsers,
     applyProcedureAction,
     updateDocuments,
+    selfAssignmentFor,
     assignFromPreview,
     rejectRequestFromProcess,
     confirmSpecialRequest,

@@ -1,13 +1,11 @@
 import { useRef, useState } from "react";
 import type { MouseEvent } from "react";
 import { UserCheck } from "lucide-react";
-import { RequestDocumentStage } from "../../../shared/document-reuse-contract.js";
-import { ProcedureAction, isClosedRequest, needsProcedureAssignment, resolveRequestProcedures } from "../../../shared/request-procedure-contract.js";
-import { receptionVisits } from "../../../shared/request-reception-contract.js";
-import { scheduleDate } from "../../../shared/schedule-contract.js";
+import { ProcedureAction } from "../../../shared/request-procedure-contract.js";
 import { Button } from "../../components/button";
 import type { AnyRecord } from "../../types";
-import type { ReceiveAction, ReceptionVisit } from "./process-types";
+import type { ReceiveAction } from "./process-types";
+import { pendingArrivalVisits } from "./request-arrival";
 
 export function RegisterArrivalButton({ request, requestTypes, today, onChooseVisit, onSave, onError }: {
   request: AnyRecord; requestTypes: AnyRecord[]; today: string;
@@ -15,12 +13,7 @@ export function RegisterArrivalButton({ request, requestTypes, today, onChooseVi
 }) {
   const saving = useRef(false);
   const [busy, setBusy] = useState(false);
-  const awaitingDocuments = [RequestDocumentStage.PENDING, RequestDocumentStage.CORRECTION].includes(request.documentStage);
-  if (isClosedRequest(request) || needsProcedureAssignment(request) || awaitingDocuments) return null;
-
-  const date = scheduleDate(today);
-  const visits: ReceptionVisit[] = receptionVisits(request, resolveRequestProcedures(request, requestTypes));
-  const pending = visits.filter(({ animalId, record, schedule }) => animalId && !record?.arrivedAt && scheduleDate(schedule.date) === date);
+  const pending = pendingArrivalVisits(request, requestTypes, today);
   if (!pending.length) return null;
 
   async function registerArrival(event: MouseEvent<HTMLButtonElement>) {

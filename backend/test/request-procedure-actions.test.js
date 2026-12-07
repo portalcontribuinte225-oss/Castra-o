@@ -123,6 +123,13 @@ async function fixture(t, existing, { requiredDocument = false, requiredDocument
       chips.set(values[0], values[1]);
       return { rows: [{ id: values[0], microchip: values[1] }] };
     }
+    if (sql.includes('FROM animal_records') && sql.includes('AS "requestTypeIds"')) {
+      assert.deepEqual(values.slice(1), [AnimalRecordType.CLINICAL_VISIT, scheduleLocalDate()]);
+      return { rows: values[0] === MUNICIPALITY_ID ? clinicalVisits.map((visit) => ({
+        requestId: REQUEST_ID, animalId: ANIMAL_ID, weight: String(visit.weightKg),
+        requestTypeIds: visit.requestTypeIds, medications: visit.medications,
+      })) : [] };
+    }
     if (sql.includes("INSERT INTO animal_records")) {
       if (values[3] !== AnimalRecordType.CLINICAL_VISIT) return { rows: [] };
       if (failClinicalVisit) throw new Error("Clinical visit write failed");
@@ -262,12 +269,15 @@ test("procedure routes enforce the requests screen and each grant independently 
   ];
   const { call, clinicalVisits } = await fixture(t, quickRequest(), { quick: true, groups });
   const open = { method: "GET", path: "/requests/quick-attendance/options" };
+  const receipts = { method: "GET", path: `/requests/quick-attendance/prescriptions?date=${scheduleLocalDate()}` };
   const rx = { action: ProcedureAction.PRESCRIPTION, data: { prescriptions: [{ animalIndex: 0, text: "Orientações registradas." }] } };
   assert.equal((await call({}, { ...open, user: operator })).status, 200);
   assert.equal((await call({}, { ...open, user: reader })).status, 403);
   assert.equal((await call(quickInput(), { user: reader })).status, 403);
   assert.equal((await call(rx, { user: operator })).status, 403);
   assert.equal((await call(rx, { user: reader })).status, 403);
+  assert.equal((await call({}, { ...receipts, user: operator })).status, 403);
+  assert.equal((await call({}, { ...receipts, user: reader })).status, 403);
   assert.equal((await call(quickInput(), { user: operator })).status, 200);
   assert.equal(clinicalVisits.length, 1);
 });
@@ -294,6 +304,14 @@ test("quick attendance validates permissions, dose revisions and persists a visi
   assert.equal(clinicalVisits[0].professionalRegistry, STAFF.professionalRegistry);
   assert.equal(clinicalVisits[0].weightKg, 8.5);
   assert.equal(clinicalVisits[0].medications[0].dose, "0.85 mL");
+  const receipts = { method: "GET", path: `/requests/quick-attendance/prescriptions?date=${scheduleLocalDate()}` };
+  const stored = await call({}, receipts);
+  assert.equal(stored.status, 200);
+  assert.deepEqual(stored.body, [{ requestId: REQUEST_ID, animalId: ANIMAL_ID, weight: "8.5", requestTypeIds: ["castration"],
+    medications: [{ name: "Amostra de teste", quantity: "0.85", unit: DoseUnit.VOLUME }] }]);
+  const outsideMunicipality = await call({}, { ...receipts, user: { ...STAFF, municipalityId: OTHER_MUNICIPALITY_ID } });
+  assert.equal(outsideMunicipality.status, 200);
+  assert.deepEqual(outsideMunicipality.body, []);
   assert.equal((await call({ ...quickInput(), expectedUpdatedAt: existing.updated_at })).status, 409);
   assert.equal(clinicalVisits.length, 1);
 });

@@ -4,7 +4,7 @@ import { normalizeRequest } from "../../domain";
 import { ReportsView } from "./reports-view";
 import { NO_NEIGHBORHOOD_FILTER } from "../neighborhoods/neighborhood-report";
 import { ActiveFiltersBar } from "../request-filters/active-filters-bar";
-import { RequestFilterDimension } from "../request-filters/request-filters";
+import { RequestFilterDimension, initialRequestFilters } from "../request-filters/request-filters";
 import { RequestFiltersDrawer } from "../request-filters/request-filters-drawer";
 import { RequestStage } from "../request-filters/request-stage";
 import { buildOperationalReport } from "./operational-report";
@@ -62,7 +62,7 @@ describe("operational reports", () => {
     const query: ReportQuery = {
       today: day,
       search: "joao",
-      filters: { stages: [RequestStage.SCHEDULED, RequestStage.DONE], types: ["Castração", "Microchipagem"], assignees: ["one", "two"], todayOnly: false },
+      filters: { ...initialRequestFilters, stages: [RequestStage.SCHEDULED, RequestStage.DONE], types: ["Castração", "Microchipagem"], assignees: ["one", "two"] },
       report: { start: "2026-11-18", end: "2026-11-20", fee: "charged", agendaKind: "mutirao", tutorNeighborhood: "Sao Joao", animalNeighborhood: "centro" },
     };
     const scope = buildReportScope(requests, query, users, scheduleDays, []);

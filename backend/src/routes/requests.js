@@ -6,10 +6,11 @@ import { isGlobalUser, isInternalUser, pickMunicipalityId, requireMunicipality }
 import { assertActiveMunicipality } from "../repositories/municipality-identity.js";
 import { WorkspaceAction, WorkspaceMenu } from "../../../shared/config-permission-contract.js";
 import { isAccreditedRole } from "../../../shared/access-request-contract.js";
+import { scheduleDate } from "../../../shared/schedule-contract.js";
 import { userHasWorkspaceAction, userHasWorkspaceMenu } from "../services/config-permission.js";
 import { loadDocumentReviewSettings } from "../repositories/request-settings.js";
 import { listRequestRows } from "../repositories/request-list.js";
-import { listClinicalWeighings } from "../repositories/clinical-visits.js";
+import { listAttendancePrescriptionVisits, listClinicalWeighings } from "../repositories/clinical-visits.js";
 import { updateRequest } from "../services/request-update.js";
 import { createRequest } from "../services/request-creation.js";
 import { notifyRequestRegistered } from "../services/notify-request-registered.js";
@@ -61,6 +62,17 @@ router.get("/", auth, requireRequestListScope, async (req, res) => {
 });
 
 router.get("/quick-attendance/options", auth, requireInternalUser, requireOperationalMunicipality, getQuickAttendanceOptions);
+router.get("/quick-attendance/prescriptions", auth, requireInternalUser, requireOperationalMunicipality,
+  requireWorkspaceAction(WorkspaceAction.ISSUE_PRESCRIPTIONS), async (req, res) => {
+    const date = scheduleDate(req.query.date);
+    if (!date) return res.status(400).json({ error: "Informe uma data válida." });
+    try {
+      const visits = await listAttendancePrescriptionVisits(pool, req.operationalMunicipalityId, date);
+      res.set("Cache-Control", "no-store").json(visits);
+    } catch {
+      res.status(500).json({ error: "Não foi possível carregar os atendimentos registrados." });
+    }
+  });
 router.get("/:id/history", auth, requireRequestReader, requireOperationalMunicipality, getRequestHistory);
 
 router.get("/:id", auth, requireRequestReader, requireOperationalMunicipality, async (req, res) => {

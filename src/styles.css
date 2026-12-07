@@ -181,12 +181,13 @@ button:disabled {
   margin-left: 0;
 }
 
-.sidebar.collapsed nav button {
+.sidebar.collapsed .sidebar-nav-button {
   justify-content: center;
   padding: 0;
+  border-inline-end: 3px solid transparent;
 }
 
-.sidebar.collapsed nav button > span {
+.sidebar.collapsed .sidebar-nav-button > span {
   display: none;
 }
 
@@ -299,12 +300,12 @@ button:disabled {
   background: var(--ink-50);
 }
 
-.settings-nav-button {
+.sidebar-nav-button {
   width: 100%;
   min-width: 0;
-  min-height: 34px;
   justify-content: flex-start;
-  padding: 6px 8px;
+  gap: 8px;
+  padding-inline: 12px 14px;
   border: 0;
   border-inline-start: 3px solid transparent;
   border-radius: 0;
@@ -314,15 +315,21 @@ button:disabled {
   font-weight: 500;
 }
 
-.settings-nav-button:hover {
+.sidebar-nav-button:hover {
   background: var(--ui-page);
 }
 
-.settings-nav-button[aria-current="page"] {
+.sidebar-nav-button[aria-current="page"] {
   border-inline-start-color: var(--ui-action);
   background: var(--accent-green-soft);
   color: var(--ui-action-hover);
   font-weight: 600;
+}
+
+.settings-nav-button {
+  min-height: 34px;
+  gap: 6px;
+  padding: 6px 8px;
 }
 
 .config-nav-children {
@@ -627,6 +634,7 @@ button:disabled {
 
 .modal-backdrop > :is(.config-sector-modal, .config-permission-modal, .config-user-modal) {
   width: min(680px, calc(100vw - 32px));
+  height: var(--config-management-modal-height);
   max-height: calc(100dvh - 32px);
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
@@ -639,8 +647,8 @@ button:disabled {
   box-shadow: 0 28px 80px rgba(15, 23, 42, 0.22);
 }
 
-.modal-backdrop > :is(.config-permission-modal, .config-user-modal) {
-  height: var(--config-management-modal-height);
+.modal-backdrop > .config-sector-modal {
+  --config-management-modal-height: min(78dvh, 720px);
 }
 
 .modal-backdrop > .config-permission-modal {
@@ -665,6 +673,8 @@ button:disabled {
   min-width: 0;
   margin: 0;
   border: 0;
+  scrollbar-gutter: stable;
+  overscroll-behavior-y: contain;
 }
 
 .config-user-fields {
@@ -754,7 +764,7 @@ button:disabled {
   color: var(--type-color-muted);
 }
 
-.workspace-permission-row input {
+:is(.workspace-permission-row, .prm-review-choice) input[type="checkbox"] {
   accent-color: var(--ui-accent, #087858);
 }
 
@@ -5911,16 +5921,6 @@ form textarea:where(:not([data-ui-input])):focus,
   gap: 10px 12px;
 }
 
-.medication-editor { min-width: 0; margin: 0; padding: 0; border: 0; }
-
-.medication-dosage {
-  display: grid;
-  min-width: 0;
-  border-top: 1px solid var(--ui-border);
-  container: medication-dosage / inline-size;
-}
-
-.medication-dosage-header,
 .medication-unit-fields {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -5932,6 +5932,16 @@ form textarea:where(:not([data-ui-input])):focus,
   grid-column: span 2;
 }
 
+.medication-editor { min-width: 0; margin: 0; padding: 0; border: 0; }
+
+.medication-dosage {
+  display: grid;
+  min-width: 0;
+  border-top: 1px solid var(--ui-border);
+  container: medication-dosage / inline-size;
+}
+
+.medication-dosage-header,
 .medication-rule-bar {
   display: flex;
   align-items: center;
@@ -5989,16 +5999,6 @@ form textarea:where(:not([data-ui-input])):focus,
 }
 .medication-simulator-heading output { color: var(--ui-accent-strong); font-weight: 600; }
 
-.medication-form :is([data-ui-input], select, .multi-select-trigger) {
-  height: 44px;
-  min-height: 44px;
-}
-
-.medication-rule-fields :is(select, .multi-select-trigger) {
-  padding-inline: 10px;
-}
-
-.medication-rule-fields .multi-select-trigger {
 .medication-simulator-weight {
   display: grid;
   grid-column: 1 / -1;
@@ -6009,6 +6009,16 @@ form textarea:where(:not([data-ui-input])):focus,
 
 .medication-simulator-weight button { min-height: 44px; }
 
+.medication-form :is([data-ui-input], select, .multi-select-trigger) {
+  height: 44px;
+  min-height: 44px;
+}
+
+.medication-rule-fields :is(select, .multi-select-trigger) {
+  padding-inline: 10px;
+}
+
+.medication-rule-fields .multi-select-trigger {
   gap: 5px;
 }
 
@@ -6032,16 +6042,6 @@ form textarea:where(:not([data-ui-input])):focus,
   }
 }
 
-@media (pointer: coarse) {
-  .medication-form :is([data-ui-input], select, .multi-select-trigger) {
-    min-height: 44px;
-  }
-}
-
-.config-environment-modal .config-modal-options {
-  margin: 0;
-  padding: 0;
-  border: 0;
 @container medication-dosage (min-width: 640px) {
   .medication-rule-fields .medication-unit-fields {
     grid-column: auto;
@@ -6056,6 +6056,16 @@ form textarea:where(:not([data-ui-input])):focus,
   .medication-simulator-weight { grid-column: auto; }
 }
 
+@media (pointer: coarse) {
+  .medication-form :is([data-ui-input], select, .multi-select-trigger) {
+    min-height: 44px;
+  }
+}
+
+.config-environment-modal .config-modal-options {
+  margin: 0;
+  padding: 0;
+  border: 0;
   background: transparent;
 }
 
@@ -6563,6 +6573,12 @@ main {
 .prm-appointment-status[data-tone="positive"] { color: var(--prm-green); }
 .prm-appointment-status[data-tone="negative"] { color: var(--prm-red); }
 
+.prm-modal [data-ui-icon-button] > svg {
+  inline-size: 1.375rem;
+  block-size: 1.375rem;
+  flex-shrink: 0;
+}
+
 .prm-header-actions {
   display: flex;
   align-items: center;
@@ -6780,36 +6796,6 @@ main {
   display: flex;
   align-items: center;
   gap: 7px;
-}
-
-.prm-review-choice input[type="checkbox"] {
-  appearance: none;
-  display: inline-grid;
-  place-content: center;
-  width: 17px;
-  height: 17px;
-  margin: 0;
-  flex-shrink: 0;
-  border: 1px solid #bdc5ca;
-  border-radius: 50%;
-  background: #fff;
-  cursor: pointer;
-}
-
-.prm-review-choice input[type="checkbox"]:disabled { opacity: 1; cursor: default; }
-.prm-review-choice input[type="checkbox"]:disabled:not(:checked) { border-color: #d8dde1; }
-.prm-review-choice input[type="checkbox"]:checked {
-  border-color: var(--prm-checkbox-color, #24282b);
-  background: var(--prm-checkbox-color, #24282b);
-}
-
-.prm-review-choice input[type="checkbox"]:checked::before {
-  content: "";
-  width: 7px;
-  height: 4px;
-  border-left: 1.7px solid #fff;
-  border-bottom: 1.7px solid #fff;
-  transform: translateY(-1px) rotate(-45deg);
 }
 
 .prm-dialog input[type="checkbox"] {
@@ -7069,16 +7055,18 @@ main {
   font-weight: 700;
 }
 
-.prm-review-columns > [data-tone="positive"] { --prm-checkbox-color: var(--prm-green); }
-.prm-review-columns > [data-tone="negative"] { --prm-checkbox-color: var(--prm-red); }
-.prm-review-headings > span { color: var(--prm-checkbox-color); }
+.prm-review-headings > [data-tone="positive"] { color: var(--prm-green); }
+.prm-review-headings > [data-tone="negative"] { color: var(--prm-red); }
 
 .prm-review-choice {
   display: grid;
   place-items: center;
   width: 100%;
   min-height: 32px;
+  cursor: pointer;
 }
+
+.prm-review-choice:has(:disabled) { cursor: default; }
 
 .prm-review-note { flex: 1 0 100%; }
 
@@ -7406,7 +7394,6 @@ form textarea:where(:not([data-ui-input])):focus,
 }
 
 .prm-dialog-head h3 { margin: 0; font-size: 18px; font-weight: 700; }
-.prm-dialog.attendance-flow-dialog { width: min(960px, 100%); }
 .tutor-profile-dialog {
   width: min(720px, 100%);
   max-height: calc(100dvh - 48px);
@@ -9681,6 +9668,10 @@ small,
   gap: 14px;
 }
 
+.animal-profile-card {
+  --animal-card-columns: 3;
+}
+
 .option-card {
   display: flex;
   flex-direction: column;
@@ -9696,10 +9687,6 @@ small,
 .option-card.is-invalid {
   border-color: #ef4444;
 }
-.animal-profile-card {
-  --animal-card-columns: 3;
-}
-
 
 /* Flutuante, a legenda vira um item comum do card em vez de ficar sobre a borda. */
 .option-card > legend {

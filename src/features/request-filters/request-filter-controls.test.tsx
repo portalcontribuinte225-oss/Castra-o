@@ -29,6 +29,17 @@ describe("request filter controls", () => {
     expect(html).toMatch(/<button[^>]*aria-haspopup="dialog"[^>]*aria-expanded="false"[^>]*data-ui-button=""/);
   });
 
+  it("replaces Procedimento with a return button and hides Hoje while procedures are open", () => {
+    const toolbar = (active: boolean) => renderToStaticMarkup(
+      <FiltersToolbar shortcut={{ label: "Hoje", active: true, count: 9, onToggle: noop }}
+        procedures={{ active, onToggle: noop }} activePillCount={0} drawerOpen={false} onOpenDrawer={noop} />,
+    );
+
+    expect(toolbar(false)).toMatch(/Hoje[\s\S]*<button[^>]*>Procedimento<\/button>/);
+    expect(toolbar(true)).toMatch(/<button[^>]*>[\s\S]*?Voltar à lista<\/button>/);
+    expect(toolbar(true)).not.toContain("Hoje");
+  });
+
   it("places the clear control in the same toolbar as Filtros", () => {
     const html = renderToStaticMarkup(
       <FiltersToolbar activePillCount={1} drawerOpen={false} onOpenDrawer={noop} onClearFilters={noop} />,
@@ -64,6 +75,7 @@ describe("request filter controls", () => {
   it("uses a managed side dialog with native filter checkboxes, a named search, a close action and Ativar", () => {
     const html = renderToStaticMarkup(
       <RequestFiltersDrawer
+        sectionLabel="Relatórios"
         filters={initialRequestFilters}
         counts={buildRequestFacetCounts([], initialRequestFilters, { today: "" })}
         typeOptions={[]}
@@ -81,5 +93,18 @@ describe("request filter controls", () => {
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Limpar<\/button>/);
     expect(html).toMatch(/<button[^>]*>Ativar<\/button>/);
     expect(html).not.toMatch(/Ver \d+ solicita/);
+  });
+
+  it("shows Confirmar chegada with its checked state and count when the workspace offers reception", () => {
+    const props = {
+      filters: { ...initialRequestFilters, arrivalPending: true },
+      counts: { ...buildRequestFacetCounts([], initialRequestFilters, { today: "" }), arrivalPending: 2 },
+      typeOptions: [], assigneeOptions: [],
+      onToggleStage: noop, onToggleType: noop, onToggleAssignee: noop, onClose: noop,
+    };
+    const html = renderToStaticMarkup(<RequestFiltersDrawer {...props} onToggleArrival={noop} />);
+    expect(html).toMatch(/<input[^>]*type="checkbox"[^>]*checked=""[^>]*><span[^>]*>Confirmar chegada<\/span><small[^>]*>2<\/small>/);
+    expect(html).not.toMatch(/>Ativar<\/button>|>Limpar<\/button>/);
+    expect(renderToStaticMarkup(<RequestFiltersDrawer {...props} />)).not.toContain("Confirmar chegada");
   });
 });

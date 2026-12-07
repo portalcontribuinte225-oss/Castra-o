@@ -11,13 +11,13 @@ function apply(state: RequestListFilters, ...actions: RequestFiltersAction[]): R
 
 describe("requestFiltersReducer", () => {
   it("starts with everything unfiltered", () => {
-    expect(initialRequestFilters).toEqual({ stages: [], types: [], assignees: [], todayOnly: false });
+    expect(initialRequestFilters).toEqual({ stages: [], types: [], assignees: [], todayOnly: false, arrivalPending: false });
   });
 
   it("toggles today without touching the other groups", () => {
     const withTypes = apply(initialRequestFilters, { type: RequestFiltersActionType.TOGGLE_TYPE, value: "Ninhada" });
     const on = apply(withTypes, { type: RequestFiltersActionType.TOGGLE_TODAY });
-    expect(on).toEqual({ stages: [], types: ["Ninhada"], assignees: [], todayOnly: true });
+    expect(on).toEqual({ ...withTypes, todayOnly: true });
     expect(apply(on, { type: RequestFiltersActionType.TOGGLE_TODAY })).toEqual(withTypes);
   });
 
@@ -43,6 +43,7 @@ describe("requestFiltersReducer", () => {
       types: ["Ninhada"],
       assignees: ["u1"],
       todayOnly: false,
+      arrivalPending: false,
     });
     const removed = apply(
       added,
@@ -50,7 +51,7 @@ describe("requestFiltersReducer", () => {
       { type: RequestFiltersActionType.TOGGLE_TYPE, value: "Ninhada" },
       { type: RequestFiltersActionType.TOGGLE_ASSIGNEE, value: "u1" },
     );
-    expect(removed).toEqual({ stages: [RequestStage.ANALYSIS], types: [], assignees: [], todayOnly: false });
+    expect(removed).toEqual({ ...initialRequestFilters, stages: [RequestStage.ANALYSIS] });
   });
 
   it("clears a single group", () => {
@@ -71,24 +72,17 @@ describe("requestFiltersReducer", () => {
     ).toMatchObject({ stages: [RequestStage.INBOX], types: ["Ninhada"], assignees: [] });
   });
 
-  it("clearing everything also turns today off", () => {
+  it("clears pending arrivals independently and resets them with the other filters", () => {
     const state = apply(
       initialRequestFilters,
       { type: RequestFiltersActionType.TOGGLE_TODAY },
       { type: RequestFiltersActionType.TOGGLE_TYPE, value: "Ninhada" },
-      { type: RequestFiltersActionType.CLEAR_ALL },
+      { type: RequestFiltersActionType.TOGGLE_ARRIVAL },
     );
-    expect(state).toEqual({ stages: [], types: [], assignees: [], todayOnly: false });
-  });
-
-  it("replaces every filter with the applied draft, the today toggle included", () => {
-    const current = apply(
-      initialRequestFilters,
-      { type: RequestFiltersActionType.TOGGLE_TODAY },
-      { type: RequestFiltersActionType.TOGGLE_TYPE, value: "Ninhada" },
-    );
-    const draft: RequestListFilters = { ...initialRequestFilters, stages: [RequestStage.DONE], assignees: ["u1"] };
-    expect(apply(current, { type: RequestFiltersActionType.APPLY, filters: draft })).toEqual(draft);
+    expect(state.arrivalPending).toBe(true);
+    expect(apply(state, { type: RequestFiltersActionType.CLEAR_DIMENSION, dimension: RequestFilterDimension.ARRIVAL }))
+      .toEqual({ ...state, arrivalPending: false });
+    expect(apply(state, { type: RequestFiltersActionType.CLEAR_ALL })).toEqual(initialRequestFilters);
   });
 
   it("does not mutate the previous state", () => {

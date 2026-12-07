@@ -8,6 +8,8 @@ import type { AnyRecord } from "../../types";
 import { changeQuickProcedures, changeQuickWeight, initialQuickDraft, quickMedications, quickProcedureChoices, quickRows, quickVisit, selectedQuickProcedures } from "./quick-attendance-model";
 import type { QuickOptions } from "./quick-attendance-model";
 import { QuickAttendanceRow } from "./quick-attendance-row";
+import { createAttendancePrescriptionPdf, savedAttendancePrescriptions } from "./quick-attendance-prescription";
+import { dataUrlBytes, pdfPagesText } from "../municipal-documents/municipal-pdf-test-text";
 
 const types = [{ id: "clinic", name: "Castração" }, { id: "chip", name: "Microchipagem" }];
 const rule = { id: "rule", speciesIds: ["dog"], sexes: [],
@@ -32,6 +34,29 @@ function received(item: AnyRecord, weights: (string | undefined)[]) {
 const readyRequest = received(request, ["8.5", "8"]);
 const [row, chip] = quickRows([readyRequest], types, "05/12/2026");
 
+it("offers direct issuance and keeps saved medications with their own animals in the batch PDF", async () => {
+  const markup = renderToStaticMarkup(<QuickAttendanceRow row={row} draft={initialQuickDraft(row)} options={options}
+    selected={false} busy={false} onChange={noop} onOpen={noop} onSelect={noop} onIssuePrescription={noop} />);
+  expect(markup).toContain('aria-label="Emitir receita de Lua"');
+  expect(markup).not.toContain("Saúde e receita");
+
+  const visits = [
+    { requestId: request.id, animalId: "animal-a", weight: "8.5", requestTypeIds: ["clinic"],
+      medications: [{ name: "Medicamento gravado", quantity: "0.85", unit: "mL" }] },
+    { requestId: request.id, animalId: "animal-b", weight: "8", requestTypeIds: ["chip"], medications: [] },
+  ];
+  const records = savedAttendancePrescriptions([request], types, visits);
+  const { dataUrl } = await createAttendancePrescriptionPdf(records, null, true);
+  const pages = (await pdfPagesText(dataUrlBytes(dataUrl))).map((page) => page.join("\n"));
+  expect(pages).toHaveLength(2);
+  expect(pages[0]).toContain("ANIMAL\nLua");
+  expect(pages[0]).toContain("8,5 kg");
+  expect(pages[0]).toContain("Medicamento gravado · 0,85 mL");
+  expect(pages[1]).toContain("ANIMAL\nPingo");
+  expect(pages[1]).toContain("Nenhum medicamento informado.");
+  expect(pages[1]).not.toContain("Medicamento gravado");
+});
+
 it("turns a linked medication into a reviewed draft with just the measured weight", () => {
   expect(quickRows([readyRequest], types, "06/12/2026")).toHaveLength(0);
   expect(quickRows([request], types)).toHaveLength(0);
@@ -39,7 +64,7 @@ it("turns a linked medication into a reviewed draft with just the measured weigh
   expect(row.key).not.toBe(chip.key);
   const initial = initialQuickDraft(row);
   const renderRow = (draft: ReturnType<typeof initialQuickDraft>) => renderToStaticMarkup(<QuickAttendanceRow row={row}
-    draft={draft} options={options} selected={false} busy={false} onChange={noop} onOpen={noop} onSelect={noop} onClinicalDetails={noop} />);
+    draft={draft} options={options} selected={false} busy={false} onChange={noop} onOpen={noop} onSelect={noop} onIssuePrescription={noop} />);
   expect(quickMedications(chip, initialQuickDraft(chip), options)).toHaveLength(0);
   const draft = initial;
   expect(renderRow(draft)).toContain("Editar dose");
@@ -102,7 +127,7 @@ it("requires explicit review of a manual dose after changing weight and a chip o
   expect(quickVisit(chip, { ...draftChip, microchip: "abc123" }, options)?.microchip).toBe("ABC123");
 
   const html = renderToStaticMarkup(<QuickAttendanceRow row={chip} draft={draftChip} options={options}
-    selected={false} busy={false} onChange={noop} onOpen={noop} onSelect={noop} onClinicalDetails={noop} />);
+    selected={false} busy={false} onChange={noop} onOpen={noop} onSelect={noop} onIssuePrescription={noop} />);
   expect(html).toContain("Número do microchip");
   expect(html).toMatch(/disabled=""[^>]*aria-label="Selecionar Pingo para finalizar"/);
 });
@@ -113,7 +138,7 @@ it("adds microchipping to the existing selector as a separate outcome for the we
   const draft = changeQuickProcedures(row, initialQuickDraft(row), options, ["clinic", "chip"]);
   expect(quickVisit(row, draft, options)).toBeNull();
   const html = renderToStaticMarkup(<QuickAttendanceRow row={row} draft={draft} options={options}
-    selected={false} busy={false} onChange={noop} onOpen={noop} onSelect={noop} onClinicalDetails={noop} />);
+    selected={false} busy={false} onChange={noop} onOpen={noop} onSelect={noop} onIssuePrescription={noop} />);
   expect(html).toContain("Número do microchip de Lua");
   expect(quickVisit(row, { ...draft, microchip: "NEW123" }, options)).toMatchObject({ requestTypeIds: ["clinic"],
     supplementalMicrochipTypeId: "chip", microchip: "NEW123" });
@@ -131,7 +156,7 @@ it("preserves an entered routine dose and requires its confirmation against an u
     expect(quickVisit(row, manual, changed)).toBeNull();
 
     const html = renderToStaticMarkup(<QuickAttendanceRow row={row} draft={manual} options={changed} selected={false}
-      busy={false} onChange={noop} onOpen={noop} onSelect={noop} onClinicalDetails={noop} />);
+      busy={false} onChange={noop} onOpen={noop} onSelect={noop} onIssuePrescription={noop} />);
     expect(html).toContain('value="1"');
     expect(html).toContain("O cadastro do medicamento mudou");
     expect(html).toContain("Confirmar dose manual");
@@ -177,7 +202,7 @@ it("uses compatible units and leaves approximations for manual entry in the grid
   const draft = initialQuickDraft(row);
   expect(quickVisit(row, draft, configured)).toBeNull();
   const html = renderToStaticMarkup(<QuickAttendanceRow row={row} draft={draft} options={configured} busy={false} selected={false}
-    onChange={noop} onOpen={noop} onSelect={noop} onClinicalDetails={noop} />);
+    onChange={noop} onOpen={noop} onSelect={noop} onIssuePrescription={noop} />);
   expect(html).toContain("≈ 2,833333 mL · informe a dose aplicada");
 });
 
@@ -200,12 +225,12 @@ it("renders each medication linked to the selected procedures once and keeps man
   expect(quickMedications(combined, initialQuickDraft(combined), configured).map(({ medicationId }) => medicationId))
     .toEqual([medication.id, second.id]);
   const html = renderToStaticMarkup(<QuickAttendanceRow row={row} draft={initialQuickDraft(row)} options={configured}
-    busy={false} selected={false} onChange={noop} onOpen={noop} onSelect={noop} onClinicalDetails={noop} />);
+    busy={false} selected={false} onChange={noop} onOpen={noop} onSelect={noop} onIssuePrescription={noop} />);
   expect(html.match(/<tr class="quick-attendance-medications"/g)).toHaveLength(1);
   expect(html.match(/>0,85 mL<\/button>/g)).toHaveLength(2);
   expect(html).not.toContain("05/12/2026");
   const unrelated = renderToStaticMarkup(<QuickAttendanceRow row={chip} draft={initialQuickDraft(chip)} options={configured}
-    busy={false} selected={false} onChange={noop} onOpen={noop} onSelect={noop} onClinicalDetails={noop} />);
+    busy={false} selected={false} onChange={noop} onOpen={noop} onSelect={noop} onIssuePrescription={noop} />);
   expect(unrelated).not.toContain(">Anestesia</button>");
   expect(unrelated).toContain("Adicionar medicamento");
 });

@@ -103,6 +103,14 @@ main:has(> .data-grid-page) > .topbar,
   color: var(--ui-text);
 }
 
+.requests-grid-with-actions :is(th, td):last-child {
+  box-sizing: border-box;
+  inline-size: 64px;
+  padding-inline: 8px;
+  text-align: center;
+  white-space: nowrap;
+}
+
 .data-grid-link {
   padding: 3px 0;
   border: 0;

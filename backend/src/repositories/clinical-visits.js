@@ -28,3 +28,20 @@ export async function listClinicalWeighings(database, requests) {
   }
   return byRequest;
 }
+
+export async function listAttendancePrescriptionVisits(database, municipalityId, date) {
+  const { rows } = await database.query(
+    `SELECT request_id AS "requestId", animal_id AS "animalId",
+            data->>'weightKg' AS weight, data->'requestTypeIds' AS "requestTypeIds", data->'medications' AS medications
+       FROM animal_records
+      WHERE municipality_id = $1 AND record_type = $2 AND request_id IS NOT NULL
+        AND jsonb_typeof(data->'requestTypeIds') = 'array' AND jsonb_typeof(data->'medications') = 'array'
+        AND created_at >= ($3::date::timestamp AT TIME ZONE 'America/Sao_Paulo')
+        AND created_at < (($3::date + 1)::timestamp AT TIME ZONE 'America/Sao_Paulo')
+      ORDER BY created_at, id`,
+    [municipalityId, AnimalRecordType.CLINICAL_VISIT, date],
+  );
+  return rows.map(({ medications, ...visit }) => ({
+    ...visit, medications: medications.map(({ name, quantity, unit }) => ({ name, quantity, unit })),
+  }));
+}

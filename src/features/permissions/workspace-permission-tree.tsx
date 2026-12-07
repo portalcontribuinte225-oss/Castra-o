@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { Button } from "../../components/button";
-import { WORKSPACE_PERMISSION_TREE } from "../../../shared/config-permission-contract.js";
+import { WORKSPACE_PERMISSION_TREE, WorkspaceAction, hasWorkspaceAction } from "../../../shared/config-permission-contract.js";
 import { ATTENDANCE_PERMISSION_FIELD, AttendancePermission } from "../../../shared/whatsapp-attendance-contract.js";
 
 interface PermissionNode {
@@ -24,6 +24,7 @@ function PermissionRow({ node, group, onToggle, disabled = false }: WorkspacePer
   const checked = Array.isArray(value) && value.includes(id);
   const showsChildren = Boolean(children?.length);
   const childDisabled = disabled || Boolean(field && !checked);
+  const missingProcedureGrant = id === WorkspaceAction.QUICK_ATTENDANCE && !hasWorkspaceAction(group, WorkspaceAction.REGISTER_PROCEDURES);
   const requiresViewingOthers = id === AttendancePermission.MANAGE_OTHERS && field === ATTENDANCE_PERMISSION_FIELD;
   const mayViewOthers = Array.isArray(value) && value.includes(AttendancePermission.VIEW_OTHERS);
 
@@ -31,9 +32,10 @@ function PermissionRow({ node, group, onToggle, disabled = false }: WorkspacePer
     <li className="workspace-permission-node">
       <div className="workspace-permission-row">
         {field ? (
-          <label>
-            <input type="checkbox" checked={checked} disabled={disabled || (requiresViewingOthers && !mayViewOthers)} onChange={() => onToggle(field, id)} />
-            {label}
+          <label title={missingProcedureGrant ? "Ative Registrar procedimentos para habilitar Atendimento rápido." : undefined}>
+            <input type="checkbox" data-ui-input="" checked={checked}
+              disabled={disabled || missingProcedureGrant || (requiresViewingOthers && !mayViewOthers)} onChange={() => onToggle(field, id)} />
+            <span>{label}</span>
           </label>
         ) : <span>{label}</span>}
         {showsChildren && field && (

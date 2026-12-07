@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from "react";
-import { Check, Download, Eye, FileText, Paperclip } from "lucide-react";
+import { Download, Eye, FileText, Paperclip } from "lucide-react";
 import { COMPLEMENTARY_DOCUMENT_NAME, DocumentReviewStatus, MAX_DOCUMENT_REVIEW_NOTE, isComplementaryDocument } from "../../../shared/document-reuse-contract.js";
 import { AiAnalysisDetails } from "../document-analysis/ai-analysis-details";
 import { Button } from "../../components/button";
@@ -80,15 +80,13 @@ export function AttachmentsTab({ rows, reviewRequired, canReview, hasAssignedUse
               onClick={() => onDownload(row)}><Download size={16} aria-hidden="true" /></Button>
           </div>}
           {pendingReview && <div className="prm-review-columns">
-            {onApprove ? <Button variant="icon" data-tone="positive" title="Deferir" aria-label={`Deferir ${row.title}`}
-              aria-describedby={showAssignmentNote ? assignmentNoteId : undefined} disabled={busy || !hasAssignedUser}
-              onClick={() => onApprove(row)}><Check size={18} aria-hidden="true" /></Button> : <label className="prm-review-choice" data-tone="positive">
-              <input type="checkbox" aria-label={`Deferir ${row.title}`} checked={draft?.decision === DocumentReviewStatus.APPROVED}
+            <label className="prm-review-choice" title="Deferir">
+              <input type="checkbox" data-ui-input="" aria-label={`Deferir ${row.title}`} checked={draft?.decision === DocumentReviewStatus.APPROVED}
                 aria-describedby={showAssignmentNote ? assignmentNoteId : undefined} disabled={busy || !hasAssignedUser}
-                onChange={() => onDecision(row.id, DocumentReviewStatus.APPROVED)} />
-            </label>}
-            <label className="prm-review-choice" data-tone="negative">
-              <input type="checkbox" aria-label={`Indeferir ${row.title}`} checked={draft?.decision === DocumentReviewStatus.REJECTED}
+                onChange={() => onApprove ? onApprove(row) : onDecision(row.id, DocumentReviewStatus.APPROVED)} />
+            </label>
+            <label className="prm-review-choice">
+              <input type="checkbox" data-ui-input="" aria-label={`Indeferir ${row.title}`} checked={draft?.decision === DocumentReviewStatus.REJECTED}
                 disabled={busy} onChange={() => onDecision(row.id, DocumentReviewStatus.REJECTED)} />
             </label>
           </div>}

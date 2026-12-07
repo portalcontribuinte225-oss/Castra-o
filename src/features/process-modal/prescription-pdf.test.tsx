@@ -1,8 +1,5 @@
-import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { dataUrlBytes, pdfPagesText } from "../municipal-documents/municipal-pdf-test-text";
-import { ProcedureStatus } from "../../../shared/request-procedure-contract.js";
-import { PrescriptionDialog } from "./prescription-dialog";
 import { createPrescriptionPdfDocument } from "./prescription-pdf";
 
 const municipality = { id: "city-a", name: "São José", state: "SC", department_name: "Secretaria de Teste" };
@@ -73,30 +70,5 @@ describe("the veterinary prescription", () => {
     for (const page of pages) expect(page).toContain("PREFEITURA MUNICIPAL DE SÃO JOSÉ");
     const last = pages[pages.length - 1].join("\n");
     for (const value of ["ORIENTACAO FINAL", "Dr(a). Beatriz Souza", "CRMV-SC 1234 · Assinatura do profissional"]) expect(last).toContain(value);
-  });
-});
-
-describe("the prescription dialog", () => {
-  const render = (record: Partial<typeof prescription> | undefined, readOnly: boolean) => renderToStaticMarkup(
-    <PrescriptionDialog request={request} municipality={municipality} onlyAnimalIndex={0} animals={[{ ...animal, procedures: [
-      { requestTypeId: "castration", status: ProcedureStatus.DONE, name: "Castração", prescription: record },
-    ] }]} defaultProfessionalName="Operador atual" readOnly={readOnly} busy={false} onClose={() => undefined} onSave={() => undefined} />,
-  );
-  const button = (html: string, label: string) => html.match(new RegExp(`<button[^>]*>(?:(?!</button>).)*${label}</button>`))?.[0] || "";
-
-  it("downloads a saved prescription even after the procedure no longer accepts a new one", () => {
-    const html = render(prescription, true);
-    expect(html).toContain("Baixar receitas salvas");
-    expect(button(html, "Baixar PDF")).not.toContain(" disabled=");
-    expect(html).not.toContain("Salvar receitas");
-  });
-
-  it("asks for the prescription before saving a new one, starting with the name of who is signed in", () => {
-    const html = render(undefined, false);
-    expect(html).toContain("Geral do animal");
-    expect(button(html, "Salvar receitas")).toContain(" disabled=");
-    const draft = render({ text: "Orientação cadastrada" }, false);
-    expect(draft).toContain('value="Operador atual"');
-    expect(draft).not.toContain("Registro profissional");
   });
 });

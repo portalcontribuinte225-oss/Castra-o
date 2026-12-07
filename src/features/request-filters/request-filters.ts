@@ -14,23 +14,29 @@ export enum RequestFilterDimension {
   STAGES = "stages",
   TYPES = "types",
   ASSIGNEES = "assignees",
+  ARRIVAL = "arrival",
 }
 
 export const requestFilterDimensionLabels: Record<RequestFilterDimension, string> = {
   [RequestFilterDimension.STAGES]: "Etapa",
   [RequestFilterDimension.TYPES]: "Tipo",
   [RequestFilterDimension.ASSIGNEES]: "Responsável",
+  [RequestFilterDimension.ARRIVAL]: "Recepção",
 };
+
+export const confirmArrivalOption = { value: RequestFilterDimension.ARRIVAL, label: "Confirmar chegada" };
 
 export interface RequestListFilters {
   stages: RequestStage[];
   types: string[];
   assignees: string[];
   todayOnly: boolean;
+  arrivalPending: boolean;
 }
 
 export interface RequestFilterContext {
   today: string;
+  pendingArrivalIds?: ReadonlySet<string>;
 }
 
 export interface RequestFilterOption {
@@ -41,6 +47,7 @@ export interface RequestFilterOption {
 export interface RequestFacetCounts {
   stages: Record<RequestStage, number>;
   today: number;
+  arrivalPending: number;
   types: Record<string, number>;
   assignees: Record<string, number>;
 }
@@ -56,6 +63,7 @@ export const initialRequestFilters: RequestListFilters = {
   types: [],
   assignees: [],
   todayOnly: false,
+  arrivalPending: false,
 };
 
 interface ItemFacets {
@@ -65,6 +73,7 @@ interface ItemFacets {
   typeKeys: string[];
   assigneeKey: string;
   isToday: boolean;
+  arrivalPending: boolean;
 }
 
 interface OmittedFilters {
@@ -72,6 +81,7 @@ interface OmittedFilters {
   types?: boolean;
   assignees?: boolean;
   today?: boolean;
+  arrival?: boolean;
 }
 
 function isAccessRequestItem(item: AnyRecord): boolean {
@@ -82,7 +92,7 @@ export function requestAssigneeKey(item: AnyRecord): string {
   return item.assignedUserId || UNASSIGNED_ASSIGNEE_KEY;
 }
 
-function describeItem(item: AnyRecord, today: string): ItemFacets {
+function describeItem(item: AnyRecord, { today, pendingArrivalIds }: RequestFilterContext): ItemFacets {
   const isAccessRequest = isAccessRequestItem(item);
   return {
     isAccessRequest,
@@ -90,6 +100,7 @@ function describeItem(item: AnyRecord, today: string): ItemFacets {
     typeKeys: isAccessRequest ? [] : requestTypeLabels(item),
     assigneeKey: requestAssigneeKey(item),
     isToday: !isAccessRequest && isRequestOnScheduleDate(item, today),
+    arrivalPending: !isAccessRequest && pendingArrivalIds?.has(item.id) === true,
   };
 }
 
@@ -117,6 +128,7 @@ function matchesFilters(facets: ItemFacets, filters: RequestListFilters, omit: O
     && (omit.types || matchesTypes(facets, filters.types))
     && (omit.assignees || matchesAssignees(facets, filters.assignees))
     && (omit.today || matchesToday(facets, filters.todayOnly))
+    && (omit.arrival || !filters.arrivalPending || facets.arrivalPending)
   );
 }
 
@@ -125,7 +137,7 @@ export function filterRequestItems(
   filters: RequestListFilters,
   context: RequestFilterContext,
 ): AnyRecord[] {
-  return items.filter((item) => matchesFilters(describeItem(item, context.today), filters));
+  return items.filter((item) => matchesFilters(describeItem(item, context), filters));
 }
 
 function countBy<K extends string>(keys: readonly K[], count: (key: K) => number): Record<K, number> {
@@ -143,7 +155,7 @@ export function buildRequestFacetCounts(
   filters: RequestListFilters,
   context: RequestFilterContext,
 ): RequestFacetCounts {
-  const facetsList = items.map((item) => describeItem(item, context.today));
+  const facetsList = items.map((item) => describeItem(item, context));
   const count = (predicate: (facets: ItemFacets) => boolean) => facetsList.filter(predicate).length;
 
   const types: Record<string, number> = {};
@@ -161,6 +173,7 @@ export function buildRequestFacetCounts(
       (facets) => matchesStages(facets, [stage]) && matchesFilters(facets, filters, { stages: true }),
     )),
     today: count((facets) => facets.isToday && matchesFilters(facets, filters, { today: true })),
+    arrivalPending: count((facets) => facets.arrivalPending && matchesFilters(facets, filters, { arrival: true })),
     types,
     assignees,
   };
@@ -237,7 +250,8 @@ export function isRequestFiltersEmpty(filters: RequestListFilters): boolean {
   return filters.stages.length === 0
     && filters.types.length === 0
     && filters.assignees.length === 0
-    && !filters.todayOnly;
+    && !filters.todayOnly
+    && !filters.arrivalPending;
 }
 
 export function summarizeLabels(labels: string[]): string {
@@ -265,6 +279,7 @@ export function buildActiveFilterPills(
     buildOptionPill(RequestFilterDimension.STAGES, requestStageOptions, filters.stages),
     buildOptionPill(RequestFilterDimension.TYPES, options.types, filters.types),
     buildOptionPill(RequestFilterDimension.ASSIGNEES, options.assignees, filters.assignees),
+    filters.arrivalPending ? { dimension: confirmArrivalOption.value, label: confirmArrivalOption.label } : null,
   ].filter((pill): pill is ActiveFilterPill => pill !== null);
 }
 

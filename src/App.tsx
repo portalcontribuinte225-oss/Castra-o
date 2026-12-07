@@ -1,7 +1,7 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api";
 import {
-  Activity, BarChart3, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, HeartHandshake,
+  Activity, BarChart3, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Hand, HeartHandshake,
   KeyRound, LayoutDashboard, ListChecks, LogOut, MapPin, Menu, MessageCircle, Plus, ClipboardList, Search, Settings, ShieldCheck,
 } from "lucide-react";
 import "./styles.css";
@@ -41,31 +41,22 @@ import { AgendaView } from "./features/agenda/agenda-view";
 import { canEditRequests, useRequestActions } from "./features/request-actions/request-actions";
 import { ProcessPreviewModal } from "./features/process-modal/process-modal";
 import { ReportsView } from "./features/reports/reports-view";
-import { ActiveFiltersBar } from "./features/request-filters/active-filters-bar";
 import { StaffNotificationBell } from "./features/staff-notifications/staff-notification-bell";
-import { AttendanceFlowButton } from "./features/attendance-flow/attendance-flow-button";
 import { displayScheduleDate, scheduleLocalDate } from "../shared/schedule-contract.js";
 import { SidebarMunicipalityBrand } from "./components/sidebar-municipality-brand";
 import { REQUESTS_MENU_ITEM } from "../shared/staff-notifications-contract.js";
 import { ATTENDANCE_PERMISSION_FIELD, toggleAttendancePermission } from "../shared/whatsapp-attendance-contract.js";
 import { WorkspacePermissionTree } from "./features/permissions/workspace-permission-tree";
 import { canOpenAttendanceDesk } from "./features/whatsapp-attendance/attendance-format";
-import { ACCESS_REQUEST_SOURCE, isRequestFiltersEmpty } from "./features/request-filters/request-filters";
-import type { RequestListFilters } from "./features/request-filters/request-filters";
+import { ACCESS_REQUEST_SOURCE, RequestFilterDimension, isRequestFiltersEmpty } from "./features/request-filters/request-filters";
 import { RequestFiltersDrawer } from "./features/request-filters/request-filters-drawer";
 import { FiltersToolbar } from "./components/filters-toolbar";
 import { DataGrid, DataGridRow, DataGridState } from "./components/data-grid";
 import { GridPagination } from "./components/grid-pagination";
 import { lastGridPage, localGridPage, useGridPagination } from "./components/use-grid-pagination";
 import { RegisterArrivalButton } from "./features/process-modal/register-arrival-button";
-import {
-  buildRequestFilterResults,
-  requestFiltersReducer,
-  RequestFiltersActionType,
-  useRequestFilterResults,
-  useRequestFilters,
-} from "./features/request-filters/use-request-filters";
-import type { RequestFiltersAction } from "./features/request-filters/use-request-filters";
+import { pendingArrivalVisits } from "./features/process-modal/request-arrival";
+import { useRequestFilterResults, useRequestFilters } from "./features/request-filters/use-request-filters";
 import { BreedChecklist } from "./features/breeds/breed-checklist";
 import { isProcedureRequest, RequestStatus } from "../shared/request-contract.js";
 import { AccessRequestStatus, isAccreditedRole } from "../shared/access-request-contract.js";
@@ -82,7 +73,7 @@ import { MUNICIPALITY_OPTION } from "./features/registered-animals/use-request-o
 import { WhatsappIntegrationTab } from "./features/whatsapp-integration/whatsapp-integration-tab";
 import { AttendanceMenuSettings } from "./features/attendance-settings/attendance-menu-settings";
 import { MedicationSettings } from "./features/medication-settings/medication-settings";
-import { resolveRequestProcedures } from "../shared/request-procedure-contract.js";
+import { isAwaitingProcedureClosure, isClosedRequest, resolveRequestProcedures } from "../shared/request-procedure-contract.js";
 import { issuedPrescriptions } from "./features/process-report/process-report";
 import { useSession } from "./features/tutor-access/use-session";
 import { readWorkspaceLocation, resolveSettingsLocation, resolveWorkspaceView, saveWorkspaceLocation, selectedClinicalAnimal, visibleSettingsSections } from "./features/workspace/workspace-navigation";
@@ -132,10 +123,6 @@ const menu = [
 ];
 const mobileWorkspaceQuery = "(max-width: 1120px)";
 const settingsNavLabelClassName = "tw:min-w-0 tw:flex-1 tw:leading-snug tw:[overflow-wrap:anywhere]";
-const sidebarItemClassName = [
-  "tw:w-full tw:justify-start tw:gap-2 tw:border-transparent tw:bg-transparent tw:text-left tw:font-medium tw:text-ui-text tw:hover:bg-card-page",
-  "tw:data-[selected=true]:border-ui-accent tw:data-[selected=true]:bg-ui-accent-soft tw:data-[selected=true]:font-semibold tw:data-[selected=true]:text-ui-accent-strong",
-].join(" ");
 // The WhatsApp service desk has its own entry above the account card, outside the main menu.
 const ATTENDANCE_DESK_VIEW = "whatsapp";
 
@@ -715,8 +702,7 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
               <React.Fragment key={item.id}>
                 <Button
                   variant="custom"
-                  className={sidebarItemClassName}
-                  data-selected={!settingsExpanded && active === item.id}
+                  className="sidebar-nav-button"
                   title={sidebarIsCollapsed ? item.label : undefined}
                   aria-label={sidebarIsCollapsed ? item.label : undefined}
                   aria-current={!settingsExpanded && active === item.id ? "page" : undefined}
@@ -746,7 +732,7 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
                         <div key={subitem.id} className="config-nav-section">
                           <Button
                             variant="custom"
-                            className="settings-nav-button"
+                            className="sidebar-nav-button settings-nav-button"
                             aria-current={subitem.direct && showing ? "page" : undefined}
                             aria-expanded={!subitem.direct ? expanded : undefined}
                             aria-controls={!subitem.direct && expanded ? `settings-tabs-${subitem.id}` : undefined}
@@ -770,7 +756,7 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
                                 <Button
                                   key={tab.id}
                                   variant="custom"
-                                  className="settings-nav-button"
+                                  className="sidebar-nav-button settings-nav-button"
                                   aria-current={showing && selectedSettingsScreen?.id === tab.id ? "page" : undefined}
                                   onClick={() => navigateConfig(subitem.id, tab.id)}
                                 >
@@ -793,8 +779,7 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
           <div className="tw:grid">
             <Button
               variant="custom"
-              className={sidebarItemClassName}
-              data-selected={active === ATTENDANCE_DESK_VIEW}
+              className="sidebar-nav-button"
               title={sidebarIsCollapsed ? "Atendimento WhatsApp" : undefined}
               aria-label={sidebarIsCollapsed ? "Atendimento WhatsApp" : undefined}
               aria-current={active === ATTENDANCE_DESK_VIEW ? "page" : undefined}
@@ -875,7 +860,6 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
                 placeholder={active === WorkspaceMenu.ACCREDITATION ? "Protocolo, nome, organização, e-mail, CPF..." : "Protocolo, CPF, tutor, microchip..."}
               />
             </label>}
-            {!missingMunicipality && visibleMenu.some((item) => item.id === REQUESTS_MENU_ITEM) && <AttendanceFlowButton />}
             {!missingMunicipality && tenantConfigReady && canPerformRequestAction(WorkspaceAction.MANAGE_REQUESTS) && visibleMenu.some((item) => item.id === REQUESTS_MENU_ITEM) && (
               <StaffNotificationBell
                 key={activeMunicipalityId}
@@ -1161,8 +1145,7 @@ function AdminDashboard({
   const quickAvailable = canQuickAttend && Boolean(selectedMunicipalityId);
   const quickStarted = quickAvailable && quickLocation.municipalityId === selectedMunicipalityId;
   const quickActive = quickStarted && quickLocation.active;
-  // The filters panel edits a draft; null means the panel is closed.
-  const [filtersDraft, setFiltersDraft] = useState<RequestListFilters | null>(null);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [createRequestOpen, setCreateRequestOpen] = useState(false);
   const [previewReception, setPreviewReception] = useState(false);
   const { openReview, reviewFeedback, reviewModal } = useAccreditationReview(reviewAccessRequest, onOpenAccreditedUser);
@@ -1176,6 +1159,8 @@ function AdminDashboard({
       .catch(() => {});
     return () => controller.abort();
   }, [selectedMunicipalityId, accessKey]);
+  const assumingRequest = useRef(false);
+  const [assuming, setAssuming] = useState(false);
   // The request just made at the counter: the modal shows its last screen until it is closed.
   const [createdRequest, setCreatedRequest] = useState<AnyRecord | null>(null);
   function closeCreateRequest() {
@@ -1193,6 +1178,7 @@ function AdminDashboard({
     activeUsers,
     applyProcedureAction,
     updateDocuments,
+    selfAssignmentFor,
     assignFromPreview,
     rejectRequestFromProcess,
     confirmSpecialRequest,
@@ -1201,6 +1187,20 @@ function AdminDashboard({
   function openRequestPreview(request: AnyRecord, openReception = false) {
     setPreviewReception(openReception);
     openRequest(request);
+  }
+
+  async function assumeRequest(request: AnyRecord, assignment: { sectorId: string; userId: string }) {
+    if (assumingRequest.current) return;
+    assumingRequest.current = true;
+    setAssuming(true);
+    setPreviewReception(false);
+    try {
+      const result = await assignFromPreview(request, assignment, true);
+      if (result.ok === false) showToast?.({ title: "Não foi possível assumir a solicitação", tone: "warning", detail: result.message });
+    } finally {
+      assumingRequest.current = false;
+      setAssuming(false);
+    }
   }
 
   useEffect(() => {
@@ -1235,27 +1235,43 @@ function AdminDashboard({
     [accessRequests, globalSearch],
   );
   const today = displayScheduleDate(scheduleLocalDate());
+  const pendingArrivalIds = useMemo(() => {
+    if (!canManageRequest) return undefined;
+    const ids = new Set<string>();
+    for (const request of visibleRequests) {
+      if (pendingArrivalVisits(request, requestTypes, today).length > 0) ids.add(request.id);
+    }
+    return ids;
+  }, [canManageRequest, visibleRequests, requestTypes, today]);
   const listItems = useMemo(
     () => [...visibleRequests, ...visibleAccessRequests],
     [visibleRequests, visibleAccessRequests],
+  );
+  const visibleRequestFilters = useMemo(
+    () => quickActive && requestFilters.todayOnly ? { ...requestFilters, todayOnly: false } : requestFilters,
+    [quickActive, requestFilters],
   );
   const {
     activeRequests,
     counts: filterCounts,
     pills: filterPills,
+    typeOptions,
+    assigneeOptions,
   } = useRequestFilterResults({
-    filters: requestFilters,
+    filters: visibleRequestFilters,
     normalizedRequests: requests,
     listItems,
     users: teams.users,
     today,
+    pendingArrivalIds,
   });
-  const filtersPreview = useMemo(
-    () => filtersDraft && buildRequestFilterResults({ filters: filtersDraft, normalizedRequests: requests, listItems, users: teams.users, today }),
-    [filtersDraft, requests, listItems, teams.users, today],
-  );
-  function editFiltersDraft(action: RequestFiltersAction) {
-    setFiltersDraft((current) => current && requestFiltersReducer(current, action));
+  function toggleProcedures() {
+    if (!quickActive && requestFilters.arrivalPending) requestFilterActions.clearDimension(RequestFilterDimension.ARRIVAL);
+    setQuickLocation({ municipalityId: selectedMunicipalityId, active: !quickActive });
+  }
+  function toggleArrivalFilter() {
+    if (quickActive && !requestFilters.arrivalPending) toggleProcedures();
+    requestFilterActions.toggleArrival();
   }
   const paging = useGridPagination("requests", JSON.stringify([selectedMunicipalityId, globalSearch, requestFilters]));
   const page = Math.min(paging.page, lastGridPage(activeRequests.length, paging.pageSize));
@@ -1273,32 +1289,31 @@ function AdminDashboard({
         </Button>}
         <FiltersToolbar
           shortcut={{ label: "Hoje", icon: <CalendarDays size={14} aria-hidden="true" />, active: requestFilters.todayOnly, count: filterCounts.today, onToggle: requestFilterActions.toggleToday }}
-          procedures={quickAvailable ? { active: quickActive, onToggle: () => setQuickLocation({ municipalityId: selectedMunicipalityId, active: !quickActive }) } : undefined}
+          procedures={quickAvailable ? { active: quickActive, onToggle: toggleProcedures } : undefined}
           activePillCount={filterPills.length}
-          drawerOpen={filtersDraft !== null}
-          onOpenDrawer={() => setFiltersDraft(requestFilters)}
+          drawerOpen={filtersOpen}
+          onOpenDrawer={() => setFiltersOpen(true)}
+          onClearFilters={isRequestFiltersEmpty(visibleRequestFilters) ? undefined : requestFilterActions.clearAll}
         />
       </div>
-      <ActiveFiltersBar
-        pills={filterPills}
-        canClear={!isRequestFiltersEmpty(requestFilters)}
-        onClearDimension={requestFilterActions.clearDimension}
-        onClearAll={requestFilterActions.clearAll}
-      />
       {quickStarted && <div className="data-grid-pane" hidden={!quickActive}>
         <Suspense fallback={<p role="status">Carregando procedimentos...</p>}>
           <QuickAttendance key={selectedMunicipalityId} municipalityId={selectedMunicipalityId} requests={activeRequests}
+            receiptRequests={requests}
             municipality={municipalities.find((item) => item.id === selectedMunicipalityId) || null}
-            professional={{ name: currentUser?.name || "", registry: currentUser?.professionalRegistry }} canIssuePrescription={canIssuePrescription}
-            requestTypes={requestTypes} today={requestFilters.todayOnly ? today : ""} onOpen={openRequestPreview} onRefresh={refreshRequests} onSave={applyProcedureAction} />
+            canIssuePrescription={canIssuePrescription}
+            requestTypes={requestTypes} today={visibleRequestFilters.todayOnly ? today : ""} onOpen={openRequestPreview} onRefresh={refreshRequests} onSave={applyProcedureAction} />
         </Suspense>
       </div>}
       {!quickActive && (requestStatus.loading || requestStatus.error || activeRequests.length === 0 ? (
           <DataGridState loading={requestStatus.loading} error={requestStatus.error} retry={retryRequests} />
-        ) : <DataGrid label="Solicitações" stickyHeader
-          columns={["Protocolo", "Tutor", "Animal", "Tipo", "Responsável", "Agenda", "Status", ...(canManageRequest ? ["Ações"] : [])]}><tbody>
+        ) : <DataGrid label="Solicitações" stickyHeader className={canManageRequest ? "requests-grid-with-actions" : undefined}
+          columns={["Protocolo", "Tutor", "Animal", "Procedimento solicitado", "Responsável", "Agenda", "Status", ...(canManageRequest ? ["Ações"] : [])]}><tbody>
         {localGridPage(activeRequests, page, paging.pageSize).map((request) => {
           const isAccessRequest = request.__source === ACCESS_REQUEST_SOURCE;
+          const selfAssignment = canManageRequest && !isAccessRequest ? selfAssignmentFor(request) : null;
+          const showRescheduled = request.status === RequestStatus.SCHEDULED && request.rescheduleCount > 0
+            && !isAwaitingProcedureClosure(request);
           function openRow(row: HTMLTableRowElement) {
             if (isAccessRequest) openReview(request.accessRequest, row);
             else openRequestPreview(request);
@@ -1311,21 +1326,24 @@ function AdminDashboard({
               <td>{isAccessRequest ? "Credenciamento" : requestTypeLabel(request)}</td>
               <td>{displayText(request.responsible) || "—"}</td>
               <td>{request.preferredSchedule || request.appointment || "—"}</td>
-              <td><span className="tw:flex tw:flex-wrap tw:items-center tw:gap-1.5">
-                {([RequestStatus.COMPLETED, RequestStatus.CANCELLED, RequestStatus.REJECTED].includes(request.status)) ? (
+              <td>
+                {isClosedRequest(request) ? (
                   <span className={`tc-result-badge tc-result-badge--${request.status === RequestStatus.COMPLETED ? "success" : "canceled"}`}>
                     {requestResultLabel(request)}
                   </span>
+                ) : showRescheduled ? (
+                  <span className="prm-reschedule-badge">Reagendado</span>
                 ) : (
                   <StatusBadge status={request.status} label={requestResultLabel(request)} className={`triage-status-badge ${triageStatusTone(request)}`} />
                 )}
-                {request.rescheduleCount > 0 && (
-                  <span className="prm-reschedule-badge">
-                    {request.rescheduleCount === 1 ? "Reagendado" : `Reagendado ${request.rescheduleCount}x`}
-                  </span>
-                )}
-              </span></td>
-              {canManageRequest && <td>{!isAccessRequest && <RegisterArrivalButton request={request} requestTypes={requestTypes} today={today}
+              </td>
+              {canManageRequest && <td>{selfAssignment ? (
+                <Button variant="icon" title="Assumir solicitação" aria-label="Assumir solicitação" aria-disabled={assuming || undefined}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    void assumeRequest(request, selfAssignment);
+                  }}><Hand size={18} aria-hidden="true" /></Button>
+              ) : !isAccessRequest && <RegisterArrivalButton request={request} requestTypes={requestTypes} today={today}
                 onChooseVisit={() => openRequestPreview(request, true)} onSave={applyProcedureAction}
                 onError={(detail) => showToast?.({ title: "Não foi possível registrar a chegada", tone: "warning", detail })} />}</td>}
             </DataGridRow>
@@ -1335,21 +1353,17 @@ function AdminDashboard({
       {!quickActive && <GridPagination {...paging} page={page} total={activeRequests.length} busy={requestStatus.loading || Boolean(requestStatus.error)} />}
       {reviewModal}
 
-      {filtersDraft && filtersPreview && (
+      {filtersOpen && (
         <RequestFiltersDrawer
-          filters={filtersDraft}
-          counts={filtersPreview.counts}
-          typeOptions={filtersPreview.typeOptions}
-          assigneeOptions={filtersPreview.assigneeOptions}
-          onToggleStage={(stage) => editFiltersDraft({ type: RequestFiltersActionType.TOGGLE_STAGE, stage })}
-          onToggleType={(value) => editFiltersDraft({ type: RequestFiltersActionType.TOGGLE_TYPE, value })}
-          onToggleAssignee={(value) => editFiltersDraft({ type: RequestFiltersActionType.TOGGLE_ASSIGNEE, value })}
-          onClearAll={() => editFiltersDraft({ type: RequestFiltersActionType.CLEAR_ALL })}
-          onClose={() => setFiltersDraft(null)}
-          onApply={() => {
-            requestFilterActions.apply(filtersDraft);
-            setFiltersDraft(null);
-          }}
+          filters={requestFilters}
+          counts={filterCounts}
+          typeOptions={typeOptions}
+          assigneeOptions={assigneeOptions}
+          onToggleArrival={canManageRequest ? toggleArrivalFilter : undefined}
+          onToggleStage={requestFilterActions.toggleStage}
+          onToggleType={requestFilterActions.toggleType}
+          onToggleAssignee={requestFilterActions.toggleAssignee}
+          onClose={() => setFiltersOpen(false)}
         />
       )}
 

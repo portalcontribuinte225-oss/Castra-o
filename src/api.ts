@@ -14,6 +14,7 @@ import type {
 import type { AttendanceMenuOption, AttendanceSettings } from "./features/attendance-settings/attendance-settings-types";
 import type { Medication, MedicationCatalog, MedicationInput } from "./features/medication-settings/medication-types";
 import type { QuickOptions } from "./features/quick-attendance/quick-attendance-model";
+import type { SavedAttendanceVisit } from "./features/quick-attendance/quick-attendance-prescription";
 import type { ProcessHistoryEvent } from "./features/process-modal/process-history";
 import type { RequestDocumentStage } from "../shared/document-reuse-contract.js";
 import type { AnyRecord } from "./types";
@@ -147,6 +148,9 @@ function scopedPath(path: string, municipalityId: string) {
 export const api = {
   async getQuickAttendanceOptions(municipalityId: string, signal: AbortSignal): Promise<QuickOptions> {
     return request("GET", `/requests/quick-attendance/options?${new URLSearchParams({ municipalityId })}`, undefined, "json", { signal });
+  },
+  async getAttendancePrescriptionVisits(municipalityId: string, date: string): Promise<SavedAttendanceVisit[]> {
+    return request("GET", `/requests/quick-attendance/prescriptions?${new URLSearchParams({ municipalityId, date })}`);
   },
   async getMedicationCatalog(municipalityId: string, signal: AbortSignal): Promise<MedicationCatalog> {
     return request("GET", medicationSettingsPath(municipalityId), undefined, "json", { signal });

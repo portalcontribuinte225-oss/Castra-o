@@ -162,9 +162,9 @@ describe("ProcessModal", () => {
       requestTypes={requestTypes} readOnly={false} onClose={noop} />);
     expect(external).toMatch(/<strong>REQUERIMENTO<\/strong>[\s\S]*?>DEFERIR<\/span><span[^>]*>INDEFERIR<\/span>[\s\S]*?<strong>Identidade<\/strong>/);
     expect(external).toContain('aria-label="Baixar Requerimento 123-2026.pdf"');
-    expect(iconMarkup(external, "Deferir Identidade")).toBeDefined();
-    expect(checkboxMarkup(external, "Deferir Identidade")).toBeUndefined();
-    expect(external).toContain('aria-label="Indeferir Identidade"');
+    for (const label of ["Deferir Identidade", "Indeferir Identidade"]) {
+      expect(checkboxMarkup(external, label)).toContain('type="checkbox" data-ui-input=""');
+    }
     expect(buttonMarkup(external, "Confirmar agenda")).toContain("disabled");
   });
 
@@ -173,14 +173,14 @@ describe("ProcessModal", () => {
       attachmentId: "identity-upload", status: DocumentReviewStatus.ATTACHED }] };
     const unassigned = { ...request, workflow_data: { ...request.workflow_data, assignedUserId: "" } };
     const blocked = renderToStaticMarkup(<ProcessModal request={unassigned} readOnly={false} onClose={noop} />);
-    expect(iconMarkup(blocked, "Deferir Identidade")).toMatch(/\sdisabled=""/);
+    expect(checkboxMarkup(blocked, "Deferir Identidade")).toMatch(/\sdisabled=""/);
     expect(checkboxMarkup(blocked, "Indeferir Identidade")).toBeDefined();
     expect(checkboxMarkup(blocked, "Indeferir Identidade")).not.toContain("disabled");
     expect(blocked).toContain("Atribua um usuário ao processo antes de deferir documentos.");
 
     const assigned = renderToStaticMarkup(<ProcessModal request={request} readOnly={false} onClose={noop} />);
-    expect(iconMarkup(assigned, "Deferir Identidade")).toBeDefined();
-    expect(iconMarkup(assigned, "Deferir Identidade")).not.toMatch(/\sdisabled=""/);
+    expect(checkboxMarkup(assigned, "Deferir Identidade")).toBeDefined();
+    expect(checkboxMarkup(assigned, "Deferir Identidade")).not.toMatch(/\sdisabled=""/);
   });
 
   it("offers the explicit reschedule action for an expired reservation", () => {

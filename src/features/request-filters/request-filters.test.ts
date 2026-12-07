@@ -105,6 +105,20 @@ const context = { today: TODAY };
 const ids = (list: AnyRecord[]) => list.map((item) => item.id);
 const run = (override: Partial<RequestListFilters>) => ids(filterRequestItems(items, filters(override), context));
 
+it("combines pending arrival with existing filters and clears the result when arrival is recorded", () => {
+  const scope = { ...context, pendingArrivalIds: new Set(["scheduled", "rescheduled"]) };
+  const selected = filters({ arrivalPending: true, types: ["Ninhada"] });
+
+  expect(ids(filterRequestItems(items, selected, scope))).toEqual(["scheduled"]);
+  expect(buildRequestFacetCounts(items, selected, scope).arrivalPending).toBe(1);
+  expect(buildActiveFilterPills(filters({ arrivalPending: true }), { types: [], assignees: [] }))
+    .toEqual([{ dimension: RequestFilterDimension.ARRIVAL, label: "Confirmar chegada" }]);
+
+  scope.pendingArrivalIds.delete("scheduled");
+  expect(filterRequestItems(items, selected, scope)).toEqual([]);
+  expect(buildRequestFacetCounts(items, selected, scope).arrivalPending).toBe(0);
+});
+
 describe("getRequestStage", () => {
   it("derives the stage from status and workflow tags", () => {
     expect(getRequestStage(inbox)).toBe(RequestStage.INBOX);

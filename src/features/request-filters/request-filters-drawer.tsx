@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { FilterGroup, FiltersDrawer } from "../../components/filters-drawer";
-import { RequestFilterDimension, isRequestFiltersEmpty, requestFilterDimensionLabels } from "./request-filters";
+import { RequestFilterDimension, confirmArrivalOption, isRequestFiltersEmpty, requestFilterDimensionLabels } from "./request-filters";
 import type { RequestFacetCounts, RequestFilterOption, RequestListFilters } from "./request-filters";
 import { requestStageOptions } from "./request-stage";
 import type { RequestStage } from "./request-stage";
@@ -13,12 +13,13 @@ interface RequestFiltersDrawerProps {
   counts: RequestFacetCounts;
   typeOptions: RequestFilterOption[];
   assigneeOptions: RequestFilterOption[];
+  onToggleArrival?: () => void;
   onToggleStage: (stage: RequestStage) => void;
   onToggleType: (value: string) => void;
   onToggleAssignee: (value: string) => void;
-  onClearAll: () => void;
+  onClearAll?: () => void;
   onClose: () => void;
-  onApply: () => void;
+  onApply?: () => void;
   applyDisabled?: boolean;
 }
 
@@ -30,6 +31,7 @@ export function RequestFiltersDrawer({
   counts,
   typeOptions,
   assigneeOptions,
+  onToggleArrival,
   onToggleStage,
   onToggleType,
   onToggleAssignee,
@@ -48,6 +50,13 @@ export function RequestFiltersDrawer({
       onClose={onClose}
     >
       {additionalFilters}
+      {onToggleArrival && <FilterGroup
+        title={requestFilterDimensionLabels[RequestFilterDimension.ARRIVAL]}
+        options={[confirmArrivalOption]}
+        selected={filters.arrivalPending ? [confirmArrivalOption.value] : []}
+        counts={{ [confirmArrivalOption.value]: counts.arrivalPending }}
+        onToggle={onToggleArrival}
+      />}
       <FilterGroup
         title={requestFilterDimensionLabels[RequestFilterDimension.STAGES]}
         options={requestStageOptions}

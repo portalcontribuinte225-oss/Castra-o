@@ -19,22 +19,22 @@ import type {
 
 export enum RequestFiltersActionType {
   TOGGLE_TODAY = "toggleToday",
+  TOGGLE_ARRIVAL = "toggleArrival",
   TOGGLE_STAGE = "toggleStage",
   TOGGLE_TYPE = "toggleType",
   TOGGLE_ASSIGNEE = "toggleAssignee",
   CLEAR_DIMENSION = "clearDimension",
   CLEAR_ALL = "clearAll",
-  APPLY = "apply",
 }
 
 export type RequestFiltersAction =
   | { type: RequestFiltersActionType.TOGGLE_TODAY }
+  | { type: RequestFiltersActionType.TOGGLE_ARRIVAL }
   | { type: RequestFiltersActionType.TOGGLE_STAGE; stage: RequestStage }
   | { type: RequestFiltersActionType.TOGGLE_TYPE; value: string }
   | { type: RequestFiltersActionType.TOGGLE_ASSIGNEE; value: string }
   | { type: RequestFiltersActionType.CLEAR_DIMENSION; dimension: RequestFilterDimension }
-  | { type: RequestFiltersActionType.CLEAR_ALL }
-  | { type: RequestFiltersActionType.APPLY; filters: RequestListFilters };
+  | { type: RequestFiltersActionType.CLEAR_ALL };
 
 export function toggleValue<T>(values: T[], value: T): T[] {
   return values.includes(value) ? values.filter((current) => current !== value) : [...values, value];
@@ -48,6 +48,8 @@ function clearDimension(filters: RequestListFilters, dimension: RequestFilterDim
       return { ...filters, types: [] };
     case RequestFilterDimension.ASSIGNEES:
       return { ...filters, assignees: [] };
+    case RequestFilterDimension.ARRIVAL:
+      return { ...filters, arrivalPending: false };
     default:
       return filters;
   }
@@ -57,6 +59,8 @@ export function requestFiltersReducer(filters: RequestListFilters, action: Reque
   switch (action.type) {
     case RequestFiltersActionType.TOGGLE_TODAY:
       return { ...filters, todayOnly: !filters.todayOnly };
+    case RequestFiltersActionType.TOGGLE_ARRIVAL:
+      return { ...filters, arrivalPending: !filters.arrivalPending };
     case RequestFiltersActionType.TOGGLE_STAGE:
       return { ...filters, stages: toggleValue(filters.stages, action.stage) };
     case RequestFiltersActionType.TOGGLE_TYPE:
@@ -67,8 +71,6 @@ export function requestFiltersReducer(filters: RequestListFilters, action: Reque
       return clearDimension(filters, action.dimension);
     case RequestFiltersActionType.CLEAR_ALL:
       return initialRequestFilters;
-    case RequestFiltersActionType.APPLY:
-      return action.filters;
     default:
       return filters;
   }
@@ -79,10 +81,13 @@ export function useRequestFilters() {
   const actions = useMemo(
     () => ({
       toggleToday: () => dispatch({ type: RequestFiltersActionType.TOGGLE_TODAY }),
+      toggleArrival: () => dispatch({ type: RequestFiltersActionType.TOGGLE_ARRIVAL }),
+      toggleStage: (stage: RequestStage) => dispatch({ type: RequestFiltersActionType.TOGGLE_STAGE, stage }),
+      toggleType: (value: string) => dispatch({ type: RequestFiltersActionType.TOGGLE_TYPE, value }),
+      toggleAssignee: (value: string) => dispatch({ type: RequestFiltersActionType.TOGGLE_ASSIGNEE, value }),
       clearDimension: (dimension: RequestFilterDimension) =>
         dispatch({ type: RequestFiltersActionType.CLEAR_DIMENSION, dimension }),
       clearAll: () => dispatch({ type: RequestFiltersActionType.CLEAR_ALL }),
-      apply: (filters: RequestListFilters) => dispatch({ type: RequestFiltersActionType.APPLY, filters }),
     }),
     [],
   );
@@ -103,13 +108,14 @@ interface RequestFilterResultsInput {
   listItems: AnyRecord[];
   users: AnyRecord[];
   today: string;
+  pendingArrivalIds?: ReadonlySet<string>;
 }
 
 // `normalizedRequests` feeds the option lists. `listItems` already respects search and any view-specific filters.
 export function buildRequestFilterResults({
-  filters, normalizedRequests, listItems, users, today,
+  filters, normalizedRequests, listItems, users, today, pendingArrivalIds,
 }: RequestFilterResultsInput): RequestFilterResults {
-  const context = { today };
+  const context = { today, pendingArrivalIds };
   const typeOptions = buildTypeOptions(normalizedRequests, filters.types);
   const assigneeOptions = buildAssigneeOptions(normalizedRequests, users, filters.assignees);
   return {
@@ -122,10 +128,10 @@ export function buildRequestFilterResults({
 }
 
 export function useRequestFilterResults({
-  filters, normalizedRequests, listItems, users, today,
+  filters, normalizedRequests, listItems, users, today, pendingArrivalIds,
 }: RequestFilterResultsInput): RequestFilterResults {
   return useMemo(
-    () => buildRequestFilterResults({ filters, normalizedRequests, listItems, users, today }),
-    [filters, normalizedRequests, listItems, users, today],
+    () => buildRequestFilterResults({ filters, normalizedRequests, listItems, users, today, pendingArrivalIds }),
+    [filters, normalizedRequests, listItems, users, today, pendingArrivalIds],
   );
 }

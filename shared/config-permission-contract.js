@@ -130,7 +130,7 @@ export const PROCEDURE_ACTION_PERMISSIONS = Object.freeze({
 
 const menuItem = (id, label, children = []) => ({ field: "allowedMenuItems", id, label, children });
 const configItem = (id, label, children = []) => ({ field: "allowedConfigItems", id, label, children });
-const actionItem = (id, label, children = []) => ({ field: WORKSPACE_ACTION_FIELD, id, label, children });
+const actionItem = (id, label) => ({ field: WORKSPACE_ACTION_FIELD, id, label, children: [] });
 const attendanceItems = (ids) => ids.map((id) => ({ field: ATTENDANCE_PERMISSION_FIELD, id, label: attendancePermissionLabels[id], children: [] }));
 const settingsPermissionItems = WORKSPACE_SETTINGS_SECTIONS.map(({ id, label, permission, screens }) => {
   if (!permission) return { id, label, children: screens.map((screen) => configItem(screen.permission, screen.label)) };
@@ -142,7 +142,8 @@ export const WORKSPACE_PERMISSION_TREE = Object.freeze([
   menuItem(WorkspaceMenu.DASHBOARD, "Dashboard"),
   menuItem(WorkspaceMenu.REQUESTS, "Solicitações", [
     actionItem(WorkspaceAction.MANAGE_REQUESTS, "Gerenciar solicitações"),
-    actionItem(WorkspaceAction.REGISTER_PROCEDURES, "Registrar procedimentos", [actionItem(WorkspaceAction.QUICK_ATTENDANCE, "Atendimento rápido")]),
+    actionItem(WorkspaceAction.REGISTER_PROCEDURES, "Registrar procedimentos"),
+    actionItem(WorkspaceAction.QUICK_ATTENDANCE, "Atendimento rápido"),
     actionItem(WorkspaceAction.ISSUE_PRESCRIPTIONS, "Emitir receitas"),
   ]),
   menuItem(WorkspaceMenu.SCHEDULE, "Agenda"),

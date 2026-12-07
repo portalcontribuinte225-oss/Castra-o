@@ -1,4 +1,4 @@
-import { ClipboardPlus, Plus, X } from "lucide-react";
+import { FileText, Plus, X } from "lucide-react";
 import { useRef } from "react";
 import { MAX_MICROCHIP_LENGTH, normalizeChip } from "../../../shared/animal-contract.js";
 import { DOSE_UNITS, DoseUnit, MEDICATION_DECIMAL_MAX_LENGTH } from "../../../shared/medication-settings-contract.js";
@@ -9,7 +9,7 @@ import { MultiSelectDropdown } from "../../components/multi-select-dropdown";
 import { doseEvaluationMessage } from "../medication-settings/medication-draft";
 import type { MedicationUnit } from "../medication-settings/medication-types";
 import { changeQuickProcedures, chipSelected, medicationValue, quickMedications, quickProcedureChoices, quickVisit, requestVersion, reviewQuickDraft } from "./quick-attendance-model";
-import type { MedicationDraft, QuickDraft, QuickOptions, QuickRow } from "./quick-attendance-model";
+import type { MedicationDraft, QuickDraft, QuickOptions, QuickRow, QuickVisit } from "./quick-attendance-model";
 
 export const PROCEDURE_DATA_COLUMNS = ["Animal", "Procedimento", "Peso (kg)", "Número do microchip", "Ações"] as const;
 const columnCount = PROCEDURE_DATA_COLUMNS.length + 1;
@@ -24,14 +24,15 @@ interface Props {
   onSelect: (checked: boolean) => void;
   onChange: (draft: QuickDraft) => void;
   onOpen: () => void;
-  onClinicalDetails: () => void;
+  issuingPrescription?: boolean;
+  onIssuePrescription?: (visit: QuickVisit) => void;
 }
 
 function emptyMedication(): MedicationDraft {
   return { id: crypto.randomUUID(), medicationId: "", manual: false, quantity: "", unit: "", review: false };
 }
 
-export function QuickAttendanceRow({ row, draft, options, selected, busy, error, onSelect, onChange, onOpen, onClinicalDetails }: Props) {
+export function QuickAttendanceRow({ row, draft, options, selected, busy, error, onSelect, onChange, onOpen, issuingPrescription, onIssuePrescription }: Props) {
   const doseToFocus = useRef("");
   const name = row.animal.name || `Animal ${row.animalIndex + 1}`;
   const stale = draft.requestVersion !== requestVersion(row.request);
@@ -39,6 +40,7 @@ export function QuickAttendanceRow({ row, draft, options, selected, busy, error,
   const entries = quickMedications(row, draft, options);
   const { scheduled, supplemental } = quickProcedureChoices(row, options);
   const exceedsLimit = entries.length > MAX_ATTENDANCE_MEDICATIONS;
+  const visit = quickVisit(row, draft, options);
 
   function patchMedication(item: MedicationDraft, patch: Partial<MedicationDraft>) {
     const previous = draft.medications.find(({ id }) => id === item.id);
@@ -55,7 +57,7 @@ export function QuickAttendanceRow({ row, draft, options, selected, busy, error,
     <tr>
       <td><div className="data-grid-identity">
         <input type="checkbox" checked={selected} onChange={(event) => onSelect(event.target.checked)}
-          disabled={disabled || !quickVisit(row, draft, options)} aria-label={`Selecionar ${name} para finalizar`} />
+          disabled={disabled || !visit} aria-label={`Selecionar ${name} para finalizar`} />
         <button type="button" className="data-grid-link" onClick={onOpen} disabled={busy} aria-label={`Abrir solicitação #${row.request.protocol}`}>#{row.request.protocol}</button>
       </div></td>
       <td><strong>{name}</strong></td>
@@ -69,8 +71,9 @@ export function QuickAttendanceRow({ row, draft, options, selected, busy, error,
         <Button variant="icon" title="Adicionar medicamento" aria-label={`Adicionar medicamento para ${name}`}
           disabled={disabled || !options.medications.length || entries.length >= MAX_ATTENDANCE_MEDICATIONS}
           onClick={() => onChange({ ...draft, medications: [...draft.medications, emptyMedication()] })}><Plus size={16} aria-hidden="true" /></Button>
-        <Button variant="icon" title="Saúde e receita" aria-label={`Saúde e receita de ${name}`} disabled={disabled}
-          onClick={onClinicalDetails}><ClipboardPlus size={17} aria-hidden="true" /></Button>
+        {onIssuePrescription && <Button variant="icon" title="Emitir receita" aria-label={`Emitir receita de ${name}`}
+          disabled={disabled || issuingPrescription || !visit}
+          onClick={() => { if (visit) onIssuePrescription(visit); }}><FileText size={17} aria-hidden="true" /></Button>}
       </div></td>
     </tr>
     {entries.length > 0 && <tr className="quick-attendance-medications"><td colSpan={columnCount}>
