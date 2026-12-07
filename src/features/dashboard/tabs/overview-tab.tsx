@@ -63,26 +63,28 @@ export function OverviewTab({ data }: { data: DashboardData }) {
           trend={<KpiTrend current={current.averageDaysToComplete} previous={before.averageDaysToComplete} unit={TrendUnit.DAYS} goal={TrendGoal.FALL} />}
         />
       </div>
-      <div className="dash-grid">
-        <ChartPanel wide title="Entradas e realizadas" subtitle="Quando as entradas passam das realizadas, a fila cresce.">
-          <TimeLineChart
-            data={flow}
-            series={[{ key: "entries", label: "Entradas" }, { key: "completed", label: "Realizadas" }]}
-            caption="Solicitações que entraram e que foram realizadas, por período"
-          />
-        </ChartPanel>
-        <ChartPanel title="Onde está o volume" subtitle="A fila de hoje e o que terminou no período.">
-          <SharePie items={volume} caption="Distribuição do volume de solicitações" />
-        </ChartPanel>
-        <ChartPanel title="Agenda Normal × BusCão" subtitle="Vagas ocupadas no período, até hoje.">
-          {"data" in adoption ? (
-            <SharePie items={occupied} colors={{ BusCão: CAMPAIGN_COLOR }} showCount showZeroValues
-              caption="Vagas ocupadas por tipo de agenda" />
-          ) : <DashboardAdoptionNotice state={adoption} />}
-        </ChartPanel>
-        <ChartPanel wide title="Pede atenção hoje" subtitle="Solicitações em aberto que precisam de alguém.">
-          <AlertList items={alerts} />
-        </ChartPanel>
+      <div className="tw:@container/dashboard-overview">
+        <div className="dash-grid dash-overview-grid">
+          <ChartPanel wide title="Entradas e realizadas" subtitle="Quando as entradas passam das realizadas, a fila cresce.">
+            <TimeLineChart
+              data={flow}
+              series={[{ key: "entries", label: "Entradas" }, { key: "completed", label: "Realizadas" }]}
+              caption="Solicitações que entraram e que foram realizadas, por período"
+            />
+          </ChartPanel>
+          <ChartPanel title="Onde está o volume" subtitle="A fila de hoje e o que terminou no período.">
+            <SharePie items={volume} caption="Distribuição do volume de solicitações" />
+          </ChartPanel>
+          <ChartPanel title="Agenda Normal × BusCão" subtitle="Vagas ocupadas no período, até hoje.">
+            {"data" in adoption ? (
+              <SharePie items={occupied} colors={{ BusCão: CAMPAIGN_COLOR }} showCount showZeroValues
+                caption="Vagas ocupadas por tipo de agenda" />
+            ) : <DashboardAdoptionNotice state={adoption} />}
+          </ChartPanel>
+          <ChartPanel title="Pede atenção hoje" subtitle="Solicitações em aberto que precisam de alguém.">
+            <AlertList items={alerts} />
+          </ChartPanel>
+        </div>
       </div>
     </>
   );

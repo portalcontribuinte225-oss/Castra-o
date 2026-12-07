@@ -10115,6 +10115,17 @@ small,
   gap: 16px;
 }
 
+.dash-overview-grid {
+  align-items: start;
+}
+
+@container dashboard-overview (min-width: 960px) {
+  .dash-grid.dash-overview-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    --dash-pie-columns: minmax(0, min(47%, 220px)) minmax(0, 1fr);
+  }
+}
+
 .dash-chart {
   display: grid;
   gap: 12px;
@@ -10184,7 +10195,7 @@ small,
 }
 
 .dash-pie {
-  grid-template-columns: minmax(180px, 240px) minmax(0, 1fr);
+  grid-template-columns: var(--dash-pie-columns, minmax(180px, 240px) minmax(0, 1fr));
   align-items: center;
 }
 

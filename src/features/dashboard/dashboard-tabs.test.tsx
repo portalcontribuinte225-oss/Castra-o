@@ -104,6 +104,8 @@ describe("dashboard tabs", () => {
       { ...usage, kind: ScheduleKind.CAMPAIGN, used: 1 },
     ];
     const html = renderToStaticMarkup(<OverviewTab data={dashboardData({ scheduleUsages })} />);
+    expect(html).toContain('class="dash-grid dash-overview-grid"');
+    expect(html.match(/tw:col-span-full/g)).toHaveLength(1);
     expect(html.indexOf("Onde está o volume")).toBeLessThan(html.indexOf("Agenda Normal × BusCão"));
     expect(html).toContain("<th scope=\"row\">Agenda Normal</th><td>3</td><td>75%</td>");
     expect(html).toContain("<th scope=\"row\">BusCão</th><td>1</td><td>25%</td>");
