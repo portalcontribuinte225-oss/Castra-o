@@ -54,23 +54,14 @@ export function isAdoptionHighlighted(animal: AnyRecord = {}) {
   return animal.status !== AdoptionStatus.ADOPTED && days !== null && days >= ADOPTION_HIGHLIGHT_DAYS;
 }
 
-export function sortAdoptionsForHighlight(animals: AnyRecord[] = []) {
-  return [...animals].sort((left, right) => {
-    const rightHighlight = Number(isAdoptionHighlighted(right));
-    const leftHighlight = Number(isAdoptionHighlighted(left));
-    if (rightHighlight !== leftHighlight) return rightHighlight - leftHighlight;
-    return (getAdoptionDaysInProgram(right) || 0) - (getAdoptionDaysInProgram(left) || 0);
-  });
-}
-
 export function getAdoptionStatusView(animal: AnyRecord = {}) {
   if (animal.status === AdoptionStatus.ADOPTED) {
     return { label: "Adotado", className: "is-adopted" };
   }
   if (animal.status === AdoptionStatus.IN_PROGRESS) {
-    return { label: "Em triagem", className: "is-progress" };
+    return { label: "Em adoção", className: "is-progress" };
   }
-  return { label: "Disponivel", className: "is-available" };
+  return { label: "Disponível", className: "is-available" };
 }
 
 export function getAdoptionInterestList(animal: AnyRecord = {}) {

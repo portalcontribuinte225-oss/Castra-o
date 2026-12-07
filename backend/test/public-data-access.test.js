@@ -32,15 +32,14 @@ async function fixture(t) {
     if (sql.startsWith("SELECT id, name FROM municipalities")) return { rows: [MUNICIPALITY, OTHER_MUNICIPALITY].includes(values[0]) ? [{ id: values[0] }] : [] };
     calls.push({ sql, values });
     if (sql === "BEGIN" || sql === "COMMIT" || sql === "ROLLBACK" || sql.includes("pg_advisory_xact_lock")) return { rows: [] };
-    if (sql.startsWith("SELECT interests, status FROM adoptions")) {
-      const rows = matchesAdoption(values) ? [{ interests: structuredClone(adoption.interests), status: adoption.status }] : [];
+    if (sql.startsWith("SELECT interests, status, selected_interest_id FROM adoptions")) {
+      const rows = matchesAdoption(values) ? [{ interests: structuredClone(adoption.interests), status: adoption.status, selected_interest_id: adoption.selected_interest_id }] : [];
       await new Promise((resolve) => setImmediate(resolve));
       return { rows };
     }
     if (sql.startsWith("UPDATE adoptions SET interests")) {
-      assert.ok(matchesAdoption(values.slice(2)));
+      assert.ok(matchesAdoption(values.slice(1)));
       adoption.interests = JSON.parse(values[0]);
-      adoption.status = values[1];
       return { rows: [] };
     }
     if (sql.includes("WHERE a.id = $1")) return { rows: matchesAdoption(values) ? [structuredClone(adoption)] : [] };
@@ -61,7 +60,7 @@ async function fixture(t) {
     return {
       async query(sql, values) {
         if (sql === "BEGIN") inTransaction = true;
-        if (sql.startsWith("SELECT interests, status FROM adoptions") && sql.endsWith("FOR UPDATE")) {
+        if (sql.startsWith("SELECT interests, status, selected_interest_id FROM adoptions") && sql.endsWith("FOR UPDATE")) {
           assert.ok(inTransaction);
           const previousLock = adoptionLock;
           adoptionLock = new Promise((resolve) => { unlock = resolve; });
@@ -121,7 +120,7 @@ test("anonymous users and tutors get a public adoption whitelist and aggregate c
     const response = await request(`/adoptions?municipalityId=${MUNICIPALITY}`, { role });
     assert.equal(response.status, 200); assertPublicView(response.body[0], 2);
   }
-  assert.equal(calls.every(({ values }) => values[0] === MUNICIPALITY), true);
+  assert.equal(calls.every(({ sql, values }) => values[sql.includes("FROM config") ? 1 : 0] === MUNICIPALITY), true);
 });
 
 test("public interest registration returns no previous interests, adopter contact or private notes", async (t) => {
@@ -134,7 +133,7 @@ test("public interest registration returns no previous interests, adopter contac
   }
 });
 
-test("simultaneous registrations retain every private interest and preserve an adopted animal's status", async (t) => {
+test("simultaneous registrations keep the animal available and closed statuses refuse interest", async (t) => {
   const { request, adoption } = await fixture(t);
   const original = structuredClone(adoption.interests);
   const path = `/adoptions/${ANIMAL_ID}/interest`;
@@ -146,10 +145,14 @@ test("simultaneous registrations retain every private interest and preserve an a
   const added = adoption.interests.slice(2);
   assert.deepEqual(added.map(({ name }) => name).sort(), ["First applicant", "Second applicant"]);
   assert.equal(new Set(added.map(({ id }) => id)).size, 2);
-  assert.equal(adoption.status, AdoptionStatus.IN_PROGRESS);
+  assert.equal(adoption.status, AdoptionStatus.AVAILABLE);
 
-  adoption.status = AdoptionStatus.ADOPTED;
-  assert.equal((await register("Another applicant")).body.status, AdoptionStatus.ADOPTED);
+  for (const status of [AdoptionStatus.IN_PROGRESS, AdoptionStatus.ADOPTED]) {
+    adoption.status = status;
+    assert.equal((await register("Another applicant")).status, 409);
+    assert.equal(adoption.status, status);
+    assert.equal(adoption.interests.length, 4);
+  }
 });
 
 test("old interests get distinct persistent IDs and removal by an already removed ID leaves other entries intact", async (t) => {
@@ -177,7 +180,7 @@ test("old interests get distinct persistent IDs and removal by an already remove
 
   const last = await remove(ids[1]);
   assert.deepEqual(last.body.interests, []);
-  assert.equal(last.body.status, AdoptionStatus.AVAILABLE);
+  assert.equal(last.body.status, AdoptionStatus.IN_PROGRESS);
 });
 
 test("legacy validation-key adoption consultation routes no longer exist", async (t) => {

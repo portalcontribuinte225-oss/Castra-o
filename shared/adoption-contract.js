@@ -1,9 +1,27 @@
 // The stages of an animal in the adoption program, as the adoption screen stores them.
 export const AdoptionStatus = Object.freeze({
   AVAILABLE: "disponivel",
-  IN_PROGRESS: "em_processo",
+  IN_PROGRESS: "em_adocao",
   ADOPTED: "adotado",
 });
+
+export const AdoptionProcessAction = Object.freeze({ START: "start", CANCEL: "cancel", COMPLETE: "complete" });
+export const AdoptionInterestStatus = Object.freeze({ SELECTED: "selected", NOT_SELECTED: "not_selected" });
+export const ADOPTION_OPERATOR_ROLES = Object.freeze(["admin_municipal", "analista", "servidor_publico"]);
+export const ADOPTION_SETTINGS_KEY = "castragestao:adoption-settings";
+
+export function parseAdoptionAgeMonths(value) {
+  const match = String(value ?? "").trim().match(/^(\d{1,4})\s*(m[eê]s(?:es)?|anos?)$/i);
+  if (!match) return null;
+  const months = Number(match[1]) * (match[2].toLowerCase().startsWith("ano") ? 12 : 1);
+  return months <= 1200 ? months : null;
+}
+
+export function formatAdoptionAgeMonths(months) {
+  if (months === null || months === undefined) return "";
+  if (months > 0 && months % 12 === 0) return `${months / 12} ${months === 12 ? "ano" : "anos"}`;
+  return `${months} ${months === 1 ? "mês" : "meses"}`;
+}
 
 // The largest photo the adoption form accepts.
 export const MAX_ADOPTION_PHOTO_BYTES = 2 * 1024 * 1024;

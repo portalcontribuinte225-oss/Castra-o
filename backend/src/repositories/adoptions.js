@@ -20,7 +20,7 @@ export async function updateAdoptionInterests(scope, update, { returnAdoption = 
   try {
     await client.query("BEGIN");
     const { rows: [row] } = await client.query(
-      `SELECT interests, status FROM adoptions WHERE id = $1${scoped ? " AND municipality_id = $2" : ""} FOR UPDATE`,
+      `SELECT interests, status, selected_interest_id FROM adoptions WHERE id = $1${scoped ? " AND municipality_id = $2" : ""} FOR UPDATE`,
       keys,
     );
     let result = null;
@@ -29,8 +29,8 @@ export async function updateAdoptionInterests(scope, update, { returnAdoption = 
       const next = update(current);
       if (next) {
         await client.query(
-          `UPDATE adoptions SET interests = $1, status = $2 WHERE id = $3${scoped ? " AND municipality_id = $4" : ""}`,
-          [JSON.stringify(next.interests), next.status, ...keys],
+          `UPDATE adoptions SET interests = $1 WHERE id = $2${scoped ? " AND municipality_id = $3" : ""}`,
+          [JSON.stringify(next.interests), ...keys],
         );
       }
       result = returnAdoption ? await findAdoption(scope, client) : (next ?? current).interests;

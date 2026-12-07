@@ -147,6 +147,7 @@ const SCHEMA = `
     sex TEXT,
     size TEXT,
     age TEXT,
+    age_months SMALLINT CHECK (age_months BETWEEN 0 AND 1200),
     description TEXT,
     health JSONB DEFAULT '[]',
     photo_url TEXT,
@@ -154,6 +155,8 @@ const SCHEMA = `
     main_photo_index INTEGER DEFAULT 0,
     status TEXT DEFAULT 'disponivel',
     interests JSONB DEFAULT '[]',
+    selected_interest_id UUID,
+    process_history JSONB NOT NULL DEFAULT '[]',
     adoption_tutor JSONB DEFAULT '{}',
     adoption_notes TEXT,
     adopted_at TIMESTAMPTZ,
@@ -400,6 +403,7 @@ export async function runMigrations(pool = migrationPool) {
   await pool.query(await readFile(new URL("./sql/2026-11-30-whatsapp-start-replies-kinds.sql", import.meta.url), "utf8"));
   await pool.query(await readFile(new URL("./sql/2026-11-30-attendance-settings.sql", import.meta.url), "utf8"));
   await pool.query(await readFile(new URL("./sql/2026-12-01-remove-complaints.sql", import.meta.url), "utf8"));
+  await pool.query(await readFile(new URL("./sql/2026-12-07-adoption-process.sql", import.meta.url), "utf8"));
   // The manual size cleanup requires this backfill to have completed first.
   const { rows: [legacy] } = await pool.query(
     `SELECT EXISTS (SELECT 1 FROM pg_attribute

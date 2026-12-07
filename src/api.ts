@@ -288,6 +288,13 @@ export const api = {
     "GET", municipalityId ? `/adoptions?municipalityId=${encodeURIComponent(municipalityId)}` : "/adoptions", undefined, "json", { signal },
   ),
   getPublicAdoption: (id: string) => request("GET", `/adoptions/${encodeURIComponent(id)}/public`),
+  getPublicAdoptions: (params: { municipalityId: string; species: string; sex: string; age: string; page: number }, signal?: AbortSignal):
+    Promise<{ items: AnyRecord[]; total: number; page: number; pageSize: number }> =>
+    request("GET", `/adoptions/gallery?${new URLSearchParams({ ...params, page: String(params.page) })}`, undefined, "json", { signal }),
+  getAdoptionGallerySettings: (municipalityId: string, signal?: AbortSignal): Promise<{ showInProgress: boolean }> =>
+    request("GET", scopedPath("/adoptions/gallery-settings", municipalityId), undefined, "json", { signal }),
+  updateAdoptionGallerySettings: (municipalityId: string, showInProgress: boolean): Promise<{ showInProgress: boolean }> =>
+    request("PUT", scopedPath("/adoptions/gallery-settings", municipalityId), { showInProgress }),
   createAdoption: (body) => request("POST", "/adoptions", body),
   updateAdoption: (id, body, municipalityId = "") => request("PATCH", scopedPath(`/adoptions/${id}`, municipalityId), body),
   deleteAdoption: (id, municipalityId = "") => request("DELETE", scopedPath(`/adoptions/${id}`, municipalityId)),

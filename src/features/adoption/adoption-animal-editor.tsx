@@ -1,10 +1,11 @@
 import { useId, useRef, useState } from "react";
 import { UploadCloud, X } from "lucide-react";
-import { MAX_ADOPTION_PHOTO_BYTES } from "../../../shared/adoption-contract.js";
+import { MAX_ADOPTION_PHOTO_BYTES, parseAdoptionAgeMonths } from "../../../shared/adoption-contract.js";
 import { api } from "../../api";
 import { Button } from "../../components/button";
 import { Card } from "../../components/card";
 import { CloseButton } from "../../components/close-button";
+import { Input, fieldControlStyle } from "../../components/input";
 import { useModalFocus } from "../../components/modal-focus";
 import { ConfigField, configFieldStyle, configTextareaStyle } from "../../components/ui";
 import type { AnyRecord } from "../../types";
@@ -28,11 +29,14 @@ export function AdoptionAnimalEditor({
   animal, activeSpecies, municipalityId, returnFocus, onClose, onSaved,
 }: AdoptionAnimalEditorProps) {
   const editingAnimalId = animal ? adoptionAnimalKey(animal) : undefined;
+  const recordedMonths = animal?.age_months ?? parseAdoptionAgeMonths(animal?.age);
+  const wholeYears = recordedMonths !== null && recordedMonths > 0 && recordedMonths % 12 === 0;
   const [animalForm, setAnimalForm] = useState(() => ({
     name: animal?.name || animal?.animal_name || "",
     species: animal?.species || "",
     sex: animal?.sex || "",
-    age: animal?.age || "",
+    ageValue: recordedMonths === null ? "" : String(wholeYears ? recordedMonths / 12 : recordedMonths),
+    ageUnit: wholeYears ? "years" : "months",
     tone: animal?.tone || animal?.description || "",
     photos: animal ? getAnimalPhotos(animal) : [],
     mainPhotoIndex: animal?.mainPhotoIndex || 0,
@@ -129,8 +133,8 @@ export function AdoptionAnimalEditor({
     event.preventDefault();
     if (isSavingAnimal) return;
 
-    if (!animalForm.name.trim() || !animalForm.age.trim() || !animalForm.species || !animalForm.sex || !animalForm.tone.trim()) {
-      setFormError("Preencha nome, idade, espécie, sexo e descrição antes de publicar.");
+    if (!animalForm.name.trim() || !animalForm.species || !animalForm.sex || !animalForm.tone.trim()) {
+      setFormError("Preencha nome, espécie, sexo e descrição antes de publicar.");
       return;
     }
 
@@ -139,11 +143,16 @@ export function AdoptionAnimalEditor({
       return;
     }
 
+    const ageMonths = animalForm.ageValue === "" ? null : Number(animalForm.ageValue) * (animalForm.ageUnit === "years" ? 12 : 1);
+    if (ageMonths !== null && (!Number.isInteger(ageMonths) || ageMonths < 0 || ageMonths > 1200)) {
+      setFormError("Informe uma idade aproximada válida.");
+      return;
+    }
     const payload = {
       animal_name: animalForm.name.trim(),
       species: animalForm.species,
       sex: animalForm.sex,
-      age: animalForm.age.trim(),
+      ...(ageMonths !== null || recordedMonths !== null || !animal ? { age_months: ageMonths } : {}),
       description: animalForm.tone.trim(),
       municipalityId,
       photos: animalForm.photos,
@@ -153,7 +162,7 @@ export function AdoptionAnimalEditor({
 
     try {
       setIsSavingAnimal(true);
-      const updated = editingAnimalId ? await api.updateAdoption(editingAnimalId, payload) : await api.createAdoption(payload);
+      const updated = editingAnimalId ? await api.updateAdoption(editingAnimalId, payload, municipalityId) : await api.createAdoption(payload);
       onSaved(updated, editingAnimalId);
     } catch (err) {
       setFormError("Erro ao salvar animal. Tente novamente.");
@@ -218,7 +227,16 @@ export function AdoptionAnimalEditor({
           <div className="adoption-editor-fields">
             <div className="animal-main-grid">
               <ConfigField label="Nome" value={animalForm.name} onChange={(value) => updateAnimalForm("name", value)} />
-              <ConfigField label="Idade aproximada" value={animalForm.age} onChange={(value) => updateAnimalForm("age", value)} />
+              <div className="tw:grid tw:gap-1">
+                <label htmlFor={`${editorTitle}-age`} className="tw:text-sm">Idade aproximada</label>
+                <div className="tw:flex tw:gap-2">
+                  <Input id={`${editorTitle}-age`} type="number" min={0} step={1} max={animalForm.ageUnit === "years" ? 100 : 1200}
+                    value={animalForm.ageValue} onChange={(event) => updateAnimalForm("ageValue", event.target.value)} />
+                  <select aria-label="Unidade da idade" className={fieldControlStyle} value={animalForm.ageUnit} onChange={(event) => updateAnimalForm("ageUnit", event.target.value)}>
+                    <option value="months">Meses</option><option value="years">Anos</option>
+                  </select>
+                </div>
+              </div>
             </div>
             <div className="animal-choice-grid">
               <div className={configFieldStyle}>

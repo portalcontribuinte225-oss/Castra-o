@@ -34,18 +34,13 @@ export async function updateAdoptionAnimalProfile(client, { id, animal_id: anima
   [animalId, municipalityId, id, animal_name, species, sex, age]);
 }
 
-export async function completeAdoptionAnimal(client, { adoption, microchip, tutor, notes, adoptedAt, userId, wasAdopted }) {
+export async function completeAdoptionAnimal(client, { adoption, microchip, tutor, notes, adoptedAt, userId }) {
   const { municipality_id: municipalityId, animal_id: animalId } = adoption;
   if (!animalId) throw authError(409, "Confira o vínculo desta ficha de adoção com o cadastro do animal.");
   const animal = await findOwnedAnimal(client, { id: animalId, municipalityId, internal: true, lock: true });
   const chip = normalizeChip(microchip);
   if (chip.length < 4 || chip.length > 32) throw authError(400, "Microchip deve ter entre 4 e 32 caracteres.");
   if (animal.microchip && animal.microchip !== chip) throw authError(409, "Confira o microchip do animal cadastrado.");
-  if (wasAdopted) {
-    const previous = await client.query(`SELECT 1 FROM animal_records WHERE animal_id=$1 AND municipality_id=$2
-      AND record_type=$3 AND data->>'adoption_id'=$4 LIMIT 1`, [animalId, municipalityId, AnimalRecordType.ADOPTED, adoption.id]);
-    if (previous.rows.length) return animalView(animal);
-  }
   try {
     if (!animal.microchip) await client.query("UPDATE animals SET microchip=$2,updated_at=NOW() WHERE id=$1", [animalId, chip]);
   } catch (error) {

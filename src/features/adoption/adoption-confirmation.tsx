@@ -1,6 +1,6 @@
 import { useId, useRef, useState } from "react";
 import { tutorAddressOf } from "../../../shared/tutor-address.js";
-import { api } from "../../api";
+import { api, apiErrorMessage } from "../../api";
 import { Button } from "../../components/button";
 import { Card } from "../../components/card";
 import { CloseButton } from "../../components/close-button";
@@ -10,7 +10,7 @@ import type { AnyRecord } from "../../types";
 import { tutorFieldValues } from "../tutor-data/tutor-data";
 import { TutorFields } from "../tutor-data/tutor-fields";
 import { adoptionPrimaryButtonStyle } from "./adoption-controls";
-import { AdoptionStatus } from "../../../shared/adoption-contract.js";
+import { AdoptionProcessAction } from "../../../shared/adoption-contract.js";
 
 interface AdoptionConfirmationProps {
   animal: AnyRecord;
@@ -27,14 +27,17 @@ export function AdoptionConfirmation({ animal, municipalityId, returnFocus, onCl
       procedimentos: "", doencas: "", alergias: "", comportamento: "", vacinas: "",
     };
     const tutor = animal.adoption_tutor || {};
+    const selected = animal.interests?.find(({ id }) => id === animal.selected_interest_id);
     return {
       ...empty,
-      ...tutorFieldValues({ ...empty, ...tutor, ...tutorAddressOf(tutor), name: tutor.tutor || "" }),
+      ...tutorFieldValues({ ...empty, ...tutor, ...tutorAddressOf(tutor), name: selected?.name || tutor.tutor || "", phone: selected?.phone || tutor.phone || "", cpf: selected?.cpf || tutor.cpf || "" }),
+      microchip: animal.animal_microchip || "",
       adopted_at: new Date().toISOString().slice(0, 10),
     };
   });
   const [adoptionModalStep, setAdoptionModalStep] = useState(0);
   const [isSavingAdoption, setIsSavingAdoption] = useState(false);
+  const [formError, setFormError] = useState("");
   const confirmLayer = useRef<HTMLDivElement>(null);
   const confirmTitle = useId();
   const confirmPanel = useId();
@@ -51,9 +54,11 @@ export function AdoptionConfirmation({ animal, municipalityId, returnFocus, onCl
   async function submitAdoptionConfirm() {
     if (isSavingAdoption) return;
     setIsSavingAdoption(true);
+    setFormError("");
     try {
       const patch = {
-        status: AdoptionStatus.ADOPTED,
+        process_action: AdoptionProcessAction.COMPLETE,
+        animal_microchip: adoptionModalForm.microchip,
         adopted_at: adoptionModalForm.adopted_at ? new Date(adoptionModalForm.adopted_at + "T12:00:00").toISOString() : new Date().toISOString(),
         adoption_tutor: {
           tutor: adoptionModalForm.name,
@@ -71,7 +76,7 @@ export function AdoptionConfirmation({ animal, municipalityId, returnFocus, onCl
       const updated = await api.updateAdoption(animal.id, patch, municipalityId);
       onSaved(updated);
     } catch (err) {
-      console.error("Erro ao confirmar adoção:", err);
+      setFormError(apiErrorMessage(err, "Não foi possível confirmar a adoção."));
     } finally {
       setIsSavingAdoption(false);
     }
@@ -116,6 +121,7 @@ export function AdoptionConfirmation({ animal, municipalityId, returnFocus, onCl
             <div className="adoption-confirm-panel">
               <TutorFields values={adoptionModalForm} disabled={isSavingAdoption}
                 onChange={(patch) => setAdoptionModalForm((current) => ({ ...current, ...patch }))} />
+              <ConfigField label="Microchip *" value={adoptionModalForm.microchip} onChange={(value) => updateAdoptionModalForm("microchip", value)} />
             </div>
           )}
 
@@ -182,7 +188,8 @@ export function AdoptionConfirmation({ animal, municipalityId, returnFocus, onCl
         </div>
 
         <div className="adoption-confirm-footer">
-          <Button variant="custom" className={adoptionPrimaryButtonStyle} onClick={submitAdoptionConfirm} disabled={isSavingAdoption}>
+          {formError && <p role="alert" className="form-error">{formError}</p>}
+          <Button variant="custom" className={adoptionPrimaryButtonStyle} onClick={submitAdoptionConfirm} disabled={isSavingAdoption || !adoptionModalForm.microchip.trim()}>
             {isSavingAdoption ? "Salvando..." : "Confirmar adoção"}
           </Button>
         </div>

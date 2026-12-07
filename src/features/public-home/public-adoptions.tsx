@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { api } from "../../api";
+import { api, apiErrorMessage } from "../../api";
 import { CheckCircle2, HeartHandshake } from "lucide-react";
 import { RequestTextField } from "../request-steps/request-text-field";
 import { useBackLayer } from "../public-navigation/use-back-layer";
@@ -7,16 +7,18 @@ import type { AnyRecord } from "../../types";
 import { Button } from "../../components/button";
 import { Card } from "../../components/card";
 import { CloseButton } from "../../components/close-button";
-import { Input } from "../../components/input";
-import { formatPhone, isValidPhone, normalizeText } from "../../utils";
+import { Input, fieldControlStyle } from "../../components/input";
+import { formatPhone, isValidPhone } from "../../utils";
 import { AdoptionAnimalCard } from "../adoption/adoption-animal-card";
 import { AdoptionStatus } from "../../../shared/adoption-contract.js";
 import { AdoptionPhotoCarousel, AdoptionPhotoThumb, MAX_ADOPTION_PHOTOS, carouselStartIndex } from "../adoption/adoption-photo-carousel";
 import { SharedAdoptionState } from "../adoption-share/use-shared-adoption";
 import type { SharedAdoption } from "../adoption-share/use-shared-adoption";
 import { SharedAdoptionNotice } from "../adoption-share/shared-adoption-notice";
-import { getAnimalGradient, getAnimalPhotos, normalizeAdoptionAnimal, sortAdoptionsForHighlight } from "../adoption/adoption-model";
+import { getAnimalGradient, getAnimalPhotos, normalizeAdoptionAnimal } from "../adoption/adoption-model";
 import { usePublicAdoptions } from "./use-public-adoptions";
+import { adoptionFilterGroups } from "../adoption/adoption-filters";
+import type { AdoptionFilterGroup } from "../adoption/adoption-filters";
 
 interface PublicAdoptionsProps {
   municipalityId: string;
@@ -24,9 +26,8 @@ interface PublicAdoptionsProps {
 }
 
 export function PublicAdoptions({ municipalityId, sharedAdoption = null }: PublicAdoptionsProps) {
-  const { animals, loading, failed, updateAnimal } = usePublicAdoptions(municipalityId);
-  const availableAnimals = sortAdoptionsForHighlight(animals.filter((animal) => animal.status !== AdoptionStatus.ADOPTED));
-  const [speciesFilter, setSpeciesFilter] = useState("");
+  const [filters, setFilters] = useState({ species: "", sex: "", age: "" });
+  const { animals, loading, failed, hasMore, loadMore, updateAnimal } = usePublicAdoptions(municipalityId, filters);
   const [selectedAnimal, setSelectedAnimal] = useState(null);
   const [photoIndex, setPhotoIndex] = useState(0);
   // The photo each card is showing, so the window opens on it.
@@ -51,13 +52,8 @@ export function PublicAdoptions({ municipalityId, sharedAdoption = null }: Publi
   const adoptionName = selectedAnimal ? selectedAnimal.name || selectedAnimal.animal_name || "Animal" : "";
   // With the interest form open (or sent), the photos give way to a thumbnail beside the name.
   const compactProfile = showInterestForm || interestSent;
-  const speciesQuickFilters = [
-    { value: "", label: "Todos" },
-    { value: "canino", label: "Cães" },
-    { value: "felino", label: "Gatos" },
-  ];
-  const filteredAnimals = availableAnimals
-    .filter((animal) => !speciesFilter || normalizeText(animal.species ?? "").includes(speciesFilter));
+  const publicFilterKeys = ["species", "sex", "age"] as const satisfies readonly AdoptionFilterGroup[];
+  const acceptsInterest = (animal: AnyRecord) => !animal.status || animal.status === AdoptionStatus.AVAILABLE;
   // The animal of a shared link opens on its own once it has been found.
   const sharedAnimalId = sharedAdoption?.state === SharedAdoptionState.AVAILABLE ? sharedAdoption.animal?.id || "" : "";
   useEffect(() => {
@@ -84,7 +80,7 @@ export function PublicAdoptions({ municipalityId, sharedAdoption = null }: Publi
     interestRequest.current = null;
     setSelectedAnimal(animal);
     setPhotoIndex(startPhoto ?? (animal.mainPhotoIndex || 0));
-    setShowInterestForm(openInterestForm);
+    setShowInterestForm(openInterestForm && acceptsInterest(animal));
     setInterestSent(false);
     setInterestSaving(false);
     setInterestError("");
@@ -105,7 +101,7 @@ export function PublicAdoptions({ municipalityId, sharedAdoption = null }: Publi
 
   async function submitInterest(e) {
     e.preventDefault();
-    if (!selectedAnimal || interestRequest.current) return;
+    if (!selectedAnimal || !acceptsInterest(selectedAnimal) || interestRequest.current) return;
     setInterestAttempted(true);
     if (interestIssues.name || interestIssues.phone) return;
     const request = Symbol();
@@ -116,8 +112,8 @@ export function PublicAdoptions({ municipalityId, sharedAdoption = null }: Publi
       const updated = await api.registerInterest(selectedAnimal.id, interestForm, selectedAnimal.municipality_id);
       if (interestRequest.current === request) setInterestSent(true);
       updateAnimal(updated);
-    } catch {
-      if (interestRequest.current === request) setInterestError("Não foi possível registrar o interesse. Tente novamente.");
+    } catch (error) {
+      if (interestRequest.current === request) setInterestError(apiErrorMessage(error, "Não foi possível registrar o interesse. Tente novamente."));
     } finally {
       if (interestRequest.current === request) {
         interestRequest.current = null;
@@ -135,30 +131,27 @@ export function PublicAdoptions({ municipalityId, sharedAdoption = null }: Publi
           <p className="adoption-showcase-subtitle">Cada adoção abre espaço para salvar outro animal</p>
         </div>
         <div className="showcase-filter-pills">
-          {speciesQuickFilters.map((filter) => (
-            <Button
-              key={filter.value || "all"}
-              variant="custom"
-              aria-pressed={speciesFilter === filter.value}
-              className="tw:border-card-border tw:bg-card-surface tw:font-semibold tw:text-[#7a6f60] tw:hover:bg-[#f0e9da] tw:aria-pressed:border-ui-ink tw:aria-pressed:bg-ui-ink tw:aria-pressed:text-white"
-              onClick={() => setSpeciesFilter(filter.value)}
-            >
-              {filter.label}
-            </Button>
-          ))}
+          {publicFilterKeys.map((key) => <select className={fieldControlStyle} key={key} aria-label={adoptionFilterGroups[key].title}
+            value={filters[key]} onChange={(event) => {
+              const { value } = event.target;
+              setFilters((current) => ({ ...current, [key]: value }));
+            }}>
+            <option value="">{adoptionFilterGroups[key].title}</option>
+            {adoptionFilterGroups[key].options.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+          </select>)}
         </div>
       </div>
 
       {sharedAdoption && <SharedAdoptionNotice shared={sharedAdoption} />}
 
       <div className="adoption-animal-grid">
-        {filteredAnimals.length === 0 && (
+        {animals.length === 0 && (
           <div className="adoption-filter-empty" role="status">
             {loading ? "Carregando animais para adoção..." : failed ? "Não foi possível carregar os animais para adoção." :
-              availableAnimals.length === 0 ? "Nenhum animal disponível para adoção no momento." : "Nenhum animal encontrado com estes filtros."}
+              Object.values(filters).some(Boolean) ? "Nenhum animal encontrado com estes filtros." : "Nenhum animal disponível para adoção no momento."}
           </div>
         )}
-        {filteredAnimals.map((animal) => {
+        {animals.map((animal) => {
           const cardKey = String(animal.id || animal.name);
           return (
             <AdoptionAnimalCard
@@ -168,15 +161,17 @@ export function PublicAdoptions({ municipalityId, sharedAdoption = null }: Publi
               onPhotoIndexChange={(index) => cardPhotoIndex.current.set(cardKey, index)}
               onPhotoClick={(index) => openAnimalModal(animal, false, index)}
             >
-              <Button className="tw:w-full" onClick={() => openAnimalModal(animal, true, cardPhotoIndex.current.get(cardKey))}>
+              {acceptsInterest(animal) ? <Button className="tw:w-full" onClick={() => openAnimalModal(animal, true, cardPhotoIndex.current.get(cardKey))}>
                 <HeartHandshake size={14} />
                 Quero adotar
-              </Button>
+              </Button> : <Chip>Em processo de adoção</Chip>}
             </AdoptionAnimalCard>
           );
         })}
       </div>
-
+      {(hasMore || failed) && <div className="tw:mt-4 tw:flex tw:justify-center">
+        <Button variant="outline" disabled={loading} onClick={loadMore}>{loading ? "Carregando..." : failed ? "Tentar novamente" : "Carregar mais"}</Button>
+      </div>}
     </section>
 
     {selectedAnimal && (
@@ -228,13 +223,14 @@ export function PublicAdoptions({ municipalityId, sharedAdoption = null }: Publi
                 {selectedAnimal.species && <Chip>{selectedAnimal.species}</Chip>}
                 {selectedAnimal.sex && <Chip>{selectedAnimal.sex}</Chip>}
                 {selectedAnimal.age && <Chip>{selectedAnimal.age}</Chip>}
+                {selectedAnimal.status === AdoptionStatus.IN_PROGRESS && <Chip>Em processo de adoção</Chip>}
               </div>
               {(selectedAnimal.tone || selectedAnimal.description) && (
                 <p>{selectedAnimal.tone || selectedAnimal.description}</p>
               )}
             </div>
 
-            {!showInterestForm && !interestSent && (
+            {!showInterestForm && !interestSent && acceptsInterest(selectedAnimal) && (
               <Button className="tw:w-full" onClick={() => setShowInterestForm(true)}>
                 <HeartHandshake size={18} />
                 Quero adotar
