@@ -3,7 +3,7 @@ import express from "express";
 import cors from "cors";
 import path from "path";
 import { fileURLToPath } from "url";
-import { runMigrations } from "./db/migrations.js";
+import { initializeDatabase } from "./db/startup.js";
 import { createWhatsappWebhookRouter } from "./routes/whatsapp-webhook.js";
 import { startWhatsappWebhookWorker } from "./services/whatsapp-webhook/worker.js";
 import authRoutes from "./routes/auth.js";
@@ -86,7 +86,7 @@ app.get("*", (_req, res) => res.sendFile(path.join(distPath, "index.html")));
 
 const PORT = process.env.PORT || 3002;
 
-runMigrations()
+initializeDatabase()
   .then(() => app.listen(PORT, () => {
     console.log(`App rodando em http://localhost:${PORT}`);
     startProcedureReminders();

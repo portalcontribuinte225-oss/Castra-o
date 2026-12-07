@@ -54,6 +54,7 @@ test("the history route scopes staff by municipality and accredited accounts by 
   pool.query = async (sql, values) => {
     const session = resolveTestSession(sql, values, users);
     if (session) return session;
+    if (sql.startsWith("SELECT id, name FROM municipalities")) return { rows: [LOCAL, OTHER].includes(values[0]) ? [{ id: values[0] }] : [] };
     if (sql.includes("SELECT value FROM config")) return { rows: [] };
     calls.push(values);
     assert.match(sql, /a\.municipality_id = r\.municipality_id AND a\.action = \$3/);
@@ -88,7 +89,7 @@ test("the history route scopes staff by municipality and accredited accounts by 
   assert.equal(local.headers.get("Cache-Control"), "no-store");
   assert.equal((await local.json()).events[0].label, "Solicitação registrada");
   assert.equal((await call({ role: "suporte" })).status, 200);
-  assert.deepEqual(calls.map(([, municipality]) => municipality), [OTHER, LOCAL, null]);
+  assert.deepEqual(calls.map(([, municipality]) => municipality), [OTHER, LOCAL, LOCAL]);
   assert.equal((await call({ role: "ong", id: ownerId, municipalityId: LOCAL })).status, 200);
   assert.equal((await call({ role: "protetor", id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", municipalityId: LOCAL })).status, 404);
   assert.equal((await call({ role: "ong", id: ownerId, municipalityId: OTHER })).status, 404);

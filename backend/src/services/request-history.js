@@ -7,7 +7,7 @@ import { RequestDocumentHistoryTitle, RequestHistoryCategory, RequestHistoryEven
 import { pool } from "../db/index.js";
 import { findRequestHistory, findRequestHistoryActors } from "../repositories/request-history.js";
 import { isUuid } from "../repositories/request-tracking.js";
-import { GLOBAL_ROLES, isGlobalUser } from "../tenant.js";
+import { GLOBAL_ROLES, pickMunicipalityId } from "../tenant.js";
 import { AUDIT_ACTIONS } from "./audit.js";
 
 const text = (value) => typeof value === "string" ? value.trim() : "";
@@ -78,8 +78,8 @@ export function buildRequestHistory(request, actors) {
 }
 
 export async function getRequestHistory(req, res) {
-  const municipalityId = isGlobalUser(req.user) ? null : req.user.municipalityId;
-  if (!isUuid(req.params.id) || (municipalityId !== null && !isUuid(municipalityId))) {
+  const municipalityId = req.operationalMunicipalityId || pickMunicipalityId(req);
+  if (!isUuid(req.params.id) || !isUuid(municipalityId)) {
     return res.status(404).json({ error: "Processo não encontrado." });
   }
   try {

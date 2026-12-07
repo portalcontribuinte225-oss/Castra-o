@@ -44,14 +44,14 @@ test("a user with no group falls back to the role: only the manager of the munic
   assert.equal(await allowed({ ...analyst, role: "servidor_publico" }, db), false);
 });
 
-test("the group the municipality gave the user decides, for the analyst and for the manager alike", async () => {
+test("the analyst follows the group and the municipal manager retains administrative access", async () => {
   const db = database(withGroup(A, [SMS]));
   assert.equal(await allowed(analyst, db), true);
   assert.equal(await allowed(analyst, db, IntegrationConfigItem.EMAIL), false);
   assert.equal(await allowed(analyst, db, IntegrationConfigItem.WHATSAPP), false);
   assert.equal(await allowed(analyst, database(withGroup(A, [SMS], analyst, { allowedMenuItems: [] }))), false);
   const without = database(withGroup(A, [IntegrationConfigItem.EMAIL], manager));
-  assert.equal(await allowed(manager, without), false, "a manager whose group lacks the item is refused");
+  assert.equal(await allowed(manager, without), true);
   assert.equal(await allowed(manager, without, IntegrationConfigItem.EMAIL), true);
 });
 
@@ -71,6 +71,16 @@ test("workspace actions honor explicit selection, ancestor screens, and the auth
   assert.equal(await action(group([]), WorkspaceAction.ISSUE_PRESCRIPTIONS), false);
   assert.equal(await action(group([WorkspaceMenu.REQUESTS]), WorkspaceAction.APPROVE_DOSAGES), false);
   assert.equal(await action(group([WorkspaceMenu.REQUESTS], [...selected, WorkspaceAction.REGISTER_PROCEDURES]), WorkspaceAction.QUICK_ATTENDANCE), true);
+});
+
+test("master and municipal manager can run medication and attendance actions without CRMV", async () => {
+  const restricted = database(withGroup(A, [], manager, { allowedMenuItems: [], [WORKSPACE_ACTION_FIELD]: [] }));
+  for (const action of [WorkspaceAction.APPROVE_DOSAGES, WorkspaceAction.QUICK_ATTENDANCE]) {
+    assert.equal(await userHasWorkspaceAction({ role: "master" }, A, action, restricted), true);
+    assert.equal(await userHasWorkspaceAction(manager, A, action, restricted), true);
+    assert.equal(await userHasWorkspaceAction(manager, B, action, restricted), false);
+    assert.equal(await userHasWorkspaceAction({ role: "suporte" }, A, action, restricted), false);
+  }
 });
 
 test("legacy grants keep their former workflow actions and an explicit empty list revokes them", async () => {

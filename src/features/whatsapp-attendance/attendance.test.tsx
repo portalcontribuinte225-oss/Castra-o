@@ -34,7 +34,7 @@ describe("who opens the desk", () => {
   it("follows the group, the manager without a group and the global administration", () => {
     expect(canOpenAttendanceDesk({ role: "master" }, null)).toBe(true);
     expect(canOpenAttendanceDesk({ role: "analista" }, { allowedAttendanceItems: [P.ACCESS] })).toBe(true);
-    expect(canOpenAttendanceDesk({ role: "admin_municipal" }, { allowedAttendanceItems: [] })).toBe(false);
+    expect(canOpenAttendanceDesk({ role: "admin_municipal" }, { allowedAttendanceItems: [] })).toBe(true);
     expect(canOpenAttendanceDesk({ role: "analista" }, { allowedAttendanceItems: [P.ASSIGN] })).toBe(false);
     expect(canOpenAttendanceDesk({ role: "admin_municipal" }, null)).toBe(true);
     expect(canOpenAttendanceDesk({ role: "analista" }, null)).toBe(false);

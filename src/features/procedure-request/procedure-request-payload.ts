@@ -6,6 +6,7 @@ import { getAvailableScheduleSlot, selectScheduleOccurrence } from "../registere
 import type { useScheduleAvailability } from "../registered-animals/use-schedule-availability";
 import { buildFollowUpPayload } from "../request-follow-up/follow-up";
 import { MicrochipDeclaration, normalizeChip } from "../../../shared/animal-contract.js";
+import { scheduleLocationAddress } from "../../../shared/schedule-contract.js";
 
 interface PayloadOptions {
   sent: AnyRecord;
@@ -57,7 +58,7 @@ export async function buildProcedureRequestPayload({
     scheduleTime: selectedScheduleTime,
     scheduleSlotTime: selectedScheduleTime,
     scheduleLocationName: selectedScheduleDay?.locationName || "",
-    scheduleAddress: selectedScheduleDay?.locationAddress || "",
+    scheduleAddress: scheduleLocationAddress(selectedScheduleDay),
     scheduleAddressUrl: selectedScheduleDay?.addressUrl || "",
     scheduleMunicipality: selectedScheduleDay?.municipality || sent.city || "",
     responsibleUnit: selectedScheduleDay?.responsibleUnit || selectedScheduleDay?.unit || "",

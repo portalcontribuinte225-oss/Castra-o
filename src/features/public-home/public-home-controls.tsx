@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { ChevronDown, MapPin, Search } from "lucide-react";
 import type { AnyRecord } from "../../types";
 import { Button } from "../../components/button";
+import { scheduleLocationAddress, scheduleSlotLabel } from "../../../shared/schedule-contract.js";
 
 export function MunicipalitySelectorChip({ municipalities, selectedMunicipalityId, onSelect, compact = false }: AnyRecord) {
   const [popoverOpen, setPopoverOpen] = useState(false);
@@ -101,7 +102,8 @@ export function MunicipalitySelectorChip({ municipalities, selectedMunicipalityI
 
 export function CampaignBanner({ scheduleDay, onJoin }: AnyRecord) {
   if (!scheduleDay) return null;
-  const time = scheduleDay.offeredSlot?.time || scheduleDay.startTime || "";
+  const time = scheduleSlotLabel(scheduleDay.offeredSlot) || scheduleDay.startTime || "";
+  const address = scheduleLocationAddress(scheduleDay);
   return (
     <section className="mutirao-banner">
       <span className="mutirao-banner-tag">Mutirão</span>
@@ -111,11 +113,11 @@ export function CampaignBanner({ scheduleDay, onJoin }: AnyRecord) {
         </strong>
         <div className="mutirao-banner-details">
           <span>{scheduleDay.date}{time ? ` às ${time}` : ""}</span>
-          {scheduleDay.locationAddress && (
+          {address && (
             scheduleDay.addressUrl ? (
-              <a href={scheduleDay.addressUrl} target="_blank" rel="noreferrer">{scheduleDay.locationAddress}</a>
+              <a href={scheduleDay.addressUrl} target="_blank" rel="noreferrer">{address}</a>
             ) : (
-              <span>{scheduleDay.locationAddress}</span>
+              <span>{address}</span>
             )
           )}
         </div>

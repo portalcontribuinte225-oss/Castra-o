@@ -1,5 +1,4 @@
 import { pool } from "../../db/index.js";
-import { isInternalUser, pickMunicipalityId } from "../../tenant.js";
 import {
   ProcedureAction, ProcedureActionErrorCode, REQUESTED_SCHEDULE_KEY, isClosedRequest, resolveRequestProcedures, scheduleFromRequest,
 } from "../../../../shared/request-procedure-contract.js";
@@ -69,8 +68,7 @@ async function saveProcedureAction(client, { request, input, user, settings, pro
 const professionalOf = (req) => ({ name: req.authUser?.name, registry: req.authUser?.professional_registry });
 
 export async function getQuickAttendanceOptions(req, res) {
-  const municipalityId = pickMunicipalityId(req);
-  if (!isUuid(municipalityId)) return res.status(400).json({ error: "Selecione um município." });
+  const municipalityId = req.operationalMunicipalityId;
   try {
     await assertQuickAttendanceAccess(req.user, municipalityId, professionalOf(req), pool);
     res.set("Cache-Control", "no-store").json(await quickAttendanceOptions(municipalityId, pool));
@@ -81,7 +79,6 @@ export async function getQuickAttendanceOptions(req, res) {
 
 // POST /requests/:id/procedures/action applies one operation to the current process version.
 export async function handleProcedureAction(req, res) {
-  if (!isInternalUser(req.user)) return res.status(403).json({ error: "Operação restrita à equipe de atendimento." });
   if (!isUuid(req.params.id)) return res.status(400).json({ error: "Identificador do processo inválido." });
   let input;
   const professional = professionalOf(req);
@@ -97,9 +94,8 @@ export async function handleProcedureAction(req, res) {
   try {
     client = await pool.connect();
     await client.query("BEGIN");
-    const request = await lockRequestForUpdate(client, { id: req.params.id, user: req.user });
+    const request = await lockRequestForUpdate(client, { id: req.params.id, municipalityId: req.operationalMunicipalityId });
     if (!request) fail("Não encontrado", 404);
-    if (!request.municipality_id) fail("Vincule o processo a uma prefeitura antes de atualizar os procedimentos.");
     if (input.action === ProcedureAction.QUICK_ATTENDANCE) {
       await assertQuickAttendanceAccess(req.user, request.municipality_id, professional, client);
     } else if (!(await userHasWorkspaceAction(req.user, request.municipality_id, PROCEDURE_ACTION_PERMISSIONS[input.action], client))) {

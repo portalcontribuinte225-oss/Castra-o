@@ -14,12 +14,13 @@ import { AdoptionStatus } from "../../../shared/adoption-contract.js";
 
 interface AdoptionConfirmationProps {
   animal: AnyRecord;
+  municipalityId: string;
   returnFocus: HTMLButtonElement;
   onClose: () => void;
   onSaved: (updated: AnyRecord) => void;
 }
 
-export function AdoptionConfirmation({ animal, returnFocus, onClose, onSaved }: AdoptionConfirmationProps) {
+export function AdoptionConfirmation({ animal, municipalityId, returnFocus, onClose, onSaved }: AdoptionConfirmationProps) {
   const [adoptionModalForm, setAdoptionModalForm] = useState(() => {
     const empty = {
       name: "", cpf: "", cep: "", address: "", neighborhood: "", city: "", state: "", email: "", phone: "",
@@ -67,7 +68,7 @@ export function AdoptionConfirmation({ animal, returnFocus, onClose, onSaved }: 
         },
         adoption_notes: adoptionModalForm.procedimentos,
       };
-      const updated = await api.updateAdoption(animal.id, patch);
+      const updated = await api.updateAdoption(animal.id, patch, municipalityId);
       onSaved(updated);
     } catch (err) {
       console.error("Erro ao confirmar adoção:", err);

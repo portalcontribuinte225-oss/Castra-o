@@ -57,20 +57,20 @@ export function ProcessHistoryTimeline({ events, dateOnly = false }: { events: P
   );
 }
 
-export function ProcessHistoryTab({ requestId, onCount }: { requestId: string; onCount: (count: number) => void }) {
+export function ProcessHistoryTab({ requestId, municipalityId, onCount }: { requestId: string; municipalityId: string; onCount: (count: number) => void }) {
   const [events, setEvents] = useState<ProcessHistoryEvent[] | null>(null);
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
-    api.getRequestHistory(requestId, controller.signal)
+    api.getRequestHistory(requestId, controller.signal, municipalityId)
       .then((history) => {
         if (!controller.signal.aborted) { setEvents(history.events); onCount(history.events.length); }
       })
       .catch(() => { if (!controller.signal.aborted) setError(true); });
     return () => controller.abort();
-  }, [requestId, attempt, onCount]);
+  }, [requestId, municipalityId, attempt, onCount]);
 
   if (error) return (
     <div className="prm-section">

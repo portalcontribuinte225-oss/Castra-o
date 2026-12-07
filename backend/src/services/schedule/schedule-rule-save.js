@@ -15,15 +15,21 @@ const weekdayOf = (date) => new Date(`${scheduleDate(date)}T00:00:00Z`).getUTCDa
 function parseSlots(value) {
   const slots = normalizeSlots(value);
   if (!Array.isArray(value) || !slots.length || slots.length !== value.length || slots.reduce((count, slot) => count + slot.vacancies, 0) > 2147483647) {
-    invalid("Informe horários distintos e uma quantidade inteira de vagas por horário.");
+    invalid("Informe horários distintos, vagas inteiras e um fim posterior ao início da faixa.");
   }
+  if (slots.some((slot, index) => slot.endTime && slots[index + 1]?.time < slot.endTime)) invalid("As faixas de horário não podem se sobrepor.");
   return slots;
 }
 
 function locationFields(value) {
+  const cep = value.locationCep;
+  if (cep !== undefined && (typeof cep !== "string" || (cep && !/^\d{5}-?\d{3}$/.test(cep)))) {
+    invalid("Informe um CEP com oito dígitos para o local de atendimento.");
+  }
   return {
     locationName: text(value.locationName),
     locationAddress: text(value.locationAddress),
+    ...(cep && { locationCep: cep.replace("-", "") }),
     addressUrl: text(value.addressUrl),
   };
 }
@@ -65,7 +71,7 @@ function validateRule(input, id, municipalityId) {
   return { ...rule, start, end, weekdays: [...new Set(weekdays)], repeatEvery, ...locationFields(input), slots: parseSlots(input.slots) };
 }
 
-export async function saveScheduleRule({ input, id, municipalityId, editing, audit }) {
+export async function saveScheduleRule({ input, id, municipalityId, editing, audit, transaction }) {
   const rule = validateRule(input, id, municipalityId);
   const occurrences = scheduleRuleOccurrences(rule, { limit: MAX_DATES + 1 });
   if (!occurrences.length) invalid("O período informado não tem datas de atendimento.");
@@ -76,7 +82,7 @@ export async function saveScheduleRule({ input, id, municipalityId, editing, aud
     active: day.active, schedule_rule_id: id,
   }));
 
-  return mutateSchedule({ municipalityId }, async (client) => {
+  async function persist(client) {
     let savedRule = rule;
     let retriedCreation = false;
     await updateConfigValueInTransaction(client, SCHEDULE_RULES_KEY, municipalityId, (value) => {
@@ -95,5 +101,6 @@ export async function saveScheduleRule({ input, id, municipalityId, editing, aud
       ? await readRuleScheduleDays(client, municipalityId, id)
       : await replaceScheduleDays(client, municipalityId, id, days);
     return { rule: savedRule, days: savedDays };
-  });
+  }
+  return transaction ? persist(transaction) : mutateSchedule({ municipalityId }, persist);
 }

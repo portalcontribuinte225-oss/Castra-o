@@ -8,7 +8,7 @@ export enum ProcessPreviewStatus {
   READY = "ready",
 }
 
-export type ProcessPreview = { id: string; protocol: string } & (
+export type ProcessPreview = { id: string; protocol: string; municipalityId: string } & (
   | { status: ProcessPreviewStatus.LOADING | ProcessPreviewStatus.ERROR }
   | { status: ProcessPreviewStatus.READY; request: AnyRecord }
 );

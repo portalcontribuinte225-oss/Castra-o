@@ -195,7 +195,7 @@ test("AI saves preserve the encrypted key when secure storage is temporarily una
 
   const row = `ai:${MUNICIPALITY_ID}`;
   store.set(row, { active: true, provider: "OpenAI", model: "previous", apiKey: encryptedKey, keyValid: true });
-  const save = (body) => request("/config/ai", { user: ADMIN, method: "PUT", body });
+  const save = (body, user = ADMIN) => request(`/config/ai?municipalityId=${MUNICIPALITY_ID}`, { user, method: "PUT", body });
 
   const unchanged = await save({ active: true, apiKey: "" });
   assert.equal(unchanged.status, 200);
@@ -210,10 +210,12 @@ test("AI saves preserve the encrypted key when secure storage is temporarily una
 
   assert.equal((await save({ active: false })).status, 200);
   assert.equal(store.get(row).apiKey, encryptedKey);
-  assert.equal((await save({ apiKey: "replacement-test-key" })).status, 503);
+  assert.equal((await save({ apiKey: "replacement-test-key" })).status, 403);
+  assert.equal((await save({ clearApiKey: true })).status, 403);
+  assert.equal((await save({ apiKey: "replacement-test-key" }, MASTER)).status, 503);
   assert.equal(store.get(row).apiKey, encryptedKey);
 
-  const removed = await save({ clearApiKey: true });
+  const removed = await save({ clearApiKey: true }, MASTER);
   assert.equal(removed.status, 200);
   assert.equal(removed.body.value.hasApiKey, false);
   assert.equal(store.get(row).apiKey, "");
@@ -233,7 +235,7 @@ test("AI saves encrypt legacy keys and preserve provider validation when the key
   const lastValidatedAt = "2026-01-01T00:00:00Z";
   const apiKey = "legacy-test-key";
   store.set(row, { active: true, provider: "OpenAI", model: "previous", apiKey, keyValid: true, lastValidatedAt });
-  const save = (body) => request("/config/ai", { user: ADMIN, method: "PUT", body });
+  const save = (body) => request(`/config/ai?municipalityId=${MUNICIPALITY_ID}`, { user: MASTER, method: "PUT", body });
 
   const saved = await save({ active: true });
   assert.equal(saved.status, 200);
@@ -358,7 +360,7 @@ test("the group editor updates only one group's grants within the actor's munici
   assert.deepEqual(store.get(key).map(({ id }) => id), ["legacy", "target", "new"]);
 });
 
-test("legacy environment access survives reads and explicit group edits revoke only the removed settings", async (t) => {
+test("municipal administrators retain all municipal settings after editing a permission group", async (t) => {
   const { request, store } = await fixture(t);
   const groupsKey = `permission_groups:${MUNICIPALITY_ID}`;
   const group = { id: "manage", name: "Gestão", allowedMenuItems: [WorkspaceMenu.SETTINGS],
@@ -383,13 +385,13 @@ test("legacy environment access survives reads and explicit group edits revoke o
   });
   assert.equal(saved.status, 200);
   assert.deepEqual(store.get(groupsKey)[0].allowedConfigItems, allowedConfigItems);
-  for (const [key, permission] of keyPermissions) {
-    assert.equal((await write(key)).status, permission === WorkspaceConfig.ANIMAL_CLASSIFICATION ? 200 : 403, key);
+  for (const [key] of keyPermissions) {
+    assert.equal((await write(key)).status, 200, key);
     assert.equal(store.has(`${key}:${OTHER_MUNICIPALITY_ID}`), false, key);
   }
   assert.equal((await request(`/config/${SCHEDULE_RULES_KEY}?municipalityId=${MUNICIPALITY_ID}`)).status, 200);
   store.set(groupsKey, [{ ...group, allowedMenuItems: [], allowedConfigItems }]);
-  assert.equal((await write("castragestao:species")).status, 403);
+  assert.equal((await write("castragestao:species")).status, 200);
 });
 
 test("the sectors screen changes membership without overwriting a user's group or adding unverified accounts", async (t) => {

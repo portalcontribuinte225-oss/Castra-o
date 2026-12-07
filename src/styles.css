@@ -3271,7 +3271,7 @@ main {
 
 
 .agenda-slot-row {
-  grid-template-columns: minmax(130px, 1fr) minmax(90px, 0.7fr) 44px;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(70px, 0.7fr) 44px;
 }
 
 

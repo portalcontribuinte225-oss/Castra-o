@@ -58,13 +58,10 @@ export function previewText(preview: AttendancePreview | null) {
   return preview.direction === "outbound" ? `Você: ${text}` : text;
 }
 
-// Whether the account may open the desk, by the same rule as the server: the global administration may; an account with an active
-// group needs "Acessar a central" in it; without a group, only the manager of the municipality.
 export function canOpenAttendanceDesk(user: AnyRecord | null, group: AnyRecord | null) {
   if (!user) return false;
-  if (isGlobalRole(user.role)) return true;
-  if (group) return effectiveAttendancePermissions(group[ATTENDANCE_PERMISSION_FIELD]).includes(AttendancePermission.ACCESS);
-  return user.role === "admin_municipal";
+  if (isGlobalRole(user.role) || user.role === "admin_municipal") return true;
+  return Boolean(group && effectiveAttendancePermissions(group[ATTENDANCE_PERMISSION_FIELD]).includes(AttendancePermission.ACCESS));
 }
 
 export function initialsOf(name: string) {

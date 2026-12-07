@@ -1,7 +1,9 @@
 import { Router } from "express";
 import { pool } from "../db/index.js";
 import { auth, optionalAuth, requireInternalUser, requireWorkspaceAction, requireWorkspaceMenu } from "../middleware/auth.js";
+import { requireOperationalMunicipality } from "../middleware/operational-municipality.js";
 import { isGlobalUser, isInternalUser, pickMunicipalityId, requireMunicipality } from "../tenant.js";
+import { assertActiveMunicipality } from "../repositories/municipality-identity.js";
 import { WorkspaceAction, WorkspaceMenu } from "../../../shared/config-permission-contract.js";
 import { isAccreditedRole } from "../../../shared/access-request-contract.js";
 import { userHasWorkspaceAction, userHasWorkspaceMenu } from "../services/config-permission.js";
@@ -24,18 +26,23 @@ const router = Router();
 const requireRequests = requireWorkspaceMenu(WorkspaceMenu.REQUESTS);
 const requireRequestManagement = requireWorkspaceAction(WorkspaceAction.MANAGE_REQUESTS);
 const requireRequestReader = (req, res, next) => isAccreditedRole(req.user.role) ? next() : requireRequests(req, res, next);
+const requireRequestListScope = (req, res, next) => !isInternalUser(req.user)
+  || (isGlobalUser(req.user) && req.query.view === "summary" && !Object.hasOwn(req.query, "municipalityId"))
+  ? next() : requireOperationalMunicipality(req, res, next);
 
-router.get("/", auth, async (req, res) => {
+router.get("/", auth, requireRequestListScope, async (req, res) => {
   const summary = req.query.view === "summary";
   if (summary && !isInternalUser(req.user)) return res.status(403).json({ error: "Consulta restrita à equipe de atendimento." });
   try {
-    const views = summary ? [WorkspaceMenu.REQUESTS, WorkspaceMenu.DASHBOARD, WorkspaceMenu.SCHEDULE, WorkspaceMenu.REPORTS] : WorkspaceMenu.REQUESTS;
-    if (isInternalUser(req.user) && !(await userHasWorkspaceMenu(req.user, pickMunicipalityId(req), views))) {
+    const municipalityId = req.operationalMunicipalityId;
+    const views = summary ? [WorkspaceMenu.DASHBOARD, WorkspaceMenu.SCHEDULE, WorkspaceMenu.REPORTS] : [WorkspaceMenu.REQUESTS];
+    if (summary && municipalityId) views.push(WorkspaceMenu.REQUESTS);
+    if (isInternalUser(req.user) && !(await userHasWorkspaceMenu(req.user, municipalityId, views))) {
       return res.status(403).json({ error: "Sem permissão para consultar estas solicitações." });
     }
-    const rows = await listRequestRows(pool, req.user, { summary });
-    const reception = !summary || await userHasWorkspaceMenu(req.user, pickMunicipalityId(req), WorkspaceMenu.REQUESTS);
-    const dashboard = summary && await userHasWorkspaceMenu(req.user, pickMunicipalityId(req), WorkspaceMenu.DASHBOARD);
+    const rows = await listRequestRows(pool, req.user, { summary, municipalityId });
+    const reception = !summary || await userHasWorkspaceMenu(req.user, municipalityId, WorkspaceMenu.REQUESTS);
+    const dashboard = summary && await userHasWorkspaceMenu(req.user, municipalityId, WorkspaceMenu.DASHBOARD);
     const clinicalWeights = dashboard ? await listClinicalWeighings(pool, rows) : undefined;
     const visible = rows.map((row) => ({
       ...visibleRequest(row, req.user, { reception }),
@@ -53,17 +60,16 @@ router.get("/", auth, async (req, res) => {
   }
 });
 
-router.get("/quick-attendance/options", auth, requireInternalUser, getQuickAttendanceOptions);
-router.get("/:id/history", auth, requireRequestReader, getRequestHistory);
+router.get("/quick-attendance/options", auth, requireInternalUser, requireOperationalMunicipality, getQuickAttendanceOptions);
+router.get("/:id/history", auth, requireRequestReader, requireOperationalMunicipality, getRequestHistory);
 
-router.get("/:id", auth, requireRequestReader, async (req, res) => {
+router.get("/:id", auth, requireRequestReader, requireOperationalMunicipality, async (req, res) => {
   const { id } = req.params;
   if (!isUuid(id)) return res.status(404).json({ error: "Processo não encontrado." });
   try {
-    const scope = isGlobalUser(req.user) ? [] : [req.user.municipalityId];
     const owner = isAccreditedRole(req.user.role) ? [req.user.id] : [];
     const { rows } = await pool.query(
-      `SELECT * FROM requests WHERE id = $1${scope.length ? " AND municipality_id = $2" : ""}${owner.length ? " AND tutor_id = $3" : ""}`, [id, ...scope, ...owner],
+      `SELECT * FROM requests WHERE id = $1 AND municipality_id = $2${owner.length ? " AND tutor_id = $3" : ""}`, [id, req.operationalMunicipalityId, ...owner],
     );
     if (!rows[0]) return res.status(404).json({ error: "Processo não encontrado." });
     const request = visibleRequest(rows[0], req.user);
@@ -93,8 +99,11 @@ router.post("/", optionalAuth, async (req, res) => {
   let committed = false;
   let released = false;
   try {
-    if (req.user && isInternalUser(req.user) && !(await userHasWorkspaceAction(req.user, municipalityId, WorkspaceAction.MANAGE_REQUESTS))) {
-      return res.status(403).json({ error: "Sem permissão para criar solicitações internas." });
+    if (req.user && isInternalUser(req.user)) {
+      await assertActiveMunicipality(municipalityId);
+      if (!(await userHasWorkspaceAction(req.user, municipalityId, WorkspaceAction.MANAGE_REQUESTS))) {
+        return res.status(403).json({ error: "Sem permissão para criar solicitações internas." });
+      }
     }
     client = await pool.connect();
     await client.query("BEGIN");
@@ -115,26 +124,25 @@ router.post("/", optionalAuth, async (req, res) => {
   }
 });
 
-router.patch("/:id", auth, requireRequestManagement, async (req, res) => {
+router.patch("/:id", auth, requireRequestManagement, requireOperationalMunicipality, async (req, res) => {
   try {
-    res.json(await updateRequest(req.params.id, req.body || {}, req.user));
+    res.json(await updateRequest(req.params.id, req.body || {}, req.user, req.operationalMunicipalityId));
   } catch (error) {
     res.status(error.status || 500).json({ error: error.status ? error.message : "Não foi possível atualizar a solicitação." });
   }
 });
 
-router.post("/:id/procedures/action", auth, handleProcedureAction);
+router.post("/:id/procedures/action", auth, requireInternalUser, requireOperationalMunicipality, handleProcedureAction);
 
-router.delete("/:id", auth, requireRequestManagement, async (req, res) => {
+router.delete("/:id", auth, requireRequestManagement, requireOperationalMunicipality, async (req, res) => {
   let client;
   try {
     client = await pool.connect();
     await client.query("BEGIN");
-    const scope = isGlobalUser(req.user) ? "" : " AND municipality_id = $2";
-    const values = isGlobalUser(req.user) ? [req.params.id] : [req.params.id, req.user.municipalityId];
-    const request = await lockRequestForUpdate(client, { id: req.params.id, user: req.user });
+    const municipalityId = req.operationalMunicipalityId;
+    const request = await lockRequestForUpdate(client, { id: req.params.id, municipalityId });
     if (request) {
-      await client.query(`DELETE FROM requests WHERE id = $1${scope}`, values);
+      await client.query("DELETE FROM requests WHERE id = $1 AND municipality_id = $2", [request.id, municipalityId]);
     }
     await client.query("COMMIT");
     res.status(204).end();

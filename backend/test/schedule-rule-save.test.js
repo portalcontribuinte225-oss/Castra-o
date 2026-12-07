@@ -4,7 +4,7 @@ import express from "express";
 import scheduleRouter from "../src/routes/schedule.js";
 import { pool } from "../src/db/index.js";
 import { registerTestSession, resolveTestSession } from "./fixtures/session-user.js";
-import { SCHEDULE_RULES_KEY, ScheduleKind, SchedulePeriod, buildScheduleOccurrences } from "../../shared/schedule-contract.js";
+import { SCHEDULE_RULES_KEY, ScheduleKind, SchedulePeriod, buildScheduleOccurrences, scheduleLocationAddress } from "../../shared/schedule-contract.js";
 import { LEGACY_ENVIRONMENT_CONFIG_ITEM, WorkspaceConfig, WorkspaceMenu } from "../../shared/config-permission-contract.js";
 
 const TOWN = "11111111-1111-4111-8111-111111111111";
@@ -134,12 +134,36 @@ test("a description edit preserves existing day identity and other municipal rul
   assert.equal(state.rules.get(OTHER_TOWN)[0].id, "other");
 });
 
-test("rule writes honor the dedicated setting and legacy grant within the authorized municipality", async (t) => {
+test("regular locations and each campaign date save and clear their own optional CEP", async (t) => {
+  const state = await fixture(t);
+  const regular = await state.save({ ...RULE, locationAddress: "Rua Central", locationCep: "88820-001" });
+  assert.equal(regular.status, 200);
+  assert.equal(regular.body.rule.locationCep, "88820001");
+  const [regularDay] = buildScheduleOccurrences(regular.body.days, [regular.body.rule]);
+  assert.equal(scheduleLocationAddress(regularDay), "Rua Central · CEP 88820-001");
+
+  const campaign = { ...RULE, id: "campaign", kind: ScheduleKind.CAMPAIGN,
+    occurrences: [
+      { id: "first", date: "2027-02-05", locationName: "Centro", locationCep: "88820001", slots: RULE.slots },
+      { id: "second", date: "2027-02-12", locationName: "Vila Nova", locationCep: "88820-020", slots: RULE.slots },
+    ] };
+  const saved = await state.save(campaign, { edit: false });
+  assert.equal(saved.status, 201);
+  assert.deepEqual(buildScheduleOccurrences(saved.body.days, [saved.body.rule]).map(({ locationCep }) => locationCep), ["88820001", "88820020"]);
+
+  campaign.occurrences[0].locationCep = "88820";
+  assert.equal((await state.save(campaign)).status, 400);
+  campaign.occurrences[0].locationCep = "";
+  const edited = await state.save(campaign);
+  assert.equal(edited.status, 200);
+  assert.deepEqual(buildScheduleOccurrences(edited.body.days, [edited.body.rule]).map(scheduleLocationAddress), ["", "CEP 88820-020"]);
+});
+
+test("municipal administrators write schedule rules in their own municipality", async (t) => {
   const access = { items: [WorkspaceConfig.REQUEST_SETTINGS] };
   const state = await fixture(t, access);
-  assert.equal((await state.save(RULE)).status, 403);
-  assert.equal((await state.save({ ...RULE, id: "new_rule" }, { edit: false })).status, 403);
-  assert.equal(state.writes(), 0);
+  assert.equal((await state.save(RULE)).status, 200);
+  assert.equal((await state.save({ ...RULE, id: "new_rule" }, { edit: false })).status, 201);
   access.items = [LEGACY_ENVIRONMENT_CONFIG_ITEM];
   assert.equal((await state.save({ ...RULE, description: "Updated through legacy grant" })).status, 200);
   access.items = [WorkspaceConfig.SCHEDULE_RULES];

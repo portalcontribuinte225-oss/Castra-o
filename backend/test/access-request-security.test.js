@@ -26,6 +26,7 @@ async function fixture(t, { collision = false, failMembership = false, status = 
   const query = async (sql, values = []) => {
     const session = resolveTestSession(sql, values, users);
     if (session) return session;
+    if (sql.startsWith("SELECT id, name FROM municipalities")) return { rows: [MUNICIPALITY, OTHER_MUNICIPALITY].includes(values[0]) ? [{ id: values[0] }] : [] };
     if (sql.includes("SELECT value FROM config")) return { rows: [] };
     calls.push({ sql, values });
     if (["BEGIN", "COMMIT", "ROLLBACK"].includes(sql)) return { rows: [] };
@@ -105,15 +106,19 @@ test("authorized lists never expose old temporary passwords", async (t) => {
   assert.doesNotMatch(JSON.stringify(response.body), /legacy-plaintext/);
 });
 
-test("global profiles can filter the list by municipality and municipal profiles keep their own scope", async (t) => {
+test("global profiles need a municipality and municipal profiles keep their own scope", async (t) => {
   const { request, calls } = await fixture(t);
   const support = { id: USER_ID, role: "suporte" };
-  assert.equal((await request("/access", { user: support })).body.length, 1);
+  assert.equal((await request("/access", { user: support })).status, 400);
+  assert.equal((await request(`/access?municipalityId=${MUNICIPALITY}`, { user: support })).body.length, 1);
   assert.deepEqual((await request(`/access?municipalityId=${OTHER_MUNICIPALITY}`, { user: support })).body, []);
   assert.equal((await request(`/access?municipalityId=${OTHER_MUNICIPALITY}`)).body[0].municipalityId, MUNICIPALITY);
   assert.equal((await request("/access?municipalityId=invalid", { user: support })).status, 400);
   assert.deepEqual(calls.filter(({ sql }) => sql.includes("FROM access_requests")).map(({ values }) => values),
-    [[null], [OTHER_MUNICIPALITY], [MUNICIPALITY]]);
+    [[MUNICIPALITY], [OTHER_MUNICIPALITY], [MUNICIPALITY]]);
+  assert.equal((await request(`/access/${ID}/review?municipalityId=${OTHER_MUNICIPALITY}`, {
+    user: support, method: "PATCH", body: { status: AccessRequestStatus.APPROVED },
+  })).status, 404);
 });
 
 test("an already rejected accreditation does not resend a notice and the old decision is invalid", async (t) => {

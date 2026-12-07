@@ -26,7 +26,8 @@ function permissionValue(key) {
 
 function mockPool(t, query) {
   const previous = { query: pool.query, connect: pool.connect };
-  pool.query = query;
+  pool.query = (sql, values) => sql.startsWith("SELECT id, name FROM municipalities")
+    ? { rows: [CITY, OTHER].includes(values[0]) ? [{ id: values[0] }] : [] } : query(sql, values);
   pool.connect = async () => ({ query, release() {} });
   t.after(() => Object.assign(pool, previous));
 }

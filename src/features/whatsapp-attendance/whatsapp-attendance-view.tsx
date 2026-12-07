@@ -99,7 +99,7 @@ function AttendanceDesk({ municipalityId, userId, showToast, openRequest }: Desk
 
   async function openProcess(requestId: string) {
     try {
-      openRequest?.(await api.getRequest(requestId));
+      openRequest?.(await api.getRequest(requestId, undefined, municipalityId));
     } catch {
       showToast({ title: "Não foi possível abrir o processo.", tone: "warning" });
     }

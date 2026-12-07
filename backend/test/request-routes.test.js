@@ -79,6 +79,7 @@ async function fixture(t, { existing, failHistory = false, failChannelLookup = f
       async query(sql, values = []) {
         const session = resolveTestSession(sql, values, sessionUsers);
         if (session) return session;
+        if (sql.startsWith("SELECT id, name FROM municipalities")) return { rows: [MUNICIPALITY_ID, OTHER_MUNICIPALITY_ID].includes(values[0]) ? [{ id: values[0] }] : [] };
         stats.calls.push({ sql, values, source });
         if (sql === "BEGIN") return { rows: [] };
         if (sql === "COMMIT" || sql === "ROLLBACK") {

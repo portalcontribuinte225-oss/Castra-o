@@ -109,13 +109,13 @@ test("only staff with the Dados Gerais item edit the data of the municipality: n
   assert.equal(calls.some(({ sql }) => sql.startsWith("UPDATE municipalities")), false);
 });
 
-test("the permission group decides: the item lets an analyst edit, and its absence stops even the manager", async (t) => {
+test("a granted analyst and the manager may edit their own municipality", async (t) => {
   const groups = [{ id: "editors", active: true, allowedMenuItems: ["config"], allowedConfigItems: ["municipalities"] }, { id: "limited", active: true, allowedMenuItems: ["config"], allowedConfigItems: ["environment"] }];
   const team = { users: [{ id: ANALYST, permissionGroupId: "editors" }, { id: ADMIN, permissionGroupId: "limited" }] };
   const { calls, tokens, send } = await fixture(t, { config: { "castragestao:teams": team, permission_groups: groups } });
   assert.equal((await send("PATCH", `/${MUNICIPALITY}`, tokens.analyst, location)).status, 200);
-  assert.equal((await send("PATCH", `/${MUNICIPALITY}`, tokens.admin, location)).status, 403);
-  assert.equal(calls.filter(({ sql }) => sql.startsWith("UPDATE municipalities")).length, 1);
+  assert.equal((await send("PATCH", `/${MUNICIPALITY}`, tokens.admin, location)).status, 200);
+  assert.equal(calls.filter(({ sql }) => sql.startsWith("UPDATE municipalities")).length, 2);
   assert.equal((await send("PATCH", `/${OTHER}`, tokens.analyst, location)).status, 403, "the item never reaches another municipality");
 });
 

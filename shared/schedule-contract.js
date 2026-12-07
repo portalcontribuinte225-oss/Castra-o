@@ -54,9 +54,21 @@ export function procedureGroupScheduleSelection(schedules) {
 export function normalizeSlots(slots, time = "08:00", vacancies = 0) {
   const source = Array.isArray(slots) && slots.length ? slots : [{ time, vacancies }];
   const seen = new Set();
-  return source.filter((slot) => slot && SLOT_TIME.test(slot.time) && Number.isSafeInteger(Number(slot.vacancies)) && Number(slot.vacancies) > 0)
+  return source.filter((slot) => slot && typeof slot.time === "string" && SLOT_TIME.test(slot.time)
+      && Number.isSafeInteger(Number(slot.vacancies)) && Number(slot.vacancies) > 0
+      && (slot.endTime === undefined || slot.endTime === "" || (typeof slot.endTime === "string" && SLOT_TIME.test(slot.endTime) && slot.endTime > slot.time)))
     .filter((slot) => { if (seen.has(slot.time)) return false; seen.add(slot.time); return true; })
-    .map((slot) => ({ time: slot.time, vacancies: Number(slot.vacancies) })).sort((a, b) => a.time.localeCompare(b.time));
+    .map((slot) => ({ time: slot.time, vacancies: Number(slot.vacancies), ...(slot.endTime && { endTime: slot.endTime }) }))
+    .sort((a, b) => a.time.localeCompare(b.time));
+}
+
+export function scheduleSlotLabel(slot) {
+  return slot?.endTime ? `${slot.time}–${slot.endTime}` : slot?.time || "";
+}
+
+export function scheduleLocationAddress({ locationAddress = "", locationCep = "" } = {}) {
+  const cep = typeof locationCep === "string" && /^\d{8}$/.test(locationCep) ? `CEP ${locationCep.slice(0, 5)}-${locationCep.slice(5)}` : "";
+  return [locationAddress, cep].filter(Boolean).join(" · ");
 }
 export function resizeScheduleSlots(slots, total, time = "08:00") {
   const current = normalizeSlots(slots);
@@ -66,7 +78,7 @@ export function resizeScheduleSlots(slots, total, time = "08:00") {
   return current.map((slot, index) => {
     const vacancies = index === current.length - 1 ? remaining : Math.min(slot.vacancies, remaining);
     remaining -= vacancies;
-    return { time: slot.time, vacancies };
+    return { ...slot, vacancies };
   }).filter((slot) => slot.vacancies > 0);
 }
 function municipalityOf(value) {
@@ -91,6 +103,7 @@ function occurrence(value, key, fallback = {}) {
   const date = scheduleDate(value.date || value.start);
   if (!date) return null;
   const slots = normalizeSlots(value.slots, value.startTime || value.start_time || value.time || fallback.time, value.vacancies ?? fallback.vacancies);
+  const locationCep = value.locationCep || fallback.locationCep;
   return {
     id: value.id || key, occurrenceKey: key, date: displayScheduleDate(date), active: value.active !== false && fallback.active !== false,
     slots, vacancies: slots.reduce((sum, slot) => sum + slot.vacancies, 0), startTime: slots[0]?.time || "",
@@ -98,6 +111,7 @@ function occurrence(value, key, fallback = {}) {
     scheduleRuleId: value.schedule_rule_id || value.scheduleRuleId || fallback.scheduleRuleId || fallback.id || "",
     kind: scheduleKind(value.kind || fallback.kind), locationName: value.location_name || value.locationName || fallback.locationName || "",
     locationAddress: value.location_address || value.locationAddress || fallback.locationAddress || "", addressUrl: value.address_url || value.addressUrl || fallback.addressUrl || "",
+    ...(locationCep && { locationCep }),
   };
 }
 

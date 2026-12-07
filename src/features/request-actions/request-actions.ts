@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { RequestKind, RequestStatus, RequestTag } from "../../../shared/request-contract.js";
 import { api, ApiError } from "../../api";
 import type { AnyRecord } from "../../types";
-import { mergeTags, normalizeRequest } from "../../domain";
+import { getItemMunicipalityId, mergeTags, normalizeRequest } from "../../domain";
 import { buildActionNotice } from "../notifications/notification-results";
 import { normalizeText } from "../../utils";
 import { ProcessPreviewStatus } from "../process-modal/process-types";
@@ -33,8 +33,8 @@ export function useRequestActions({
   teams = { sectors: [], users: [] },
   showToast,
 }: {
-  patchRequest?: (id: string, patch: AnyRecord, note?: string) => Promise<AnyRecord>;
-  runProcedureAction?: (id: string, action: AnyRecord) => Promise<AnyRecord>;
+  patchRequest?: (id: string, patch: AnyRecord, note?: string, municipalityId?: string) => Promise<AnyRecord>;
+  runProcedureAction?: (id: string, action: AnyRecord, municipalityId?: string) => Promise<AnyRecord>;
   currentUser: AnyRecord;
   teams?: AnyRecord;
   showToast?: (notice: ToastNotice) => void;
@@ -49,25 +49,25 @@ export function useRequestActions({
 
   const openLoadedRequest = useCallback((request: AnyRecord) => {
     detailRead.current?.abort();
-    setPreview({ id: request.id, protocol: request.protocol, status: ProcessPreviewStatus.READY, request });
+    setPreview({ id: request.id, protocol: request.protocol, municipalityId: getItemMunicipalityId(request), status: ProcessPreviewStatus.READY, request });
   }, []);
 
-  const loadPreview = useCallback(({ id, protocol }: { id: string; protocol: string }) => {
+  const loadPreview = useCallback(({ id, protocol, municipalityId }: { id: string; protocol: string; municipalityId: string }) => {
     detailRead.current?.abort();
     const controller = new AbortController();
     detailRead.current = controller;
-    setPreview({ id, protocol, status: ProcessPreviewStatus.LOADING });
-    api.getRequest(id, controller.signal).then((updated) => {
+    setPreview({ id, protocol, municipalityId, status: ProcessPreviewStatus.LOADING });
+    api.getRequest(id, controller.signal, municipalityId).then((updated) => {
       if (controller.signal.aborted) return;
       if (updated?.id !== id) throw new Error("Unexpected process detail.");
-      setPreview({ id, protocol: updated.protocol || protocol, status: ProcessPreviewStatus.READY, request: normalizeRequest(updated) });
+      setPreview({ id, protocol: updated.protocol || protocol, municipalityId, status: ProcessPreviewStatus.READY, request: normalizeRequest(updated) });
     }).catch(() => {
-      if (!controller.signal.aborted) setPreview({ id, protocol, status: ProcessPreviewStatus.ERROR });
+      if (!controller.signal.aborted) setPreview({ id, protocol, municipalityId, status: ProcessPreviewStatus.ERROR });
     });
   }, []);
 
   const openRequest = useCallback((request: AnyRecord) => {
-    if (mayReadDetail) loadPreview({ id: request.id, protocol: request.protocol });
+    if (mayReadDetail) loadPreview({ id: request.id, protocol: request.protocol, municipalityId: getItemMunicipalityId(request) });
     else openLoadedRequest(request);
   }, [mayReadDetail, loadPreview, openLoadedRequest]);
 
@@ -83,7 +83,7 @@ export function useRequestActions({
   }
 
   async function updatePreviewTutor(request: AnyRecord, refresh?: () => Promise<unknown>) {
-    const [detail] = await Promise.allSettled([api.getRequest(request.id), refresh?.()]);
+    const [detail] = await Promise.allSettled([api.getRequest(request.id, undefined, getItemMunicipalityId(request)), refresh?.()]);
     if (detail.status === "fulfilled" && detail.value?.id === request.id) {
       replacePreview(request, normalizeRequest(detail.value));
     } else {
@@ -94,7 +94,7 @@ export function useRequestActions({
   async function applyProcedureAction(request: AnyRecord, action: ProcedureOperation, title: string, detail?: string): Promise<ProcessActionResult> {
     const fallback = "Não foi possível atualizar o procedimento.";
     try {
-      const updated = await runProcedureAction?.(request.id, { ...action, expectedUpdatedAt: request.updated_at || request.updatedAt || "" });
+      const updated = await runProcedureAction?.(request.id, { ...action, expectedUpdatedAt: request.updated_at || request.updatedAt || "" }, getItemMunicipalityId(request));
       if (!updated) return actionFailure(fallback);
       replacePreview(request, updated);
       showToast?.(buildActionNotice(title, updated, detail));
@@ -107,7 +107,7 @@ export function useRequestActions({
   async function updateDocuments(request: AnyRecord, patch: AnyRecord, note: string): Promise<ProcessActionResult> {
     const fallback = "Não foi possível salvar a conferência do documento.";
     try {
-      const updated = await patchRequest?.(request.id, patch, note);
+      const updated = await patchRequest?.(request.id, patch, note, getItemMunicipalityId(request));
       if (!updated) return actionFailure(fallback);
       replacePreview(request, updated);
       if (patch.documentReviews?.length) showToast?.(buildActionNotice("Análise de documentos salva", updated));
@@ -129,7 +129,7 @@ export function useRequestActions({
     try {
       const label = [sector.name, user?.name || "Fila do setor"].join(" · ");
       const assumed = Boolean(user && user.id === currentUser?.id);
-      const updated = await patchRequest?.(request.id, patch, assumed ? `Atendimento assumido · ${label}` : `Atendimento atribuído · ${label}`);
+      const updated = await patchRequest?.(request.id, patch, assumed ? `Atendimento assumido · ${label}` : `Atendimento atribuído · ${label}`, getItemMunicipalityId(request));
       if (!updated) return actionFailure(fallback);
       replacePreview(request, updated);
       const title = assumed ? "Processo assumido" : user ? "Responsável definido" : "Processo enviado à fila do setor";
@@ -147,7 +147,7 @@ export function useRequestActions({
       rejectionNote: note,
     };
     try {
-      const updated = await patchRequest?.(request.id, patch, `Indeferida por ${currentUser.name}${note ? `. Observação: ${note}` : ""}`);
+      const updated = await patchRequest?.(request.id, patch, `Indeferida por ${currentUser.name}${note ? `. Observação: ${note}` : ""}`, getItemMunicipalityId(request));
       if (!updated) return actionFailure(fallback);
       replacePreview(request, updated);
       showToast?.(buildActionNotice("Solicitação indeferida", updated));
@@ -158,7 +158,7 @@ export function useRequestActions({
   async function confirmSpecialRequest(request: AnyRecord): Promise<ProcessActionResult> {
     const fallback = "Não foi possível confirmar o processo.";
     try {
-      const updated = await patchRequest?.(request.id, { status: RequestStatus.COMPLETED }, `Confirmado por ${currentUser.name}`);
+      const updated = await patchRequest?.(request.id, { status: RequestStatus.COMPLETED }, `Confirmado por ${currentUser.name}`, getItemMunicipalityId(request));
       if (!updated) return actionFailure(fallback);
       replacePreview(request, updated);
       const title = specialConfirmTitles[request.request_type || request.type] || "Processo confirmado";

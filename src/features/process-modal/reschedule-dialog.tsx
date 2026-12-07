@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { displayScheduleDate, matchesScheduleOccurrence, procedureGroupScheduleSelection, scheduleDate } from "../../../shared/schedule-contract.js";
+import { displayScheduleDate, matchesScheduleOccurrence, procedureGroupScheduleSelection, scheduleDate, scheduleSlotLabel } from "../../../shared/schedule-contract.js";
 import { Button } from "../../components/button";
 import { configTextareaStyle } from "../../components/ui";
 import { isPastScheduleDay } from "../../domain";
@@ -98,7 +98,7 @@ export function RescheduleDialog({ requestId, municipalityId, schedules, animalC
           {date ? locations.flatMap((day) => day.slots.map((slot) => (
             <Button key={`${day.occurrenceKey}:${slot.time}`} variant="outline" aria-pressed={day.occurrenceKey === location && slot.time === time}
               disabled={busy || !eligible(day, slot)} onClick={() => { setLocation(day.occurrenceKey); setTime(slot.time); }}>
-              <span>{slot.time}{day.locationName ? ` · ${day.locationName}` : ""}</span>
+              <span>{scheduleSlotLabel(slot)}{day.locationName ? ` · ${day.locationName}` : ""}</span>
               <small>{slot.remaining} {slot.remaining === 1 ? "vaga" : "vagas"}</small>
             </Button>
           ))) : <span className="prm-muted-note">Selecione uma data disponível.</span>}

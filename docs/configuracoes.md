@@ -2,7 +2,7 @@
 
 O menu segue a ordem de preparação do município. Em **Equipe e acessos**, cadastre os setores e grupos de permissão antes de vincular os usuários. Em **Solicitações**, cadastre os tipos de documentos antes de definir os documentos exigidos por tipo de solicitação.
 
-O administrador padrão recebe todas as permissões municipais. O Master continua responsável pela edição dos contratos de mensagens. Para revisar os municípios existentes, `node backend/scripts/complete-municipal-admin-permissions.js` informa quais contas padrão precisam de ajuste. A execução com `--apply` exige autorização para o banco de destino. A atualização mantém o grupo original dos outros membros quando o administrador padrão compartilhava esse grupo.
+Master e gestor têm acesso às operações municipais. A gestão de credenciais de integração e de contratos de mensagens é exclusiva do Master. A equipe operacional continua seguindo o grupo de permissões vinculado. Solicitações, Credenciamentos, Adoção e Registro de animais exigem um município ativo, definido pelo seletor para usuários globais e pela sessão para usuários municipais.
 
 | Permissão | Telas que ela libera |
 | --- | --- |
@@ -13,4 +13,12 @@ O administrador padrão recebe todas as permissões municipais. O Master continu
 
 Esses acessos exigem o menu **Configurações** e um papel administrativo. Os grupos que já têm **Ambiente** recebem os quatro acessos equivalentes. Ao salvar o grupo, o sistema grava a seleção de cada acesso. A permissão do menu **Agenda** governa o uso do calendário operacional.
 
-Em **Integrações**, configure o canal do WhatsApp. Em **Menu da Central**, organize as opções que aparecem para o cidadão e os setores que as recebem.
+Em **Regras de agenda**, informe o CEP de oito dígitos no local de atendimento quando disponível. Nos mutirões, cada data tem seu próprio CEP. Em **Município → Bairros**, cadastre os nomes dos bairros.
+
+## Cadastro fictício Padrão
+
+Na primeira inicialização de um banco vazio, o servidor cadastra o Master quando configurado e prepara o Padrão com o gestor, os bairros, os catálogos, as imagens e as agendas. O serviço inicia depois que essa carga é concluída. Em bancos com dados operacionais, a inicialização preserva os cadastros existentes. Reinícios também preservam as alterações feitas pela tela.
+
+Configure `DEFAULT_MUNICIPALITY_ADMIN_PASSWORD` para escolher a senha inicial do gestor. Se a variável estiver vazia, a senha é gerada sem ser exibida e o Master pode definir outra em **Equipe e acessos → Usuários**. O gestor troca a senha no primeiro acesso.
+
+Em 2027, a Agenda padrão opera de segunda a quinta às 08h, com 10 vagas por dia. O Buscão opera às sextas com cinco faixas entre 08h e 18h e 10 vagas em cada faixa. Cada data do Buscão recebe um bairro sorteado e o CEP de referência `88820-001` no local da agenda. Documento de identificação pessoal com foto e comprovante de residência são opcionais nos quatro tipos de solicitação do cadastro inicial.

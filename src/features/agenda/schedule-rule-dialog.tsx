@@ -7,10 +7,11 @@ import { Card } from "../../components/card";
 import { ConfigDialogBackdrop } from "../../components/config-dialog";
 import { ConfigActiveToggle, ConfigField, ModalHeader } from "../../components/ui";
 import type { AnyRecord } from "../../types";
+import { formatCep } from "../../utils";
 import { ScheduleKind, SchedulePeriod, displayScheduleDate, normalizeSlots, scheduleDate } from "../../../shared/schedule-contract.js";
 
-type DraftSlot = { id: string; time: string; vacancies: string };
-type Location = { locationName: string; locationAddress: string; addressUrl: string };
+type DraftSlot = { id: string; time: string; endTime: string; vacancies: string };
+type Location = { locationName: string; locationAddress: string; locationCep: string; addressUrl: string };
 type OccurrenceDraft = Location & { id: string; date: string; slots: DraftSlot[] };
 const kindOptions = [
   { value: ScheduleKind.REGULAR, label: "Agenda normal" },
@@ -20,16 +21,17 @@ const weekdays = ["Domingo", "Segunda-feira", "Terça-feira", "Quarta-feira", "Q
 const weekdayLabels = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 
 function locationOf(value: AnyRecord = {}): Location {
-  return { locationName: value.locationName || "", locationAddress: value.locationAddress || "", addressUrl: value.addressUrl || "" };
+  return { locationName: value.locationName || "", locationAddress: value.locationAddress || "",
+    locationCep: formatCep(value.locationCep || ""), addressUrl: value.addressUrl || "" };
 }
 
-function draftSlot(time = "", vacancies = ""): DraftSlot {
-  return { id: crypto.randomUUID(), time, vacancies };
+function draftSlot(time = "", vacancies = "", endTime = ""): DraftSlot {
+  return { id: crypto.randomUUID(), time, endTime, vacancies };
 }
 
 function draftSlots(value: AnyRecord = {}): DraftSlot[] {
   const slots = normalizeSlots(value.slots, value.time, value.vacancies);
-  return slots.length ? slots.map((slot) => draftSlot(slot.time, String(slot.vacancies))) : [draftSlot("08:00", "10")];
+  return slots.length ? slots.map((slot) => draftSlot(slot.time, String(slot.vacancies), slot.endTime)) : [draftSlot("08:00", "10")];
 }
 
 function occurrenceDraft(value: AnyRecord = {}, id: string = crypto.randomUUID()): OccurrenceDraft {
@@ -78,6 +80,8 @@ export function describeScheduleRule(rule: AnyRecord, municipalityName: string) 
 function LocationFields({ value, onChange }: { value: Location; onChange: (value: Partial<Location>) => void }) {
   return <div className="modal-form-grid">
     <ConfigField label="Local de atendimento" value={value.locationName} onChange={(locationName) => onChange({ locationName })} />
+    <ConfigField label="CEP" value={value.locationCep} inputMode="numeric" maxLength={9} placeholder="00000-000"
+      pattern="[0-9]{5}-[0-9]{3}" onChange={(locationCep) => onChange({ locationCep: formatCep(locationCep) })} />
     <ConfigField label="Endereço do local" value={value.locationAddress} onChange={(locationAddress) => onChange({ locationAddress })} />
     <ConfigField label="Link do endereço" value={value.addressUrl} onChange={(addressUrl) => onChange({ addressUrl })} />
   </div>;
@@ -95,6 +99,7 @@ function SlotFields({ slots, onChange }: { slots: DraftSlot[]; onChange: (slots:
     <div className="agenda-slots-list">
       {slots.map((slot) => <div className="agenda-slot-row" key={slot.id}>
         <ConfigField label="Hora de início" type="time" required value={slot.time} onChange={(time) => update(slot.id, { time })} />
+        <ConfigField label="Hora de fim" type="time" value={slot.endTime} onChange={(endTime) => update(slot.id, { endTime })} />
         <ConfigField label="Vagas" type="number" min={1} step={1} required value={slot.vacancies} onChange={(vacancies) => update(slot.id, { vacancies })} />
         <Button className="tw:justify-self-end" variant="iconDanger" aria-label="Remover faixa" disabled={slots.length === 1}
           onClick={() => onChange(slots.filter(({ id }) => id !== slot.id))}><X size={16} /></Button>
@@ -130,9 +135,10 @@ export function ScheduleRuleDialog({ rule, municipalities, fixedMunicipalityId, 
     setError("");
     try {
       const { id, description, municipalityId, active, kind, period, start, end, weekdays, repeatEvery, slots, occurrences } = draft;
+      const slotPayload = ({ time, endTime, vacancies }: DraftSlot) => ({ time, endTime, vacancies });
       const fields = campaign
-        ? { occurrences: occurrences.map(({ id, date, slots, ...location }) => ({ id, date, ...location, slots: slots.map(({ time, vacancies }) => ({ time, vacancies })) })) }
-        : { ...locationOf(draft), start, end, weekdays, repeatEvery, slots: slots.map(({ time, vacancies }) => ({ time, vacancies })) };
+        ? { occurrences: occurrences.map(({ id, date, slots, ...location }) => ({ id, date, ...location, slots: slots.map(slotPayload) })) }
+        : { ...locationOf(draft), start, end, weekdays, repeatEvery, slots: slots.map(slotPayload) };
       onSaved(await api.saveScheduleRule({ id, description, municipalityId, active, kind, period, ...fields }, Boolean(rule)));
       onClose();
     } catch (failure) {

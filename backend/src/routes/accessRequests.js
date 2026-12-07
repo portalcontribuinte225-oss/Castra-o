@@ -7,12 +7,12 @@ import { isUuid } from "../repositories/request-tracking.js";
 import { auth, requireRole, requireWorkspaceMenu } from "../middleware/auth.js";
 import { WorkspaceMenu } from "../../../shared/config-permission-contract.js";
 import { DEFAULT_LIST_PAGE_SIZE, LIST_PAGE_SIZES } from "../../../shared/list-page-contract.js";
-import { isGlobalUser } from "../tenant.js";
+import { requireOperationalMunicipality } from "../middleware/operational-municipality.js";
 import { AccessRequestStatus, AccessRequesterDetails } from "../../../shared/access-request-contract.js";
 import { httpError } from "../services/http-error.js";
 
 const router = Router();
-const internalOnly = [auth, requireRole("admin_municipal", "analista", "servidor_publico"), requireWorkspaceMenu(WorkspaceMenu.ACCREDITATION)];
+const internalOnly = [auth, requireRole("admin_municipal", "analista", "servidor_publico"), requireOperationalMunicipality, requireWorkspaceMenu(WorkspaceMenu.ACCREDITATION)];
 
 function accessRequestView(row) {
   const { id, protocol, status, email, phone, cep, address, neighborhood, city, state, history, requester_type: requesterType,
@@ -23,13 +23,6 @@ function accessRequestView(row) {
   return { id, protocol, status, requesterType, requesterLabel: AccessRequesterDetails[requesterType]?.label, organizationName, organizationCnpj,
     responsibleName, responsibleCpf, email, phone, cep, address, addressNumber, neighborhood, city, state, municipalityId,
     assignedSector, assignedSectorId, reviewNote, history, createdAt, reviewedAt, reviewerName, createdUserId, createdUserName, createdUserEmail };
-}
-
-function accessMunicipality(req) {
-  const global = isGlobalUser(req.user);
-  const value = global ? req.query.municipalityId : req.user.municipalityId;
-  if ((!global && !value) || (value !== undefined && !isUuid(value))) throw httpError(400, "Selecione um município válido.");
-  return value || null;
 }
 
 function filtersOf(value, allowed) {
@@ -54,21 +47,21 @@ function endpoint(action) {
   };
 }
 
-router.get("/", ...internalOnly, endpoint(async (req) => ({ data: (await listAccessRequests(accessMunicipality(req))).map(accessRequestView) })));
+router.get("/", ...internalOnly, endpoint(async (req) => ({ data: (await listAccessRequests(req.operationalMunicipalityId)).map(accessRequestView) })));
 router.get("/page", ...internalOnly, endpoint(async (req) => {
   const { search = "", page: rawPage = "1", pageSize: rawSize = String(DEFAULT_LIST_PAGE_SIZE), status, type, sector } = req.query;
   if (typeof search !== "string" || search.length > 160) throw httpError(400, "Revise o termo de busca.");
   const page = typeof rawPage === "string" && /^\d+$/.test(rawPage) ? Number(rawPage) : NaN;
   const pageSize = typeof rawSize === "string" && /^\d+$/.test(rawSize) ? Number(rawSize) : NaN;
   if (!Number.isSafeInteger(page) || page < 1 || page > 2147483647 || !LIST_PAGE_SIZES.includes(pageSize)) throw httpError(400, "Revise a página dos credenciamentos.");
-  const result = await pageAccessRequests({ page, pageSize, query: search.trim(), municipalityId: accessMunicipality(req),
+  const result = await pageAccessRequests({ page, pageSize, query: search.trim(), municipalityId: req.operationalMunicipalityId,
     status: filtersOf(status, Object.values(AccessRequestStatus)), type: filtersOf(type, Object.keys(AccessRequesterDetails)), sector: filtersOf(sector) });
   return { data: { ...result, items: result.items.map(accessRequestView) } };
 }));
 
 router.get("/:id", ...internalOnly, endpoint(async (req) => {
   if (!isUuid(req.params.id)) throw httpError(404, "Credenciamento não encontrado.");
-  const item = await findAccessRequest(req.params.id, accessMunicipality(req));
+  const item = await findAccessRequest(req.params.id, req.operationalMunicipalityId);
   if (!item) throw httpError(404, "Credenciamento não encontrado.");
   return { data: accessRequestView(item) };
 }));
@@ -77,7 +70,7 @@ router.post("/", endpoint(async (req) => ({ status: 201, data: await createAcces
 
 router.patch("/:id/review", ...internalOnly, endpoint(async (req) => {
   if (!isUuid(req.params.id)) throw httpError(404, "Credenciamento não encontrado.");
-  const item = await reviewAccessRequest({ actor: req.user, id: req.params.id, body: req.body || {} });
+  const item = await reviewAccessRequest({ actor: req.user, id: req.params.id, municipalityId: req.operationalMunicipalityId, body: req.body || {} });
   return { data: accessRequestView(item) };
 }));
 

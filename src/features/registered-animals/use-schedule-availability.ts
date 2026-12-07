@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "../../api";
 import { matchesScheduleOccurrence } from "../../../shared/schedule-contract.js";
 
-export interface AvailableScheduleSlot { time: string; vacancies: number; remaining: number }
+export interface AvailableScheduleSlot { time: string; endTime?: string; vacancies: number; remaining: number }
 export interface AvailableScheduleDay {
   id: string;
   occurrenceKey: string;
@@ -10,6 +10,7 @@ export interface AvailableScheduleDay {
   date: string;
   locationName?: string;
   locationAddress?: string;
+  locationCep?: string;
   addressUrl?: string;
   slots: AvailableScheduleSlot[];
   vacancies: number;

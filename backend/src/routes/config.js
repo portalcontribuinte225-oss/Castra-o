@@ -277,6 +277,9 @@ router.put("/:key", auth, async (req, res) => {
   if (MASTER_WRITE_CONFIG_KEYS.has(key) && !isMasterUser(req.user)) {
     return res.status(403).json({ error: "Configuração restrita ao administrador da plataforma." });
   }
+  if (key === "ai" && (String(req.body?.apiKey || "").trim() || req.body?.clearApiKey === true) && !isMasterUser(req.user)) {
+    return res.status(403).json({ error: "A chave de IA é gerenciada pelo administrador da plataforma." });
+  }
 
   const municipalityId = pickMunicipalityId(req);
 

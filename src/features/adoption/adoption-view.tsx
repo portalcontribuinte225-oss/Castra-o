@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Cat, CheckCircle2, Clock, Dog, Edit3, Eye, HeartHandshake, LayoutDashboard, ListChecks, PawPrint, Plus, RefreshCw, Trash2, Users } from "lucide-react";
 import { api } from "../../api";
+import { useMunicipalAdoptions } from "./use-municipal-adoptions";
 import { Button } from "../../components/button";
 import { DataGrid } from "../../components/data-grid";
 import { useModalFocus } from "../../components/modal-focus";
@@ -23,12 +24,11 @@ import { AdoptionStatus } from "../../../shared/adoption-contract.js";
 
 
 export function AdoptionView({
-  adoptionAnimals,
-  setAdoptionAnimals,
   currentUser,
   speciesOptions = initialSpecies,
   selectedMunicipalityId = "",
 }) {
+  const { adoptionAnimals, setAdoptionAnimals, loading, loadError, retry } = useMunicipalAdoptions(selectedMunicipalityId);
   const activeSpecies = speciesOptions.filter((item) => item.active !== false).map((item) => item.name);
   const [editor, setEditor] = useState<{ animal: AnyRecord | null; trigger: HTMLButtonElement } | null>(null);
   const [adoptionStatusFilter, setAdoptionStatusFilter] = useState<string>(AdoptionStatus.AVAILABLE);
@@ -99,7 +99,7 @@ export function AdoptionView({
     const controller = new AbortController();
     interestsRequest.current = { animalId: animal.id, controller };
     try {
-      const interests = await api.getInterests(animal.id, controller.signal);
+      const interests = await api.getInterests(animal.id, controller.signal, selectedMunicipalityId);
       if (!controller.signal.aborted) {
         setSelectedAdoptionAnimal((current) => current && current.id === animal.id ? { ...current, interests } : current);
       }
@@ -144,7 +144,7 @@ export function AdoptionView({
   async function updateAnimalStatus(animal, status) {
     try {
       const patch = status === "adotado" ? { status, adopted_at: new Date().toISOString() } : { status };
-      const updated = await api.updateAdoption(animal.id, patch);
+      const updated = await api.updateAdoption(animal.id, patch, selectedMunicipalityId);
       const normalized = normalizeAdoptionAnimal(updated);
       setAdoptionAnimals((current) => current.map((item) => item.id === animal.id ? { ...item, ...normalized } : item));
       setSelectedAdoptionAnimal((current) => current && current.id === animal.id ? { ...current, ...normalized, interests: current.interests } : current);
@@ -155,7 +155,7 @@ export function AdoptionView({
 
   async function deleteAnimal(animal) {
     try {
-      await api.deleteAdoption(animal.id);
+      await api.deleteAdoption(animal.id, selectedMunicipalityId);
       setAdoptionAnimals((current) => current.filter((item) => item.id !== animal.id));
       setSelectedAdoptionAnimal((current) => current && current.id === animal.id ? null : current);
     } catch (err) {
@@ -169,7 +169,7 @@ export function AdoptionView({
     setIsRemovingInterest(true);
     setInterestsError("");
     try {
-      const updated = await api.removeInterest(animalId, interestId);
+      const updated = await api.removeInterest(animalId, interestId, selectedMunicipalityId);
       const normalized = normalizeAdoptionAnimal(updated);
       if (interestsRequest.current?.animalId === animalId) {
         interestsRequest.current.controller.abort();
@@ -200,6 +200,9 @@ export function AdoptionView({
     setSelectedAdoptionAnimal((current) => current && current.id === animalId ? { ...current, ...normalized, interests: current.interests } : current);
     closeAdoptionConfirmation();
   }
+
+  if (loading) return <p role="status">Carregando adoções...</p>;
+  if (loadError) return <div><p role="alert">{loadError}</p><Button variant="outline" onClick={retry}>Tentar novamente</Button></div>;
 
   return (
     <section className="content-grid adoption-workspace">
@@ -358,6 +361,7 @@ export function AdoptionView({
 
       {confirmation && (
         <AdoptionConfirmation
+          municipalityId={selectedMunicipalityId}
           animal={confirmation.animal}
           returnFocus={confirmation.trigger}
           onClose={closeAdoptionConfirmation}

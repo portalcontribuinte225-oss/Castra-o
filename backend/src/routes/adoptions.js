@@ -3,12 +3,13 @@ import { firstNonEmptyValue } from "../first-non-empty-value.js";
 import { normalizeChip, withoutAnimalSize } from "../services/registered-animals/animal-data.js";
 import { pool } from "../db/index.js";
 import { auth, optionalAuth, requireRole, requireWorkspaceMenu } from "../middleware/auth.js";
+import { requireOperationalMunicipality } from "../middleware/operational-municipality.js";
 import { WorkspaceMenu } from "../../../shared/config-permission-contract.js";
 import { userHasWorkspaceMenu } from "../services/config-permission.js";
 import { findAdoption } from "../repositories/adoptions.js";
 import { isUuid } from "../repositories/request-tracking.js";
 import { normalizeCpf, isValidCpf, isValidPhone } from "../utils.js";
-import { isGlobalUser, isInternalUser, pickMunicipalityId, requireMunicipality } from "../tenant.js";
+import { isInternalUser, pickMunicipalityId } from "../tenant.js";
 import { addAdoptionInterest, listAdoptionInterests, removeAdoptionInterest } from "../services/adoption-interests.js";
 import { ADOPTION_OPERATOR_ROLES, canManageAdoptions, publicAdoption } from "../services/adoption-public-view.js";
 import { AdoptionStatus, MAX_ADOPTION_PHOTO_BYTES } from "../../../shared/adoption-contract.js";
@@ -18,7 +19,9 @@ import { withAuthTransaction } from "../repositories/auth-users.js";
 const router = Router();
 const requireAdoptionScreen = requireWorkspaceMenu(WorkspaceMenu.ADOPTION);
 const requireAdoptionOperator = [requireRole(...ADOPTION_OPERATOR_ROLES), (req, res, next) =>
-  isInternalUser(req.user) ? requireAdoptionScreen(req, res, next) : next()];
+  isInternalUser(req.user) ? requireAdoptionScreen(req, res, next) : next(), requireOperationalMunicipality];
+const requireStaffScope = (req, res, next) => req.user && isInternalUser(req.user)
+  ? requireOperationalMunicipality(req, res, next) : next();
 const MAX_ADOPTION_PHOTOS = 5;
 const MAX_ADOPTION_TOTAL_BYTES = 8 * 1024 * 1024;
 
@@ -77,35 +80,29 @@ function normalizeTutorPayload(value = {}) {
   };
 }
 
-router.get("/", optionalAuth, async (req, res) => {
+router.get("/", optionalAuth, requireStaffScope, async (req, res) => {
   try {
-    const municipalityId = pickMunicipalityId(req);
+    const municipalityId = req.operationalMunicipalityId || pickMunicipalityId(req);
     const canManage = canManageAdoptions(req.user)
       && (!isInternalUser(req.user) || await userHasWorkspaceMenu(req.user, municipalityId, WorkspaceMenu.ADOPTION));
-    const baseSelect = `
+    if (!municipalityId) return res.json([]);
+    const { rows } = await pool.query(`
       SELECT
         a.*,
         u.name AS created_by_name,
         u.role AS created_by_role
       FROM adoptions a
       LEFT JOIN users u ON u.id = a.created_by
-    `;
-    const query = municipalityId
-      ? { text: `${baseSelect} WHERE a.municipality_id = $1 ORDER BY a.created_at DESC`, values: [municipalityId] }
-      : isGlobalUser(req.user)
-      ? { text: `${baseSelect} ORDER BY a.created_at DESC`, values: [] }
-      : { text: "SELECT * FROM adoptions WHERE 1=0", values: [] };
-    const { rows } = await pool.query(query.text, query.values);
+      WHERE a.municipality_id = $1 ORDER BY a.created_at DESC`, [municipalityId]);
     res.json(rows.map(canManage ? withoutAnimalSize : publicAdoption));
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: "Não foi possível carregar as adoções." });
   }
 });
 
 router.post("/", auth, requireAdoptionOperator, async (req, res) => {
   const { animal_name, species, sex, age, description, health, photo_url, photos, main_photo_index } = req.body;
-  const municipalityId = requireMunicipality(req, res);
-  if (!municipalityId) return;
+  const municipalityId = req.operationalMunicipalityId;
   if (req.body.animal_id && !isInternalUser(req.user)) {
     return res.status(403).json({ error: "A vinculação de um animal já cadastrado é restrita à equipe." });
   }
@@ -132,14 +129,6 @@ router.post("/", auth, requireAdoptionOperator, async (req, res) => {
   }
 });
 
-function interestScope(req) {
-  const municipalityId = pickMunicipalityId(req);
-  return {
-    adoptionId: req.params.id,
-    municipalityId: req.user && !isGlobalUser(req.user) ? municipalityId : municipalityId ?? undefined,
-  };
-}
-
 router.post("/:id/interest", optionalAuth, async (req, res) => {
   const { name, phone, visit_date, cpf } = req.body;
   if (!name || !phone) return res.status(400).json({ error: "Nome e telefone sao obrigatorios." });
@@ -148,7 +137,7 @@ router.post("/:id/interest", optionalAuth, async (req, res) => {
 
   try {
     const normalizedCpf = normalizeCpf(cpf);
-    const adoption = await addAdoptionInterest(interestScope(req), {
+    const adoption = await addAdoptionInterest({ adoptionId: req.params.id, municipalityId: pickMunicipalityId(req) ?? undefined }, {
       name, phone, visit_date: visit_date || null, ...(normalizedCpf ? { cpf: normalizedCpf } : {}),
     });
     if (!adoption) return res.status(404).json({ error: "Animal não encontrado." });
@@ -160,7 +149,7 @@ router.post("/:id/interest", optionalAuth, async (req, res) => {
 
 router.get("/:id/interests", auth, requireAdoptionOperator, async (req, res) => {
   try {
-    const interests = await listAdoptionInterests(interestScope(req));
+    const interests = await listAdoptionInterests({ adoptionId: req.params.id, municipalityId: req.operationalMunicipalityId });
     if (!interests) return res.status(404).json({ error: "Animal não encontrado." });
     res.set("Cache-Control", "no-store").json(interests);
   } catch {
@@ -172,7 +161,7 @@ router.delete("/:id/interest/:interestId", auth, requireAdoptionOperator, async 
   const { interestId } = req.params;
   if (!isUuid(interestId)) return res.status(400).json({ error: "Identificador do interesse inválido." });
   try {
-    const adoption = await removeAdoptionInterest(interestScope(req), interestId);
+    const adoption = await removeAdoptionInterest({ adoptionId: req.params.id, municipalityId: req.operationalMunicipalityId }, interestId);
     if (!adoption) return res.status(404).json({ error: "Animal não encontrado." });
     res.json(withoutAnimalSize(adoption));
   } catch {
@@ -202,8 +191,8 @@ router.patch("/:id", auth, requireAdoptionOperator, async (req, res) => {
   try {
     await client.query("BEGIN");
     const { rows: existingRows } = await client.query(
-      `SELECT * FROM adoptions WHERE id=$1${isGlobalUser(req.user) ? "" : " AND municipality_id = $2"} FOR UPDATE`,
-      isGlobalUser(req.user) ? [req.params.id] : [req.params.id, req.user.municipalityId],
+      "SELECT * FROM adoptions WHERE id=$1 AND municipality_id = $2 FOR UPDATE",
+      [req.params.id, req.operationalMunicipalityId],
     );
     if (!existingRows[0]) {
       await client.query("ROLLBACK");
@@ -231,11 +220,9 @@ router.patch("/:id", auth, requireAdoptionOperator, async (req, res) => {
 
     const set = fields.map(([k], i) => `${k}=$${i + 1}`).join(", ");
     const vals = fields.map(([, v]) => v);
-    const scope = isGlobalUser(req.user) ? "" : ` AND municipality_id = $${fields.length + 2}`;
-    const scopedVals = isGlobalUser(req.user) ? [...vals, req.params.id] : [...vals, req.params.id, req.user.municipalityId];
     const { rows } = await client.query(
-      `UPDATE adoptions SET ${set} WHERE id=$${fields.length + 1}${scope} RETURNING *`,
-      scopedVals,
+      `UPDATE adoptions SET ${set} WHERE id=$${fields.length + 1} AND municipality_id=$${fields.length + 2} RETURNING *`,
+      [...vals, req.params.id, req.operationalMunicipalityId],
     );
     if (entries.some(([key]) => ["animal_name", "species", "sex", "age"].includes(key))) {
       await updateAdoptionAnimalProfile(client, rows[0]);
@@ -245,7 +232,7 @@ router.patch("/:id", auth, requireAdoptionOperator, async (req, res) => {
     res.json(withoutAnimalSize(adoption ?? rows[0]));
   } catch (err) {
     await client.query("ROLLBACK").catch(() => {});
-    res.status(err.status || 500).json({ error: err.message });
+    res.status(err.status || 500).json({ error: err.status ? err.message : "Não foi possível atualizar a adoção." });
   } finally {
     client.release();
   }
@@ -253,12 +240,10 @@ router.patch("/:id", auth, requireAdoptionOperator, async (req, res) => {
 
 router.delete("/:id", auth, requireAdoptionOperator, async (req, res) => {
   try {
-    const scope = isGlobalUser(req.user) ? "" : " AND municipality_id = $2";
-    const values = isGlobalUser(req.user) ? [req.params.id] : [req.params.id, req.user.municipalityId];
-    await pool.query(`DELETE FROM adoptions WHERE id=$1${scope}`, values);
+    await pool.query("DELETE FROM adoptions WHERE id=$1 AND municipality_id=$2", [req.params.id, req.operationalMunicipalityId]);
     res.status(204).end();
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: "Não foi possível remover a adoção." });
   }
 });
 

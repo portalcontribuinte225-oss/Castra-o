@@ -199,7 +199,7 @@ test("a staff user with the e-mail permission reads the municipal view and switc
   assert.equal(database.store.get(`${EMAIL_ACTIVE_USES_CONFIG_KEY}:${MUNICIPALITY}`).active[CONFIRMED], true);
 });
 
-test("the group decides: the item must be in it, the group must be active and of the user's municipality, and the manager with no group still passes", async (t) => {
+test("operators need their own municipality's active grant and managers have operational access", async (t) => {
   const { request, database } = await fixture(t);
   const give = (configs) => {
     for (const key of [`castragestao:teams:${MUNICIPALITY}`, `permission_groups:${MUNICIPALITY}`]) database.store.delete(key);
@@ -215,7 +215,7 @@ test("the group decides: the item must be in it, the group must be active and of
   give(permissionConfigs(OTHER, { users: [{ id: ANALYST.id, permissionGroupId: "g" }], groups: [permissionGroup("g", [EMAIL_SETTINGS_PERMISSION])] }));
   assert.equal(await reads(ANALYST), 403, "a group of another municipality");
   give(emailGroup(["sms_settings"], ADMIN));
-  assert.equal(await reads(ADMIN), 403, "the manager is judged by their group too");
+  assert.equal(await reads(ADMIN), 200);
   give(emailGroup());
   assert.equal(await reads(ANALYST), 200);
   assert.equal(await reads(TUTOR), 403);

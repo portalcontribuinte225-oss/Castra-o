@@ -3,6 +3,7 @@ import { LIST_PAGE_SIZES, DEFAULT_LIST_PAGE_SIZE } from "../../../../shared/list
 import { MicrochipStatus } from "../../../../shared/animal-contract.js";
 import { AnimalTutorship } from "../../../../shared/request-tutorship-contract.js";
 import { findOwnedAnimal } from "../../repositories/registered-animals.js";
+import { assertActiveMunicipality } from "../../repositories/municipality-identity.js";
 import { loadDocumentReviewSettings } from "../../repositories/request-settings.js";
 import { historyDocument, historyEntries, historyMedications, historyRequests, historyTutors, listMunicipalAnimals } from "../../repositories/animal-history.js";
 import { pickMunicipalityId } from "../../tenant.js";
@@ -27,6 +28,7 @@ async function animalAudience(req, { staffOnly = false } = {}) {
   if (!(await userHasWorkspaceMenu(req.user, municipalityId, WorkspaceMenu.ANIMALS))) {
     throw authError(403, "Acesso ao registro de animais não autorizado.");
   }
+  await assertActiveMunicipality(municipalityId);
   return { municipalityId, internal: true };
 }
 

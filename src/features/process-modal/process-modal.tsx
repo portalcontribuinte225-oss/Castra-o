@@ -330,7 +330,7 @@ export function ProcessModal({ request, readOnly = true, canRegisterProcedure = 
                 readOnly={!editable} busy={busy} onBusy={setTutorBusy} onDirtyChange={setTutorDirty}
                 onSaved={async () => { await onTutorSaved?.(request); setHistoryCount(undefined); }} actionsSlot={tutorSlot} />
             </div>}
-            {tab === ProcessTab.HISTORY && canViewHistory && <ProcessHistoryTab requestId={request.id} onCount={setHistoryCount} />}
+            {tab === ProcessTab.HISTORY && canViewHistory && <ProcessHistoryTab requestId={request.id} municipalityId={request.municipalityId || request.municipality_id || ""} onCount={setHistoryCount} />}
           </div>
           <ProcessFooter tab={tab} busy={pending} readOnly={readOnly} canRegisterProcedure={proceduresEditable} closed={closed}
             responsible={`Setor: ${request.assignedSectorName || "Não definido"} · Responsável: ${request.responsible || "Não atribuído"}`}

@@ -22,7 +22,8 @@ export function MedicationSettings({ municipalityId }: { municipalityId: string 
         )}
         {!loading && !loadError && (
           <div className="config-editor-grid">
-            {!medications.length && <EmptyState title="Nenhum medicamento cadastrado" text="Use Novo medicamento para cadastrar as regras de dosagem." />}
+            {!medications.length && <EmptyState title="Nenhum medicamento cadastrado"
+              text={catalog?.canEditDosages ? "Use Novo medicamento para cadastrar as regras de dosagem." : undefined} />}
             {medications.map((medication) => (
               <ConfigRow key={medication.id} type="button" onClick={() => settings.open(medication)} aria-label={`Editar ${medication.name}`}>
                 <span className="config-list-main tw:px-4">

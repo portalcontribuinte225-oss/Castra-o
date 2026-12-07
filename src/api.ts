@@ -140,6 +140,10 @@ function medicationSettingsPath(municipalityId: string, id?: string) {
   return `/medication-settings${resource}?${new URLSearchParams({ municipalityId })}`;
 }
 
+function scopedPath(path: string, municipalityId: string) {
+  return municipalityId ? `${path}?${new URLSearchParams({ municipalityId })}` : path;
+}
+
 export const api = {
   async getQuickAttendanceOptions(municipalityId: string, signal: AbortSignal): Promise<QuickOptions> {
     return request("GET", `/requests/quick-attendance/options?${new URLSearchParams({ municipalityId })}`, undefined, "json", { signal });
@@ -215,10 +219,11 @@ export const api = {
   },
 
   getRequests: () => request("GET", "/requests"),
-  getRequestSummaries: () => request("GET", "/requests?view=summary"),
-  getRequest: (id: string, signal?: AbortSignal) => request("GET", `/requests/${encodeURIComponent(id)}`, undefined, "json", { signal }),
-  getRequestHistory(id: string, signal: AbortSignal): Promise<{ events: ProcessHistoryEvent[] }> {
-    return request("GET", `/requests/${encodeURIComponent(id)}/history`, undefined, "json", { signal });
+  getRequestSummaries: (municipalityId = "", signal?: AbortSignal) => request("GET",
+    `/requests?view=summary${municipalityId ? `&municipalityId=${encodeURIComponent(municipalityId)}` : ""}`, undefined, "json", { signal }),
+  getRequest: (id: string, signal?: AbortSignal, municipalityId = "") => request("GET", scopedPath(`/requests/${encodeURIComponent(id)}`, municipalityId), undefined, "json", { signal }),
+  getRequestHistory(id: string, signal: AbortSignal, municipalityId = ""): Promise<{ events: ProcessHistoryEvent[] }> {
+    return request("GET", scopedPath(`/requests/${encodeURIComponent(id)}/history`, municipalityId), undefined, "json", { signal });
   },
   listStaffNotifications(municipalityId: string, cursor = "", options?: AuthRequestOptions): Promise<StaffNotificationPage> {
     const params = new URLSearchParams();
@@ -234,11 +239,11 @@ export const api = {
   async createRequest(body) {
     return readSubmittedRequest(await request("POST", "/requests", body));
   },
-  patchRequest: (id, patch) => request("PATCH", `/requests/${id}`, patch),
+  patchRequest: (id, patch, municipalityId = "") => request("PATCH", scopedPath(`/requests/${id}`, municipalityId), patch),
   replaceRequestDocument(id: string, attachmentId: string, upload: { fileName: string; dataUrl: string }): Promise<DocumentReplacementResult> {
     return request("POST", `/requests/${encodeURIComponent(id)}/documents/${encodeURIComponent(attachmentId)}/replacement`, upload);
   },
-  runProcedureAction: (id, action) => request("POST", `/requests/${id}/procedures/action`, action),
+  runProcedureAction: (id, action, municipalityId = "") => request("POST", scopedPath(`/requests/${id}/procedures/action`, municipalityId), action),
 
   getMyAnimals: (query = "", cursor = "") => request("GET", `/animals/mine?query=${encodeURIComponent(query)}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`),
   resolvePreviousAnimal: (reference: PreviousAnimalCandidate) => request("POST", "/animals/from-request", { sourceRequestId: reference.sourceRequestId, animalIndex: reference.animalIndex, fingerprint: reference.fingerprint }),
@@ -280,11 +285,11 @@ export const api = {
   ),
   getPublicAdoption: (id: string) => request("GET", `/adoptions/${encodeURIComponent(id)}/public`),
   createAdoption: (body) => request("POST", "/adoptions", body),
-  updateAdoption: (id, body) => request("PATCH", `/adoptions/${id}`, body),
-  deleteAdoption: (id) => request("DELETE", `/adoptions/${id}`),
+  updateAdoption: (id, body, municipalityId = "") => request("PATCH", scopedPath(`/adoptions/${id}`, municipalityId), body),
+  deleteAdoption: (id, municipalityId = "") => request("DELETE", scopedPath(`/adoptions/${id}`, municipalityId)),
   registerInterest: (id, body, municipalityId) => request("POST", `/adoptions/${id}/interest`, { ...body, municipalityId }),
-  getInterests: (id: string, signal?: AbortSignal) => request("GET", `/adoptions/${id}/interests`, undefined, "json", { signal }),
-  removeInterest: (id: string, interestId: string) => request("DELETE", `/adoptions/${id}/interest/${interestId}`),
+  getInterests: (id: string, signal?: AbortSignal, municipalityId = "") => request("GET", scopedPath(`/adoptions/${id}/interests`, municipalityId), undefined, "json", { signal }),
+  removeInterest: (id: string, interestId: string, municipalityId = "") => request("DELETE", scopedPath(`/adoptions/${id}/interest/${interestId}`, municipalityId)),
 
   getAccessRequests: (municipalityId: string, signal: AbortSignal) => request("GET",
     municipalityId ? `/access-requests?${new URLSearchParams({ municipalityId })}` : "/access-requests", undefined, "json", { signal }),
@@ -301,7 +306,7 @@ export const api = {
     return request("GET", `/access-requests/page?${params}`, undefined, "json", { signal });
   },
   createAccessRequest: (body): Promise<{ id: string; status: string; protocol: string }> => request("POST", "/access-requests", body),
-  reviewAccessRequest: (id, body) => request("PATCH", `/access-requests/${id}/review`, body),
+  reviewAccessRequest: (id, body, municipalityId: string) => request("PATCH", scopedPath(`/access-requests/${id}/review`, municipalityId), body),
 
   getSchedule: (municipalityId = "", signal?: AbortSignal) => request(
     "GET", municipalityId ? `/schedule?municipalityId=${encodeURIComponent(municipalityId)}` : "/schedule", undefined, "json", { signal },

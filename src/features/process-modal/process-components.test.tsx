@@ -59,7 +59,7 @@ it("announces an action failure inside the open dialog", () => {
 
 describe("ProcessModal", () => {
   it("keeps process actions unavailable until the detail is ready and offers a retry after a failure", () => {
-    const info = { id: pendingRequest.id, protocol: pendingRequest.protocol };
+    const info = { id: pendingRequest.id, protocol: pendingRequest.protocol, municipalityId: "test-city" };
     const loading = renderToStaticMarkup(<ProcessPreviewModal preview={{ ...info, status: ProcessPreviewStatus.LOADING }} onRetry={noop} onClose={noop} />);
     const failed = renderToStaticMarkup(<ProcessPreviewModal preview={{ ...info, status: ProcessPreviewStatus.ERROR }} onRetry={noop} onClose={noop} />);
     expect(loading).toContain("Carregando o processo");
@@ -99,7 +99,7 @@ describe("ProcessModal", () => {
   it("opens the unified reception section when the shortcut requests it", () => {
     const request = normalizeRequest({ ...pendingRequest, status: RequestStatus.SCHEDULED, schedule_date: scheduleLocalDate(),
       animals: [{ id: "bidu", name: "Bidu", requestTypeIds: ["castration"] }] });
-    const preview = { id: request.id, protocol: request.protocol, status: ProcessPreviewStatus.READY as const, request };
+    const preview = { id: request.id, protocol: request.protocol, municipalityId: request.municipalityId || "", status: ProcessPreviewStatus.READY as const, request };
     const html = renderToStaticMarkup(<ProcessPreviewModal preview={preview} openReception readOnly={false} onRetry={noop} onClose={noop}
       onProcedureAction={saveAction} />);
     expect(sectionMarkup(html, "Recepção")).toContain('aria-expanded="true"');

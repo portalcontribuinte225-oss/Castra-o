@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, apiErrorMessage } from "./api";
+import { api } from "./api";
 import {
   Activity, BarChart3, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, HeartHandshake,
   KeyRound, LayoutDashboard, ListChecks, LogOut, MapPin, Menu, MessageCircle, Plus, ClipboardList, Search, Settings, ShieldCheck,
@@ -103,7 +103,7 @@ import type { ProcedureIntent } from "./features/registered-animals/procedure-in
 import { buildRequestPayload } from "./features/registered-animals/request-payload";
 import { DocumentReuseScope, normalizeDocumentReusePolicy } from "../shared/document-reuse-contract.js";
 import { documentPolicyFromForm } from "./features/registered-animals/document-policy-form";
-import { normalizeAdoptionAnimal } from "./features/adoption/adoption-model";
+import { useWorkspaceRequests } from "./features/workspace/use-workspace-requests";
 import { PublicHome } from "./features/public-home/public-home";
 import { usePublicMunicipality } from "./features/public-home/use-public-municipality";
 import { ProcedureRequestForm } from "./features/procedure-request/procedure-request-form-entry";
@@ -241,8 +241,6 @@ export default function App() {
 function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }: AnyRecord) {
   const userId: string | undefined = currentUser?.id;
   const [location, setLocation] = useState(() => readWorkspaceLocation(userId));
-  const [requests, setRequests] = useState([]);
-  const [adoptionAnimals, setAdoptionAnimals] = useState([]);
   const [requestTypes, setRequestTypes] = useState([]);
   const [documentTypes, setDocumentTypes] = useState([]);
   const [speciesOptions, setSpeciesOptions] = useState([]);
@@ -265,7 +263,6 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
   const [accessAttempt, setAccessAttempt] = useState(0);
   const [accreditedUserId, setAccreditedUserId] = useState("");
   const clearAccreditedUser = useCallback(() => setAccreditedUserId(""), []);
-  const [requestStatus, setRequestStatus] = useState({ loading: true, error: "" });
   const [notificationRequest, setNotificationRequest] = useState<AnyRecord | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const usesMobileMenu = useMediaQuery(mobileWorkspaceQuery);
@@ -370,8 +367,8 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
 
   const currentTeamUser = (teams.users || []).find((user) => userId && user.id === userId);
   const currentPermissionGroup = permissionGroups.find((group) => group.id === currentTeamUser?.permissionGroupId && group.active !== false);
-  const canUsePermissions = Boolean(currentPermissionGroup && !isGlobalRole(currentUser?.role));
   const isWorkspaceAdministrator = canManageAiSettings(currentUser?.role);
+  const canUsePermissions = Boolean(currentPermissionGroup && !isWorkspaceAdministrator);
   const canPersistTenantConfig = currentUser && tenantConfigReady && !isGlobalRole(currentUser.role);
   const canPersistRequestSettings = canPersistTenantConfig && isWorkspaceAdministrator
     && (!canUsePermissions || hasWorkspaceConfig(currentPermissionGroup, WorkspaceConfig.REQUEST_SETTINGS));
@@ -419,30 +416,14 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
     return () => { cancelled = true; };
   }, [aiConfigMunicipalityId, aiConfigScope, aiConfigAttempt]);
 
-  // The tutor data saved in an attendance also changes the requests in progress, so the list is read again.
-  const refreshRequests = useCallback(() => {
-    const loadRequests = canEditRequests(currentUser?.role) ? api.getRequestSummaries : api.getRequests;
-    return loadRequests().then((list) => setRequests(list.map(normalizeRequest)));
-  }, [currentUser?.role]);
-
-  const loadWorkspaceRequests = useCallback(async () => {
-    setRequestStatus({ loading: true, error: "" });
-    try {
-      await refreshRequests();
-      setRequestStatus({ loading: false, error: "" });
-    } catch (error) {
-      setRequestStatus({ loading: false, error: apiErrorMessage(error, "Não foi possível carregar as solicitações.") });
-    }
-  }, [refreshRequests]);
-
   useEffect(() => {
-    if (!currentUser) return;
-    void loadWorkspaceRequests();
-    api.getAdoptions().then((list) => setAdoptionAnimals(list.map(normalizeAdoptionAnimal))).catch(console.error);
-    if (!isGlobalRole(currentUser.role)) {
-      api.getMunicipalities().then((list) => setMunicipalities(Array.isArray(list) ? list : [])).catch(() => {});
-    }
-  }, [currentUser, loadWorkspaceRequests]);
+    if (!currentUser?.id || isGlobalRole(currentUser.role)) return;
+    let cancelled = false;
+    api.getMunicipalities().then((list) => {
+      if (!cancelled) setMunicipalities(Array.isArray(list) ? list : []);
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [currentUser?.id, currentUser?.role]);
 
   useEffect(() => {
     if (!currentUser) return;
@@ -468,13 +449,13 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
     setScheduleRevision((current) => current + 1);
   }
 
-  async function patchRequest(requestId, patch, historyNote = "") {
-    const updated = await api.patchRequest(requestId, historyNote ? { ...patch, history_note: historyNote } : patch);
+  async function patchRequest(requestId, patch, historyNote = "", municipalityId = "") {
+    const updated = await api.patchRequest(requestId, historyNote ? { ...patch, history_note: historyNote } : patch, activeMunicipalityId || municipalityId);
     return recordWorkspaceRequest(updated);
   }
 
-  async function runProcedureAction(requestId, action) {
-    const updated = await api.runProcedureAction(requestId, action);
+  async function runProcedureAction(requestId, action, municipalityId = "") {
+    const updated = await api.runProcedureAction(requestId, action, activeMunicipalityId || municipalityId);
     return recordWorkspaceRequest(updated);
   }
 
@@ -491,7 +472,7 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
 
   async function reviewAccessRequest(requestId, decision) {
     try {
-      const updated = await api.reviewAccessRequest(requestId, decision);
+      const updated = await api.reviewAccessRequest(requestId, decision, activeMunicipalityId);
       if (updated.status === AccessRequestStatus.APPROVED) void refreshAccreditedUsers(updated.municipalityId).catch(() => {});
       return updated;
     } finally {
@@ -508,17 +489,6 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
     }), false);
     setPermissionGroups((current) => [...current.filter((item) => getItemMunicipalityId(item) !== municipalityId), ...scopeConfigItems(groups, municipality)]);
     return team;
-  }
-
-  function recordWorkspaceRequest(request: AnyRecord) {
-    const normalized = normalizeRequest(request);
-    const row = canEditRequests(currentUser?.role) ? { ...normalized, documents: undefined } : normalized;
-    setRequests((current) => (
-      current.some((request) => request.id === row.id)
-        ? current.map((request) => (request.id === row.id ? row : request))
-        : [row, ...current]
-    ));
-    return normalized;
   }
 
   function registerCreatedRequest(newRequest, options: AnyRecord = {}) {
@@ -552,12 +522,17 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
 
   // Opens a request in its process, from the notices of the team or from the WhatsApp desk.
   function openWorkspaceRequest(request: AnyRecord) {
+    const municipalityId = getItemMunicipalityId(request);
+    if (!municipalityId || (activeMunicipalityId && municipalityId !== activeMunicipalityId)) return;
+    if (!activeMunicipalityId && isGlobalRole(currentUser?.role)) handleGlobalMunicipalityFilter(municipalityId);
     setNotificationRequest(recordWorkspaceRequest(request));
     navigateWorkspace(REQUESTS_MENU_ITEM);
   }
 
   function handleGlobalMunicipalityFilter(id) {
     setGlobalMunicipalityFilterId(id);
+    setNotificationRequest(null);
+    setGlobalSearch("");
     setLocation((current) => current.clinicalRecord && current.clinicalRecord.municipalityId !== id
       ? { ...current, clinicalRecord: undefined } : current);
     if (id) {
@@ -566,6 +541,31 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
       localStorage.removeItem(GLOBAL_MUNICIPALITY_FILTER_KEY);
     }
   }
+
+  const canReadClinicalRecord = canEditRequests(currentUser?.role) && (isGlobalRole(currentUser?.role)
+    || (canUsePermissions ? hasWorkspaceMenu(currentPermissionGroup, ClinicalRecordPermission.READ)
+      : currentUser?.role === "admin_municipal"));
+  const workspaceReady = Boolean(currentUser && (isGlobalRole(currentUser.role) || tenantConfigReady));
+  const visibleMenu = workspaceReady ? menu.filter((item) => {
+    if (item.id === WorkspaceMenu.ANIMALS) return canReadClinicalRecord;
+    if (canUsePermissions) return hasWorkspaceMenu(currentPermissionGroup, item.id);
+    return item.id !== WorkspaceMenu.SETTINGS || isWorkspaceAdministrator;
+  }) : [];
+  const canPerformRequestAction = (action: string) => canEditRequests(currentUser?.role)
+    && (!canUsePermissions || hasWorkspaceAction(currentPermissionGroup, action));
+  const canUseAttendanceDesk = workspaceReady && canOpenAttendanceDesk(currentUser, currentPermissionGroup || null);
+  const allowedViews = visibleMenu.map(({ id }) => id);
+  if (canUseAttendanceDesk) allowedViews.push(ATTENDANCE_DESK_VIEW);
+  const active = resolveWorkspaceView(location.view, allowedViews);
+  const requiresMunicipality = [WorkspaceMenu.REQUESTS, WorkspaceMenu.ACCREDITATION, WorkspaceMenu.ADOPTION, WorkspaceMenu.ANIMALS].some((view) => view === active);
+  const validMunicipality = isGlobalRole(currentUser?.role)
+    ? municipalities.some(({ id, active }) => id === activeMunicipalityId && active !== false)
+    : Boolean(activeMunicipalityId);
+  const missingMunicipality = requiresMunicipality && !validMunicipality;
+  const requestView = active === WorkspaceMenu.REQUESTS;
+  const summaryView = [WorkspaceMenu.DASHBOARD, WorkspaceMenu.SCHEDULE, WorkspaceMenu.REPORTS].some((view) => view === active);
+  const { requests, status: requestStatus, refresh: refreshRequests, record: recordWorkspaceRequest } =
+    useWorkspaceRequests(userId, validMunicipality ? activeMunicipalityId : "", Boolean(userId && (summaryView || (requestView && !missingMunicipality))));
 
   if (!currentUser) {
     return (
@@ -585,21 +585,6 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
     );
   }
 
-  const canReadClinicalRecord = canEditRequests(currentUser?.role) && (isGlobalRole(currentUser?.role)
-    || (canUsePermissions ? hasWorkspaceMenu(currentPermissionGroup, ClinicalRecordPermission.READ)
-      : currentUser?.role === "admin_municipal"));
-  const workspaceReady = isGlobalRole(currentUser.role) || tenantConfigReady;
-  const visibleMenu = workspaceReady ? menu.filter((item) => {
-    if (item.id === WorkspaceMenu.ANIMALS) return canReadClinicalRecord;
-    if (canUsePermissions) return hasWorkspaceMenu(currentPermissionGroup, item.id);
-    return item.id !== WorkspaceMenu.SETTINGS || isWorkspaceAdministrator;
-  }) : [];
-  const canPerformRequestAction = (action: string) => canEditRequests(currentUser?.role)
-    && (!canUsePermissions || hasWorkspaceAction(currentPermissionGroup, action));
-  const canUseAttendanceDesk = workspaceReady && canOpenAttendanceDesk(currentUser, currentPermissionGroup || null);
-  const allowedViews = visibleMenu.map(({ id }) => id);
-  if (canUseAttendanceDesk) allowedViews.push(ATTENDANCE_DESK_VIEW);
-  const active = resolveWorkspaceView(location.view, allowedViews);
   const settingsSections = visibleMenu.some(({ id }) => id === WorkspaceMenu.SETTINGS) && canEditRequests(currentUser.role)
     ? visibleSettingsSections(isWorkspaceAdministrator, canUsePermissions ? currentPermissionGroup : undefined) : [];
   const usersSection = settingsSections.find((section) => section.screens.some((screen) => screen.id === SettingsScreen.USERS));
@@ -619,7 +604,6 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
   const sidebarMunicipality = municipalities.find((municipality) => municipality.id === activeMunicipalityId);
   const scopedMunicipalityId = activeMunicipalityId;
   const scopedRequests = filterByMunicipalityScope(requests, scopedMunicipalityId);
-  const scopedAdoptionAnimals = filterByMunicipalityScope(adoptionAnimals, scopedMunicipalityId);
   const scopedScheduleDays = filterByMunicipalityScope(scheduleDays, scopedMunicipalityId);
   const scopedRequestTypes = filterByMunicipalityScope(requestTypes, scopedMunicipalityId);
   const scopedDocumentTypes = filterByMunicipalityScope(documentTypes, scopedMunicipalityId);
@@ -870,9 +854,9 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
             {isGlobalRole(currentUser?.role) && municipalities.length > 0 && (
               <label className="topbar-municipality-filter" aria-label="Filtrar município">
                 <MapPin size={18} />
-                <select value={globalMunicipalityFilterId} onChange={(event) => handleGlobalMunicipalityFilter(event.target.value)}>
-                  <option value="">Todos os municípios</option>
-                  {municipalities.map((municipality) => (
+                <select value={missingMunicipality ? "" : globalMunicipalityFilterId} onChange={(event) => handleGlobalMunicipalityFilter(event.target.value)}>
+                  <option value="">{requiresMunicipality ? "Selecione um município" : "Todos os municípios"}</option>
+                  {municipalities.filter(({ active }) => !requiresMunicipality || active !== false).map((municipality) => (
                     <option key={municipality.id} value={municipality.id}>
                       {[municipality.name, municipality.state].filter(Boolean).join("/")}
                     </option>
@@ -880,7 +864,7 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
                 </select>
               </label>
             )}
-            <label className="tw:relative tw:min-w-0 tw:w-[min(32vw,360px)] tw:max-[1120px]:flex-1 tw:max-[760px]:basis-full">
+            {!missingMunicipality && <label className="tw:relative tw:min-w-0 tw:w-[min(32vw,360px)] tw:max-[1120px]:flex-1 tw:max-[760px]:basis-full">
               <Search size={18} aria-hidden="true" className="tw:pointer-events-none tw:absolute tw:left-3 tw:top-1/2 tw:-translate-y-1/2 tw:text-ui-muted" />
               <Input
                 className="tw:pl-10"
@@ -890,9 +874,9 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
                 onChange={(event) => setGlobalSearch(event.target.value)}
                 placeholder={active === WorkspaceMenu.ACCREDITATION ? "Protocolo, nome, organização, e-mail, CPF..." : "Protocolo, CPF, tutor, microchip..."}
               />
-            </label>
-            {visibleMenu.some((item) => item.id === REQUESTS_MENU_ITEM) && <AttendanceFlowButton />}
-            {tenantConfigReady && canPerformRequestAction(WorkspaceAction.MANAGE_REQUESTS) && visibleMenu.some((item) => item.id === REQUESTS_MENU_ITEM) && (
+            </label>}
+            {!missingMunicipality && visibleMenu.some((item) => item.id === REQUESTS_MENU_ITEM) && <AttendanceFlowButton />}
+            {!missingMunicipality && tenantConfigReady && canPerformRequestAction(WorkspaceAction.MANAGE_REQUESTS) && visibleMenu.some((item) => item.id === REQUESTS_MENU_ITEM) && (
               <StaffNotificationBell
                 key={activeMunicipalityId}
                 municipalityId={activeMunicipalityId}
@@ -903,7 +887,9 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
         </header>
 
         <Suspense fallback={<p className="dash-empty">Carregando o painel...</p>}>
-          {ActiveView ? <ActiveView
+          {missingMunicipality ? <EmptyState title="Selecione um município" text="Escolha um município no seletor do topo para continuar." />
+          : ActiveView ? <ActiveView
+            key={requiresMunicipality ? activeMunicipalityId : undefined}
             requests={scopedRequests}
             notificationRequest={notificationRequest}
             setNotificationRequest={setNotificationRequest}
@@ -911,10 +897,8 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
             runProcedureAction={runProcedureAction}
             showToast={showToast}
             createRequest={createRequest}
-            adoptionAnimals={scopedAdoptionAnimals}
-            setAdoptionAnimals={setAdoptionAnimals}
             currentUser={currentUser}
-            canQuickAttend={canUsePermissions && canPerformRequestAction(WorkspaceAction.QUICK_ATTENDANCE)}
+            canQuickAttend={(isMasterRole(currentUser.role) || currentUser.role === "admin_municipal" || canUsePermissions) && canPerformRequestAction(WorkspaceAction.QUICK_ATTENDANCE)}
             canManageRequest={canPerformRequestAction(WorkspaceAction.MANAGE_REQUESTS)}
             canRegisterProcedure={canPerformRequestAction(WorkspaceAction.REGISTER_PROCEDURES)}
             canIssuePrescription={canPerformRequestAction(WorkspaceAction.ISSUE_PRESCRIPTIONS)}
@@ -950,7 +934,7 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
             accreditedUserId={accreditedUserId}
             onAccreditedUserOpened={clearAccreditedUser}
             requestStatus={requestStatus}
-            retryRequests={loadWorkspaceRequests}
+            retryRequests={refreshRequests}
             configTab={selectedSettingsScreen?.id}
             configTitle={selectedSettingsScreen?.label}
             globalSearch={globalSearch}
@@ -1198,10 +1182,6 @@ function AdminDashboard({
     setCreateRequestOpen(false);
     setCreatedRequest(null);
   }
-  // A global user without a municipality chosen sees the requests of every municipality together.
-  const mixedMunicipalities = isGlobalRole(currentUser?.role) && !selectedMunicipalityId;
-
-
   const {
     preview,
     openRequest,
@@ -1224,11 +1204,11 @@ function AdminDashboard({
   }
 
   useEffect(() => {
-    if (!notificationRequest) return;
+    if (!notificationRequest || getItemMunicipalityId(notificationRequest) !== selectedMunicipalityId) return;
     setPreviewReception(false);
     openLoadedRequest(notificationRequest);
     setNotificationRequest(null);
-  }, [notificationRequest, openLoadedRequest, setNotificationRequest]);
+  }, [notificationRequest, openLoadedRequest, selectedMunicipalityId, setNotificationRequest]);
   const visibleRequests = useMemo(
     () => requests.filter((request) => matchesRequestSearch(request, globalSearch)),
     [requests, globalSearch],
@@ -1323,11 +1303,9 @@ function AdminDashboard({
             if (isAccessRequest) openReview(request.accessRequest, row);
             else openRequestPreview(request);
           }
-          // Each municipality counts its own protocols: when the list mixes municipalities, the protocol says which one it is.
-          const protocol = mixedMunicipalities ? `#${request.protocol} · ${getMunicipalityLabel(request.municipalityId, municipalities)}` : `#${request.protocol}`;
           return (
             <DataGridRow key={request.id} label={`Abrir ${isAccessRequest ? "credenciamento" : "solicitação"} #${request.protocol}`} onOpen={openRow}>
-              <td>{protocol}</td>
+              <td>#{request.protocol}</td>
               <td>{displayText(request.tutor)}</td>
               <td>{request.animals.map((animal) => displayText(animal.name)).join(", ") || "Animal não informado"}</td>
               <td>{isAccessRequest ? "Credenciamento" : requestTypeLabel(request)}</td>
@@ -1601,7 +1579,8 @@ function ConfigView({
   const configCurrentPermissionGroup = permissionGroups.find((group) =>
     group.id === configCurrentTeamUser?.permissionGroupId && group.active !== false
   );
-  const canUseConfigPermissions = configCurrentPermissionGroup && !isGlobalRole(currentUser?.role);
+  const canUseConfigPermissions = configCurrentPermissionGroup && !canManageAiSettings(currentUser?.role);
+  const canManageIntegrationCredentials = isMasterRole(currentUser?.role);
 
   const configMunicipalityScopeId = selectedMunicipalityId || currentUser?.municipalityId || "";
 
@@ -1615,7 +1594,7 @@ function ConfigView({
       active: Boolean(aiSettings.active),
       provider: selectedAiProvider,
       model: selectedAiModel,
-      apiKey: aiSettings.apiKey || "",
+      ...(canManageIntegrationCredentials && { apiKey: aiSettings.apiKey || "" }),
     };
     setAiSaveStatus(nextSettings.active ? "Testando chave e salvando configuração..." : "Salvando configuração...");
     try {
@@ -2297,7 +2276,7 @@ function ConfigView({
                   Com a IA inativa, o arquivo fica apenas anexado e segue para conferência manual, sem análise automática.
                 </p>
               </div>
-              <ConfigField
+              {canManageIntegrationCredentials && <ConfigField
                 label="Token / chave API"
                 value={aiSettings.apiKey}
                 type="password"
@@ -2308,8 +2287,8 @@ function ConfigView({
                 data-bwignore="true"
                 placeholder={`Cole a chave da ${selectedAiProvider}`}
                 onChange={(apiKey) => setAiSettings?.((current: AnyRecord) => ({ ...current, apiKey }))}
-              />
-              {selectedAiProviderConfig.keyUrl && (
+              />}
+              {canManageIntegrationCredentials && selectedAiProviderConfig.keyUrl && (
                 <a
                   className="tw:inline-flex tw:min-h-10 tw:items-center tw:justify-center tw:rounded-full tw:border tw:border-solid tw:border-[color:var(--ui-border-strong)] tw:bg-[var(--selected-bg)] tw:px-3.5 tw:text-center tw:text-[0.85rem] tw:font-semibold tw:text-[color:var(--selected-ink)] tw:no-underline tw:focus-visible:outline-2 tw:focus-visible:outline-offset-2 tw:focus-visible:outline-ui-accent"
                   href={selectedAiProviderConfig.keyUrl}
@@ -2323,7 +2302,7 @@ function ConfigView({
                 <Button onClick={saveAiCredentials}>
                   Salvar configuração
                 </Button>
-                {aiSettings.hasApiKey && (
+                {canManageIntegrationCredentials && aiSettings.hasApiKey && (
                   <Button variant="outline" onClick={clearAiCredentials}>
                     Remover chave
                   </Button>

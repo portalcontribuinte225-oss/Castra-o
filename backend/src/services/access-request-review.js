@@ -2,22 +2,20 @@ import { randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { AccessRequestStatus, AccessRequesterDetails } from "../../../shared/access-request-contract.js";
 import { strictAuthAudit, withAuthTransaction } from "../repositories/auth-users.js";
-import { isGlobalUser } from "../tenant.js";
 import { AUDIT_ACTIONS } from "./audit.js";
 import { normalizeAuthEmail } from "./auth/auth-contacts.js";
 import { ensureAccreditationSector, saveAccreditedMembership } from "./accreditation-membership.js";
 import { httpError } from "./http-error.js";
 
-export async function reviewAccessRequest({ actor, id, body }) {
+export async function reviewAccessRequest({ actor, id, municipalityId, body }) {
   const { status, review_note: note = "" } = body;
   if (![AccessRequestStatus.APPROVED, AccessRequestStatus.REJECTED].includes(status) || typeof note !== "string" || note.length > 4000) {
     throw httpError(400, "Revise os dados da decisão.");
   }
   const reviewNote = note.trim();
   return withAuthTransaction(async (client) => {
-    const scope = isGlobalUser(actor) ? [] : [actor.municipalityId];
     const { rows: [request] } = await client.query(
-      `SELECT * FROM access_requests WHERE id = $1${scope.length ? " AND municipality_id = $2" : ""} FOR UPDATE`, [id, ...scope],
+      "SELECT * FROM access_requests WHERE id = $1 AND municipality_id = $2 FOR UPDATE", [id, municipalityId],
     );
     if (!request) throw httpError(404, "Credenciamento não encontrado.");
     if (request.status !== AccessRequestStatus.PENDING) throw httpError(409, "Credenciamento já analisado");

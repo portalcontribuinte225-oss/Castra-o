@@ -10,12 +10,10 @@ import { readSectorColor } from "../../../../shared/sector-color-contract.js";
 const asList = (value) => (Array.isArray(value) ? value : []);
 const sectorIdsOf = (teamUser) => [...new Set([...asList(teamUser?.sectorIds), teamUser?.sectorId].filter((id) => typeof id === "string" && id))];
 
-// What a team account may do in the desk, by the same rule as the configuration items: the global administration may everything;
-// an account with an active group has the group's permissions; without a group, only the manager of the municipality.
-function permissionsOf(user, teamUser, group) {
-  if (isGlobalUser(user)) return [...ATTENDANCE_PERMISSIONS];
-  if (group) return effectiveAttendancePermissions(group[ATTENDANCE_PERMISSION_FIELD]);
-  return isMunicipalAdmin({ ...user, role: user.role || teamUser?.role }) ? [...ATTENDANCE_PERMISSIONS] : [];
+// Administrators have access to the desk. Other staff use the grants of their active group.
+function permissionsOf(user, group) {
+  if (isGlobalUser(user) || isMunicipalAdmin(user)) return [...ATTENDANCE_PERMISSIONS];
+  return group ? effectiveAttendancePermissions(group[ATTENDANCE_PERMISSION_FIELD]) : [];
 }
 
 function sectorsOf(teams) {
@@ -30,7 +28,7 @@ async function assigneesOf(teams, groups, municipalityId, database) {
   const candidates = asList(teams?.users).filter((entry) => isUuid(String(entry?.id || "")) && entry.active !== false).flatMap((entry) => {
     const person = { id: String(entry.id), role: entry.role, municipalityId };
     const { group } = findUserPermissionGroup(person, { teams, groups });
-    if (!permissionsOf(person, entry, group).includes(AttendancePermission.ASSIGN)) return [];
+    if (!permissionsOf(person, group).includes(AttendancePermission.ASSIGN)) return [];
     return [{ id: person.id, name: String(entry.name || ""), sectorIds: sectorIdsOf(entry) }];
   });
   if (!candidates.length) return [];
@@ -49,7 +47,7 @@ export async function loadAttendanceActor(user, municipalityId, { database = poo
   if (!global && String(user.municipalityId || user.municipality_id || "") !== String(municipalityId)) return null;
   const { teams, groups } = await readMunicipalityPermissions(municipalityId, database);
   const { teamUser, group } = findUserPermissionGroup(user, { teams, groups });
-  const permissions = new Set(permissionsOf(user, teamUser, group));
+  const permissions = new Set(permissionsOf(user, group));
   return {
     userId: String(user.id),
     municipalityId: String(municipalityId),

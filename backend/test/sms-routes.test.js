@@ -201,7 +201,7 @@ const give = (db, configs) => {
   for (const [key, value] of Object.entries(configs)) db.configs.set(key, value);
 };
 
-test("a staff user with the SMS permission reads the settings and switches the messages, never the test, and the group decides over the role", async (t) => {
+test("a staff user with the SMS permission reads the settings and switches the messages, never the test, and operational permissions distinguish operators and managers", async (t) => {
   const { request, db } = await fixture(t);
   const confirmed = NotificationEvent.SCHEDULE_CONFIRMED;
   assert.equal((await request("/sms/settings", { user: ANALYST })).status, 403, "no group, no permission");
@@ -217,7 +217,7 @@ test("a staff user with the SMS permission reads the settings and switches the m
   assert.equal((await request("/sms/settings", { user: ANALYST })).status, 403, "a group without the SMS item");
   assert.equal((await request("/sms/uses/active", { method: "PUT", user: ANALYST, body: { use: confirmed, active: false } })).status, 403);
   give(db, smsGroup(["email_settings"], ADMIN));
-  assert.equal((await request("/sms/settings", { user: ADMIN })).status, 403, "the manager is judged by their group too");
+  assert.equal((await request("/sms/settings", { user: ADMIN })).status, 200);
   give(db, smsGroup(["sms_settings"], ANALYST, { active: false }));
   assert.equal((await request("/sms/settings", { user: ANALYST })).status, 403, "an inactive group is no group");
   assert.equal((await request("/sms/settings", { user: ADMIN })).status, 200, "the manager with no group passes by the role");

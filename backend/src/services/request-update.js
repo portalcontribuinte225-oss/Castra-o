@@ -4,7 +4,6 @@ import { pool } from "../db/index.js";
 import { appendRequestHistory } from "../repositories/request-history.js";
 import { loadRequestSettings } from "../repositories/request-settings.js";
 import { updateRequestRow } from "../repositories/request-updates.js";
-import { isGlobalUser } from "../tenant.js";
 import { assertMaterializedRequestSize } from "./documents/document-content.js";
 import { assertRequiredDocumentsApproved, requestDocumentStage, withDocumentReviewState } from "./documents/document-review-state.js";
 import { applyRequestDocumentChanges } from "./documents/document-reviews.js";
@@ -118,7 +117,7 @@ async function persistRequestUpdate(client, previous, patch, user, { columns, wo
     status: next.status, previousStatus: previous.status, actorId: user.id, historyNote, changesDocuments, reviewedDocuments, documentStage,
   });
   const request = await updateRequestRow(client, {
-    requestId: previous.id, municipalityId: isGlobalUser(user) ? undefined : user.municipalityId, columns, history,
+    requestId: previous.id, municipalityId: previous.municipality_id, columns, history,
   });
   assertMaterializedRequestSize(request);
   await applyAnimalRequestTransition(client, { previous, request, user });
@@ -126,14 +125,14 @@ async function persistRequestUpdate(client, previous, patch, user, { columns, wo
   return { request, settings, reviewedDocuments };
 }
 
-export async function updateRequest(requestId, patch, user) {
+export async function updateRequest(requestId, patch, user, municipalityId) {
   const input = parseRequestUpdate(patch);
   const client = await pool.connect();
   let previous;
   let saved;
   try {
     await client.query("BEGIN");
-    previous = await lockRequestForUpdate(client, { id: requestId, user });
+    previous = await lockRequestForUpdate(client, { id: requestId, municipalityId });
     if (!previous) throw requestUpdateError("Não encontrado", 404);
     saved = await persistRequestUpdate(client, previous, patch, user, input);
     await client.query("COMMIT");

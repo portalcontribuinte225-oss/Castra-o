@@ -80,6 +80,7 @@ async function fixture(t, existing, { requiredDocument = false, requiredDocument
   async function query(sql, values = []) {
     const session = resolveTestSession(sql, values, sessions);
     if (session) return session;
+    if (sql.startsWith("SELECT id, name FROM municipalities")) return { rows: [MUNICIPALITY_ID, OTHER_MUNICIPALITY_ID].includes(values[0]) ? [{ id: values[0] }] : [] };
     if (["BEGIN", "COMMIT", "ROLLBACK"].includes(sql) || sql.includes("pg_advisory_xact_lock")) {
       if (quick && sql === "BEGIN") beforeTransaction = { request: clone(row), visits: clinicalVisits.length, chips: new Map(chips) };
       if (quick && sql === "ROLLBACK") {
@@ -760,9 +761,9 @@ test("a procedure action keeps the contact CPF private", async (t) => {
 
 test("a process without a municipality requires a municipal link before a global procedure action", async (t) => {
   const { call } = await fixture(t, twoAnimalRequest({ municipality_id: null }));
-  const response = await call(confirm, { user: { ...STAFF, role: "master" } });
-  assert.equal(response.status, 409);
-  assert.match(response.body.error, /prefeitura/);
+  const user = { ...STAFF, role: "master" };
+  assert.equal((await call(confirm, { user })).status, 400);
+  assert.equal((await call({ ...confirm, municipalityId: MUNICIPALITY_ID }, { user })).status, 404);
 });
 
 test("unified recipes support general prescriptions, archive revisions and block repeated issuance", async (t) => {

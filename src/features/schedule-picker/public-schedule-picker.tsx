@@ -3,7 +3,7 @@ import { CalendarDays, ChevronDown } from "lucide-react";
 import { Button } from "../../components/button";
 import type { AnyRecord } from "../../types";
 import { isPastScheduleDay, parseScheduleDate } from "../../domain";
-import { ScheduleKind, matchesScheduleOccurrence } from "../../../shared/schedule-contract.js";
+import { ScheduleKind, matchesScheduleOccurrence, scheduleSlotLabel } from "../../../shared/schedule-contract.js";
 import { getAvailableScheduleSlot } from "../registered-animals/use-schedule-availability";
 import { buildMonthCalendarDays, buildScheduleMonths, formatMonthYear, getCurrentScheduleMonthKey, getScheduleMonthKey } from "./schedule-months";
 
@@ -61,7 +61,7 @@ export function PublicSchedulePicker({
   const activeScheduleMonth = scheduleMonths.includes(viewedMonth) ? viewedMonth : firstMonth;
   const locations = availableDays.filter((day) => day.date === selectedDate);
   const chosenDay = locations.find((day) => !selectedOccurrenceKey || matchesScheduleOccurrence(day, selectedOccurrenceKey));
-  const chosenTime = chosenDay?.offeredSlot?.time || "";
+  const chosenTime = scheduleSlotLabel(chosenDay?.offeredSlot);
   const scheduleByDate = new Map();
   availableDays.forEach((day) => {
     const previous = scheduleByDate.get(day.date);
@@ -153,7 +153,7 @@ export function PublicSchedulePicker({
                   {/* The time and the vacancies on lines of their own: a narrow day breaks between them, never inside a word. */}
                   <small>{!day.available ? "Sem atendimento" : day.isPast ? "Já passou" : day.offeredSlot ? (
                     <>
-                      <span className="tw:block">{day.offeredSlot.time}</span>{" "}
+                      <span className="tw:block">{scheduleSlotLabel(day.offeredSlot)}</span>{" "}
                       <span className="tw:block">{vacancyLabel(day.offeredSlot.remaining)}</span>
                     </>
                   ) : "Sem vagas suficientes"}</small>
@@ -170,7 +170,7 @@ export function PublicSchedulePicker({
           {locations.map((day) => {
             const selected = matchesScheduleOccurrence(day, selectedOccurrenceKey);
             const { offeredSlot } = day;
-            const slotLabel = offeredSlot ? `${offeredSlot.time} · ${vacancyLabel(offeredSlot.remaining)}` : "Sem vagas suficientes";
+            const slotLabel = offeredSlot ? `${scheduleSlotLabel(offeredSlot)} · ${vacancyLabel(offeredSlot.remaining)}` : "Sem vagas suficientes";
             const label = `${day.locationName || "Local de atendimento"} · ${slotLabel}`;
             const disabled = !offeredSlot || day.isPast;
             const onClick = () => onSelect(day.date, day.occurrenceKey || "");

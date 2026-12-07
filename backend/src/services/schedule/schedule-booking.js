@@ -1,4 +1,4 @@
-import { buildScheduleOccurrences, allocateScheduleAvailability, requestScheduleBookings, matchesScheduleOccurrence, scheduleDate, displayScheduleDate, scheduleLocalDate } from "../../../../shared/schedule-contract.js";
+import { buildScheduleOccurrences, allocateScheduleAvailability, requestScheduleBookings, matchesScheduleOccurrence, scheduleDate, displayScheduleDate, scheduleLocalDate, scheduleLocationAddress } from "../../../../shared/schedule-contract.js";
 import { RequestStatus, isProcedureRequest, requestStatusOf } from "../../../../shared/request-contract.js";
 import { appointmentNumberOfAnimals, hasStoredProcedures } from "../../../../shared/request-procedure-contract.js";
 import { loadScheduleAvailability } from "../../repositories/schedule-availability.js";
@@ -44,7 +44,7 @@ export async function reserveRequestSchedule(client, { body, municipalityId, use
   if (!slot || slot.remaining < count) fail("As vagas desse horário se esgotaram. Escolha outro horário.");
   return {
     ...body, schedule_date: displayScheduleDate(date), preferredSchedule: displayScheduleDate(date),
-    schedule_location_name: day.locationName, schedule_address: day.locationAddress, schedule_address_url: day.addressUrl,
+    schedule_location_name: day.locationName, schedule_address: scheduleLocationAddress(day), schedule_address_url: day.addressUrl,
     schedule_municipality: body.municipality || "", workflow_data: { ...workflow, scheduleOccurrenceKey: day.occurrenceKey, scheduleSlotTime: slot.time, scheduleTime: slot.time },
   };
 }
@@ -60,7 +60,7 @@ export async function checkProcedureSchedule(client, { request, animals, selecti
   if (!slot) return { error: "Esse horário não existe mais na agenda.", status: 409 };
   if (slot.remaining < appointmentNumberOfAnimals(animals)) return { error: "Esse horário não tem vagas suficientes para os animais do processo.", status: 409 };
   return { schedule: { date: displayScheduleDate(date), occurrenceKey: day.occurrenceKey, slotTime: selection.time,
-    locationName: day.locationName, address: day.locationAddress, addressUrl: day.addressUrl } };
+    locationName: day.locationName, address: scheduleLocationAddress(day), addressUrl: day.addressUrl } };
 }
 
 function procedureBookingSignature(request) {
