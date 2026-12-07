@@ -1344,7 +1344,11 @@ function AdminDashboard({
               <td>{agendaLabel || "—"}
                 {campaignAppointment && appointment.locationName && <small className="tw:block">{appointment.locationName}</small>}
               </td>
-              <td>{campaignAppointment ? "BusCão" : agendaLabel ? "Normal" : "—"}</td>
+              <td>
+                {campaignAppointment
+                  ? <span className="tw:font-semibold tw:text-[#c2410c]">BusCão</span>
+                  : agendaLabel ? "Normal" : "—"}
+              </td>
               <td>
                 {isClosedRequest(request) ? (
                   <span className={`tc-result-badge tc-result-badge--${request.status === RequestStatus.COMPLETED ? "success" : "canceled"}`}>
