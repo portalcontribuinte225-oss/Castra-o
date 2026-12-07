@@ -18,8 +18,8 @@ export interface RequestStepItem {
   label: string;
 }
 
-// The same steps, in the same order, for the public form and for the one the staff fills: what the answer about the tutor or a request
-// type changes is what a step asks, never which steps exist.
 export const requestSteps: readonly RequestStepItem[] = Object.freeze(
   [RequestStep.TUTOR, RequestStep.ANIMAL, RequestStep.SCHEDULE, RequestStep.DOCUMENTS].map((step) => ({ step, label: requestStepLabels[step] })),
 );
+
+export const requestStepsWithoutSchedule = Object.freeze(requestSteps.filter(({ step }) => step !== RequestStep.SCHEDULE));

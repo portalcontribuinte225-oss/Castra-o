@@ -18,10 +18,10 @@ import { AuthEntryOrigin, authEntryKey, createAuthEntryContext } from "../tutor-
 import type { AuthEntryContext } from "../tutor-access/auth-entry-context";
 import { SharedAdoptionState } from "../adoption-share/use-shared-adoption";
 import { MunicipalitySelectorChip } from "./public-home-controls";
-import { CampaignStops } from "../schedule-picker/campaign-stops";
+import { CampaignBanner } from "./campaign-banner";
 import { requestAppointment } from "../../../shared/schedule-contract.js";
 import { useCampaignSchedule } from "../schedule-picker/use-campaign-schedule";
-import type { AvailableScheduleDay } from "../registered-animals/use-schedule-availability";
+import type { ScheduleSelection } from "../process-modal/process-types";
 import { PublicAdoptions } from "./public-adoptions";
 import { PwaInstallPrompt } from "./pwa-install-prompt";
 import { ProcedureRequestForm } from "../procedure-request/procedure-request-form-entry";
@@ -44,7 +44,8 @@ export function PublicHome({
   const [activePublicService, setActivePublicService] = useState<string | null>(accessLink ? REQUEST_ACCESS_SERVICE : null);
   const [trackingPrefill, setTrackingPrefill] = useState<{ municipalityId: string; protocol: string } | null>(null);
   const initialProtocol = trackingPrefill?.municipalityId === selectedMunicipalityId ? trackingPrefill.protocol : "";
-  const [procedurePrefill, setProcedurePrefill] = useState<{ schedule: string; scheduleOccurrenceKey: string; campaignNeighborhood?: string } | null>(null);
+  const [procedurePrefill, setProcedurePrefill] = useState<{ municipalityId: string; selection: ScheduleSelection } | null>(null);
+  const campaignSelection = procedurePrefill?.municipalityId === selectedMunicipalityId ? procedurePrefill.selection : undefined;
   const [publicServiceDone, setPublicServiceDone] = useState<AnyRecord | null>(null);
   const { requestTypes, documentTypes, speciesOptions, breeds } =
     usePublicMunicipalityOptions(selectedMunicipalityId);
@@ -78,7 +79,7 @@ export function PublicHome({
     const context = createAuthEntryContext(origin, selectedMunicipalityId);
     if (!context || (origin !== AuthEntryOrigin.STAFF && (!activeMunicipality || activeMunicipality.active === false))) { setAuthEntryError("Selecione o município na página."); return; }
     setAuthEntryError("");
-    if (origin === AuthEntryOrigin.REGISTERED_ANIMAL) onProcedureIntent({ municipalityId: selectedMunicipalityId, ...procedurePrefill });
+    if (origin === AuthEntryOrigin.REGISTERED_ANIMAL) onProcedureIntent({ municipalityId: selectedMunicipalityId, campaignSelection });
     else onProcedureIntent(null);
     setAuthEntry(context);
   }
@@ -101,8 +102,8 @@ export function PublicHome({
     scrollPublicPageToTop();
   }
 
-  function joinCampaign(day: AvailableScheduleDay) {
-    setProcedurePrefill({ schedule: day.date, scheduleOccurrenceKey: day.occurrenceKey, campaignNeighborhood: day.locationName || "" });
+  function joinCampaign(selection: ScheduleSelection) {
+    setProcedurePrefill({ municipalityId: selectedMunicipalityId, selection });
     setPublicServiceDone(null);
     setActivePublicService("procedure_form");
     scrollPublicPageToTop();
@@ -249,9 +250,7 @@ export function PublicHome({
                   speciesOptions={speciesOptions}
                   breeds={breeds}
                   neighborhoods={neighborhoodCatalog.items}
-                  initialSchedule={procedurePrefill?.schedule || ""}
-                  initialScheduleOccurrenceKey={procedurePrefill?.scheduleOccurrenceKey || ""}
-                  initialCampaignNeighborhood={procedurePrefill?.campaignNeighborhood}
+                  campaignSelection={campaignSelection}
                 />
               ) : activePublicService === "credential" ? (
                 <PublicAccessRequestForm onSubmit={onAccessRequest} municipalityId={selectedMunicipalityId} neighborhoods={neighborhoodCatalog.items} />
@@ -275,10 +274,7 @@ export function PublicHome({
             onPublicRequest={() => openPublicService("procedure_form")}
           />
 
-          {campaign.days.some((day) => day.remaining || !day.hideSoldOut) && <section className="public-campaign-section tw:grid tw:min-w-0 tw:gap-3 tw:rounded-xl tw:border tw:border-card-border tw:bg-card-surface tw:p-4">
-            <h2 className="tw:m-0 tw:text-lg">Buscão — escolha a parada mais perto de você</h2>
-            <CampaignStops days={campaign.days} onSelect={joinCampaign} />
-          </section>}
+          <CampaignBanner key={selectedMunicipalityId} days={campaign.days} onJoin={joinCampaign} />
 
           <section className="public-adoption-section" ref={adoptionSectionRef}>
             <PublicAdoptions municipalityId={selectedMunicipalityId} sharedAdoption={sharedAdoption} />

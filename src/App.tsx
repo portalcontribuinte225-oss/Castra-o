@@ -205,9 +205,7 @@ export default function App() {
             selectedMunicipalityId={municipalityId}
             initialMunicipalityId={municipalityId}
             municipality={input.options[MUNICIPALITY_OPTION]}
-            initialSchedule={input.intent?.schedule || ""}
-            initialScheduleOccurrenceKey={input.intent?.scheduleOccurrenceKey || ""}
-            initialCampaignNeighborhood={input.intent?.campaignNeighborhood}
+            campaignSelection={input.intent?.campaignSelection}
             initialType={input.context?.requestTypes.find((type) => type.id === input.requestTypeId)?.name || input.intent?.requestTypeId || ""}
             onBack={input.onBack}
             onDone={input.onDone}
@@ -1323,10 +1321,12 @@ function AdminDashboard({
       {!quickActive && (requestStatus.loading || requestStatus.error || activeRequests.length === 0 ? (
           <DataGridState loading={requestStatus.loading} error={requestStatus.error} retry={retryRequests} />
         ) : <DataGrid label="Solicitações" stickyHeader className={canManageRequest ? "requests-grid-with-actions" : undefined}
-          columns={["Protocolo", "Tutor", "Animal", "Procedimento solicitado", "Responsável", "Agenda", "Status", ...(canManageRequest ? ["Ações"] : [])]}><tbody>
+          columns={["Protocolo", "Tutor", "Animal", "Procedimento solicitado", "Responsável", "Agenda", "Tipo de agenda", "Status", ...(canManageRequest ? ["Ações"] : [])]}><tbody>
         {localGridPage(activeRequests, page, paging.pageSize).map((request) => {
           const isAccessRequest = request.__source === ACCESS_REQUEST_SOURCE;
           const appointment = appointments.get(request.id);
+          const campaignAppointment = appointment?.kind === ScheduleKind.CAMPAIGN;
+          const agendaLabel = appointment ? [appointment.date, scheduleSlotLabel(appointment)].filter(Boolean).join(" · ") : request.preferredSchedule || request.appointment;
           const selfAssignment = canManageRequest && !isAccessRequest ? selfAssignmentFor(request) : null;
           const showRescheduled = request.status === RequestStatus.SCHEDULED && request.rescheduleCount > 0
             && !isAwaitingProcedureClosure(request);
@@ -1341,9 +1341,10 @@ function AdminDashboard({
               <td>{request.animals.map((animal) => displayText(animal.name)).join(", ") || "Animal não informado"}</td>
               <td>{isAccessRequest ? "Credenciamento" : requestTypeLabel(request)}</td>
               <td>{displayText(request.responsible) || "—"}</td>
-              <td>{appointment ? [appointment.date, scheduleSlotLabel(appointment)].filter(Boolean).join(" · ") : request.preferredSchedule || request.appointment || "—"}
-                {appointment?.kind === ScheduleKind.CAMPAIGN && <small className="tw:block"><span className="prm-reschedule-badge">{["Buscão", appointment.locationName].filter(Boolean).join(" · ")}</span></small>}
+              <td>{agendaLabel || "—"}
+                {campaignAppointment && appointment.locationName && <small className="tw:block">{appointment.locationName}</small>}
               </td>
+              <td>{campaignAppointment ? "BusCão" : agendaLabel ? "Normal" : "—"}</td>
               <td>
                 {isClosedRequest(request) ? (
                   <span className={`tc-result-badge tc-result-badge--${request.status === RequestStatus.COMPLETED ? "success" : "canceled"}`}>

@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import { BadgeCheck, ImagePlus, PlusCircle, RefreshCw } from "lucide-react";
 import { Button } from "../../components/button";
 import { Card } from "../../components/card";
@@ -20,10 +20,9 @@ import { RequesterStep } from "../request-requester/requester-step";
 import { RequestFormLayout } from "../request-steps/request-form-layout";
 import { RequestStep } from "../request-steps/request-steps";
 import { PublicSchedulePicker } from "../schedule-picker/public-schedule-picker";
-import { CampaignStops } from "../schedule-picker/campaign-stops";
+import { CampaignAppointmentFields } from "../schedule-picker/campaign-appointment-fields";
 import { AppointmentSummary } from "../schedule-picker/appointment-summary";
-import { ScheduleKind, scheduleLocationAddress, scheduleSlotLabel } from "../../../shared/schedule-contract.js";
-import type { AvailableScheduleDay } from "../registered-animals/use-schedule-availability";
+import { ScheduleKind, scheduleLocationAddress } from "../../../shared/schedule-contract.js";
 import { DocumentScannerUpload } from "./document-scanner-upload";
 import type { ProcedureRequestFormProps } from "./procedure-request-form-props";
 import { useProcedureRequestDraft } from "./use-procedure-request-draft";
@@ -33,7 +32,7 @@ export function ProcedureRequestForm(props: ProcedureRequestFormProps) {
     registeredContext, contextLoading = false, aiSettings = initialAiSettings,
     speciesOptions = initialSpecies } = props;
   const {
-    steps: { currentStepIndex, formStep, submitAttempted, stepInvalid, navigateToStep },
+    steps: { steps, currentStepIndex, formStep, submitAttempted, stepInvalid, navigateToStep },
     requester: { firstRequest, setFirstRequest, tutorship, tutorshipFixed, tutorKnown, requiresTutorIdentity,
       requestData, setRequestData, updateRequestField, neighborhoodList, tutorContacts, followUp, setFollowUp, followUpPolicy,
       nameIssue, nameInvalid, cpfInvalid, cepIssue, setCepIssue },
@@ -46,10 +45,8 @@ export function ProcedureRequestForm(props: ProcedureRequestFormProps) {
       handleDocumentFile, handleAnimalPhotoFile, removeDocumentFile, selectReusableDocument, removeReusableDocument },
     submission: { submit, submitting, submissionError, disabled: submitDisabled, tutorName },
   } = useProcedureRequestDraft(props);
-  const [changingStop, setChangingStop] = useState(false);
   const usingCampaign = scheduleKind === ScheduleKind.CAMPAIGN;
-  const enteredFromCampaign = props.initialCampaignNeighborhood !== undefined;
-  const appointment = selectedDay ? { ...selectedDay, address: scheduleLocationAddress(selectedDay), ...selectedSlot } : null;
+  const appointment = selectedDay && selectedSlot ? { ...selectedDay, address: scheduleLocationAddress(selectedDay), ...selectedSlot } : null;
   const animalPhotoInput = useRef<HTMLInputElement>(null);
   const activeSpecies = Array.from(new Set<string>(
     speciesOptions
@@ -62,14 +59,10 @@ export function ProcedureRequestForm(props: ProcedureRequestFormProps) {
   const uploadedPhoto = documentUploads.animal_photo;
   const missingAcceptance = submitAttempted && !accepted;
 
-  function selectStop(day: AvailableScheduleDay) {
-    selectSchedule(day.date, day.occurrenceKey);
-    setChangingStop(false);
-  }
-
   return (
     <>
       <RequestFormLayout
+        steps={steps}
         stepIndex={currentStepIndex}
         stepInvalid={stepInvalid}
         internal={internalSimple}
@@ -92,12 +85,8 @@ export function ProcedureRequestForm(props: ProcedureRequestFormProps) {
           </>
         )}
       >
-          {enteredFromCampaign && usingCampaign && formStep !== RequestStep.DOCUMENTS && (
-            <div className="form-section">
-              {appointment && <AppointmentSummary appointment={appointment} changeLabel="Trocar parada" onChange={() => setChangingStop((value) => !value)} />}
-              {changingStop && formStep !== RequestStep.SCHEDULE && <CampaignStops days={scheduleDays} neighborhood={requestData.neighborhood}
-                minimumVacancies={animals.length} onSelect={selectStop} />}
-            </div>
+          {props.campaignSelection && usingCampaign && appointment && formStep === RequestStep.TUTOR && (
+            <AppointmentSummary appointment={appointment} />
           )}
           {formStep === RequestStep.TUTOR && <div className="form-section">
             <RequesterStep
@@ -182,40 +171,32 @@ export function ProcedureRequestForm(props: ProcedureRequestFormProps) {
           </div>}
 
           {formStep === RequestStep.SCHEDULE && <div className="form-section">
-            {!internalSimple && !enteredFromCampaign && <fieldset className="tw:m-0 tw:flex tw:flex-wrap tw:gap-2 tw:border-0 tw:p-0">
-              <legend className="tw:mb-2 tw:text-sm tw:font-semibold">Onde prefere ser atendido?</legend>
-              <Button variant={usingCampaign ? "primary" : "outline"} aria-pressed={usingCampaign} onClick={() => chooseScheduleKind(ScheduleKind.CAMPAIGN)}>Buscão perto de você</Button>
-              <Button variant={scheduleKind === ScheduleKind.REGULAR ? "primary" : "outline"} aria-pressed={scheduleKind === ScheduleKind.REGULAR} onClick={() => chooseScheduleKind(ScheduleKind.REGULAR)}>Unidade fixa</Button>
+            {!internalSimple && <fieldset className="tw:m-0 tw:flex tw:flex-wrap tw:gap-2 tw:border-0 tw:p-0">
+              <legend className="tw:mb-2 tw:text-sm tw:font-semibold">Tipo de agenda</legend>
+              <Button variant={scheduleKind === ScheduleKind.REGULAR ? "primary" : "outline"} aria-pressed={scheduleKind === ScheduleKind.REGULAR} onClick={() => chooseScheduleKind(ScheduleKind.REGULAR)}>Normal</Button>
+              <Button variant={usingCampaign ? "primary" : "outline"} aria-pressed={usingCampaign} onClick={() => chooseScheduleKind(ScheduleKind.CAMPAIGN)}>BusCão</Button>
             </fieldset>}
             {(internalSimple || scheduleKind) && availability.loading && <p role="status">Carregando vagas disponíveis...</p>}
             {(internalSimple || scheduleKind) && availability.error && <p className="form-error" role="alert">{availability.error} <Button variant="outline" onClick={availability.refresh}>Tentar novamente</Button></p>}
-            {usingCampaign && availability.ready && <>
-              {(!selectedDay || changingStop) && <CampaignStops days={scheduleDays} neighborhood={requestData.neighborhood} minimumVacancies={animals.length} onSelect={selectStop} />}
-              {selectedDay && !changingStop && <>
-                {!enteredFromCampaign && appointment && <AppointmentSummary appointment={appointment} changeLabel="Ver outras paradas do Buscão" onChange={() => setChangingStop(true)} />}
-                <fieldset className="tw:m-0 tw:flex tw:flex-wrap tw:gap-2 tw:border-0 tw:p-0">
-                  <legend className="tw:mb-2 tw:text-sm tw:font-semibold">Escolha a faixa de horário</legend>
-                  {selectedDay.slots.map((slot) => <Button key={slot.time} variant={selectedSlot?.time === slot.time ? "primary" : "outline"}
-                    disabled={slot.remaining < Math.max(animals.length, 1)} aria-pressed={selectedSlot?.time === slot.time}
-                    onClick={() => selectSchedule(selectedDay.date, selectedDay.occurrenceKey, slot.time)}>
-                    {scheduleSlotLabel(slot)} · {slot.remaining === 1 ? "1 vaga" : `${slot.remaining} vagas`}
-                  </Button>)}
-                </fieldset>
-              </>}
-            </>}
-            {!usingCampaign && (internalSimple || scheduleKind === ScheduleKind.REGULAR) && availability.ready && (
+            {usingCampaign && availability.ready && scheduleDays.length === 0 && <p role="status">Nenhuma parada do BusCão disponível.</p>}
+            {(internalSimple || scheduleKind) && availability.ready && (!usingCampaign || scheduleDays.length > 0) && (
               <PublicSchedulePicker
+                key={scheduleKind}
                 internal={internalSimple}
+                chooseTime={usingCampaign}
                 scheduleDays={scheduleDays}
-                rangeStart={availability.from}
+                rangeStart={usingCampaign ? scheduleDays[0]?.date : availability.from}
                 selectedDate={requestData.schedule}
                 selectedOccurrenceKey={requestData.scheduleOccurrenceKey}
                 animalCount={animals.length}
-                onSelect={selectSchedule}
+                onSelect={(date, occurrenceKey) => selectSchedule(date, occurrenceKey,
+                  occurrenceKey === requestData.scheduleOccurrenceKey ? requestData.scheduleSlotTime : "")}
                 title="Escolha o melhor dia para o atendimento"
                 hint="Os dias em destaque têm vagas. Toque em um para escolher."
               />
             )}
+            {usingCampaign && selectedDay && <CampaignAppointmentFields day={selectedDay} time={selectedSlot?.time || ""}
+              animalCount={animals.length} onSelectTime={(time) => selectSchedule(selectedDay.date, selectedDay.occurrenceKey, time)} />}
             {!internalSimple && scheduleKind === ScheduleKind.REGULAR && appointment && <AppointmentSummary appointment={appointment} />}
             {internalSimple && (
               <label className="tw:grid tw:min-w-0 tw:gap-1.5 tw:text-sm tw:font-medium tw:text-ui-text">
@@ -232,7 +213,7 @@ export function ProcedureRequestForm(props: ProcedureRequestFormProps) {
           </div>}
 
           {formStep === RequestStep.DOCUMENTS && <div className="form-section">
-            {!internalSimple && appointment && <AppointmentSummary appointment={appointment} onChange={() => navigateToStep(RequestStep.SCHEDULE)} />}
+            {!internalSimple && appointment && <AppointmentSummary appointment={appointment} />}
             <Card className="form-sub-card documents-step-card">
               <div className="documents-step-header">
                 <span className="form-sub-card-title">{internalSimple ? "Documentos" : "Quase lá! Faltam só os documentos"}</span>

@@ -3,12 +3,13 @@ import type { ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import { Button } from "../../components/button";
 import { requestSteps } from "./request-steps";
-import type { RequestStep } from "./request-steps";
+import type { RequestStep, RequestStepItem } from "./request-steps";
 import { RequestStepper } from "./request-stepper";
 
 interface RequestFormLayoutProps {
   stepIndex: number;
   stepInvalid: boolean;
+  steps?: readonly RequestStepItem[];
   internal: boolean;
   exit?: { label: string; onClick: () => void };
   onNavigate: (step: RequestStep) => void;
@@ -31,11 +32,11 @@ const phoneStickyNavigation = [
 const actionsStyle = "tw:flex tw:min-w-0 tw:flex-1 tw:gap-2 tw:@max-[520px]/request-form:order-first tw:@max-[520px]/request-form:basis-full";
 
 export function RequestFormLayout({
-  stepIndex, stepInvalid, internal, exit, onNavigate, onSubmit, submitting, submitDisabled, error, actions, children,
+  stepIndex, stepInvalid, steps = requestSteps, internal, exit, onNavigate, onSubmit, submitting, submitDisabled, error, actions, children,
 }: RequestFormLayoutProps) {
-  const current = requestSteps[stepIndex];
-  const previous = requestSteps[stepIndex - 1];
-  const next = requestSteps[stepIndex + 1];
+  const current = steps[stepIndex];
+  const previous = steps[stepIndex - 1];
+  const next = steps[stepIndex + 1];
   const continueLabel = next ? "Próximo" : submitting ? "Enviando..." : internal ? "Encerrar" : "Enviar";
   const continueAction = next ? () => onNavigate(next.step) : onSubmit;
   const continueDisabled = !next && (submitting || submitDisabled);
@@ -48,7 +49,7 @@ export function RequestFormLayout({
   return (
     <div className={`nr-shell nr-shell--${internal ? "internal" : "public"}`}>
       <div className={`nr-topbar${internal ? " nr-topbar--internal" : ""} tw:@container/request-steps`}>
-        <RequestStepper stepIndex={stepIndex} stepInvalid={stepInvalid} />
+        <RequestStepper stepIndex={stepIndex} stepInvalid={stepInvalid} steps={steps} />
         {exit && <Button variant="outline" className="tw:shrink-0 tw:justify-self-end" onClick={exit.onClick}>{exit.label}</Button>}
       </div>
       <div className="nr-body" key={current.step} role="region" aria-label={current.label} tabIndex={0}>

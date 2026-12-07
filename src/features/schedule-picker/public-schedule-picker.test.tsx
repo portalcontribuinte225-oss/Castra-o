@@ -1,6 +1,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, it, vi } from "vitest";
 import { PublicSchedulePicker } from "./public-schedule-picker";
+import { CampaignAppointmentFields } from "./campaign-appointment-fields";
+import { ScheduleKind } from "../../../shared/schedule-contract.js";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -57,4 +59,30 @@ it("exposes the collapsed month selector when multiple months are available", ()
   }));
   const html = renderToStaticMarkup(<PublicSchedulePicker scheduleDays={scheduleDays} onSelect={() => {}} />);
   expect(html).toMatch(/<button[^>]*class="sched-month-trigger"[^>]*aria-expanded="false"/);
+});
+
+it("keeps campaign times in the standard select and disables ranges that cannot fit the group", () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date(2099, 5, 1, 12));
+  const day = {
+    id: "stop", occurrenceKey: "stop", kind: ScheduleKind.CAMPAIGN, date: "05/06/2099", locationName: "Centro",
+    locationAddress: "Praça Central", locationCep: "88820001", addressUrl: "https://example.com/mapa",
+    active: true, vacancies: 8, remaining: 4, slots: [
+      { time: "08:00", endTime: "10:00", vacancies: 4, remaining: 1 },
+      { time: "10:00", endTime: "12:00", vacancies: 4, remaining: 3 },
+    ],
+  };
+  const calendar = renderToStaticMarkup(<PublicSchedulePicker scheduleDays={[day]} selectedDate={day.date}
+    selectedOccurrenceKey={day.occurrenceKey} onSelect={() => {}} chooseTime animalCount={2} />);
+  expect(calendar).toContain("4 vagas");
+  expect(calendar).not.toContain("10:00");
+
+  const fields = renderToStaticMarkup(<CampaignAppointmentFields day={day} time="" animalCount={2} onSelectTime={() => {}} />);
+  expect(fields).toContain("05/06/2099 · Centro");
+  expect(fields).toContain("Praça Central · CEP 88820-001");
+  expect(fields).toContain('href="https://example.com/mapa"');
+  expect(fields).toMatch(/<select[^>]*data-ui-select/);
+  expect(fields).toContain('<option value="" selected="">Selecione a faixa</option>');
+  expect(fields).toContain('<option value="08:00" disabled="">08:00–10:00 · 1 vaga</option>');
+  expect(fields).toContain('<option value="10:00">10:00–12:00 · 3 vagas</option>');
 });

@@ -1,4 +1,5 @@
 import type { AnyRecord } from "../../types";
+import type { ScheduleSelection } from "../process-modal/process-types";
 import type { RegisteredRequestContext } from "../registered-animals/registered-animal-types";
 
 export interface ProcedureRequestFormProps {
@@ -19,9 +20,7 @@ export interface ProcedureRequestFormProps {
   documentTypes?: AnyRecord[];
   breeds?: AnyRecord[];
   neighborhoods?: AnyRecord[];
-  initialSchedule?: string;
-  initialScheduleOccurrenceKey?: string;
-  initialCampaignNeighborhood?: string;
+  campaignSelection?: ScheduleSelection;
   initialType?: string;
   initialMunicipalityId?: string;
   municipality?: AnyRecord | null;

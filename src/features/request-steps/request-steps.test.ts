@@ -2,10 +2,10 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { RequestFormLayout } from "./request-form-layout";
-import { RequestStep, requestStepLabels, requestSteps } from "./request-steps";
+import { RequestStep, requestStepLabels, requestSteps, requestStepsWithoutSchedule } from "./request-steps";
 
 describe("requestSteps", () => {
-  it("are the same four steps, in order and with their labels, for every form", () => {
+  it("lists the four default steps in order", () => {
     expect(requestSteps).toEqual([
       { step: RequestStep.TUTOR, label: "Você" },
       { step: RequestStep.ANIMAL, label: "Animal" },
@@ -25,6 +25,18 @@ describe("requestSteps", () => {
 });
 
 describe("RequestFormLayout", () => {
+  it("shows Documents as the third step when scheduling was completed before the form", () => {
+    const noop = () => {};
+    const html = renderToStaticMarkup(createElement(RequestFormLayout, {
+      stepIndex: 2, steps: requestStepsWithoutSchedule, stepInvalid: false, internal: false,
+      onNavigate: noop, onSubmit: noop, submitting: false, submitDisabled: false, error: "", children: "Anexos",
+    }));
+    expect(html.match(/<li\b/g)).toHaveLength(3);
+    expect(html).toContain('role="region" aria-label="Documentos"');
+    expect(html).not.toContain(">Agenda<");
+    expect(html).toContain("Enviar");
+  });
+
   it("keeps navigation and one error message outside the content region for every step", () => {
     const noop = () => {};
     for (const [stepIndex, { label }] of requestSteps.entries()) {

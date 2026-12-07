@@ -1,13 +1,15 @@
 import { CheckCircle2 } from "lucide-react";
 import { requestSteps } from "./request-steps";
+import type { RequestStepItem } from "./request-steps";
 
 interface RequestStepperProps {
   stepIndex: number;
   stepInvalid: boolean;
+  steps?: readonly RequestStepItem[];
 }
 
 const listStyle = [
-  "tw:m-0 tw:mx-auto tw:grid tw:min-h-10 tw:w-full tw:min-w-0 tw:max-w-[900px] tw:flex-1 tw:list-none tw:grid-cols-4 tw:items-center tw:gap-1 tw:p-0",
+  "tw:m-0 tw:mx-auto tw:grid tw:min-h-10 tw:w-full tw:min-w-0 tw:max-w-[900px] tw:flex-1 tw:list-none tw:items-center tw:gap-1 tw:p-0",
   "tw:@min-[620px]/request-steps:flex tw:@min-[620px]/request-steps:justify-center tw:@min-[620px]/request-steps:gap-2",
 ].join(" ");
 const itemStyle = "tw:flex tw:min-w-0 tw:items-center tw:justify-center tw:gap-2 tw:@min-[620px]/request-steps:grow tw:@min-[620px]/request-steps:last:grow-0";
@@ -17,10 +19,10 @@ const labelStyle = [
 ].join(" ");
 const connectorStyle = "tw:hidden tw:h-px tw:min-w-2 tw:max-w-[150px] tw:flex-1 tw:@min-[620px]/request-steps:block";
 
-export function RequestStepper({ stepIndex, stepInvalid }: RequestStepperProps) {
+export function RequestStepper({ stepIndex, stepInvalid, steps = requestSteps }: RequestStepperProps) {
   return (
-    <ol className={listStyle} role="list" aria-label="Etapas da solicitação">
-      {requestSteps.map(({ step, label }, index) => {
+    <ol className={`${listStyle} ${steps.length === 3 ? "tw:grid-cols-3" : "tw:grid-cols-4"}`} role="list" aria-label="Etapas da solicitação">
+      {steps.map(({ step, label }, index) => {
         const current = index === stepIndex;
         const completed = index < stepIndex;
         const invalid = current && stepInvalid;
@@ -37,7 +39,7 @@ export function RequestStepper({ stepIndex, stepInvalid }: RequestStepperProps) 
               </span>
               <span>{label}{completed && <span className="tw:sr-only"> — etapa concluída</span>}{invalid && <span className="tw:sr-only"> — revise os dados</span>}</span>
             </span>
-            {index < requestSteps.length - 1 && (
+            {index < steps.length - 1 && (
               <span aria-hidden="true" className={`${connectorStyle} ${completed ? "tw:bg-ui-accent/30" : "tw:bg-card-border"}`} />
             )}
           </li>

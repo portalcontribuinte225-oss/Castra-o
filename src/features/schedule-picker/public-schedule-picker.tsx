@@ -46,6 +46,7 @@ export function PublicSchedulePicker({
   title = "",
   hint = "",
   internal = false,
+  chooseTime = false,
 }) {
   const [viewedMonth, setViewedMonth] = useState("");
   const [monthDropdownOpen, setMonthDropdownOpen] = useState(false);
@@ -56,7 +57,7 @@ export function PublicSchedulePicker({
     offeredSlot: getAvailableScheduleSlot(day, requiredVacancies),
     isPast: isPastScheduleDay(day.date),
   }));
-  const firstMonth = getScheduleMonthKey(rangeStart) || getCurrentScheduleMonthKey();
+  const firstMonth = getScheduleMonthKey((chooseTime && selectedDate) || rangeStart) || getCurrentScheduleMonthKey();
   const scheduleMonths = buildScheduleMonths(availableDays, firstMonth);
   const activeScheduleMonth = scheduleMonths.includes(viewedMonth) ? viewedMonth : firstMonth;
   const locations = availableDays.filter((day) => day.date === selectedDate);
@@ -153,8 +154,8 @@ export function PublicSchedulePicker({
                   {/* The time and the vacancies on lines of their own: a narrow day breaks between them, never inside a word. */}
                   <small>{!day.available ? "Sem atendimento" : day.isPast ? "Já passou" : day.offeredSlot ? (
                     <>
-                      <span className="tw:block">{scheduleSlotLabel(day.offeredSlot)}</span>{" "}
-                      <span className="tw:block">{vacancyLabel(day.offeredSlot.remaining)}</span>
+                      {!chooseTime && <><span className="tw:block">{scheduleSlotLabel(day.offeredSlot)}</span>{" "}</>}
+                      <span className="tw:block">{vacancyLabel(chooseTime ? day.remaining : day.offeredSlot.remaining)}</span>
                     </>
                   ) : "Sem vagas suficientes"}</small>
                   {day.kind === ScheduleKind.CAMPAIGN && <em>Mutirão</em>}
@@ -163,14 +164,14 @@ export function PublicSchedulePicker({
           )}
         </div>
       </div>
-      {chosenDay && <p className="schedule-chosen" role="status">Você escolheu {new Intl.DateTimeFormat("pt-BR", { weekday: "long", day: "numeric", month: "long" }).format(new Date(parseScheduleDate(chosenDay.date)))}{chosenTime ? `, às ${chosenTime}` : ""}.</p>}
+      {!chooseTime && chosenDay && <p className="schedule-chosen" role="status">Você escolheu {new Intl.DateTimeFormat("pt-BR", { weekday: "long", day: "numeric", month: "long" }).format(new Date(parseScheduleDate(chosenDay.date)))}{chosenTime ? `, às ${chosenTime}` : ""}.</p>}
       {locations.length > 1 && (
         <div className="schedule-occurrence-options" role="group" aria-label="Local e horário">
           <p>Escolha o local desta data:</p>
           {locations.map((day) => {
             const selected = matchesScheduleOccurrence(day, selectedOccurrenceKey);
             const { offeredSlot } = day;
-            const slotLabel = offeredSlot ? `${scheduleSlotLabel(offeredSlot)} · ${vacancyLabel(offeredSlot.remaining)}` : "Sem vagas suficientes";
+            const slotLabel = offeredSlot ? (chooseTime ? vacancyLabel(day.remaining) : `${scheduleSlotLabel(offeredSlot)} · ${vacancyLabel(offeredSlot.remaining)}`) : "Sem vagas suficientes";
             const label = `${day.locationName || "Local de atendimento"} · ${slotLabel}`;
             const disabled = !offeredSlot || day.isPast;
             const onClick = () => onSelect(day.date, day.occurrenceKey || "");

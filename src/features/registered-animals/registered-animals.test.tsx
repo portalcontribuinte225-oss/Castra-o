@@ -22,7 +22,7 @@ function document(overrides: Partial<ReusableDocumentCandidate> = {}): ReusableD
 
 describe("registered procedure entry", () => {
   it("keeps municipality and mutirão through restricted login and binds the intent to one account", () => {
-    const intent = { municipalityId: "town-a", schedule: "30/11/2026" };
+    const intent = { municipalityId: "town-a", campaignSelection: { date: "30/11/2026", occurrenceKey: "rule:campaign", time: "10:00" } };
     const bound = bindProcedureIntent(intent, { ...user, mustChangePassword: true });
     expect(bound).toEqual({ ...intent, ownerId: user.id });
     expect(bindProcedureIntent(bound, user)).toEqual(bound);

@@ -459,9 +459,94 @@ button:disabled {
   font-weight: 800;
 }
 
-.public-campaign-section {
+.mutirao-banner {
   width: min(1760px, calc(100% - clamp(28px, 3.6vw, 60px)));
   margin: clamp(16px, 2vw, 24px) auto 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  background: #fff7ed;
+  border: 1px solid #fed7aa;
+  border-radius: 16px;
+  padding: 16px 22px;
+}
+
+.mutirao-banner-header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.mutirao-banner-appointment {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 12px;
+}
+
+.mutirao-banner-join {
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: end;
+}
+
+.mutirao-banner-tag {
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: #ffedd5;
+  color: #c2410c;
+  padding: 4px 12px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.mutirao-banner-title {
+  color: #7c2d12;
+  font-size: 0.95rem;
+}
+
+.mutirao-banner-stop,
+.mutirao-banner-link {
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: #9a3412;
+  padding: 4px 8px;
+  font-size: 0.85rem;
+  text-align: start;
+}
+
+.mutirao-banner-stop[aria-pressed="false"]:enabled:hover {
+  background: #ffedd5;
+}
+
+.mutirao-banner-stop[aria-pressed="true"] {
+  border-color: var(--blue);
+  background: var(--accent-blue-soft);
+  color: var(--type-color-primary);
+}
+
+.mutirao-banner-stop:disabled {
+  opacity: 0.6;
+}
+
+.mutirao-banner-link {
+  justify-self: start;
+  padding: 0;
+  text-decoration: underline;
+}
+
+@media (max-width: 640px) {
+  .mutirao-banner {
+    grid-template-columns: minmax(0, 1fr);
+    padding-inline: 16px;
+  }
+
+  .mutirao-banner-join {
+    grid-column: 1;
+    grid-row: auto;
+  }
 }
 
 
