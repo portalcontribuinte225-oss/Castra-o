@@ -1,6 +1,6 @@
 import { EMAIL_ID_PATTERN } from "../../../shared/email-contract.js";
 import { ServerCredential } from "../../../shared/server-credential-contract.js";
-import { readPublicUrl } from "./public-url.js";
+import { readEmailImageOrigin } from "./public-url.js";
 import { readServerCredential } from "./server-credentials.js";
 
 const KEY_PATTERN = /^[^\s\u0000-\u001f\u007f]{1,200}$/;
@@ -15,7 +15,7 @@ export function readEmailAccount(env = process.env) {
     templateId: read(ServerCredential.EMAILJS_TEMPLATE_ID, EMAIL_ID_PATTERN),
     publicKey: read(ServerCredential.EMAILJS_PUBLIC_KEY, KEY_PATTERN),
     privateKey: read(ServerCredential.EMAILJS_PRIVATE_KEY, KEY_PATTERN),
-    publicUrl: readPublicUrl(env).url,
+    publicUrl: readEmailImageOrigin(env),
   };
 }
 

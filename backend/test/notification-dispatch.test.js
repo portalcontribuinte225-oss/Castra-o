@@ -3,12 +3,14 @@ import assert from "node:assert/strict";
 import { setImmediate } from "node:timers/promises";
 import { dispatchNotification } from "../src/services/notifications/dispatch-notification.js";
 import { createEmailSender } from "../src/services/email.js";
+import { loadEmailIdentityParams } from "../src/services/email-identity.js";
 import { NotificationEvent, NotificationChannel, NotificationLabel, DeliveryStatus, DeliveryCode } from "../../shared/notification-contract.js";
 import { RequestStatus } from "../../shared/request-contract.js";
 import { getWhatsappUse, WhatsappTemplateField, templateFields } from "../../shared/whatsapp-templates-contract.js";
 import { buildSmsText } from "../../shared/sms-messages-contract.js";
 import { getSmsUse } from "../../shared/sms-uses-contract.js";
 import { EmailVariable, getEmailUse } from "../../shared/email-uses-contract.js";
+import { fakeEmailDatabase } from "./fixtures/email-config-db.js";
 import { clearServerCredentials } from "./fixtures/server-credentials.js";
 
 clearServerCredentials();
@@ -61,9 +63,17 @@ const SCHEDULE_CONFIRMED = NotificationEvent.SCHEDULE_CONFIRMED;
 const smsOff = { status: DeliveryStatus.SKIPPED, code: DeliveryCode.CHANNEL_DISABLED };
 
 test("all request notices are defined across the three channels and resolve an independent payload for each one", async () => {
+  const renderUrl = "https://municipal-portal.onrender.com";
+  const updated = new Date("2026-11-15T10:00:00Z");
+  const database = fakeEmailDatabase({ municipalities: {
+    "municipality-a": { name: "Test Town", brasao: "data:image/png;base64,AAAA",
+      department_logo: "data:image/png;base64,BBBB", updated_at: updated },
+  } });
   for (const event of Object.values(NotificationEvent)) {
     const f = fixture();
     const emails = captureEmails(f);
+    f.dependencies.loadEmailIdentity = (municipalityId) =>
+      loadEmailIdentityParams(municipalityId, { database, env: { RENDER_EXTERNAL_URL: renderUrl } });
     assert.ok(getSmsUse(event), `SMS use: ${event}`);
     const email = getEmailUse(event);
     const whatsapp = getWhatsappUse(event);
@@ -82,6 +92,8 @@ test("all request notices are defined across the three channels and resolve an i
       ["citizen@example.com", "Test Town", NotificationLabel[event], "Olá, Maria."], event);
     assert.ok(params.subject && params.paragraphs.length > 0, event);
     assert.equal(params.has_details, true, event);
+    assert.equal(params.municipality_brasao_url, `${renderUrl}/api/public/municipalities/municipality-a/brasao?v=${updated.getTime()}`, event);
+    assert.equal(params.department_logo_url, `${renderUrl}/api/public/municipalities/municipality-a/department-logo?v=${updated.getTime()}`, event);
     assert.deepEqual(params.details[0], { label: "Protocolo", value: "123/2026" }, event);
     const sentSms = f.calls.find(([name]) => name === "sms")[1];
     assert.ok(buildSmsText(sentSms.use, sentSms.data).includes(f.request.protocol), event);

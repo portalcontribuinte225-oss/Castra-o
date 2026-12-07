@@ -2,7 +2,7 @@ import { EmailImageStatus } from "../../../shared/email-contract.js";
 import { EmailVariable } from "../../../shared/email-uses-contract.js";
 import { loadMunicipalityIdentity } from "../repositories/municipality-identity.js";
 import { MunicipalityImage, hasMunicipalityImage, municipalityImageUrl } from "./municipality-images.js";
-import { readPublicUrl } from "./public-url.js";
+import { readEmailImageOrigin } from "./public-url.js";
 
 const MAX_IDENTITY_TEXT_LENGTH = 200;
 // Who the e-mails come from when there is no municipality to name: the recovery of the platform staff.
@@ -23,7 +23,7 @@ export async function loadEmailIdentityParams(municipalityId, { database, env = 
   try {
     const identity = await loadMunicipalityIdentity(municipalityId, database);
     if (!identity) return platform;
-    const publicUrl = readPublicUrl(env).url;
+    const publicUrl = readEmailImageOrigin(env);
     return {
       [EmailVariable.SENDER_NAME]: senderNameOf(identity),
       [EmailVariable.MUNICIPALITY_NAME]: text(identity.name),

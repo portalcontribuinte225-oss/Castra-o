@@ -49,6 +49,17 @@ test("the public address keeps only the origin and allows plain http for a local
   assert.deepEqual(readPublicUrl({ [APP_PUBLIC_URL]: "https://system.example.test/" }), { url: "https://system.example.test" });
 });
 
+test("email images prefer the configured HTTPS origin and fall back to Render's public origin", () => {
+  const render = { RENDER_EXTERNAL_URL: "https://municipal-portal.onrender.com/" };
+  assert.equal(readEmailAccount({ ...env, ...render }).publicUrl, "https://system.example.test");
+  assert.equal(readEmailAccount(render).publicUrl, "https://municipal-portal.onrender.com");
+  for (const local of ["http://localhost:3002", "https://127.0.0.1", "https://[::1]"]) {
+    assert.equal(readEmailAccount({ APP_PUBLIC_URL: local }).publicUrl, "");
+    assert.equal(readEmailAccount({ APP_PUBLIC_URL: local, ...render }).publicUrl, "https://municipal-portal.onrender.com");
+  }
+  assert.equal(readEmailAccount({ RENDER_EXTERNAL_URL: "http://municipal-portal.onrender.com" }).publicUrl, "");
+});
+
 test("by default the account is read from the environment of the process", (t) => {
   assert.equal(isEmailAccountConfigured(readEmailAccount()), false);
   useServerCredentials(t, TEST_EMAIL_CREDENTIALS);

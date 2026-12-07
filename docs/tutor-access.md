@@ -28,7 +28,7 @@ Todo e-mail sai por um único template do EmailJS. A conta e o template vêm das
 - Em **Content**, abra **Edit Content**, use o editor de código e cole o HTML. Use só `{{ }}`: o EmailJS escapa o texto, e `{{{ }}}` injetaria HTML.
 - Cadastre o Template ID (aba **Settings**) na variável `EMAILJS_TEMPLATE_ID`.
 
-O sistema escreve o conteúdo de cada mensagem em `backend/src/services/email-message.js` e envia sempre as mesmas variáveis do [catálogo](../shared/email-uses-contract.js). O bloco de dados aparece quando `has_details` é verdadeiro e mostra as linhas de `details`. O remetente é a secretaria, com o município como alternativa. Os links públicos do brasão e do logo dependem de `APP_PUBLIC_URL`.
+O sistema escreve o conteúdo de cada mensagem em `backend/src/services/email-message.js` e envia sempre as mesmas variáveis do [catálogo](../shared/email-uses-contract.js). O bloco de dados aparece quando `has_details` é verdadeiro e mostra as linhas de `details`. O remetente é a secretaria, com o município como alternativa. Para os links do brasão e do logo, o sistema usa a origem HTTPS de `APP_PUBLIC_URL` ou o endereço público que o Render fornece em `RENDER_EXTERNAL_URL`. O endereço precisa servir as imagens cadastradas no mesmo ambiente da solicitação.
 
 **Aviso novo de e-mail.** Entra no catálogo `emailUses`, ganha o texto em `email-message.js` e é disparado no ponto do evento; o liga/desliga aparece sozinho na aba E-mail. Não há passo no EmailJS.
 
