@@ -2,8 +2,7 @@ import { describe, expect, it } from "vitest";
 import { RequestKind, RequestStatus } from "../../../shared/request-contract.js";
 import { RequestHistoryEvent } from "../../../shared/request-history-contract.js";
 import { ProcedureStatus } from "../../../shared/request-procedure-contract.js";
-import { AdoptionStatus } from "../../../shared/adoption-contract.js";
-import { adoptionSummary, adoptionsInRange, animalCounts, animalProfile, animalWeightBands, countLabels, requestOrigins } from "./animal-metrics";
+import { animalCounts, animalProfile, animalWeightBands, countLabels, requestOrigins } from "./animal-metrics";
 import { DashboardPeriod, periodRange } from "./dashboard-period";
 import { TEST_NOW, testRequest } from "./dashboard-test-requests";
 import { loadConcentration, personLoads, queueBySector, teamSummary } from "./team-metrics";
@@ -77,7 +76,7 @@ describe("dashboard team", () => {
   });
 });
 
-describe("dashboard animals and adoption", () => {
+describe("dashboard animals", () => {
   it("counts the animals asked for and served in the period, and the share of them with a microchip", () => {
     const requests = [
       testRequest({ animals: [{ name: "A", microchip: "900000000000001" }, { name: "B" }] }),
@@ -130,13 +129,4 @@ describe("dashboard animals and adoption", () => {
     expect(animalWeightBands(records, selected).map(({ value }) => value)).toEqual([0, 1, 1, 1]);
   });
 
-  it("dates an adoption by the day of adoption and measures the time it took", () => {
-    const animals = [
-      { status: AdoptionStatus.ADOPTED, createdAt: "2026-11-01T10:00:00", adopted_at: "2026-11-11T10:00:00" },
-      { status: AdoptionStatus.ADOPTED, createdAt: "2026-01-01T10:00:00", adopted_at: "2026-02-01T10:00:00" },
-      { status: AdoptionStatus.AVAILABLE, interest_count: 3 },
-    ];
-    expect(adoptionsInRange(animals, range)).toBe(1);
-    expect(adoptionSummary(animals, range)).toEqual({ waiting: 1, interests: 3, averageDaysToAdopt: 10 });
-  });
 });

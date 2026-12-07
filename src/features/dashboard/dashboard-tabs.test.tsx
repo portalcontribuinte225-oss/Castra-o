@@ -1,11 +1,15 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { NO_SHOW_CANCEL_REASON } from "../../../shared/notification-contract.js";
-import { AdoptionStatus } from "../../../shared/adoption-contract.js";
+import { AdoptionVisitStatus } from "../../../shared/adoption-contract.js";
+import { buildScheduleOccurrences, scheduleLocalDate } from "../../../shared/schedule-contract.js";
 import type { DashboardData } from "./dashboard-data";
+import type { DashboardAdoption } from "./dashboard-adoption-data";
 import { DashboardPeriod, periodRange, previousPeriodRange, seriesGrouping } from "./dashboard-period";
 import { TEST_NOW, testRequest } from "./dashboard-test-requests";
 import { DashboardView } from "./dashboard-view";
+import { dayUsages } from "./schedule-metrics";
+import { AdoptionTab } from "./tabs/adoption-tab";
 import { AnimalsTab } from "./tabs/animals-tab";
 import { NeighborhoodsTab } from "./tabs/neighborhoods-tab";
 import { OverviewTab } from "./tabs/overview-tab";
@@ -13,13 +17,16 @@ import { QueueTab } from "./tabs/queue-tab";
 import { ScheduleTab } from "./tabs/schedule-tab";
 import { TeamTab } from "./tabs/team-tab";
 
+const EMPTY_ADOPTION: DashboardAdoption = {
+  available: 0, inProgress: 0, interests: 0, upcomingVisits: 0, adoptions: [], visits: [], reservations: [],
+};
+
 function dashboardData(fields: Partial<DashboardData> = {}): DashboardData {
   const range = periodRange(DashboardPeriod.LAST_30_DAYS, { from: "", to: "" }, TEST_NOW);
   return {
     requests: [],
-    scheduleDays: [],
-    scheduleRules: [],
-    adoptionAnimals: [],
+    scheduleUsages: [],
+    adoption: { loading: false, data: EMPTY_ADOPTION },
     neighborhoods: [],
     municipalities: [],
     requestTypes: [],
@@ -33,32 +40,37 @@ function dashboardData(fields: Partial<DashboardData> = {}): DashboardData {
   };
 }
 
+const sampleRequests = [
+  testRequest({ responsible: "Pessoa A", neighborhood: "Centro" }),
+  testRequest({ status: "AGENDADA", neighborhood: "Centro", preferredSchedule: "20/11/2026", scheduleSlotTime: "08:00" }),
+  testRequest({ status: "REALIZADA", responsible: "Pessoa A", preferredSchedule: "12/11/2026", scheduleSlotTime: "08:00" }),
+  testRequest({ status: "CANCELADA", preferredSchedule: "13/11/2026", scheduleSlotTime: "10:00", workflow_data: { cancelReason: NO_SHOW_CANCEL_REASON } }),
+  testRequest({ origin: "INTERNA", neighborhood: "Bairro Novo", createdAt: "2026-10-01T15:00:00" }),
+];
+const sampleSchedule = [
+  { id: "test-day-1", date: "12/11/2026", slots: [{ time: "08:00", vacancies: 2 }, { time: "10:00", vacancies: 2 }], locationName: "Clínica Teste" },
+  { id: "test-day-2", date: "20/11/2026", slots: [{ time: "08:00", vacancies: 2 }], locationName: "Clínica Teste" },
+];
 const filled = dashboardData({
-  requests: [
-    testRequest({ responsible: "Pessoa A", neighborhood: "Centro" }),
-    testRequest({ status: "AGENDADA", neighborhood: "Centro", preferredSchedule: "20/11/2026", scheduleSlotTime: "08:00" }),
-    testRequest({ status: "REALIZADA", responsible: "Pessoa A", preferredSchedule: "12/11/2026", scheduleSlotTime: "08:00" }),
-    testRequest({ status: "CANCELADA", preferredSchedule: "13/11/2026", scheduleSlotTime: "10:00", workflow_data: { cancelReason: NO_SHOW_CANCEL_REASON } }),
-    testRequest({ origin: "INTERNA", neighborhood: "Bairro Novo", createdAt: "2026-10-01T15:00:00" }),
-  ],
-  scheduleDays: [
-    { id: "test-day-1", date: "12/11/2026", slots: [{ time: "08:00", vacancies: 2 }, { time: "10:00", vacancies: 2 }], locationName: "Clínica Teste" },
-    { id: "test-day-2", date: "20/11/2026", slots: [{ time: "08:00", vacancies: 2 }], locationName: "Clínica Teste" },
-  ],
-  adoptionAnimals: [
-    { status: AdoptionStatus.ADOPTED, createdAt: "2026-11-01T10:00:00", adopted_at: "2026-11-11T10:00:00" },
-    { status: AdoptionStatus.AVAILABLE, interest_count: 2 },
-  ],
+  requests: sampleRequests,
+  scheduleUsages: dayUsages(buildScheduleOccurrences(sampleSchedule, []), sampleRequests, scheduleLocalDate(TEST_NOW)),
+  adoption: { loading: false, data: {
+    ...EMPTY_ADOPTION,
+    available: 2, upcomingVisits: 1,
+    adoptions: [{ date: "2026-11-11", count: 4, waitingDays: 12, timedCount: 4 }],
+    visits: [{ status: AdoptionVisitStatus.COMPLETED, count: 3 }],
+  } },
   neighborhoods: [{ id: "n1", name: "Centro", active: true }, { id: "n2", name: "Vila Nova", active: true }],
 });
 
 const TABS = [
-  { name: "overview", Tab: OverviewTab, expected: ["Entradas e realizadas", "Pede atenção hoje"] },
+  { name: "overview", Tab: OverviewTab, expected: ["Entradas e realizadas", "Pede atenção hoje", "Disponíveis hoje", "BusCão"] },
   { name: "queue", Tab: QueueTab, expected: ["Idade da fila", "Encerradas sem atendimento"] },
-  { name: "schedule", Tab: ScheduleTab, expected: ["Ocupação de cada dia", "Quando as solicitações chegam"] },
-  { name: "neighborhoods", Tab: NeighborhoodsTab, expected: ["Nunca atendido", "O que se pede em cada bairro"] },
+  { name: "schedule", Tab: ScheduleTab, expected: ["Agenda Normal", "BusCão", "Ocupação de cada dia", "Quando as solicitações chegam"] },
+  { name: "neighborhoods", Tab: NeighborhoodsTab, expected: ["Nunca atendido", "Procedimentos realizados por bairro"] },
   { name: "team", Tab: TeamTab, expected: ["Concentração da fila", "Fila por setor"] },
-  { name: "animals", Tab: AnimalsTab, expected: ["Aguardando adoção", "Origem das solicitações"] },
+  { name: "animals", Tab: AnimalsTab, expected: ["Animais atendidos", "Origem das solicitações"] },
+  { name: "adoption", Tab: AdoptionTab, expected: ["Adoções ao longo do tempo", "Situação das visitas", "Realizada com adoção"] },
 ];
 
 describe("dashboard tabs", () => {
@@ -70,7 +82,7 @@ describe("dashboard tabs", () => {
   it.each(TABS)("renders the $name tab without records, saying so instead of drawing empty charts", ({ Tab }) => {
     const html = renderToStaticMarkup(<Tab data={dashboardData()} />);
     expect(html).not.toContain("NaN");
-    expect(html).toContain("Sem dados no período.");
+    expect(html).toMatch(/Sem dados no período\.|Nenhum/);
   });
 
   it("opens on the overview with only date inputs for the period", () => {
@@ -80,10 +92,25 @@ describe("dashboard tabs", () => {
     expect(html).not.toMatch(/>(?:30 dias|90 dias|12 meses)</);
     expect(html.match(/type="date"/g)).toHaveLength(2);
     expect(html.match(/data-ui-input=""/g)).toHaveLength(2);
+    expect([...html.matchAll(/aria-pressed="(?:true|false)"[^>]*>([^<]+)</g)].map((match) => match[1])).toEqual([
+      "Visão geral", "Fila", "Agenda e horários", "Bairros", "Equipe", "Animais", "Adoção",
+    ]);
   });
 
-  it("shows six cards on every tab", () => {
-    TABS.forEach(({ Tab }) => expect(renderToStaticMarkup(<Tab data={filled} />).match(/data-dashboard-metric=""/g)).toHaveLength(6));
+  it("makes the adoption and campaign cards adjacent in the overview and separates the animal dashboard", () => {
+    const html = renderToStaticMarkup(<OverviewTab data={filled} />);
+    expect(html.indexOf("Disponíveis hoje")).toBeLessThan(html.indexOf("BusCão"));
+    expect(html.indexOf("BusCão")).toBeLessThan(html.indexOf("Entradas e realizadas"));
+    expect(renderToStaticMarkup(<AnimalsTab data={filled} />)).not.toContain("Tempo até a adoção");
+  });
+
+  it("reports loading and failure instead of showing zero adoption or occupancy", () => {
+    const loading = dashboardData({ adoption: { loading: true } });
+    const error = dashboardData({ adoption: { loading: false, error: "Falha ao carregar", retry: () => {} } });
+    expect(renderToStaticMarkup(<AdoptionTab data={loading} />)).toContain('role="status"');
+    expect(renderToStaticMarkup(<ScheduleTab data={loading} />)).not.toContain("0 vagas ocupadas");
+    expect(renderToStaticMarkup(<AdoptionTab data={error} />)).toContain('role="alert"');
+    expect(renderToStaticMarkup(<AdoptionTab data={error} />)).toContain("Tentar novamente");
   });
 
   it("combines the capacity of both locations in the calendar cell", () => {
@@ -92,7 +119,8 @@ describe("dashboard tabs", () => {
       { id: "first", date, locationName: "Unidade A", slots: [{ time: "08:00", vacancies: 4 }] },
       { id: "second", date, locationName: "Unidade B", slots: [{ time: "09:00", vacancies: 7 }] },
     ];
-    const html = renderToStaticMarkup(<ScheduleTab data={dashboardData({ scheduleDays })} />);
+    const scheduleUsages = dayUsages(buildScheduleOccurrences(scheduleDays, []), []);
+    const html = renderToStaticMarkup(<ScheduleTab data={dashboardData({ scheduleUsages })} />);
     expect(html).toContain("0 de 11 vagas ocupadas");
     expect(html).toContain("Ocupação por unidade de atendimento");
     expect(html).toContain("0% · 0 de 4 vagas");
@@ -107,7 +135,8 @@ describe("dashboard tabs", () => {
     const requests = ["10:45", ""].map((scheduleSlotTime) => testRequest({
       status: "CANCELADA", preferredSchedule: "13/11/2026", scheduleSlotTime, workflow_data: { cancelReason: NO_SHOW_CANCEL_REASON },
     }));
-    const html = renderToStaticMarkup(<ScheduleTab data={dashboardData({ scheduleDays, requests })} />);
+    const scheduleUsages = dayUsages(buildScheduleOccurrences(scheduleDays, []), requests, scheduleLocalDate(TEST_NOW));
+    const html = renderToStaticMarkup(<ScheduleTab data={dashboardData({ scheduleUsages, requests })} />);
 
     expect(html.match(/>00h<\/th>/g)).toHaveLength(2);
     expect(html.match(/>23h<\/th>/g)).toHaveLength(2);
@@ -126,7 +155,9 @@ describe("dashboard tabs", () => {
   });
 
   it("marks the registered neighborhoods without any visit and points to where they are registered when there are none", () => {
-    expect(renderToStaticMarkup(<NeighborhoodsTab data={filled} />)).toContain("Vila Nova");
+    const html = renderToStaticMarkup(<NeighborhoodsTab data={filled} />);
+    expect(html).toContain("Vila Nova");
+    expect(html.indexOf("Procedimentos realizados por bairro")).toBeLessThan(html.indexOf(">Bairros</h2>"));
     expect(renderToStaticMarkup(<NeighborhoodsTab data={dashboardData()} />)).toContain("Configurar Ambiente → Bairros");
   });
 });

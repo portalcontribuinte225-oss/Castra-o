@@ -3,16 +3,16 @@ import { CircleCheck, ListTodo, MapPin, MapPinOff, Percent, Trophy } from "lucid
 import { Metric } from "../../../components/ui";
 import type { DashboardData } from "../dashboard-data";
 import { formatNumber, formatPercent, pluralize } from "../dashboard-format";
-import { neighborhoodReport, neighborhoodTypeMatrix } from "../neighborhood-metrics";
+import { neighborhoodProcedureRanking, neighborhoodReport } from "../neighborhood-metrics";
 import { NeighborhoodTable } from "../neighborhood-table";
 import { ChartPanel } from "../charts/chart-panel";
-import { HeatMatrix } from "../charts/heat-matrix";
+import { CategoryBarChart } from "../charts/category-bar-chart";
 
 export function NeighborhoodsTab({ data }: { data: DashboardData }) {
   const { requests, neighborhoods, municipalities, requestTypes, range } = data;
   const report = useMemo(() => neighborhoodReport(requests, neighborhoods, requestTypes, range, municipalities),
     [requests, neighborhoods, requestTypes, range, municipalities]);
-  const matrix = useMemo(() => neighborhoodTypeMatrix(report.rows), [report]);
+  const ranking = useMemo(() => neighborhoodProcedureRanking(report.rows), [report]);
   return (
     <>
       <div className="dash-kpis">
@@ -34,6 +34,10 @@ export function NeighborhoodsTab({ data }: { data: DashboardData }) {
         />
       </div>
       <div className="dash-grid">
+        <ChartPanel wide title="Procedimentos realizados por bairro" subtitle="Pelo bairro do animal ou, quando indisponível, pelo bairro do tutor.">
+          <CategoryBarChart data={ranking} series={[{ key: "value", label: "Procedimentos" }]}
+            caption="Procedimentos realizados no período por bairro" minColumnWidth={140} />
+        </ChartPanel>
         <ChartPanel
           wide
           title="Bairros"
@@ -42,14 +46,6 @@ export function NeighborhoodsTab({ data }: { data: DashboardData }) {
             : "Nenhum bairro cadastrado: cadastre em Configurar Ambiente → Bairros para ver também os que nunca foram atendidos."}
         >
           <NeighborhoodTable rows={report.rows} />
-        </ChartPanel>
-        <ChartPanel wide title="O que se pede em cada bairro" subtitle="Solicitações do período por bairro e tipo; quanto mais escura a célula, mais pedidos.">
-          <HeatMatrix
-            data={matrix}
-            caption="Solicitações do período por bairro e tipo de solicitação"
-            rowHeader="Bairro"
-            describe={(row, column, value) => `${row}, ${matrix.columns[column]}: ${pluralize(value, "solicitação", "solicitações")}`}
-          />
         </ChartPanel>
       </div>
     </>

@@ -2,9 +2,11 @@ import type { AnyRecord } from "../../types";
 import { groupBy } from "../../group-by";
 import { parseAnyDate } from "../../analytics";
 import { getItemMunicipalityId } from "../../domain";
-import { allocateScheduleBookings, buildScheduleOccurrences, requestScheduleBookings, scheduleDate, scheduleSlotTime } from "../../../shared/schedule-contract.js";
+import { allocateScheduleBookings, buildScheduleOccurrences, requestScheduleBookings, ScheduleKind, scheduleDate, scheduleLocalDate, scheduleSlotTime } from "../../../shared/schedule-contract.js";
+import { adoptionVisitBooking } from "../../../shared/adoption-contract.js";
+import type { DashboardVisitReservation } from "./dashboard-adoption-data";
 import type { ChartItem, MatrixData } from "./dashboard-data";
-import { isInRange, startOfDay, toInputDate, type PeriodRange } from "./dashboard-period";
+import { addDays, fromInputDate, isInRange, toInputDate, type PeriodRange } from "./dashboard-period";
 import { WEEKDAY_NAMES, WEEKDAY_SHORT_NAMES, formatNumber, formatPercent, pluralize } from "./dashboard-format";
 import { percent, sum } from "./metric-math";
 import { arrivedInRange, closedInRange, isCompletedRequest, isNoShowRequest, isProcedureRequestRecord } from "./request-outcome";
@@ -18,6 +20,7 @@ export interface SlotUsage {
 export interface DayUsage {
   date: Date;
   dateText: string;
+  kind: typeof ScheduleKind[keyof typeof ScheduleKind];
   location: string;
   vacancies: number;
   used: number;
@@ -40,29 +43,36 @@ const DAY_HOURS = Array.from({ length: 24 }, (_, hour) => `${String(hour).padSta
 const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
 const HOUR_BAND = 2;
 
-export function dayUsages(days: AnyRecord[], requests: AnyRecord[], rules: AnyRecord[] = [], now = new Date()): DayUsage[] {
-  const daysByMunicipality = groupBy(days, getItemMunicipalityId);
-  const rulesByMunicipality = groupBy(rules, getItemMunicipalityId);
+export function dayUsages(
+  occurrences: ReturnType<typeof buildScheduleOccurrences>, requests: AnyRecord[],
+  today = scheduleLocalDate(), reservations: DashboardVisitReservation[] = [],
+): DayUsage[] {
   const requestsByMunicipality = groupBy(requests, getItemMunicipalityId);
-  const municipalityIds = new Set([...daysByMunicipality.keys(), ...rulesByMunicipality.keys()]);
-  const historyThrough = toInputDate(now);
-  return [...municipalityIds].flatMap((id) => {
-    const occurrences = buildScheduleOccurrences(daysByMunicipality.get(id) || [], rulesByMunicipality.get(id) || []);
-    const bookings = (requestsByMunicipality.get(id) || [])
-      .filter(isProcedureRequestRecord)
-      .flatMap((request) => requestScheduleBookings(request, historyThrough));
+  const reservationsByMunicipality = groupBy(reservations, (visit) => visit.municipalityId);
+  const historyThrough = toInputDate(addDays(fromInputDate(today)!, -1));
+  return [...groupBy(occurrences, (day) => day.municipalityId)].flatMap(([id, municipalityDays]) => {
+    const bookings = [
+      ...(requestsByMunicipality.get(id) || []).filter(isProcedureRequestRecord)
+        .flatMap((request) => requestScheduleBookings(request, historyThrough)),
+      ...(reservationsByMunicipality.get(id) || []).map((visit) => ({ ...adoptionVisitBooking(visit), count: visit.count })),
+    ];
     const bookingsByDate = groupBy(bookings, (booking) => scheduleDate(booking.date));
-    const allocated = [...groupBy(occurrences, (day) => day.date)].flatMap(([date, sameDate]) =>
+    const allocated = [...groupBy(municipalityDays, (day) => day.date)].flatMap(([date, sameDate]) =>
       allocateScheduleBookings(sameDate, bookingsByDate.get(scheduleDate(date)) || []));
     return allocated.map((day) => ({
       date: parseAnyDate(day.date) as Date,
       dateText: day.date,
+      kind: day.kind,
       location: String(day.locationName || "").trim(),
       vacancies: day.vacancies,
       used: day.vacancies - day.remaining,
       slots: day.slots.map((slot) => ({ time: slot.time, vacancies: slot.vacancies, used: slot.vacancies - slot.remaining })),
     }));
   }).sort((left, right) => left.date.getTime() - right.date.getTime());
+}
+
+function scheduleToday(now: Date): Date {
+  return fromInputDate(scheduleLocalDate(now))!;
 }
 
 export function daysInRange(usages: DayUsage[], range: PeriodRange): DayUsage[] {
@@ -72,7 +82,8 @@ export function daysInRange(usages: DayUsage[], range: PeriodRange): DayUsage[] 
 // The agenda days of the range that already came (today included): occupancy is measured on them only, since the days
 // ahead are still being booked.
 export function pastDaysInRange(usages: DayUsage[], range: PeriodRange, now: Date): DayUsage[] {
-  return daysInRange(usages, range).filter((usage) => usage.date <= startOfDay(now));
+  const today = scheduleToday(now);
+  return daysInRange(usages, range).filter((usage) => usage.date <= today);
 }
 
 // The agenda days of the period that already came and their places; from today on, the places still free and the next
@@ -81,7 +92,8 @@ export function scheduleSummary(usages: DayUsage[], range: PeriodRange, now: Dat
   const inRange = pastDaysInRange(usages, range, now);
   const vacancies = sum(inRange.map((day) => day.vacancies));
   const used = sum(inRange.map((day) => day.used));
-  const ahead = usages.filter((day) => day.date >= startOfDay(now));
+  const today = scheduleToday(now);
+  const ahead = usages.filter((day) => day.date >= today);
   const next = ahead.find((day) => day.vacancies > day.used);
   return {
     days: new Set(inRange.map((day) => day.dateText)).size,
@@ -94,6 +106,19 @@ export function scheduleSummary(usages: DayUsage[], range: PeriodRange, now: Dat
       remaining: sum(ahead.filter((day) => day.dateText === next.dateText).map((day) => day.vacancies - day.used)),
     } : null,
   };
+}
+
+export function scheduleCapacityByKind(usages: DayUsage[]) {
+  const capacity = {
+    [ScheduleKind.REGULAR]: { vacancies: 0, used: 0 },
+    [ScheduleKind.CAMPAIGN]: { vacancies: 0, used: 0 },
+  };
+  for (const usage of usages) {
+    const total = capacity[usage.kind];
+    total.vacancies += usage.vacancies;
+    total.used += usage.used;
+  }
+  return capacity;
 }
 
 // How many booked tutors did not come to their visit in the period.

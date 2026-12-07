@@ -1,7 +1,9 @@
 import { useMemo } from "react";
-import { CircleCheck, ClipboardList, Clock, FileText, PawPrint, TriangleAlert, UserCheck } from "lucide-react";
+import { CircleCheck, ClipboardList, Clock, FileText, TriangleAlert, UserCheck } from "lucide-react";
+import { ScheduleKind } from "../../../../shared/schedule-contract.js";
 import { Metric } from "../../../components/ui";
-import { adoptionsInRange } from "../animal-metrics";
+import { adoptionTotal } from "../adoption-metrics";
+import { DashboardAdoptionNotice } from "../dashboard-adoption-notice";
 import type { DashboardData } from "../dashboard-data";
 import { formatDays, formatNumber, formatPercent } from "../dashboard-format";
 import { flowSeries, openQueueSize, periodTotals, queueAlerts, volumeParts, type QueueAlert } from "../overview-metrics";
@@ -9,6 +11,8 @@ import { ChartPanel } from "../charts/chart-panel";
 import { SharePie } from "../charts/pie-chart";
 import { KpiTrend, TrendGoal, TrendUnit } from "../charts/kpi-trend";
 import { TimeLineChart } from "../charts/time-line-chart";
+import { pastDaysInRange, scheduleCapacityByKind } from "../schedule-metrics";
+import { CAMPAIGN_COLOR } from "../charts/chart-colors";
 
 function AlertList({ items }: { items: QueueAlert[] }) {
   return (
@@ -28,16 +32,28 @@ function AlertList({ items }: { items: QueueAlert[] }) {
   );
 }
 
+function CardFigures({ items }: { items: { label: string; value: number }[] }) {
+  return (
+    <dl className="tw:m-0 tw:flex tw:flex-wrap tw:gap-x-6 tw:gap-y-3">
+      {items.map(({ label, value }) => (
+        <div key={label} className="tw:flex tw:flex-col-reverse tw:gap-1">
+          <dt className="tw:text-sm tw:text-ui-muted">{label}</dt>
+          <dd className="tw:m-0 tw:text-xl tw:font-semibold tw:text-ui-ink tw:tabular-nums">{formatNumber(value)}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 export function OverviewTab({ data }: { data: DashboardData }) {
-  const { requests, adoptionAnimals, range, previous, grouping, now } = data;
+  const { requests, adoption, scheduleUsages, range, previous, grouping, now } = data;
   const current = useMemo(() => periodTotals(requests, range), [requests, range]);
   const before = useMemo(() => periodTotals(requests, previous), [requests, previous]);
-  const adoptions = useMemo(() => adoptionsInRange(adoptionAnimals, range), [adoptionAnimals, range]);
-  const adoptionsBefore = useMemo(() => adoptionsInRange(adoptionAnimals, previous), [adoptionAnimals, previous]);
   const queue = useMemo(() => openQueueSize(requests), [requests]);
   const flow = useMemo(() => flowSeries(requests, range, grouping, now), [requests, range, grouping, now]);
   const volume = useMemo(() => volumeParts(requests, range), [requests, range]);
   const alerts = useMemo(() => queueAlerts(requests, now), [requests, now]);
+  const campaign = scheduleCapacityByKind(pastDaysInRange(scheduleUsages, range, now))[ScheduleKind.CAMPAIGN];
   return (
     <>
       <div className="dash-kpis">
@@ -56,9 +72,21 @@ export function OverviewTab({ data }: { data: DashboardData }) {
           icon={Clock}
           trend={<KpiTrend current={current.averageDaysToComplete} previous={before.averageDaysToComplete} unit={TrendUnit.DAYS} goal={TrendGoal.FALL} />}
         />
-        <Metric title="Adoções" value={formatNumber(adoptions)} icon={PawPrint} trend={<KpiTrend current={adoptions} previous={adoptionsBefore} />} />
       </div>
       <div className="dash-grid">
+        <ChartPanel title="Adoção">
+          {"data" in adoption ? <CardFigures items={[
+            { label: "Disponíveis hoje", value: adoption.data.available },
+            { label: "Visitas marcadas", value: adoption.data.upcomingVisits },
+            { label: "Concluídas no período", value: adoptionTotal(adoption.data.adoptions) },
+          ]} /> : <DashboardAdoptionNotice state={adoption} />}
+        </ChartPanel>
+        <ChartPanel title={<span style={{ color: CAMPAIGN_COLOR }}>BusCão</span>} subtitle="Vagas nos dias de agenda do período até hoje.">
+          {"data" in adoption ? <CardFigures items={[
+            { label: "Vagas ofertadas", value: campaign.vacancies },
+            { label: "Vagas ocupadas", value: campaign.used },
+          ]} /> : <DashboardAdoptionNotice state={adoption} />}
+        </ChartPanel>
         <ChartPanel wide title="Entradas e realizadas" subtitle="Quando as entradas passam das realizadas, a fila cresce.">
           <TimeLineChart
             data={flow}

@@ -5,6 +5,7 @@ export enum DashboardTab {
   NEIGHBORHOODS = "neighborhoods",
   TEAM = "team",
   ANIMALS = "animals",
+  ADOPTION = "adoption",
 }
 
 export enum DashboardPeriod {

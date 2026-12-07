@@ -3,8 +3,9 @@ import { normalizeScheduleDateText } from "../../domain";
 import { parseAnyDate } from "../../analytics";
 import { RequestStatus, isProcedureRequest, requestStatusOf } from "../../../shared/request-contract.js";
 import { NO_SHOW_CANCEL_REASON } from "../../../shared/notification-contract.js";
-import { ProcedureStatus, hasStoredProcedures } from "../../../shared/request-procedure-contract.js";
-import { daysBetween, isInRange, type PeriodRange } from "./dashboard-period";
+import { ProcedureStatus, hasStoredProcedures, resolveRequestProcedures } from "../../../shared/request-procedure-contract.js";
+import { scheduleDate, scheduleLocalDate } from "../../../shared/schedule-contract.js";
+import { daysBetween, fromInputDate, isInRange, type PeriodRange } from "./dashboard-period";
 
 // Why a cancelled request left the queue.
 export enum CancelCause {
@@ -89,6 +90,26 @@ export function servedAnimalsOf(request: AnyRecord): { animal: AnyRecord; dates:
       .map((procedure) => parseAnyDate(procedure.schedule?.date) || parseAnyDate(procedure.updatedAt) || outcome)
       .filter((date): date is Date => date !== null);
     return dates.length ? [{ animal, dates }] : [];
+  });
+}
+
+export function performedProceduresOf(request: AnyRecord, requestTypes: AnyRecord[]): { animal: AnyRecord; dates: Date[] }[] {
+  if (!isProcedureRequestRecord(request)) return [];
+  const stored = hasStoredProcedures(request);
+  if (!stored && !isCompletedRequest(request)) return [];
+  const animals = stored ? request.animals : resolveRequestProcedures(request, requestTypes);
+  return animals.flatMap((animal: AnyRecord) => {
+    const dates = new Map<string, Date>();
+    const procedures = Array.isArray(animal?.procedures) ? animal.procedures : [];
+    for (const procedure of procedures) {
+      const requestTypeId = String(procedure?.requestTypeId || "").trim();
+      if (procedure?.status !== ProcedureStatus.DONE || !requestTypeId) continue;
+      const recordedAt = parseAnyDate(procedure.updatedAt);
+      const recordedDay = scheduleDate(procedure.updatedAt) || (recordedAt ? scheduleLocalDate(recordedAt) : "");
+      const day = fromInputDate(recordedDay || scheduleDate(procedure.schedule?.date));
+      if (day && !dates.has(requestTypeId)) dates.set(requestTypeId, day);
+    }
+    return dates.size ? [{ animal, dates: [...dates.values()] }] : [];
   });
 }
 

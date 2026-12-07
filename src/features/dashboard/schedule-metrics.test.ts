@@ -2,15 +2,24 @@ import { describe, expect, it } from "vitest";
 import { NO_SHOW_CANCEL_REASON } from "../../../shared/notification-contract.js";
 import { LEGACY_REJECTION_CANCEL_REASON, RequestStatus } from "../../../shared/request-contract.js";
 import { ProcedureStatus } from "../../../shared/request-procedure-contract.js";
+import { buildScheduleOccurrences, ScheduleKind, scheduleLocalDate } from "../../../shared/schedule-contract.js";
+import { AdoptionVisitStatus } from "../../../shared/adoption-contract.js";
+import { agendaDayCapacity } from "../agenda/agenda-data";
+import type { AnyRecord } from "../../types";
+import type { DashboardVisitReservation } from "./dashboard-adoption-data";
 import { DashboardPeriod, periodRange } from "./dashboard-period";
 import { TEST_NOW, testRequest } from "./dashboard-test-requests";
-import { dayUsages, entryMatrix, noShowCount, noShowsByTime, occupancyByLocation, occupancyByTime, occupancyByWeekday, scheduleSummary } from "./schedule-metrics";
+import { dayUsages, entryMatrix, noShowCount, noShowsByTime, occupancyByLocation, occupancyByTime, occupancyByWeekday, scheduleCapacityByKind, scheduleSummary } from "./schedule-metrics";
 
 const range = periodRange(DashboardPeriod.LAST_30_DAYS, { from: "", to: "" }, TEST_NOW);
 
 const agendaDay = (date: string, slots: { time: string; vacancies: number }[], locationName = "Clínica Teste") =>
   ({ id: `${date}:${locationName}`, date, slots, locationName, active: true });
 const twoAnimals = [{ name: "A" }, { name: "B" }];
+
+function usageFor(days: AnyRecord[], requests: AnyRecord[], rules: AnyRecord[] = [], now = TEST_NOW, reservations: DashboardVisitReservation[] = []) {
+  return dayUsages(buildScheduleOccurrences(days, rules), requests, scheduleLocalDate(now), reservations);
+}
 
 describe("dashboard agenda", () => {
   it("fills the places by animal and by time, with the agenda's own rule, counting no-shows and freeing other cancellations", () => {
@@ -20,7 +29,7 @@ describe("dashboard agenda", () => {
       testRequest({ status: "CANCELADA", preferredSchedule: "10/11/2026", scheduleSlotTime: "10:00", workflow_data: { cancelReason: NO_SHOW_CANCEL_REASON } }),
       testRequest({ status: "CANCELADA", preferredSchedule: "10/11/2026", scheduleSlotTime: "10:00" }),
     ];
-    const [usage] = dayUsages(days, requests, [], TEST_NOW);
+    const [usage] = usageFor(days, requests);
     expect(usage.used).toBe(3);
     expect(usage.slots.map((slot) => slot.used)).toEqual([2, 1]);
     const byTime = occupancyByTime([usage]);
@@ -34,7 +43,7 @@ describe("dashboard agenda", () => {
       agendaDay("11/11/2026", [{ time: "08:15", vacancies: 3 }, { time: "09:00", vacancies: 4 }]),
     ];
     const requests = [testRequest({ status: "AGENDADA", preferredSchedule: "10/11/2026", scheduleSlotTime: "08:00", animals: twoAnimals })];
-    const byTime = occupancyByTime(dayUsages(days, requests, [], TEST_NOW));
+    const byTime = occupancyByTime(usageFor(days, requests));
 
     expect(byTime).toHaveLength(24);
     expect(byTime[0]).toMatchObject({ label: "00h", value: null });
@@ -53,7 +62,7 @@ describe("dashboard agenda", () => {
       testRequest({ status: "AGENDADA", preferredSchedule: "10/11/2026" }),
       testRequest({ status: "AGENDADA", preferredSchedule: "20/11/2026" }),
     ];
-    const summary = scheduleSummary(dayUsages(days, requests), range, TEST_NOW);
+    const summary = scheduleSummary(usageFor(days, requests), range, TEST_NOW);
     expect(summary).toMatchObject({ days: 1, vacancies: 2, used: 1, occupancy: 50, freeAhead: 3 });
     expect(summary.nextOpenDay).toEqual({ dateText: "25/11/2026", remaining: 3 });
   });
@@ -67,7 +76,7 @@ describe("dashboard agenda", () => {
       agendaDay("25/11/2026", [{ time: "08:00", vacancies: 3 }], "Unidade A"),
       agendaDay("25/11/2026", [{ time: "09:00", vacancies: 2 }], "Unidade B"),
     ];
-    const usages = dayUsages([...past, ...future], []);
+    const usages = usageFor([...past, ...future], []);
     expect(usages).toHaveLength(4);
     expect(scheduleSummary(usages, range, TEST_NOW)).toMatchObject({
       days: 1, vacancies: 11, nextOpenDay: { dateText: "25/11/2026", remaining: 5 },
@@ -83,7 +92,7 @@ describe("dashboard agenda", () => {
       testRequest({ ...booking, status: RequestStatus.REJECTED }),
       testRequest({ ...booking, status: RequestStatus.CANCELLED, workflow_data: { cancelReason: LEGACY_REJECTION_CANCEL_REASON } }),
     ];
-    expect(dayUsages(days, requests, [], TEST_NOW).map(({ used }) => used)).toEqual([1, 0]);
+    expect(usageFor(days, requests).map(({ used }) => used)).toEqual([1, 0]);
   });
 
   it("reads configured occurrences and counts procedures on their own dates", () => {
@@ -94,7 +103,7 @@ describe("dashboard agenda", () => {
         { status: ProcedureStatus.SCHEDULED, schedule: { date: "11/11/2026", occurrenceKey: "rule:weekly:2026-11-11", slotTime: "08:00" } },
       ],
     }] });
-    expect(dayUsages([], [request], [rule], TEST_NOW).map(({ dateText, used }) => [dateText, used])).toEqual([
+    expect(usageFor([], [request], [rule]).map(({ dateText, used }) => [dateText, used])).toEqual([
       ["10/11/2026", 1],
       ["11/11/2026", 1],
     ]);
@@ -103,14 +112,14 @@ describe("dashboard agenda", () => {
   it("groups the occupancy by weekday, Monday first, and by place only when there is more than one", () => {
     const monday = agendaDay("16/11/2026", [{ time: "08:00", vacancies: 2 }], "Clínica A");
     const saturday = agendaDay("14/11/2026", [{ time: "08:00", vacancies: 2 }], "Clínica B");
-    const usages = dayUsages([monday, saturday], [testRequest({ status: "AGENDADA", preferredSchedule: "16/11/2026" })]);
+    const usages = usageFor([monday, saturday], [testRequest({ status: "AGENDADA", preferredSchedule: "16/11/2026" })]);
     expect(occupancyByWeekday(usages).map((item) => [item.label, item.value])).toEqual([["Seg", 50], ["Sáb", 0]]);
     expect(occupancyByLocation(usages)).toHaveLength(2);
-    expect(occupancyByLocation(dayUsages([monday], []))).toEqual([]);
+    expect(occupancyByLocation(usageFor([monday], []))).toEqual([]);
   });
 
   it("ranks units by their occupancy rate, breaking ties by name, and displays capacity", () => {
-    const usages = dayUsages([
+    const usages = usageFor([
       agendaDay("10/11/2026", [{ time: "08:00", vacancies: 10 }], "Unidade Z"),
       agendaDay("11/11/2026", [{ time: "08:00", vacancies: 4 }], "Unidade B"),
       agendaDay("12/11/2026", [{ time: "08:00", vacancies: 2 }], "Unidade A"),
@@ -124,6 +133,39 @@ describe("dashboard agenda", () => {
       ["Unidade B", "50% · 2 de 4 vagas"],
       ["Unidade Z", "20% · 2 de 10 vagas"],
     ]);
+  });
+
+  it("shows Normal and BusCão separately and matches the Agenda after an adoption visit is moved", () => {
+    const municipalityId = "town";
+    const date = "2026-11-12";
+    const future = "2026-11-25";
+    const days = [
+      { ...agendaDay(date, [{ time: "08:00", vacancies: 3 }, { time: "09:00", vacancies: 2 }]), id: "normal", municipalityId },
+      { ...agendaDay(date, [{ time: "08:00", vacancies: 4 }]), id: "campaign", kind: ScheduleKind.CAMPAIGN, municipalityId },
+      { ...agendaDay(future, [{ time: "08:00", vacancies: 1 }]), id: "future", municipalityId },
+    ];
+    const requests = [testRequest({ municipalityId, status: RequestStatus.SCHEDULED, preferredSchedule: date,
+      workflow_data: { scheduleOccurrenceKey: "day:campaign", scheduleSlotTime: "08:00" } })];
+    const baseVisit = {
+      municipalityId, adoptionId: "adoption", interestId: "interest", visitAt: "", locationName: "", locationAddress: "",
+      invitationStatus: null, invitationError: null,
+    };
+    const visits = [
+      { ...baseVisit, id: "cancelled", date, occurrenceKey: "day:normal", time: "08:00", status: AdoptionVisitStatus.CANCELLED },
+      { ...baseVisit, id: "replacement", date, occurrenceKey: "day:normal", time: "09:00", status: AdoptionVisitStatus.COMPLETED },
+      { ...baseVisit, id: "future", date: future, occurrenceKey: "day:future", time: "08:00", status: AdoptionVisitStatus.PENDING },
+    ];
+    const reservations = visits.slice(1).map(({ municipalityId, date, occurrenceKey, time }) => ({ municipalityId, date, occurrenceKey, time, count: 1 }));
+    const usages = usageFor(days, requests, [], TEST_NOW, reservations);
+    expect(scheduleCapacityByKind(usages.filter((usage) => usage.dateText === "12/11/2026"))).toEqual({
+      [ScheduleKind.REGULAR]: { vacancies: 5, used: 1 },
+      [ScheduleKind.CAMPAIGN]: { vacancies: 4, used: 1 },
+    });
+    const calendar = agendaDayCapacity(days, [], requests, { from: date, to: future }, scheduleLocalDate(TEST_NOW), visits);
+    const normal = calendar.get(date)?.find(({ kind }) => kind === ScheduleKind.REGULAR);
+    expect(normal?.slots.map(({ remaining }) => remaining)).toEqual([3, 1]);
+    expect(usages.find(({ kind, dateText }) => kind === ScheduleKind.REGULAR && dateText === "12/11/2026")?.slots.map(({ used }) => used)).toEqual([0, 1]);
+    expect(scheduleSummary(usages, range, TEST_NOW).freeAhead).toBe(0);
   });
 
   it("counts no-shows by scheduled hour and request, with completed visits in the denominator", () => {

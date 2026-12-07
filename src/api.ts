@@ -19,6 +19,7 @@ import type { ProcessHistoryEvent } from "./features/process-modal/process-histo
 import type { RequestDocumentStage } from "../shared/document-reuse-contract.js";
 import type { AnyRecord } from "./types";
 import type { AdoptionScheduleSelection, AdoptionVisit, PublicAdoptionVisit } from "./features/adoption/adoption-visit-data";
+import type { DashboardAdoption, DashboardAdoptionRequest } from "./features/dashboard/dashboard-adoption-data";
 
 const BASE = import.meta.env.VITE_API_URL || "/api";
 const ATTENDANCES_PATH = "/whatsapp/attendances";
@@ -147,6 +148,8 @@ function scopedPath(path: string, municipalityId: string) {
 }
 
 export const api = {
+  getDashboardAdoption: (query: DashboardAdoptionRequest, signal: AbortSignal): Promise<DashboardAdoption> =>
+    request("GET", `/dashboard/adoption?${new URLSearchParams({ ...query })}`, undefined, "json", { signal }),
   async getQuickAttendanceOptions(municipalityId: string, signal: AbortSignal): Promise<QuickOptions> {
     return request("GET", `/requests/quick-attendance/options?${new URLSearchParams({ municipalityId })}`, undefined, "json", { signal });
   },

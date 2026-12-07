@@ -1,5 +1,7 @@
 import { NOT_INFORMED_LABEL, OTHERS_LABEL } from "../dashboard-data";
 
+export const CAMPAIGN_COLOR = "#c2410c";
+
 // The categorical colours live in the stylesheet (`.dash-root`), in a fixed order checked for colour-blind separation on
 // the white panel. A category keeps its slot whatever its size; past the last slot the chart folds into "Outros".
 export const SERIES_SLOTS = 6;

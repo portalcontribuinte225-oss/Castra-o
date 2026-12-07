@@ -1,5 +1,7 @@
 import type { AnyRecord } from "../../types";
 import type { PeriodRange, SeriesGrouping } from "./dashboard-period";
+import type { DashboardAdoptionState } from "./dashboard-adoption-data";
+import type { DayUsage } from "./schedule-metrics";
 
 // The label of a record that has no value for what is being counted, and of the slice that gathers the smallest categories.
 export const NOT_INFORMED_LABEL = "Não informado";
@@ -20,9 +22,8 @@ export interface MatrixData {
 // What every tab of the dashboard reads: the records of the municipality, already scoped by the app, and the period chosen.
 export interface DashboardData {
   requests: AnyRecord[];
-  scheduleDays: AnyRecord[];
-  scheduleRules: AnyRecord[];
-  adoptionAnimals: AnyRecord[];
+  scheduleUsages: DayUsage[];
+  adoption: DashboardAdoptionState;
   neighborhoods: AnyRecord[];
   municipalities: AnyRecord[];
   requestTypes: AnyRecord[];

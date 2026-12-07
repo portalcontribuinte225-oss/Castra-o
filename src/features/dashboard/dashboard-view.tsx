@@ -3,10 +3,12 @@ import { Button } from "../../components/button";
 import { Input } from "../../components/input";
 import type { AnyRecord } from "../../types";
 import { initialRequestTypes, initialTeams } from "../../domain";
+import { buildScheduleOccurrences, scheduleDate, scheduleLocalDate } from "../../../shared/schedule-contract.js";
 import type { DashboardData } from "./dashboard-data";
 import {
   DashboardPeriod,
   DashboardTab,
+  fromInputDate,
   periodRange,
   previousPeriodRange,
   seriesGrouping,
@@ -14,11 +16,14 @@ import {
   type TypedRange,
 } from "./dashboard-period";
 import { AnimalsTab } from "./tabs/animals-tab";
+import { AdoptionTab } from "./tabs/adoption-tab";
 import { NeighborhoodsTab } from "./tabs/neighborhoods-tab";
 import { OverviewTab } from "./tabs/overview-tab";
 import { QueueTab } from "./tabs/queue-tab";
 import { ScheduleTab } from "./tabs/schedule-tab";
 import { TeamTab } from "./tabs/team-tab";
+import { dayUsages } from "./schedule-metrics";
+import { useDashboardAdoption } from "./use-dashboard-adoption";
 
 const TABS: { id: DashboardTab; label: string; view: (props: { data: DashboardData }) => JSX.Element }[] = [
   { id: DashboardTab.OVERVIEW, label: "Visão geral", view: OverviewTab },
@@ -26,17 +31,16 @@ const TABS: { id: DashboardTab; label: string; view: (props: { data: DashboardDa
   { id: DashboardTab.SCHEDULE, label: "Agenda e horários", view: ScheduleTab },
   { id: DashboardTab.NEIGHBORHOODS, label: "Bairros", view: NeighborhoodsTab },
   { id: DashboardTab.TEAM, label: "Equipe", view: TeamTab },
-  { id: DashboardTab.ANIMALS, label: "Animais e adoção", view: AnimalsTab },
+  { id: DashboardTab.ANIMALS, label: "Animais", view: AnimalsTab },
+  { id: DashboardTab.ADOPTION, label: "Adoção", view: AdoptionTab },
 ];
 
 const pressedControlStyle = "tw:border-card-border tw:bg-card-surface tw:font-medium tw:text-ui-text tw:enabled:hover:bg-card-page tw:aria-pressed:border-[color:var(--ink-700)] tw:aria-pressed:bg-[var(--ui-action-soft)] tw:aria-pressed:font-semibold tw:aria-pressed:text-[color:var(--selected-ink)]";
 const dateRangeStyle = "tw:flex tw:min-w-0 tw:items-center tw:gap-2 tw:text-sm tw:font-medium tw:text-ui-text tw:max-[420px]:w-full";
 
-// The manager's dashboard: one row of controls (tab and period) above everything they scope, then the active tab, which
-// computes only its own numbers. The date fields start at the default range and can be edited.
+// One row of controls scopes the cards and charts to the selected period.
 export function DashboardView({
   requests = [],
-  adoptionAnimals = [],
   scheduleDays = [],
   scheduleRules = [],
   neighborhoods = [],
@@ -44,31 +48,37 @@ export function DashboardView({
   requestTypes = initialRequestTypes,
   teams = initialTeams,
   currentUser = null,
+  selectedMunicipalityId = "",
 }: AnyRecord) {
   const [tab, setTab] = useState(DashboardTab.OVERVIEW);
   const [customRange, setCustomRange] = useState<TypedRange | null>(null);
-  const data = useMemo<DashboardData>(() => {
-    const now = new Date();
+  const now = new Date();
+  const today = scheduleLocalDate(now);
+  const { range, shown, previous, grouping } = useMemo(() => {
+    const calendarDay = fromInputDate(today)!;
     const range = customRange
-      ? periodRange(DashboardPeriod.CUSTOM, customRange, now)
-      : periodRange(DashboardPeriod.LAST_90_DAYS, { from: "", to: "" }, now);
+      ? periodRange(DashboardPeriod.CUSTOM, customRange, calendarDay)
+      : periodRange(DashboardPeriod.LAST_90_DAYS, { from: "", to: "" }, calendarDay);
     return {
-      requests,
-      scheduleDays,
-      scheduleRules,
-      adoptionAnimals,
-      neighborhoods,
-      municipalities,
-      requestTypes,
-      teams,
-      currentUser,
-      range,
-      previous: previousPeriodRange(range, now),
-      grouping: seriesGrouping(range, now),
-      now,
+      range, shown: typedRangeOf(range, calendarDay), previous: previousPeriodRange(range, calendarDay),
+      grouping: seriesGrouping(range, calendarDay),
     };
-  }, [requests, scheduleDays, scheduleRules, adoptionAnimals, neighborhoods, municipalities, requestTypes, teams, currentUser, customRange]);
-  const shown = typedRangeOf(data.range, data.now);
+  }, [customRange, today]);
+  const occurrences = useMemo(() => buildScheduleOccurrences(scheduleDays, scheduleRules), [scheduleDays, scheduleRules]);
+  const lastOccurrence = scheduleDate(occurrences[occurrences.length - 1]?.date);
+  const adoption = useDashboardAdoption({
+    municipalityId: selectedMunicipalityId,
+    ...shown,
+    reservationsThrough: lastOccurrence > today ? lastOccurrence : today,
+  });
+  const reservations = "data" in adoption ? adoption.data.reservations : undefined;
+  const scheduleUsages = useMemo(() => (
+    reservations ? dayUsages(occurrences, requests, today, reservations) : []
+  ), [occurrences, requests, today, reservations]);
+  const data: DashboardData = {
+    requests, scheduleUsages, adoption, neighborhoods, municipalities, requestTypes, teams, currentUser, range,
+    previous, grouping, now,
+  };
   // An edited date starts a custom range and keeps the other date as shown.
   const typeDay = (field: keyof TypedRange, value: string) => {
     if (!value) return;

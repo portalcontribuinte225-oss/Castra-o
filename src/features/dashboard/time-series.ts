@@ -78,7 +78,11 @@ function aggregateSeries(
 // How many dates of each series fall in each bucket.
 export function countSeries(series: Record<string, (Date | null)[]>, range: PeriodRange, grouping: SeriesGrouping, now = new Date()): SeriesPoint[] {
   const dated = Object.fromEntries(Object.entries(series).map(([key, dates]) => [key, dates.map((date) => ({ date, value: 1 }))]));
-  return aggregateSeries(dated, range, grouping, now, (values) => values.length);
+  return sumSeries(dated, range, grouping, now);
+}
+
+export function sumSeries(series: Record<string, DatedValue[]>, range: PeriodRange, grouping: SeriesGrouping, now: Date): SeriesPoint[] {
+  return aggregateSeries(series, range, grouping, now, (values) => values.reduce((total, value) => total + value, 0));
 }
 
 // The mean of each series per bucket; a bucket without values stays empty, a gap in the line rather than a zero.

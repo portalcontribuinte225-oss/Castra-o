@@ -15,7 +15,7 @@ export enum BarLayout {
 
 interface CategoryBarChartProps {
   data: AnyRecord[];
-  series: ChartSeries[];
+  series: (ChartSeries & { color?: string })[];
   caption: string;
   layout?: BarLayout;
   format?: (value: number) => string;
@@ -24,6 +24,8 @@ interface CategoryBarChartProps {
   hourly?: boolean;
   missingValueLabel?: string;
   barLabelKey?: string;
+  minColumnWidth?: number;
+  showZeroValues?: boolean;
 }
 
 const COLUMNS_HEIGHT = 240;
@@ -39,12 +41,15 @@ function shortLabel(value: unknown, maxChars = MAX_CATEGORY_CHARS): string {
 
 // Columns (categories along the bottom) or bars (categories down the side, for long names): thin marks capped at 24px with
 // rounded data ends, the value at the tip while there are few, and a tooltip on each mark.
-export function CategoryBarChart({ data, series, caption, layout = BarLayout.COLUMNS, format = formatNumber, maxValue, hourly = false, missingValueLabel, barLabelKey }: CategoryBarChartProps) {
+export function CategoryBarChart({
+  data, series, caption, layout = BarLayout.COLUMNS, format = formatNumber, maxValue, hourly = false,
+  missingValueLabel, barLabelKey, minColumnWidth = 0, showZeroValues = false,
+}: CategoryBarChartProps) {
   const hasPositiveValues = data.some((row) => series.some((item) => Number(row[item.key]) > 0));
-  if (!data.length || (!hasPositiveValues && !hourly && !barLabelKey)) return <ChartEmpty />;
+  if (!data.length || (!hasPositiveValues && !hourly && !barLabelKey && !showZeroValues)) return <ChartEmpty />;
   const bars = layout === BarLayout.BARS;
   // While every bar carries its value at the tip, the value axis and its grid would only repeat it.
-  const labelled = Boolean(barLabelKey) || (!hourly && data.length <= MAX_LABELLED_BARS);
+  const labelled = Boolean(barLabelKey || minColumnWidth) || (!hourly && data.length <= MAX_LABELLED_BARS);
   // Bars never get shorter than columns, so two panels side by side keep the same height.
   const rowsHeight = data.length * (series.length > 1 ? GROUPED_ROW_HEIGHT : BAR_ROW_HEIGHT) + (labelled ? 24 : 48);
   const height = bars ? Math.max(COLUMNS_HEIGHT, rowsHeight) : COLUMNS_HEIGHT;
@@ -68,10 +73,8 @@ export function CategoryBarChart({ data, series, caption, layout = BarLayout.COL
     tick: AXIS_TICK,
     tickFormatter: (value: unknown) => shortLabel(value, barLabelKey ? 15 : MAX_CATEGORY_CHARS),
   };
-  return (
-    <figure className="dash-chart">
-      {series.length > 1 && <ChartLegend items={series.map((item, slot) => ({ label: item.label, color: seriesColor(slot) }))} />}
-      <ResponsiveContainer width="100%" height={height}>
+  const chart = (
+    <ResponsiveContainer width="100%" height={height}>
         <BarChart data={data} layout={bars ? "vertical" : "horizontal"} margin={{ top: 16, right: rightMargin, bottom: 0, left: 0 }} barGap={2}>
           {!labelled && <CartesianGrid horizontal={!bars} vertical={bars} stroke="var(--dash-grid)" />}
           {bars ? <XAxis {...valueAxis} hide={labelled} /> : <XAxis {...categoryAxis} interval={hourly ? "preserveStartEnd" : 0} minTickGap={hourly ? 6 : undefined} />}
@@ -82,7 +85,7 @@ export function CategoryBarChart({ data, series, caption, layout = BarLayout.COL
             content={(props) => <ChartTooltip active={props.active} payload={props.payload} label={props.label} format={format} missingValueLabel={missingValueLabel} />}
           />
           {series.map((item, slot) => (
-            <Bar key={item.key} dataKey={item.key} name={item.label} fill={seriesColor(slot)} maxBarSize={24} radius={bars ? [0, 4, 4, 0] : [4, 4, 0, 0]}
+            <Bar key={item.key} dataKey={item.key} name={item.label} fill={item.color ?? seriesColor(slot)} maxBarSize={24} radius={bars ? [0, 4, 4, 0] : [4, 4, 0, 0]}
               minPointSize={missingValueLabel ? (value) => value === 0 ? 2 : 0 : undefined}>
               {labelled && (
                 <LabelList dataKey={barLabelKey ?? item.key} position={bars ? "right" : "top"}
@@ -91,7 +94,16 @@ export function CategoryBarChart({ data, series, caption, layout = BarLayout.COL
             </Bar>
           ))}
         </BarChart>
-      </ResponsiveContainer>
+    </ResponsiveContainer>
+  );
+  return (
+    <figure className="dash-chart">
+      {series.length > 1 && <ChartLegend items={series.map((item, slot) => ({ label: item.label, color: item.color ?? seriesColor(slot) }))} />}
+      {minColumnWidth > 0 ? (
+        <div className="tw:min-w-0 tw:overflow-x-auto" tabIndex={0} role="group" aria-label={caption}>
+          <div style={{ minWidth: minColumnWidth * data.length }}>{chart}</div>
+        </div>
+      ) : chart}
       <ChartTable
         caption={caption}
         columns={["Categoria", ...series.map((item) => item.label), ...(hourly ? ["Detalhes"] : [])]}
