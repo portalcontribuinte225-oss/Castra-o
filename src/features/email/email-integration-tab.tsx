@@ -50,6 +50,7 @@ export function EmailIntegrationTab({ municipalityId, master, canManage }: { mun
           {settings && (
             <EmailUsesTable
               rows={settings.uses}
+              municipalityId={municipalityId}
               municipal={settings.municipal}
               integrated={settings.integrated}
               identity={identity ?? null}

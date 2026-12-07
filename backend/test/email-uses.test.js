@@ -34,7 +34,7 @@ test("there are eight active notice types and five account messages", () => {
 });
 
 test("every e-mail fills the same variables of the single template, and no message keeps a list of its own", () => {
-  assert.deepEqual(Object.values(EmailVariable), ["to_email", "subject", "sender_name", "title", "greeting", "paragraphs", "details", "code",
+  assert.deepEqual(Object.values(EmailVariable), ["to_email", "subject", "sender_name", "title", "greeting", "paragraphs", "has_details", "details", "code",
     "action_url", "action_label", "municipality_name", "municipality_brasao_url", "department_name", "department_logo_url", "municipality_contact",
     "municipality_email"]);
   for (const use of emailUses) assert.deepEqual(Object.keys(use).sort(), ["defaultActive", "key", "kind", "label"], use.key);

@@ -13,6 +13,7 @@ export const EmailVariable = Object.freeze({
   TITLE: "title",
   GREETING: "greeting",
   PARAGRAPHS: "paragraphs",
+  HAS_DETAILS: "has_details",
   DETAILS: "details",
   CODE: "code",
   ACTION_URL: "action_url",

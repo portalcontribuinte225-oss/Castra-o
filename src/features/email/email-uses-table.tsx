@@ -6,6 +6,7 @@ import { EmailPreviewModal } from "./email-preview-modal";
 
 interface Props {
   rows: EmailUseRow[];
+  municipalityId: string;
   // The switches belong to a municipality, so they show only when one is selected.
   municipal: boolean;
   // Every message goes through the account's single template, so the account alone decides whether a message can be turned on.
@@ -17,7 +18,7 @@ interface Props {
 
 const LOCK_REASON = "Liga quando a conta de e-mail estiver integrada.";
 
-export function EmailUsesTable({ rows, municipal, integrated, identity, busy, onToggle }: Props) {
+export function EmailUsesTable({ rows, municipalityId, municipal, integrated, identity, busy, onToggle }: Props) {
   const [previewing, setPreviewing] = useState<{ row: EmailUseRow; trigger: HTMLElement } | null>(null);
   return (
     <div className="whatsapp-grid-wrap">
@@ -61,7 +62,8 @@ export function EmailUsesTable({ rows, municipal, integrated, identity, busy, on
         </tbody>
       </table>
       {previewing && (
-        <EmailPreviewModal row={previewing.row} identity={identity} returnFocus={previewing.trigger} onClose={() => setPreviewing(null)} />
+        <EmailPreviewModal row={previewing.row} identity={identity} municipalityId={municipalityId}
+          returnFocus={previewing.trigger} onClose={() => setPreviewing(null)} />
       )}
     </div>
   );

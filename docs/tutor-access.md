@@ -22,13 +22,13 @@ Todo e-mail sai por um único template do EmailJS. A conta e o template vêm das
 | `request_tracking` | Código de primeiro acesso enviado pelo canal escolhido ao contato do tutor que está na solicitação |
 | `contact_changed` | Aviso de alteração ao contato anterior confirmado |
 
-**Template geral no EmailJS.** O layout fica em [`docs/emailjs-template.html`](emailjs-template.html): brasão e logo no topo, remetente e município, título, saudação, parágrafos, código em destaque, dados, botão e contato no rodapé. Para criar o template:
+**Template geral no EmailJS.** O layout fica em [`docs/emailjs-template.html`](emailjs-template.html). O brasão e o logo ladeiam o título. A mensagem pode trazer o código em destaque, os dados agrupados e um botão. O rodapé reúne a identificação e o contato do município. A prévia na aba E-mail usa esse formato com dados de exemplo. Para configurar o template:
 
 - **Subject** `{{subject}}`, **To Email** `{{to_email}}`, **From Name** `{{sender_name}}`, **Use Default Email Address** marcado e **Reply To**, **Cc** e **Bcc** vazios. **Auto-Reply** desligado, nenhum anexo e **Save Contacts** desmarcado (senão o EmailJS guarda os e-mails dos tutores).
 - Em **Content**, abra **Edit Content**, use o editor de código e cole o HTML. Use só `{{ }}`: o EmailJS escapa o texto, e `{{{ }}}` injetaria HTML.
 - Cadastre o Template ID (aba **Settings**) na variável `EMAILJS_TEMPLATE_ID`.
 
-O sistema escreve o conteúdo de cada mensagem em `backend/src/services/email-message.js` e envia sempre as mesmas variáveis do [catálogo](../shared/email-uses-contract.js): `subject`, `sender_name`, `title`, `greeting`, `paragraphs` (lista de textos), `details` (lista de `{ label, value }`), `code`, `action_url`, `action_label` e a identidade do município (`municipality_name`, `department_name`, `municipality_brasao_url`, `department_logo_url`, `municipality_contact` e `municipality_email`). O que a mensagem não usa vai vazio e o bloco fica fora do e-mail. O remetente é a secretaria, senão o município. Os links públicos do brasão e do logo dependem de `APP_PUBLIC_URL`.
+O sistema escreve o conteúdo de cada mensagem em `backend/src/services/email-message.js` e envia sempre as mesmas variáveis do [catálogo](../shared/email-uses-contract.js). O bloco de dados aparece quando `has_details` é verdadeiro e mostra as linhas de `details`. O remetente é a secretaria, com o município como alternativa. Os links públicos do brasão e do logo dependem de `APP_PUBLIC_URL`.
 
 **Aviso novo de e-mail.** Entra no catálogo `emailUses`, ganha o texto em `email-message.js` e é disparado no ponto do evento; o liga/desliga aparece sozinho na aba E-mail. Não há passo no EmailJS.
 

@@ -321,6 +321,8 @@ export const api = {
     "GET", municipalityId ? `/config/${key}?municipalityId=${encodeURIComponent(municipalityId)}` : `/config/${key}`, undefined, "json", { signal },
   ),
   getEmailSettings: (municipalityId = ""): Promise<EmailSettings> => request("GET", municipalityId ? `/email/settings?municipalityId=${encodeURIComponent(municipalityId)}` : "/email/settings"),
+  municipalityImageUrl: (municipalityId: string, image: "brasao" | "department-logo") =>
+    `${BASE}/public/municipalities/${encodeURIComponent(municipalityId)}/${image}`,
   setEmailUseActive: (municipalityId: string, use: string, active: boolean): Promise<EmailSettings> => request("PUT", `/email/uses/active?municipalityId=${encodeURIComponent(municipalityId)}`, { use, active }),
   getSmsSettings: (municipalityId = ""): Promise<unknown> => request("GET", municipalityId ? `/sms/settings?municipalityId=${encodeURIComponent(municipalityId)}` : "/sms/settings"),
   getSmsAvailability: (municipalityId: string): Promise<{ active?: boolean } | null> => request("GET", `/sms/availability?municipalityId=${encodeURIComponent(municipalityId)}`),

@@ -146,15 +146,16 @@ describe("e-mail messages", () => {
   });
 
   it("shows the message in a centered window as the tutor reads it: sender, subject, text, data, button and the footer contacts", () => {
-    const html = renderToStaticMarkup(<EmailPreviewModal row={rows[0]} identity={town} returnFocus={null} onClose={noop} />);
+    const html = renderToStaticMarkup(<EmailPreviewModal row={rows[0]} identity={town} municipalityId="municipality-a" returnFocus={null} onClose={noop} />);
     expect(html).toContain('class="config-modal" role="dialog" aria-modal="true"');
     for (const text of [rows[0].label, "De: Animal Department · Assunto: Recebemos sua solicitação", "Olá, Maria.", "Ela está em análise.",
-      "Protocolo", "000123/2026", "Acompanhar solicitação", "Contato: (48) 3000-0000 · E-mail: town@example.test", "Valores de exemplo.", "Fechar"]) expect(html).toContain(text);
+      "Protocolo", "000123/2026", "Acompanhar solicitação", "Animal Department · Test Town", "Contato · (48) 3000-0000", "town@example.test",
+      "/public/municipalities/municipality-a/brasao", "/public/municipalities/municipality-a/department-logo", "Valores de exemplo.", "Fechar"]) expect(html).toContain(text);
     const code = renderToStaticMarkup(<EmailPreviewModal row={{ ...rows[0], preview: { ...preview, code: "123456", details: [], actionLabel: "" } }}
-      identity={null} returnFocus={null} onClose={noop} />);
+      identity={null} municipalityId="" returnFocus={null} onClose={noop} />);
     expect(code).toContain("123456");
     expect(code).toContain("Assunto: Recebemos sua solicitação");
-    for (const absent of ["Acompanhar solicitação", "Protocolo", "Contato:", "De:"]) expect(code).not.toContain(absent);
+    for (const absent of ["Acompanhar solicitação", "Protocolo", "Contato ·", "De:", "email-preview-details", "/public/municipalities/"]) expect(code).not.toContain(absent);
   });
 
   it("says who the e-mails identify, and whether the brasão and the department logo will appear", () => {

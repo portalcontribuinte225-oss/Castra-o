@@ -36,7 +36,9 @@ export function createEmailSender({ fetchImpl = (...args) => globalThis.fetch(..
       return deliveryFailure(DeliveryStatus.SKIPPED, DeliveryCode.PREPARATION_FAILED);
     }
     lastStartedAt = now();
-    const values = { ...message, [EmailVariable.TO_EMAIL]: toEmail };
+    const details = message?.[EmailVariable.DETAILS];
+    const values = { ...message, [EmailVariable.TO_EMAIL]: toEmail,
+      [EmailVariable.HAS_DETAILS]: Array.isArray(details) && details.length > 0 };
     const body = {
       service_id: account.serviceId,
       template_id: account.templateId,

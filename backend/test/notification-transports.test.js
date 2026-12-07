@@ -22,6 +22,7 @@ test("EmailJS uses the account's single template, the recipient and every variab
     assert.equal(body.template_params.subject, "Seu atendimento foi concluído");
     assert.deepEqual(body.template_params.paragraphs, ["Seu atendimento foi concluído."]);
     assert.equal(body.template_params.code, "");
+    assert.equal(body.template_params.has_details, false);
     assert.equal(body.template_params.details, "");
     assert.equal(body.template_params.internal_token, undefined);
     assert.ok(options.signal instanceof AbortSignal);

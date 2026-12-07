@@ -81,6 +81,7 @@ test("all request notices are defined across the three channels and resolve an i
     assert.deepEqual([params.to_email, params.municipality_name, params.title, params.greeting],
       ["citizen@example.com", "Test Town", NotificationLabel[event], "Olá, Maria."], event);
     assert.ok(params.subject && params.paragraphs.length > 0, event);
+    assert.equal(params.has_details, true, event);
     assert.deepEqual(params.details[0], { label: "Protocolo", value: "123/2026" }, event);
     const sentSms = f.calls.find(([name]) => name === "sms")[1];
     assert.ok(buildSmsText(sentSms.use, sentSms.data).includes(f.request.protocol), event);
