@@ -6,7 +6,7 @@ import { tutorNeighborhoodOf } from "../neighborhoods/neighborhood-report";
 import { NOT_INFORMED_LABEL } from "./dashboard-data";
 import { isInRange, type PeriodRange } from "./dashboard-period";
 import { percent } from "./metric-math";
-import { createdDateOf, isCancelledRequest, isCompletedRequest, isOpenRequest, outcomeDateOf, performedProceduresOf, servedAnimalsOf } from "./request-outcome";
+import { createdDateOf, isCancelledRequest, isCompletedRequest, isOpenRequest, outcomeDateOf, servedAnimalsOf } from "./request-outcome";
 
 export enum NeighborhoodColumn {
   NAME = "name",
@@ -27,7 +27,6 @@ export interface NeighborhoodRow {
   registered: boolean;
   requested: number;
   animalsServed: number;
-  proceduresPerformed: number;
   open: number;
   completed: number;
   cancelled: number;
@@ -69,7 +68,7 @@ function scopedNeighborhoodKey(municipalityId: string, key: string): string {
 }
 
 function emptyRow(key: string, municipalityId: string, name: string, registered: boolean): NeighborhoodRow {
-  return { key, municipalityId, name, registered, requested: 0, animalsServed: 0, proceduresPerformed: 0, open: 0, completed: 0, cancelled: 0, completionRate: null, topType: "", lastServedAt: null, typeCounts: {} };
+  return { key, municipalityId, name, registered, requested: 0, animalsServed: 0, open: 0, completed: 0, cancelled: 0, completionRate: null, topType: "", lastServedAt: null, typeCounts: {} };
 }
 
 function topTypeOf(typeCounts: Record<string, number>): string {
@@ -80,13 +79,6 @@ function topTypeOf(typeCounts: Record<string, number>): string {
 // counts follow the period; the queue is today's; the last visit looks at the whole history.
 export function neighborhoodReport(requests: AnyRecord[], registered: AnyRecord[], requestTypes: AnyRecord[], range: PeriodRange, municipalities: AnyRecord[] = []): NeighborhoodReport {
   const rows = new Map<string, NeighborhoodRow>();
-  const typesByMunicipality = new Map<string, AnyRecord[]>();
-  for (const type of requestTypes) {
-    const id = getItemMunicipalityId(type);
-    const catalog = typesByMunicipality.get(id) || [];
-    catalog.push(type);
-    typesByMunicipality.set(id, catalog);
-  }
   for (const neighborhood of registered.filter(isUsableNeighborhood)) {
     const municipalityId = getItemMunicipalityId(neighborhood);
     const name = neighborhood.name.trim();
@@ -118,13 +110,6 @@ export function neighborhoodReport(requests: AnyRecord[], registered: AnyRecord[
       if (dates.some((date) => isInRange(date, range))) row.animalsServed += 1;
       for (const date of dates) if (!row.lastServedAt || date > row.lastServedAt) row.lastServedAt = date;
     });
-    const catalog = typesByMunicipality.get(municipalityId) || typesByMunicipality.get("") || [];
-    for (const { animal, dates } of performedProceduresOf(request, catalog)) {
-      const name = animalNeighborhood(request, animal);
-      const key = scopedNeighborhoodKey(municipalityId, neighborhoodKey(name));
-      const row = rows.get(key);
-      if (row) row.proceduresPerformed += dates.filter((date) => isInRange(date, range)).length;
-    }
   });
   const nameCounts = new Map<string, number>();
   for (const row of rows.values()) {
@@ -184,8 +169,7 @@ export function sortNeighborhoodRows(rows: NeighborhoodRow[], column: Neighborho
   });
 }
 
-export function neighborhoodProcedureRanking(rows: NeighborhoodRow[]) {
-  return rows.filter((row) => row.proceduresPerformed > 0)
-    .map(({ name, proceduresPerformed }) => ({ label: name, value: proceduresPerformed }))
-    .sort((left, right) => right.value - left.value || left.label.localeCompare(right.label, "pt-BR"));
+export function neighborhoodAttendanceRanking(rows: NeighborhoodRow[]) {
+  return sortNeighborhoodRows(rows.filter(({ animalsServed }) => animalsServed > 0), NeighborhoodColumn.ANIMALS_SERVED, true)
+    .map(({ name, animalsServed }) => ({ label: name, value: animalsServed }));
 }

@@ -49,7 +49,7 @@ export function CategoryBarChart({
   if (!data.length || (!hasPositiveValues && !hourly && !barLabelKey && !showZeroValues)) return <ChartEmpty />;
   const bars = layout === BarLayout.BARS;
   // While every bar carries its value at the tip, the value axis and its grid would only repeat it.
-  const labelled = Boolean(barLabelKey || minColumnWidth) || (!hourly && data.length <= MAX_LABELLED_BARS);
+  const labelled = Boolean(barLabelKey || minColumnWidth) || (bars && showZeroValues) || (!hourly && data.length <= MAX_LABELLED_BARS);
   // Bars never get shorter than columns, so two panels side by side keep the same height.
   const rowsHeight = data.length * (series.length > 1 ? GROUPED_ROW_HEIGHT : BAR_ROW_HEIGHT) + (labelled ? 24 : 48);
   const height = bars ? Math.max(COLUMNS_HEIGHT, rowsHeight) : COLUMNS_HEIGHT;

@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Card } from "../../../components/card";
 
 interface ChartPanelProps {
-  title: ReactNode;
+  title: string;
   subtitle?: string;
   wide?: boolean;
   children: ReactNode;

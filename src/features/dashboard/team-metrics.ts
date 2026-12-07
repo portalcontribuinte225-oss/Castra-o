@@ -1,5 +1,5 @@
 import type { AnyRecord } from "../../types";
-import { countBy, getRequestClosingActor, topItems } from "../../analytics";
+import { countBy, getRequestClosingActor } from "../../analytics";
 import { getItemMunicipalityId } from "../../domain";
 import type { ChartItem } from "./dashboard-data";
 import type { PeriodRange } from "./dashboard-period";
@@ -29,7 +29,6 @@ export interface TeamSummary {
 
 const NO_SECTOR_LABEL = "Sem setor";
 const NO_RESPONSIBLE_LABEL = "Sem responsável";
-const MAX_PEOPLE = 8;
 
 interface TeamPerson {
   key: string;
@@ -98,6 +97,13 @@ export function teamSummary(requests: AnyRecord[], range: PeriodRange, teams: An
 export function personLoads(requests: AnyRecord[], range: PeriodRange, teams: AnyRecord, currentUser: AnyRecord | null): PersonLoad[] {
   const loads = new Map<string, PersonLoad>();
   const users = teamUsers(teams, currentUser);
+  for (const user of teams.users || []) {
+    const label = String(user.name || user.email || "").trim();
+    if (user.active === false || !label) continue;
+    const identity = user.id || user.email;
+    const key = identity ? `user:${identity}` : `name:${getItemMunicipalityId(user)}:${label}`;
+    loads.set(key, { label, assigned: 0, closed: 0 });
+  }
   const add = (person: TeamPerson | null, field: "assigned" | "closed") => {
     if (!person) return;
     const load = loads.get(person.key) || { label: person.name, assigned: 0, closed: 0 };
@@ -107,18 +113,39 @@ export function personLoads(requests: AnyRecord[], range: PeriodRange, teams: An
   arrivedInRange(requests, range).forEach((request) => add(personOf(request, users), "assigned"));
   closedInRange(requests, range).forEach((request) => add(closerOf(request, users), "closed"));
   return [...loads.values()]
-    .sort((left, right) => right.assigned + right.closed - (left.assigned + left.closed) || left.label.localeCompare(right.label, "pt-BR"))
-    .slice(0, MAX_PEOPLE);
-}
-
-function sectorNameOf(request: AnyRecord, teams: AnyRecord): string {
-  const sector = (teams.sectors || []).find((item: AnyRecord) => item.id === request.assignedSectorId);
-  return request.assignedSectorName || sector?.name || NO_SECTOR_LABEL;
+    .sort((left, right) => right.assigned + right.closed - (left.assigned + left.closed) || left.label.localeCompare(right.label, "pt-BR"));
 }
 
 // Where today's queue is waiting, by sector.
-export function queueBySector(requests: AnyRecord[], teams: AnyRecord): ChartItem[] {
-  return topItems(countBy(requests.filter(isOpenRequest), (request) => sectorNameOf(request, teams)), MAX_PEOPLE);
+export function queueBySector(requests: AnyRecord[], teams: AnyRecord, municipalities: AnyRecord[] = []): ChartItem[] {
+  const sectors: AnyRecord[] = teams.sectors || [];
+  const totals = new Map<string, ChartItem & { municipalityId: string }>();
+  const sectorKey = (sector: AnyRecord) => JSON.stringify([getItemMunicipalityId(sector), sector.id || sector.name]);
+  for (const sector of sectors) {
+    if (sector.active !== false && sector.name) totals.set(sectorKey(sector), {
+      label: sector.name, value: 0, municipalityId: getItemMunicipalityId(sector),
+    });
+  }
+  for (const request of requests.filter(isOpenRequest)) {
+    const municipalityId = getItemMunicipalityId(request);
+    const candidates = sectors.filter((sector) => !municipalityId || !getItemMunicipalityId(sector) || getItemMunicipalityId(sector) === municipalityId);
+    const sector = candidates.find(({ id }) => id && id === request.assignedSectorId)
+      || candidates.find(({ name }) => name && name === request.assignedSectorName);
+    const label = sector?.name || request.assignedSectorName || NO_SECTOR_LABEL;
+    const key = sector ? sectorKey(sector) : label === NO_SECTOR_LABEL ? label : JSON.stringify([municipalityId, label]);
+    const total = totals.get(key) || { label, value: 0, municipalityId: sector ? getItemMunicipalityId(sector) : municipalityId };
+    total.value++;
+    totals.set(key, total);
+  }
+  const entries = [...totals.values()];
+  const labelCounts = new Map<string, number>();
+  for (const { label } of entries) labelCounts.set(label, (labelCounts.get(label) || 0) + 1);
+  const municipalityNames = new Map(municipalities.map(({ id, name }) => [id, name]));
+  return entries.map(({ label, value, municipalityId }) => ({
+    label: (labelCounts.get(label) || 0) > 1 && municipalityNames.has(municipalityId)
+      ? `${label} · ${municipalityNames.get(municipalityId)}` : label,
+    value,
+  })).sort((left, right) => right.value - left.value || left.label.localeCompare(right.label, "pt-BR"));
 }
 
 // How much of today's queue assigned to people sits with the person who holds the most.

@@ -13,6 +13,8 @@ interface SharePieProps {
   caption: string;
   // Whether the legend also shows each count beside its name.
   showCount?: boolean;
+  showZeroValues?: boolean;
+  colors?: Readonly<Record<string, string>>;
 }
 
 const PLOT_HEIGHT = 240;
@@ -41,13 +43,15 @@ function SliceLabel({ cx, cy, midAngle, outerRadius, percent: share, payload }: 
 
 // A whole split in up to six parts (the rest folds into "Outros"), as a full pie: each slice prints its share, a 2px gap
 // in the surface colour separates them, and the legend names them in the same order.
-export function SharePie({ items, caption, showCount = false }: SharePieProps) {
+export function SharePie({ items, caption, showCount = false, showZeroValues = false, colors }: SharePieProps) {
   const total = sum(items.map((item) => item.value));
-  if (!total) return <ChartEmpty />;
-  const slices = foldCategories(items).map((item, slot) => ({ ...item, fill: categoryColor(item.label, slot), share: percent(item.value, total) }));
+  if (!items.length || (!total && !showZeroValues)) return <ChartEmpty />;
+  const slices = foldCategories(items).map((item, slot) => ({
+    ...item, fill: colors?.[item.label] ?? categoryColor(item.label, slot), share: percent(item.value, total),
+  }));
   return (
     <figure className="dash-chart dash-pie">
-      <ResponsiveContainer width="100%" height={PLOT_HEIGHT}>
+      {total ? <ResponsiveContainer width="100%" height={PLOT_HEIGHT}>
         <PieChart>
           <Pie
             data={slices.filter((slice) => slice.value > 0)}
@@ -61,8 +65,10 @@ export function SharePie({ items, caption, showCount = false }: SharePieProps) {
           />
           <Tooltip content={(props) => <ChartTooltip active={props.active} payload={props.payload} format={(value) => `${formatNumber(value)} (${formatPercent(percent(value, total))})`} />} />
         </PieChart>
-      </ResponsiveContainer>
-      <ChartLegend stacked items={slices.map((slice) => ({ label: slice.label, color: slice.fill, value: showCount ? formatNumber(slice.value) : undefined }))} />
+      </ResponsiveContainer> : <ChartEmpty />}
+      <ChartLegend stacked items={slices.map((slice) => ({
+        label: slice.label, color: slice.fill, value: showCount ? formatNumber(slice.value) : undefined,
+      }))} />
       <ChartTable caption={caption} columns={["Parte", "Quantidade", "Participação"]} rows={slices.map((slice) => [slice.label, formatNumber(slice.value), formatPercent(slice.share)])} />
     </figure>
   );

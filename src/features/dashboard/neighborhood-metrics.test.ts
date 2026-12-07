@@ -3,7 +3,7 @@ import { RequestKind, RequestStatus } from "../../../shared/request-contract.js"
 import { ProcedureStatus } from "../../../shared/request-procedure-contract.js";
 import { DashboardPeriod, periodRange } from "./dashboard-period";
 import { TEST_NOW, testRequest } from "./dashboard-test-requests";
-import { NeighborhoodColumn, neighborhoodProcedureRanking, neighborhoodReport, requestNeighborhoods, sortNeighborhoodRows } from "./neighborhood-metrics";
+import { NeighborhoodColumn, neighborhoodAttendanceRanking, neighborhoodReport, requestNeighborhoods, sortNeighborhoodRows } from "./neighborhood-metrics";
 
 const range = periodRange(DashboardPeriod.LAST_30_DAYS, { from: "", to: "" }, TEST_NOW);
 const registered = [
@@ -76,33 +76,34 @@ describe("dashboard neighborhoods", () => {
     expect(report.servedCount).toBe(1);
   });
 
-  it("ranks neighborhoods by completed procedures with legacy dates and a tutor neighborhood fallback", () => {
-    const done = { status: ProcedureStatus.DONE, schedule: { date: "2025-06-01" }, updatedAt: "2026-11-12T01:00:00Z" };
-    const castration = { ...done, requestTypeId: "castration" };
-    const chip = { ...done, requestTypeId: "chip", supplemental: true };
+  it("ranks by the table's animal totals, counting multiple procedures for one animal once", () => {
+    const done = { status: ProcedureStatus.DONE, schedule: { date: "12/11/2026" } };
     const requests = [
       testRequest({ neighborhood: "Vila Nova", animals: [
-        { neighborhood: "centro", procedures: [castration, castration, chip, { ...chip, requestTypeId: "exam", status: ProcedureStatus.WAITING }] },
-        { procedures: [castration] },
+        { neighborhood: "centro", procedures: [done, { ...done, requestTypeId: "chip" }, { status: ProcedureStatus.WAITING }] },
+        { neighborhood: "Centro", procedures: [done] },
+        { procedures: [done] },
       ] }),
       testRequest({ status: RequestStatus.COMPLETED, neighborhood: "São João", preferredSchedule: "12/11/2026",
-        animals: [{ requestTypeIds: ["vaccine"] }] }),
-      testRequest({ status: RequestStatus.COMPLETED, neighborhood: "São João", preferredSchedule: "12/11/2026", animals: [{ name: "Sem procedimento" }] }),
-      testRequest({ neighborhood: "Vila Nova", animals: [{ procedures: [{ ...castration, updatedAt: "2025-02-01T12:00:00Z" }] }] }),
+        animals: [{ name: "Ficha antiga" }] }),
+      testRequest({ neighborhood: "Vila Nova", animals: [{ procedures: [{ ...done, schedule: { date: "01/06/2025" } }] }] }),
     ];
-    expect(neighborhoodProcedureRanking(neighborhoodReport(requests, registered, [], range).rows)).toEqual([
+    const report = neighborhoodReport(requests, registered, [], range);
+    expect(neighborhoodAttendanceRanking(report.rows)).toEqual([
       { label: "Centro", value: 2 }, { label: "São João", value: 1 }, { label: "Vila Nova", value: 1 },
     ]);
+    expect(neighborhoodAttendanceRanking(report.rows).every(({ label, value }) =>
+      report.rows.find(({ name }) => name === label)?.animalsServed === value)).toBe(true);
   });
 
-  it("dates the recorded procedure by São Paulo time and keeps homonyms apart", () => {
+  it("keeps homonymous neighborhoods apart in the attendance ranking", () => {
     const period = periodRange(DashboardPeriod.CUSTOM, { from: "2026-11-11", to: "2026-11-11" });
     const cityNames = [{ id: "one", name: "Vila Um" }, { id: "two", name: "Vila Dois" }];
     const requests = cityNames.map(({ id }) => testRequest({
       municipalityId: id, neighborhood: "Centro",
-      animals: [{ procedures: [{ requestTypeId: "chip", status: ProcedureStatus.DONE, updatedAt: "2026-11-12T00:30:00Z" }] }],
+      animals: [{ procedures: [{ status: ProcedureStatus.DONE, schedule: { date: "11/11/2026" } }] }],
     }));
-    expect(neighborhoodProcedureRanking(neighborhoodReport(requests, [], [], period, cityNames).rows)).toEqual([
+    expect(neighborhoodAttendanceRanking(neighborhoodReport(requests, [], [], period, cityNames).rows)).toEqual([
       { label: "Centro · Vila Dois", value: 1 }, { label: "Centro · Vila Um", value: 1 },
     ]);
   });

@@ -3,16 +3,16 @@ import { CircleCheck, ListTodo, MapPin, MapPinOff, Percent, Trophy } from "lucid
 import { Metric } from "../../../components/ui";
 import type { DashboardData } from "../dashboard-data";
 import { formatNumber, formatPercent, pluralize } from "../dashboard-format";
-import { neighborhoodProcedureRanking, neighborhoodReport } from "../neighborhood-metrics";
+import { neighborhoodAttendanceRanking, neighborhoodReport } from "../neighborhood-metrics";
 import { NeighborhoodTable } from "../neighborhood-table";
-import { ChartPanel } from "../charts/chart-panel";
+import { ChartEmpty, ChartPanel } from "../charts/chart-panel";
 import { CategoryBarChart } from "../charts/category-bar-chart";
 
 export function NeighborhoodsTab({ data }: { data: DashboardData }) {
   const { requests, neighborhoods, municipalities, requestTypes, range } = data;
   const report = useMemo(() => neighborhoodReport(requests, neighborhoods, requestTypes, range, municipalities),
     [requests, neighborhoods, requestTypes, range, municipalities]);
-  const ranking = useMemo(() => neighborhoodProcedureRanking(report.rows), [report]);
+  const ranking = useMemo(() => neighborhoodAttendanceRanking(report.rows), [report]);
   return (
     <>
       <div className="dash-kpis">
@@ -34,9 +34,10 @@ export function NeighborhoodsTab({ data }: { data: DashboardData }) {
         />
       </div>
       <div className="dash-grid">
-        <ChartPanel wide title="Procedimentos realizados por bairro" subtitle="Pelo bairro do animal ou, quando indisponível, pelo bairro do tutor.">
-          <CategoryBarChart data={ranking} series={[{ key: "value", label: "Procedimentos" }]}
-            caption="Procedimentos realizados no período por bairro" minColumnWidth={140} />
+        <ChartPanel wide title="Animais atendidos por bairro" subtitle="Pelo bairro do animal ou, quando indisponível, pelo bairro do tutor.">
+          {ranking.length ? <CategoryBarChart data={ranking} series={[{ key: "value", label: "Animais" }]}
+            caption="Animais atendidos no período por bairro" minColumnWidth={140} /> :
+            <ChartEmpty text="Nenhum animal atendido no período." />}
         </ChartPanel>
         <ChartPanel
           wide

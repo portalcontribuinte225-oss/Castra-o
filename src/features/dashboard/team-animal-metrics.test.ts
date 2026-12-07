@@ -36,6 +36,32 @@ describe("dashboard team", () => {
     expect(loadConcentration([testRequest()], teams, null)).toBeNull();
   });
 
+  it("lists every active person and sector even when all counts are zero", () => {
+    const users = Array.from({ length: 11 }, (_, i) => ({ id: `u${i}`, name: `Pessoa ${i}`, active: true }));
+    const sectors = Array.from({ length: 9 }, (_, i) => ({ id: `s${i}`, name: `Setor ${i}`, active: true }));
+    const team = {
+      users: [...users, { id: "inactive", name: "Ex-servidor", active: false }],
+      sectors: [...sectors, { id: "closed", name: "Setor inativo", active: false }],
+    };
+    const loads = personLoads([], range, team, null);
+    expect(loads).toHaveLength(11);
+    expect(loads.every(({ assigned, closed }) => assigned === 0 && closed === 0)).toBe(true);
+    expect(queueBySector([], team)).toEqual(sectors.map(({ name }) => ({ label: name, value: 0 })));
+    expect(personLoads([testRequest({ assignedUserId: "u9" })], range, team, null)[0]).toEqual({
+      label: "Pessoa 9", assigned: 1, closed: 0,
+    });
+    expect(queueBySector([testRequest({ assignedSectorId: "s8" })], team)[0]).toEqual({ label: "Setor 8", value: 1 });
+  });
+
+  it("keeps equally named sectors in different municipalities visible", () => {
+    const campuses = [{ id: "town-a", name: "Cidade A" }, { id: "town-b", name: "Cidade B" }];
+    const teams = { sectors: campuses.map(({ id }) => ({ id: "reception", municipalityId: id, name: "Recepção" })) };
+    const request = testRequest({ municipalityId: "town-a", assignedSectorId: "reception" });
+    expect(queueBySector([request], teams, campuses)).toEqual([
+      { label: "Recepção · Cidade A", value: 1 }, { label: "Recepção · Cidade B", value: 0 },
+    ]);
+  });
+
   it("sums up the team as registered and as it works", () => {
     const people = { users: [{ id: "u1", active: true }, { id: "u2", active: false }, { id: "u3" }], sectors: [{ id: "s1" }, { id: "s2", active: false }] };
     const requests = [

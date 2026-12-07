@@ -12,10 +12,10 @@ function formatAverage(value: number | null): string {
 }
 
 export function TeamTab({ data }: { data: DashboardData }) {
-  const { requests, range, teams, currentUser } = data;
+  const { requests, range, teams, currentUser, municipalities } = data;
   const summary = useMemo(() => teamSummary(requests, range, teams, currentUser), [requests, range, teams, currentUser]);
   const loads = useMemo(() => personLoads(requests, range, teams, currentUser), [requests, range, teams, currentUser]);
-  const sectors = useMemo(() => queueBySector(requests, teams), [requests, teams]);
+  const sectors = useMemo(() => queueBySector(requests, teams, municipalities), [requests, teams, municipalities]);
   const concentration = useMemo(() => loadConcentration(requests, teams, currentUser), [requests, teams, currentUser]);
   return (
     <>
@@ -38,11 +38,13 @@ export function TeamTab({ data }: { data: DashboardData }) {
             data={loads}
             series={[{ key: "assigned", label: "Recebidas" }, { key: "closed", label: "Encerradas" }]}
             layout={BarLayout.BARS}
+            showZeroValues
             caption="Solicitações recebidas e encerradas no período, por pessoa"
           />
         </ChartPanel>
         <ChartPanel title="Fila por setor" subtitle="Onde as solicitações em aberto hoje estão paradas.">
-          <CategoryBarChart data={sectors} series={[{ key: "value", label: "Em aberto" }]} layout={BarLayout.BARS} caption="Solicitações em aberto por setor" />
+          <CategoryBarChart data={sectors} series={[{ key: "value", label: "Em aberto" }]}
+            layout={BarLayout.BARS} showZeroValues caption="Solicitações em aberto por setor" />
         </ChartPanel>
       </div>
     </>

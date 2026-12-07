@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { NO_SHOW_CANCEL_REASON } from "../../../shared/notification-contract.js";
 import { AdoptionVisitStatus } from "../../../shared/adoption-contract.js";
-import { buildScheduleOccurrences, scheduleLocalDate } from "../../../shared/schedule-contract.js";
+import { buildScheduleOccurrences, ScheduleKind, scheduleLocalDate } from "../../../shared/schedule-contract.js";
 import type { DashboardData } from "./dashboard-data";
 import type { DashboardAdoption } from "./dashboard-adoption-data";
 import { DashboardPeriod, periodRange, previousPeriodRange, seriesGrouping } from "./dashboard-period";
@@ -64,10 +64,10 @@ const filled = dashboardData({
 });
 
 const TABS = [
-  { name: "overview", Tab: OverviewTab, expected: ["Entradas e realizadas", "Pede atenção hoje", "Disponíveis hoje", "BusCão"] },
+  { name: "overview", Tab: OverviewTab, expected: ["Entradas e realizadas", "Pede atenção hoje", "Onde está o volume", "Agenda Normal × BusCão"] },
   { name: "queue", Tab: QueueTab, expected: ["Idade da fila", "Encerradas sem atendimento"] },
   { name: "schedule", Tab: ScheduleTab, expected: ["Agenda Normal", "BusCão", "Ocupação de cada dia", "Quando as solicitações chegam"] },
-  { name: "neighborhoods", Tab: NeighborhoodsTab, expected: ["Nunca atendido", "Procedimentos realizados por bairro"] },
+  { name: "neighborhoods", Tab: NeighborhoodsTab, expected: ["Nunca atendido", "Animais atendidos por bairro"] },
   { name: "team", Tab: TeamTab, expected: ["Concentração da fila", "Fila por setor"] },
   { name: "animals", Tab: AnimalsTab, expected: ["Animais atendidos", "Origem das solicitações"] },
   { name: "adoption", Tab: AdoptionTab, expected: ["Adoções ao longo do tempo", "Situação das visitas", "Realizada com adoção"] },
@@ -97,11 +97,30 @@ describe("dashboard tabs", () => {
     ]);
   });
 
-  it("makes the adoption and campaign cards adjacent in the overview and separates the animal dashboard", () => {
-    const html = renderToStaticMarkup(<OverviewTab data={filled} />);
-    expect(html.indexOf("Disponíveis hoje")).toBeLessThan(html.indexOf("BusCão"));
-    expect(html.indexOf("BusCão")).toBeLessThan(html.indexOf("Entradas e realizadas"));
+  it("compares occupied slots in a separate pie alongside the volume chart", () => {
+    const usage = filled.scheduleUsages[0];
+    const scheduleUsages = [
+      { ...usage, kind: ScheduleKind.REGULAR, used: 3 },
+      { ...usage, kind: ScheduleKind.CAMPAIGN, used: 1 },
+    ];
+    const html = renderToStaticMarkup(<OverviewTab data={dashboardData({ scheduleUsages })} />);
+    expect(html.indexOf("Onde está o volume")).toBeLessThan(html.indexOf("Agenda Normal × BusCão"));
+    expect(html).toContain("<th scope=\"row\">Agenda Normal</th><td>3</td><td>75%</td>");
+    expect(html).toContain("<th scope=\"row\">BusCão</th><td>1</td><td>25%</td>");
+    expect(html).toContain("background:#c2410c");
+    expect(html).not.toContain("<h2>Adoção</h2>");
     expect(renderToStaticMarkup(<AnimalsTab data={filled} />)).not.toContain("Tempo até a adoção");
+  });
+
+  it("shows both agenda types at zero and shows active team labels in empty periods", () => {
+    const html = renderToStaticMarkup(<OverviewTab data={dashboardData()} />);
+    expect(html).toContain("<th scope=\"row\">Agenda Normal</th><td>0</td>");
+    expect(html).toContain("<th scope=\"row\">BusCão</th><td>0</td>");
+    const team = renderToStaticMarkup(<TeamTab data={dashboardData({
+      teams: { users: [{ id: "u", name: "Pessoa Teste" }], sectors: [{ id: "s", name: "Setor Teste" }] },
+    })} />);
+    expect(team).toContain("<th scope=\"row\">Pessoa Teste</th><td>0</td><td>0</td>");
+    expect(team).toContain("<th scope=\"row\">Setor Teste</th><td>0</td>");
   });
 
   it("reports loading and failure instead of showing zero adoption or occupancy", () => {
@@ -157,7 +176,8 @@ describe("dashboard tabs", () => {
   it("marks the registered neighborhoods without any visit and points to where they are registered when there are none", () => {
     const html = renderToStaticMarkup(<NeighborhoodsTab data={filled} />);
     expect(html).toContain("Vila Nova");
-    expect(html.indexOf("Procedimentos realizados por bairro")).toBeLessThan(html.indexOf(">Bairros</h2>"));
+    expect(html.indexOf("Animais atendidos por bairro")).toBeLessThan(html.indexOf(">Bairros</h2>"));
+    expect(html).toContain("<caption>Animais atendidos no período por bairro</caption>");
     expect(renderToStaticMarkup(<NeighborhoodsTab data={dashboardData()} />)).toContain("Configurar Ambiente → Bairros");
   });
 });
