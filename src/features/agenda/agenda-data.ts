@@ -6,10 +6,12 @@ import { ProcedureStatus, deriveRequestStatus, hasStoredProcedures, scheduleFrom
 import { allocateScheduleBookings, buildScheduleOccurrences, requestScheduleBookings, scheduleDate, scheduleSlotTime } from "../../../shared/schedule-contract.js";
 import { addCalendarDays, agendaRange, calendarDate, calendarKey } from "./agenda-calendar";
 import type { CalendarRange } from "./agenda-calendar";
+import { AdoptionVisitStatus, adoptionVisitBooking } from "../../../shared/adoption-contract.js";
+import { adoptionVisitLabels } from "../adoption/adoption-visit-data";
+import type { AdoptionVisit } from "../adoption/adoption-visit-data";
 
 export type AgendaVisit = {
   id: string;
-  request: AnyRecord;
   date: string;
   time: string;
   location: string;
@@ -17,7 +19,17 @@ export type AgendaVisit = {
   typeLabels: string[];
   status: string;
   label: string;
-};
+} & ({ request: AnyRecord; adoption?: never } | { request?: never; adoption: AdoptionVisit });
+
+export function agendaAdoptionVisits(visits: AdoptionVisit[]): AgendaVisit[] {
+  return visits.map((adoption) => ({
+    id: `adoption:${adoption.id}`, adoption, date: adoption.date, time: adoption.time,
+    location: adoption.locationName, animalNames: [], typeLabels: ["Visita de adoção"],
+    status: adoption.status === AdoptionVisitStatus.PENDING ? RequestStatus.NEW
+      : adoption.status === AdoptionVisitStatus.CONFIRMED ? RequestStatus.SCHEDULED : RequestStatus.COMPLETED,
+    label: adoptionVisitLabels[adoption.status],
+  }));
+}
 
 type Occurrence = ReturnType<typeof buildScheduleOccurrences>[number];
 type OccupiedOccurrence = ReturnType<typeof allocateScheduleBookings>[number] & Occurrence;
@@ -92,7 +104,7 @@ export function buildAgendaVisits(requests: AnyRecord[], requestTypes: AnyRecord
 }
 
 export function agendaDayCapacity(
-  days: AnyRecord[], rules: AnyRecord[], requests: AnyRecord[], range: CalendarRange, today: string,
+  days: AnyRecord[], rules: AnyRecord[], requests: AnyRecord[], range: CalendarRange, today: string, adoptionVisits: AdoptionVisit[] = [],
 ) {
   const occurrences = buildScheduleOccurrences(days, rules, range.from, range.to);
   const historyThrough = calendarKey(addCalendarDays(calendarDate(today), -1));
@@ -100,7 +112,9 @@ export function agendaDayCapacity(
     const municipality = getItemMunicipalityId(request);
     return requestScheduleBookings(request, historyThrough).map((booking) => ({ ...booking, municipality }));
   });
-  const byDateAndTown = groupBy(bookings, (booking) => scopedKey(booking.municipality, normalizeDate(booking.date)));
+  const visitBookings = adoptionVisits.filter(({ status }) => status !== AdoptionVisitStatus.CANCELLED)
+    .map((visit) => ({ ...adoptionVisitBooking(visit), municipality: visit.municipalityId }));
+  const byDateAndTown = groupBy([...bookings, ...visitBookings], (booking) => scopedKey(booking.municipality, normalizeDate(booking.date)));
   const places = [...groupBy(occurrences, (day) => scopedKey(day.municipalityId, normalizeDate(day.date)))].flatMap(
     ([key, matching]) => allocateScheduleBookings(matching, byDateAndTown.get(key) || []) as OccupiedOccurrence[],
   );
@@ -140,7 +154,7 @@ export function summarizeAgenda(visits: AgendaVisit[], today: string, range: Cal
 export function agendaVisitTone({ status, request }: AgendaVisit) {
   if (status === RequestStatus.COMPLETED) return "success";
   if (status === RequestStatus.CANCELLED || status === RequestStatus.REJECTED) return "danger";
-  if (request.tags?.includes(RequestTag.RESCHEDULED)) return "info";
+  if (request?.tags?.includes(RequestTag.RESCHEDULED)) return "info";
   return status === RequestStatus.SCHEDULED ? "scheduled" : "pending";
 }
 

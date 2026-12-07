@@ -18,6 +18,7 @@ import type { SavedAttendanceVisit } from "./features/quick-attendance/quick-att
 import type { ProcessHistoryEvent } from "./features/process-modal/process-history";
 import type { RequestDocumentStage } from "../shared/document-reuse-contract.js";
 import type { AnyRecord } from "./types";
+import type { AdoptionScheduleSelection, AdoptionVisit, PublicAdoptionVisit } from "./features/adoption/adoption-visit-data";
 
 const BASE = import.meta.env.VITE_API_URL || "/api";
 const ATTENDANCES_PATH = "/whatsapp/attendances";
@@ -301,6 +302,20 @@ export const api = {
   registerInterest: (id, body, municipalityId) => request("POST", `/adoptions/${id}/interest`, { ...body, municipalityId }),
   getInterests: (id: string, signal?: AbortSignal, municipalityId = "") => request("GET", scopedPath(`/adoptions/${id}/interests`, municipalityId), undefined, "json", { signal }),
   removeInterest: (id: string, interestId: string, municipalityId = "") => request("DELETE", scopedPath(`/adoptions/${id}/interest/${interestId}`, municipalityId)),
+  getAdoptionVisit: (id: string, municipalityId: string, signal?: AbortSignal): Promise<AdoptionVisit | null> =>
+    request("GET", scopedPath(`/adoptions/${id}/visit`, municipalityId), undefined, "json", { signal }),
+  getAdoptionVisits: (municipalityId: string, from: string, to: string, signal?: AbortSignal): Promise<AdoptionVisit[]> =>
+    request("GET", `/adoptions/visits?${new URLSearchParams({ municipalityId, from, to })}`, undefined, "json", { signal }),
+  bookAdoptionVisit: (id: string, body: AdoptionScheduleSelection & { interestId: string; replacementId?: string }, municipalityId: string): Promise<{ visit: AdoptionVisit; adoption: AnyRecord }> =>
+    request("POST", scopedPath(`/adoptions/${id}/visit`, municipalityId), body),
+  resendAdoptionInvitation: (id: string, visitId: string, municipalityId: string): Promise<AdoptionVisit> =>
+    request("POST", scopedPath(`/adoptions/${id}/visit/${visitId}/invitation`, municipalityId)),
+  getAdoptionInvitation: (token: string, signal?: AbortSignal): Promise<PublicAdoptionVisit> =>
+    request("POST", "/adoptions/visit-invitation/read", { token }, "json", { signal }),
+  confirmAdoptionInvitation: (token: string): Promise<PublicAdoptionVisit> =>
+    request("POST", "/adoptions/visit-invitation/confirm", { token }),
+  scheduleAdoptionProcedure: (id: string, body: AdoptionScheduleSelection & { procedureId: string }, municipalityId: string): Promise<{ protocol: string }> =>
+    request("POST", scopedPath(`/adoptions/${id}/procedure`, municipalityId), body),
 
   getAccessRequests: (municipalityId: string, signal: AbortSignal) => request("GET",
     municipalityId ? `/access-requests?${new URLSearchParams({ municipalityId })}` : "/access-requests", undefined, "json", { signal }),

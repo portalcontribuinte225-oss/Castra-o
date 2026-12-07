@@ -101,7 +101,7 @@ async function fixture(t, existing, { requiredDocument = false, requiredDocument
       assert.deepEqual(values, [row.municipality_id]);
       return { rows: clone(scheduleDays) };
     }
-    if (sql.includes("SELECT id, status, schedule_date, animals, workflow_data FROM requests")) {
+    if (sql.includes("SELECT id, status, schedule_date, animals, workflow_data") && sql.includes("FROM requests")) {
       assert.equal(values[0], row.municipality_id);
       return { rows: row.id === values[2] ? [] : [clone(row)] };
     }

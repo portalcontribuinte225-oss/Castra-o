@@ -23,7 +23,7 @@ const ALLOWED_LOCKS = [`schedule:${MUNICIPALITY_ID}`, `config-values:permission_
 const TEST_SECRET = "notification-route-tests-only";
 const clientFetch = globalThis.fetch;
 
-async function fixture(t) {
+async function fixture(t, visits = []) {
   const previous = { query: pool.query, connect: pool.connect, secret: process.env.JWT_SECRET, fetch: globalThis.fetch };
   process.env.JWT_SECRET = TEST_SECRET;
   const store = new Map();
@@ -46,6 +46,10 @@ async function fixture(t) {
       if (sql.includes("FOR UPDATE")) assert.equal(transactionStarted, true, "Locked rows must be read inside a transaction");
       const value = store.get(`${values[0]}:${values[1]}`);
       return { rows: value === undefined ? [] : [{ value }] };
+    }
+    if (sql.includes("FROM adoption_visits")) {
+      assert.equal(transactionStarted, true, "Schedule edits must check visits under the municipal lock");
+      return { rows: visits.filter(({ municipalityId }) => municipalityId === values[0]) };
     }
     if (sql.includes("value->>'phoneNumberId' = $1")) {
       const taken = [...store].some(([entry, value]) => entry.startsWith("whatsapp:") && entry !== `whatsapp:${values[1]}`
@@ -92,6 +96,16 @@ async function fixture(t) {
   }
   return { request, store, calls };
 }
+
+test("generic schedule changes cannot bypass the rule editor while a future adoption visit uses the rule", async (t) => {
+  const key = "castragestao:schedule-rules";
+  const rule = { id: "default", description: "Agenda normal" };
+  const { request, store } = await fixture(t, [{ municipalityId: MUNICIPALITY_ID, ruleId: rule.id }]);
+  store.set(`${key}:${MUNICIPALITY_ID}`, [rule]);
+  const response = await request(`/config/${key}`, { user: ADMIN, method: "PUT", body: [] });
+  assert.equal(response.status, 409);
+  assert.deepEqual(store.get(`${key}:${MUNICIPALITY_ID}`), [rule]);
+});
 
 test("document policy reads default to request scope and admin writes validate bounded periods", async (t) => {
   const { request, store } = await fixture(t);

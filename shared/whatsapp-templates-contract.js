@@ -1,5 +1,6 @@
 import { NoticeField, NotificationEvent, NotificationLabel, noticeDetailFields } from "./notification-contract.js";
 import { AuthPurpose } from "./auth-contract.js";
+import { ADOPTION_VISIT_TEMPLATE_USE } from "./adoption-contract.js";
 import { ATTENDANCE_CLOSE_NOTICE_TEMPLATE_USE, ATTENDANCE_RESUME_TEMPLATE_USE } from "./whatsapp-attendance-contract.js";
 
 export const WHATSAPP_ACTIVE_TEMPLATES_CONFIG_KEY = "whatsapp_active_templates";
@@ -37,6 +38,7 @@ export const WhatsappTemplateField = Object.freeze({
   GUIDANCE: "guidance",
   CHANGED_FIELDS: "changed_fields",
   CONTACT_NAME: "contact_name",
+  VISIT_CONFIRMATION_URL: "visit_confirmation_url",
 });
 
 export const whatsappFieldLabels = Object.freeze({
@@ -59,6 +61,7 @@ export const whatsappFieldLabels = Object.freeze({
   [WhatsappTemplateField.GUIDANCE]: "Orientação",
   [WhatsappTemplateField.CHANGED_FIELDS]: "Dados de contato alterados",
   [WhatsappTemplateField.CONTACT_NAME]: "Nome do contato",
+  [WhatsappTemplateField.VISIT_CONFIRMATION_URL]: "Link de confirmação da visita",
 });
 
 export const WhatsappUseKind = Object.freeze({ NOTICE: "notice", ACCESS: "access", ATTENDANCE: "attendance" });
@@ -119,6 +122,8 @@ export const whatsappUses = Object.freeze([
   accountNotice(AuthPurpose.TUTOR_DATA_UPDATED, "dados_tutor_alterados", [field.TUTOR_NAME]),
   attendance(ATTENDANCE_RESUME_TEMPLATE_USE, "Retomar atendimento", "retomar_atendimento", [field.CONTACT_NAME, field.CITY, field.PROTOCOL]),
   attendance(ATTENDANCE_CLOSE_NOTICE_TEMPLATE_USE, "Aviso de encerramento", "atendimento_encerrado", []),
+  attendance(ADOPTION_VISIT_TEMPLATE_USE, "Convite para visita de adoção", "convite_visita_adocao",
+    [field.ANIMAL_NAME, ...visitFields, field.SCHEDULE_ADDRESS, field.VISIT_CONFIRMATION_URL]),
 ]);
 
 export function getWhatsappUse(key) {

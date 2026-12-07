@@ -9,7 +9,9 @@ import { saveScheduleRule } from "../services/schedule/schedule-rule-save.js";
 import { isUuid } from "../repositories/request-tracking.js";
 import { replaceScheduleDays } from "../repositories/schedule-days.js";
 import { auditCtx } from "../services/audit.js";
-import { displayScheduleDate, normalizeSlots, resizeScheduleSlots } from "../../../shared/schedule-contract.js";
+import { displayScheduleDate, normalizeSlots, resizeScheduleSlots, scheduleDate } from "../../../shared/schedule-contract.js";
+import { loadFutureRuleVisits } from "../repositories/adoption-visits.js";
+import { httpError } from "../services/http-error.js";
 
 const router = Router();
 router.get("/availability", optionalAuth, availability);
@@ -70,8 +72,16 @@ function normalizeDay(day, replaceRuleId = "") {
     schedule_rule_id: day.schedule_rule_id || day.scheduleRuleId || replaceRuleId };
 }
 const requireSchedule = requireWorkspaceMenu(WorkspaceMenu.SCHEDULE);
+async function ensureVisitSlotsUntouched(client, municipalityId, ruleId, date = "") {
+  const visits = await loadFutureRuleVisits(client, { municipalityId, ruleId });
+  if (visits.some((visit) => !date || visit.date === scheduleDate(date))) {
+    throw httpError(409, "Este horário tem visita de adoção. Remarque a visita antes de alterar a agenda.");
+  }
+}
+
 router.post("/", auth, requireSchedule, async (req, res) => write(req, res, async (client, municipalityId) => {
   const day = normalizeDay(req.body);
+  if (day.schedule_rule_id) await ensureVisitSlotsUntouched(client, municipalityId, day.schedule_rule_id, day.date);
   const { rows } = await client.query(
     "INSERT INTO schedule_days (date, weekday, vacancies, slots, municipality_id, location_name, location_address, address_url, active, schedule_rule_id) VALUES ($1,$2,$3,$4::jsonb,$5,$6,$7,$8,$9,$10) RETURNING *",
     [day.date, day.weekday, day.vacancies, JSON.stringify(day.slots), municipalityId, day.location_name, day.location_address, day.address_url, day.active, day.schedule_rule_id]);
@@ -83,11 +93,16 @@ router.post("/bulk", auth, requireSchedule, async (req, res) => write(req, res, 
   if (input.length > 1000) throw Object.assign(new Error("A agenda excede o limite de datas por operação."), { status: 400 });
   const replaceRuleId = String(req.body.replaceRuleId || req.body.replace_rule_id || "");
   const days = input.map((day) => normalizeDay(day, replaceRuleId));
+  const ruleIds = new Set([replaceRuleId, ...days.map((day) => day.schedule_rule_id)].filter(Boolean));
+  for (const ruleId of ruleIds) await ensureVisitSlotsUntouched(client, municipalityId, ruleId);
   return replaceScheduleDays(client, municipalityId, replaceRuleId, days);
 }, 201));
 
 router.patch("/:id", auth, requireSchedule, async (req, res) => write(req, res, async (client, municipalityId, current) => {
   const body = req.body;
+  await ensureVisitSlotsUntouched(client, municipalityId, current.schedule_rule_id || "", current.date);
+  const destinationRule = body.schedule_rule_id ?? body.scheduleRuleId;
+  if (destinationRule && destinationRule !== current.schedule_rule_id) await ensureVisitSlotsUntouched(client, municipalityId, destinationRule, current.date);
   if (body.vacancies !== undefined && (!Number.isSafeInteger(Number(body.vacancies)) || Number(body.vacancies) < 0)) throw Object.assign(new Error("Quantidade de vagas inválida."), { status: 400 });
   if (Array.isArray(body.slots) && normalizeSlots(body.slots).length !== body.slots.length) throw Object.assign(new Error("Horários de agenda inválidos."), { status: 400 });
   const slots = Array.isArray(body.slots) ? normalizeSlots(body.slots)
@@ -103,7 +118,8 @@ router.patch("/:id", auth, requireSchedule, async (req, res) => write(req, res, 
   return rows[0];
 }, 200, req.params.id));
 
-router.delete("/:id", auth, requireSchedule, async (req, res) => write(req, res, async (client, municipalityId) => {
+router.delete("/:id", auth, requireSchedule, async (req, res) => write(req, res, async (client, municipalityId, current) => {
+  await ensureVisitSlotsUntouched(client, municipalityId, current.schedule_rule_id || "", current.date);
   await client.query("DELETE FROM schedule_days WHERE id=$1 AND municipality_id=$2", [req.params.id, municipalityId]);
 }, 204, req.params.id));
 export default router;

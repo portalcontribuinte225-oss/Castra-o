@@ -1,11 +1,13 @@
 import { updateConfigValueInTransaction } from "../../repositories/config-values.js";
 import { readRuleScheduleDays, replaceScheduleDays } from "../../repositories/schedule-days.js";
 import { loadScheduleReservations } from "../../repositories/schedule-availability.js";
+import { loadFutureRuleVisits } from "../../repositories/adoption-visits.js";
+import { scheduleReservationBookings } from "./schedule-booking.js";
 import { AUDIT_ACTIONS } from "../audit.js";
 import { mutateSchedule } from "./schedule-mutation.js";
 import {
   SCHEDULE_RULES_KEY, ScheduleKind, SchedulePeriod, allocateScheduleBookings, buildScheduleOccurrences, matchesScheduleOccurrence, normalizeSlots,
-  requestScheduleBookings, scheduleDate, scheduleKind, scheduleLocalDate, scheduleMapUrl, scheduleRuleOccurrences,
+  scheduleDate, scheduleKind, scheduleLocalDate, scheduleLocationAddress, scheduleMapUrl, scheduleRuleOccurrences,
 } from "../../../../shared/schedule-contract.js";
 
 const MAX_DATES = 1000;
@@ -45,7 +47,7 @@ async function ensureCampaignReservations(client, municipalityId, previous, next
   const current = buildScheduleOccurrences(stored, [previous], today);
   const requests = await loadScheduleReservations(client, { municipalityId, dates: current.map(({ date }) => date) });
   if (!requests.length) return;
-  const bookings = requests.flatMap((request) => requestScheduleBookings(request)).filter((booking) => !booking.occurrenceKey
+  const bookings = scheduleReservationBookings(requests).filter((booking) => !booking.occurrenceKey
     || current.some((day) => matchesScheduleOccurrence(day, booking.occurrenceKey)));
   const proposed = new Map(scheduleRuleOccurrences(next, { from: today }).map((day) => [day.date, day]));
   for (const day of allocateScheduleBookings(current, bookings)) {
@@ -54,6 +56,30 @@ async function ensureCampaignReservations(client, municipalityId, previous, next
     if (reserved.some((slot) => !future || !future.active || next.kind !== ScheduleKind.CAMPAIGN || future.locationName !== day.locationName
       || !future.slots.some((item) => item.time === slot.time && item.vacancies >= slot.vacancies - slot.remaining))) {
       throw Object.assign(new Error(`A parada de ${day.date} tem reservas. Reagende os atendimentos antes de remover a parada ou reduzir as vagas.`), { status: 409 });
+    }
+  }
+}
+
+async function ensureAdoptionReservations(client, municipalityId, previous, next) {
+  if (!previous || scheduleKind(previous.kind) !== ScheduleKind.REGULAR) return;
+  const visits = await loadFutureRuleVisits(client, { municipalityId, ruleId: previous.id });
+  if (!visits.length) return;
+  const dates = [...new Set(visits.map(({ date }) => date))].sort();
+  const from = dates[0];
+  const to = dates.at(-1);
+  const stored = await readRuleScheduleDays(client, municipalityId, previous.id);
+  const current = buildScheduleOccurrences(stored, [previous], from, to);
+  const proposed = scheduleRuleOccurrences(next, { from, to });
+  const reservations = await loadScheduleReservations(client, { municipalityId, dates });
+  const occupied = allocateScheduleBookings(current, scheduleReservationBookings(reservations));
+  for (const visit of visits) {
+    const before = occupied.find((day) => matchesScheduleOccurrence(day, visit.occurrenceKey) && scheduleDate(day.date) === visit.date);
+    const after = proposed.find((day) => scheduleDate(day.date) === visit.date);
+    const slot = before?.slots.find(({ time }) => time === visit.time);
+    if (!after?.active || after.kind !== ScheduleKind.REGULAR || !slot || after.locationName !== visit.locationName
+      || scheduleLocationAddress(after) !== visit.locationAddress
+      || !after.slots.some(({ time, vacancies }) => time === visit.time && vacancies >= slot.vacancies - slot.remaining)) {
+      throw Object.assign(new Error(`A agenda de ${visit.date} tem uma visita de adoção. Remarque a visita antes de alterar o horário, o local ou reduzir as vagas.`), { status: 409 });
     }
   }
 }
@@ -127,7 +153,10 @@ export async function saveScheduleRule({ input, id, municipalityId, editing, aud
       savedRule = { ...rule, createdAt: previous?.createdAt || new Date().toISOString() };
       return previous ? rules.map((item) => item === previous ? savedRule : item) : [savedRule, ...rules];
     }, { ...audit, action: AUDIT_ACTIONS.CONFIG_UPDATE, entityType: "config", entityId: SCHEDULE_RULES_KEY, changes: { ruleId: id } });
-    if (!retriedCreation) await ensureCampaignReservations(client, municipalityId, previousRule, savedRule);
+    if (!retriedCreation) {
+      await ensureCampaignReservations(client, municipalityId, previousRule, savedRule);
+      await ensureAdoptionReservations(client, municipalityId, previousRule, savedRule);
+    }
     const savedDays = retriedCreation
       ? await readRuleScheduleDays(client, municipalityId, id)
       : await replaceScheduleDays(client, municipalityId, id, days);

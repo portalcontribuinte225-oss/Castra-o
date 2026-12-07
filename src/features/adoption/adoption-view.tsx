@@ -3,6 +3,7 @@ import { CheckCircle2, Edit3, Eye, HeartHandshake, LayoutDashboard, ListChecks, 
 import { api, apiErrorMessage } from "../../api";
 import { useMunicipalAdoptions } from "./use-municipal-adoptions";
 import { Button } from "../../components/button";
+import type { ToastNotice } from "../../components/toast-container";
 import { DataGrid } from "../../components/data-grid";
 import { FilterGroup, FiltersDrawer } from "../../components/filters-drawer";
 import { ClearFiltersButton, OpenFiltersButton } from "../../components/filters-toolbar";
@@ -25,15 +26,25 @@ import {
   normalizeAdoptionAnimal,
 } from "./adoption-model";
 import { ADOPTION_OPERATOR_ROLES, AdoptionProcessAction, AdoptionStatus } from "../../../shared/adoption-contract.js";
+import { submissionRequestTypes } from "../../../shared/request-procedure-contract.js";
+import { AdoptionScheduleDialog } from "./adoption-schedule-dialog";
+import type { AdoptionScheduleSelection } from "./adoption-visit-data";
+import { useAdoptionVisit } from "./use-adoption-visits";
 
+type AdoptionSchedule = { animal: AnyRecord; trigger: HTMLButtonElement; interest?: { id: string; replacementId?: string } };
 
 export function AdoptionView({
   currentUser,
   speciesOptions = initialSpecies,
+  breeds = [],
+  requestTypes = [],
+  canScheduleAdoptionProcedure = false,
+  adoptionFromAgenda = "",
+  onAdoptionOpened = () => {},
+  showToast = null as ((notice: ToastNotice) => void) | null,
   selectedMunicipalityId = "",
 }) {
   const { adoptionAnimals, setAdoptionAnimals, loading, loadError, retry } = useMunicipalAdoptions(selectedMunicipalityId);
-  const activeSpecies = speciesOptions.filter((item) => item.active !== false).map((item) => item.name);
   const [editor, setEditor] = useState<{ animal: AnyRecord | null; trigger: HTMLButtonElement } | null>(null);
   const [adoptionFilters, setAdoptionFilters] = useState(defaultAdoptionFilters);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -46,7 +57,10 @@ export function AdoptionView({
   const [processBusy, setProcessBusy] = useState(false);
   const interestsRequest = useRef<{ animalId: string; controller: AbortController } | null>(null);
   const [confirmation, setConfirmation] = useState<{ animal: AnyRecord; trigger: HTMLButtonElement } | null>(null);
+  const [schedule, setSchedule] = useState<AdoptionSchedule | null>(null);
+  const [procedureReceipt, setProcedureReceipt] = useState<{ animalId: string; protocol: string } | null>(null);
   const canManageAdoptions = isGlobalRole(currentUser.role) || ADOPTION_OPERATOR_ROLES.includes(normalizeText(currentUser.role));
+  const visit = useAdoptionVisit(canManageAdoptions ? selectedAdoptionAnimal?.id || "" : "", selectedMunicipalityId);
   const adoptionToolbar = useRef<HTMLDivElement>(null);
   const drawerLayer = useRef<HTMLDivElement>(null);
   const drawerTrigger = useRef<HTMLButtonElement | null>(null);
@@ -77,7 +91,7 @@ export function AdoptionView({
     });
   }
 
-  async function showAdoptionDrawer(animal: AnyRecord, trigger: HTMLButtonElement) {
+  async function showAdoptionDrawer(animal: AnyRecord, trigger: HTMLButtonElement | null) {
     interestsRequest.current?.controller.abort();
     drawerTrigger.current = trigger;
     setSelectedAdoptionAnimal(animal);
@@ -101,6 +115,13 @@ export function AdoptionView({
       }
     }
   }
+
+  useEffect(() => {
+    if (!adoptionFromAgenda || loading || loadError) return;
+    const animal = adoptionAnimals.find(({ id }) => id === adoptionFromAgenda);
+    if (animal) void showAdoptionDrawer(animal, adoptionToolbar.current?.querySelector("button") ?? null);
+    onAdoptionOpened?.();
+  }, [adoptionFromAgenda, adoptionAnimals, loading, loadError]);
 
   function closeAdoptionDrawer() {
     interestsRequest.current?.controller.abort();
@@ -130,20 +151,61 @@ export function AdoptionView({
     closeAnimalEditor();
   }
 
-  async function changeProcess(animal: AnyRecord, action: string, data: AnyRecord) {
+  function updateAdoption(animalId: string, updated: AnyRecord) {
+    const normalized = normalizeAdoptionAnimal(updated);
+    setAdoptionAnimals((current) => current.map((item) => item.id === animalId ? { ...item, ...normalized } : item));
+    setSelectedAdoptionAnimal((current) => current && current.id === animalId ? { ...current, ...normalized } : current);
+    return normalized;
+  }
+
+  async function cancelProcess(animal: AnyRecord, reason: string, outcome: string) {
+    if (processBusy) return;
+    const drawer = drawerLayer.current;
+    setProcessBusy(true);
+    setInterestsError("");
+    try {
+      const updated = await api.updateAdoption(animal.id, { process_action: AdoptionProcessAction.CANCEL, reason, visit_outcome: outcome }, selectedMunicipalityId);
+      updateAdoption(animal.id, updated);
+      visit.refresh();
+    } catch (error) {
+      if (drawerLayer.current === drawer) setInterestsError(apiErrorMessage(error, "Não foi possível atualizar o processo de adoção."));
+    } finally {
+      setProcessBusy(false);
+    }
+  }
+
+  async function resendInvitation(animal: AnyRecord, visitId: string) {
     if (processBusy) return;
     setProcessBusy(true);
     setInterestsError("");
     try {
-      const updated = await api.updateAdoption(animal.id, { process_action: action, ...data }, selectedMunicipalityId);
-      const normalized = normalizeAdoptionAnimal(updated);
-      setAdoptionAnimals((current) => current.map((item) => item.id === animal.id ? { ...item, ...normalized } : item));
-      setSelectedAdoptionAnimal((current) => current && current.id === animal.id ? { ...current, ...normalized } : current);
+      visit.setData(await api.resendAdoptionInvitation(animal.id, visitId, selectedMunicipalityId));
     } catch (error) {
-      setInterestsError(apiErrorMessage(error, "Não foi possível atualizar o processo de adoção."));
+      setInterestsError(apiErrorMessage(error, "Não foi possível reenviar o convite."));
+      visit.refresh();
     } finally {
       setProcessBusy(false);
     }
+  }
+
+  function closeSchedule() {
+    restoreAvailableAdoptionFocus(schedule?.trigger ?? null);
+    setSchedule(null);
+  }
+
+  async function saveSchedule(selection: AdoptionScheduleSelection, procedureId: string) {
+    if (!schedule) return;
+    const { animal, interest } = schedule;
+    if (interest) {
+      const booked = await api.bookAdoptionVisit(animal.id, { ...selection, interestId: interest.id, replacementId: interest.replacementId }, selectedMunicipalityId);
+      updateAdoption(animal.id, booked.adoption);
+      visit.setData(booked.visit);
+    } else {
+      const request = await api.scheduleAdoptionProcedure(animal.id, { ...selection, procedureId }, selectedMunicipalityId);
+      setProcedureReceipt({ animalId: animal.id, protocol: request.protocol });
+      showToast?.({ title: `Procedimento agendado · Solicitação #${request.protocol}`, tone: "success" });
+    }
+    closeSchedule();
   }
 
   async function deleteAnimal(animal) {
@@ -151,8 +213,8 @@ export function AdoptionView({
       await api.deleteAdoption(animal.id, selectedMunicipalityId);
       setAdoptionAnimals((current) => current.filter((item) => item.id !== animal.id));
       setSelectedAdoptionAnimal((current) => current && current.id === animal.id ? null : current);
-    } catch (err) {
-      console.error("Erro ao excluir animal:", err);
+    } catch (error) {
+      showToast?.({ title: apiErrorMessage(error, "Não foi possível excluir o animal."), tone: "warning" });
     }
   }
 
@@ -169,7 +231,7 @@ export function AdoptionView({
         interestsRequest.current = null;
         setIsLoadingInterests(false);
       }
-      setAdoptionAnimals((current) => current.map((a) => a.id === animalId ? normalized : a));
+      setAdoptionAnimals((current) => current.map((a) => a.id === animalId ? { ...a, ...normalized } : a));
       setSelectedAdoptionAnimal((current) => current && current.id === animalId ? { ...current, ...normalized } : current);
     } catch {
       if (drawerTrigger.current === trigger) setInterestsError("Não foi possível remover o interesse.");
@@ -187,10 +249,11 @@ export function AdoptionView({
     setConfirmation(null);
   }
 
-  function saveAdoptionConfirmation(animalId: string, updated: AnyRecord) {
-    const normalized = normalizeAdoptionAnimal(updated);
-    setAdoptionAnimals((current) => current.map((item) => item.id === animalId ? { ...item, ...normalized } : item));
-    setSelectedAdoptionAnimal((current) => current && current.id === animalId ? { ...current, ...normalized } : current);
+  function saveAdoptionConfirmation(updated: AnyRecord, shouldSchedule: boolean) {
+    if (!confirmation) return;
+    const animal = updateAdoption(confirmation.animal.id, updated);
+    visit.refresh();
+    if (shouldSchedule) setSchedule({ animal, trigger: confirmation.trigger });
     closeAdoptionConfirmation();
   }
 
@@ -331,16 +394,23 @@ export function AdoptionView({
           onClose={closeAdoptionDrawer}
           onEdit={editAnimal}
           onConfirm={openAdoptionConfirmModal}
-          processBusy={processBusy}
-          onStart={(animal, interestId) => changeProcess(animal, AdoptionProcessAction.START, { interest_id: interestId })}
-          onCancel={(animal, reason) => changeProcess(animal, AdoptionProcessAction.CANCEL, { reason })}
+          processBusy={processBusy || visit.loading}
+          visit={visit.data}
+          visitError={visit.error}
+          canScheduleProcedure={canScheduleAdoptionProcedure}
+          procedureProtocol={procedureReceipt?.animalId === selectedAdoptionAnimal.id ? procedureReceipt.protocol : ""}
+          onStart={(animal, id, trigger, replacementId) => setSchedule({ animal, trigger, interest: { id, replacementId } })}
+          onCancel={cancelProcess}
+          onResend={resendInvitation}
+          onScheduleProcedure={(animal, trigger) => setSchedule({ animal, trigger })}
           onRemoveInterest={removeInterest}
         />
       )}
       {canManageAdoptions && editor && (
         <AdoptionAnimalEditor
           animal={editor.animal}
-          activeSpecies={activeSpecies}
+          speciesOptions={speciesOptions}
+          breeds={breeds}
           municipalityId={selectedMunicipalityId || currentUser?.municipalityId || currentUser?.municipality_id || ""}
           returnFocus={editor.trigger}
           onClose={closeAnimalEditor}
@@ -353,10 +423,22 @@ export function AdoptionView({
           municipalityId={selectedMunicipalityId}
           animal={confirmation.animal}
           returnFocus={confirmation.trigger}
+          canScheduleProcedure={canScheduleAdoptionProcedure}
           onClose={closeAdoptionConfirmation}
-          onSaved={(updated) => saveAdoptionConfirmation(confirmation.animal.id, updated)}
+          onSaved={saveAdoptionConfirmation}
         />
       )}
+      {schedule && <AdoptionScheduleDialog
+        title={schedule.interest ? "Visita de adoção" : "Agendar procedimento"}
+        detail={[schedule.animal.name, schedule.interest
+          ? schedule.animal.interests?.find(({ id }) => id === schedule.interest.id)?.name
+          : schedule.animal.adoption_tutor?.tutor].filter(Boolean).join(" · ")}
+        procedures={schedule.interest ? undefined : submissionRequestTypes(requestTypes, selectedMunicipalityId, true)
+          .map(({ id, name }) => ({ value: id, label: name }))}
+        municipalityId={selectedMunicipalityId}
+        returnFocus={schedule.trigger}
+        onClose={closeSchedule}
+        onSave={saveSchedule} />}
     </section>
   );
 }

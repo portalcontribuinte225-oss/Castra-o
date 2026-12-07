@@ -43,6 +43,8 @@ import { ProcessPreviewModal } from "./features/process-modal/process-modal";
 import { ReportsView } from "./features/reports/reports-view";
 import { StaffNotificationBell } from "./features/staff-notifications/staff-notification-bell";
 import { buildScheduleOccurrences, displayScheduleDate, requestAppointment, ScheduleKind, scheduleLocalDate, scheduleSlotLabel } from "../shared/schedule-contract.js";
+import { ADOPTION_REQUEST_SOURCE_LABEL } from "../shared/adoption-contract.js";
+import type { AdoptionVisit } from "./features/adoption/adoption-visit-data";
 import { SidebarMunicipalityBrand } from "./components/sidebar-municipality-brand";
 import { REQUESTS_MENU_ITEM } from "../shared/staff-notifications-contract.js";
 import { ATTENDANCE_PERMISSION_FIELD, toggleAttendancePermission } from "../shared/whatsapp-attendance-contract.js";
@@ -251,6 +253,7 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
   const [accreditedUserId, setAccreditedUserId] = useState("");
   const clearAccreditedUser = useCallback(() => setAccreditedUserId(""), []);
   const [notificationRequest, setNotificationRequest] = useState<AnyRecord | null>(null);
+  const [adoptionFromAgenda, setAdoptionFromAgenda] = useState("");
   const [mobileOpen, setMobileOpen] = useState(false);
   const usesMobileMenu = useMediaQuery(mobileWorkspaceQuery);
   const sidebar = useRef<HTMLElement>(null);
@@ -884,6 +887,7 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
             currentUser={currentUser}
             canQuickAttend={(isMasterRole(currentUser.role) || currentUser.role === "admin_municipal" || canUsePermissions) && canPerformRequestAction(WorkspaceAction.QUICK_ATTENDANCE)}
             canManageRequest={canPerformRequestAction(WorkspaceAction.MANAGE_REQUESTS)}
+            canScheduleAdoptionProcedure={visibleMenu.some(({ id }) => id === REQUESTS_MENU_ITEM) && canPerformRequestAction(WorkspaceAction.MANAGE_REQUESTS)}
             canRegisterProcedure={canPerformRequestAction(WorkspaceAction.REGISTER_PROCEDURES)}
             canIssuePrescription={canPerformRequestAction(WorkspaceAction.ISSUE_PRESCRIPTIONS)}
             scheduleDays={scopedScheduleDays}
@@ -923,6 +927,14 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
             configTitle={selectedSettingsScreen?.label}
             globalSearch={globalSearch}
             selectedMunicipalityId={activeMunicipalityId}
+            adoptionFromAgenda={adoptionFromAgenda}
+            onAdoptionOpened={() => setAdoptionFromAgenda("")}
+            openAdoptionFromAgenda={visibleMenu.some(({ id }) => id === WorkspaceMenu.ADOPTION) ? (visit: AdoptionVisit) => {
+              if (activeMunicipalityId && visit.municipalityId !== activeMunicipalityId) return;
+              if (!activeMunicipalityId && isGlobalRole(currentUser.role)) handleGlobalMunicipalityFilter(visit.municipalityId);
+              setAdoptionFromAgenda(visit.adoptionId);
+              navigateWorkspace(WorkspaceMenu.ADOPTION);
+            } : undefined}
             selectedAnimalId={selectedClinicalAnimal(location, activeMunicipalityId)}
             onSelectAnimal={(animalId: string) => setLocation({ view: ClinicalRecordPermission.READ,
               clinicalRecord: animalId ? { municipalityId: activeMunicipalityId, animalId } : undefined })}
@@ -1339,7 +1351,9 @@ function AdminDashboard({
               <td>#{request.protocol}</td>
               <td>{displayText(request.tutor)}</td>
               <td>{request.animals.map((animal) => displayText(animal.name)).join(", ") || "Animal não informado"}</td>
-              <td>{isAccessRequest ? "Credenciamento" : requestTypeLabel(request)}</td>
+              <td>{isAccessRequest ? "Credenciamento" : requestTypeLabel(request)}
+                {request.adoption_id && <small className="tw:block tw:text-ui-muted">{ADOPTION_REQUEST_SOURCE_LABEL}</small>}
+              </td>
               <td>{displayText(request.responsible) || "—"}</td>
               <td>{agendaLabel || "—"}
                 {campaignAppointment && appointment.locationName && <small className="tw:block">{appointment.locationName}</small>}

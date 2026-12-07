@@ -8,11 +8,13 @@ import { getItemMunicipalityId } from "../../domain";
 import { calendarDate, dateHeading, WEEKDAYS } from "./agenda-calendar";
 import { agendaTimeRows, agendaVisitTone, occupancyLevel } from "./agenda-data";
 import type { AgendaDay, AgendaVisit, OpenAgendaProcess } from "./agenda-data";
+import type { AdoptionVisit } from "../adoption/adoption-visit-data";
 
 const visitCardStyle = "tw:w-full tw:text-left tw:touch-manipulation tw:hover:border-ui-accent tw:hover:bg-card-page tw:focus-visible:outline-2 tw:focus-visible:-outline-offset-2 tw:focus-visible:outline-ui-accent";
 
 interface VisitViewProps {
   onOpenProcess: OpenAgendaProcess;
+  onOpenAdoption?: (visit: AdoptionVisit) => void;
   locations: ReadonlyMap<string, string>;
 }
 
@@ -24,15 +26,16 @@ function EmptyAgenda({ text }: { text: string }) {
   return <div className="ag-empty"><CalendarDays size={28} strokeWidth={1.2} /><span>{text}</span></div>;
 }
 
-function VisitCard({ visit, onOpenProcess, locations }: VisitViewProps & { visit: AgendaVisit }) {
-  const { request, animalNames, typeLabels, time, label } = visit;
-  const location = placeLabel(visit.location, getItemMunicipalityId(request), locations);
+function VisitCard({ visit, onOpenProcess, onOpenAdoption, locations }: VisitViewProps & { visit: AgendaVisit }) {
+  const { request, adoption, animalNames, typeLabels, time, label } = visit;
+  const location = placeLabel(visit.location, adoption ? adoption.municipalityId : getItemMunicipalityId(request), locations);
   return <Card as="button" className={`ag-day-card ag-tone--${agendaVisitTone(visit)} tw:p-0 ${visitCardStyle}`}
-    aria-haspopup="dialog" onClick={(event) => onOpenProcess(request, event.currentTarget)}>
+    aria-haspopup="dialog" disabled={Boolean(adoption && !onOpenAdoption)}
+    onClick={(event) => { if (adoption) onOpenAdoption?.(adoption); else onOpenProcess(request, event.currentTarget); }}>
     <span className="ag-day-card-accent" aria-hidden="true" />
     <span className="ag-day-card-body">
       <span className="ag-day-card-top">
-        <span className="ag-day-card-name">{request.tutor || "Tutor"}</span>
+        <span className="ag-day-card-name">{adoption ? adoption.animalName || "Animal" : request.tutor || "Tutor"}</span>
         <span className="ag-badge">{label}</span>
       </span>
       <span className="ag-day-card-meta">

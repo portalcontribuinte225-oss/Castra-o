@@ -15,6 +15,45 @@ const YES_NO_OPTIONS = ["Sim", "Não"];
 // "Come só ração?" is answered yes or no, and stored as the kind of food.
 const FOOD_OPTIONS = [{ value: "Ração", label: "Sim" }, { value: "Diversos", label: "Não" }];
 
+type AnimalFieldChange = (field: string, value: string) => void;
+
+export function AnimalBreedChoice({ animal, onChange, invalid = false, required = false }: {
+  animal: AnyRecord; onChange: AnimalFieldChange; invalid?: boolean; required?: boolean;
+}) {
+  return <OptionCardGroup label="Tem raça definida?" value={animal.breedType} options={BREED_TYPE_OPTIONS}
+    onChange={(value) => onChange("breedType", value)} invalid={invalid} required={required} stacked />;
+}
+
+export function AnimalBreedDescription({ animal, breedOptions, onChange }: {
+  animal: AnyRecord; breedOptions: AnyRecord[]; onChange: AnimalFieldChange;
+}) {
+  if (animal.breedType !== DEFINED_BREED_TYPE) return null;
+  const selectedBreed = animal.species ? animal.breedDescription || "" : "";
+  const savedBreedOutsideCatalog = selectedBreed && !breedOptions.some((breed) => breed.name === selectedBreed);
+  return !animal.species || breedOptions.length > 0 ? (
+    <RequestSelectField className="animal-breed-field" label="Raça" value={selectedBreed} disabled={!animal.species} onChange={(event) => onChange("breedDescription", event.target.value)}>
+      <option value="">{animal.species ? "Selecione a raça" : "Selecione a espécie"}</option>
+      {breedOptions.map((breed) => <option key={breed.id} value={breed.name}>{breed.name}</option>)}
+      {savedBreedOutsideCatalog && <option value={selectedBreed}>{selectedBreed}</option>}
+    </RequestSelectField>
+  ) : <RequestTextField className="animal-breed-field" label="Raça" type="text" placeholder="Ex.: Poodle" value={animal.breedDescription} onChange={(event) => onChange("breedDescription", event.target.value)} />;
+}
+
+export function AnimalHealthFields({ animal, onChange }: { animal: AnyRecord; onChange: AnimalFieldChange }) {
+  return <Card className="form-sub-card animal-health-card">
+    <div className="form-sub-card-heading">
+      <span className="form-sub-card-title">Saúde e cuidados</span>
+      <small className="form-hint">Responda só o que souber.</small>
+    </div>
+    <div className="option-card-grid">
+      <OptionCardGroup label="Já tomou vermífugo?" value={animal.dewormed} options={YES_NO_OPTIONS} onChange={(value) => onChange("dewormed", value)} />
+      <OptionCardGroup label="As vacinas estão em dia?" value={animal.vaccinated} options={YES_NO_OPTIONS} onChange={(value) => onChange("vaccinated", value)} />
+      <OptionCardGroup label="Já teve alguma doença?" value={animal.illnessHistory} options={YES_NO_OPTIONS} onChange={(value) => onChange("illnessHistory", value)} />
+      <OptionCardGroup label="Come só ração?" value={animal.food} options={FOOD_OPTIONS} onChange={(value) => onChange("food", value)} />
+    </div>
+  </Card>;
+}
+
 interface AnimalFieldsProps {
   procedures?: React.ReactNode;
   internal?: boolean;
@@ -30,8 +69,6 @@ interface AnimalFieldsProps {
 
 // The data of one animal of the request, and its health: what is the same whoever asks and whatever is asked for it.
 export function AnimalFields({ procedures, internal = false, animal, speciesNames, breedOptions, neighborhoodNames = [], submitAttempted, onChange, onSelectSpecies }: AnimalFieldsProps) {
-  const selectedBreed = animal.species ? animal.breedDescription || "" : "";
-  const savedBreedOutsideCatalog = selectedBreed && !breedOptions.some((breed) => breed.name === selectedBreed);
   return (
     <div className="animal-form-sections">
       {procedures && <Card className="form-sub-card animal-procedures-card">{procedures}</Card>}
@@ -40,20 +77,10 @@ export function AnimalFields({ procedures, internal = false, animal, speciesName
         <div className="option-card-grid">
           <OptionCardGroup label="Espécie" value={animal.species} options={speciesNames} onChange={onSelectSpecies} invalid={submitAttempted && !animal.species} required stacked />
           <OptionCardGroup label="Sexo" value={animal.sex} options={ANIMAL_SEX_OPTIONS} onChange={(value) => onChange("sex", value)} invalid={submitAttempted && !animal.sex} required stacked />
-          <OptionCardGroup label="Tem raça definida?" value={animal.breedType} options={BREED_TYPE_OPTIONS} onChange={(value) => onChange("breedType", value)} invalid={submitAttempted && !animal.breedType} required stacked />
+          <AnimalBreedChoice animal={animal} onChange={onChange} invalid={submitAttempted && !animal.breedType} required />
         </div>
         <div className="text-field-row">
-          {animal.breedType === DEFINED_BREED_TYPE && (
-            !animal.species || breedOptions.length > 0 ? (
-              <RequestSelectField className="animal-breed-field" label="Raça" value={selectedBreed} disabled={!animal.species} onChange={(event) => onChange("breedDescription", event.target.value)}>
-                <option value="">{animal.species ? "Selecione a raça" : "Selecione a espécie"}</option>
-                {breedOptions.map((breed) => <option key={breed.id} value={breed.name}>{breed.name}</option>)}
-                {savedBreedOutsideCatalog && <option value={selectedBreed}>{selectedBreed}</option>}
-              </RequestSelectField>
-            ) : (
-              <RequestTextField className="animal-breed-field" label="Raça" type="text" placeholder="Ex.: Poodle" value={animal.breedDescription} onChange={(event) => onChange("breedDescription", event.target.value)} />
-            )
-          )}
+          <AnimalBreedDescription animal={animal} breedOptions={breedOptions} onChange={onChange} />
           <RequestTextField label="Como ele se chama?" type="text" placeholder="Ex.: Bidu" value={animal.name} onChange={(event) => onChange("name", event.target.value)} />
           <RequestTextField label="Cor da pelagem" type="text" placeholder="Ex.: caramelo" value={animal.coat} onChange={(event) => onChange("coat", event.target.value)} />
           <RequestTextField label="Idade aproximada" type="text" placeholder="Ex.: 2 anos" value={animal.age || ""} onChange={(event) => onChange("age", event.target.value)} />
@@ -66,18 +93,7 @@ export function AnimalFields({ procedures, internal = false, animal, speciesName
           <RequestMicrochipField animal={animal} submitAttempted={submitAttempted} onChange={onChange} showDisabledInput={!internal} />
         </div>
       </Card>
-      <Card className="form-sub-card animal-health-card">
-        <div className="form-sub-card-heading">
-          <span className="form-sub-card-title">Saúde e cuidados</span>
-          <small className="form-hint">Responda só o que souber.</small>
-        </div>
-        <div className="option-card-grid">
-          <OptionCardGroup label="Já tomou vermífugo?" value={animal.dewormed} options={YES_NO_OPTIONS} onChange={(value) => onChange("dewormed", value)} />
-          <OptionCardGroup label="As vacinas estão em dia?" value={animal.vaccinated} options={YES_NO_OPTIONS} onChange={(value) => onChange("vaccinated", value)} />
-          <OptionCardGroup label="Já teve alguma doença?" value={animal.illnessHistory} options={YES_NO_OPTIONS} onChange={(value) => onChange("illnessHistory", value)} />
-          <OptionCardGroup label="Come só ração?" value={animal.food} options={FOOD_OPTIONS} onChange={(value) => onChange("food", value)} />
-        </div>
-      </Card>
+      <AnimalHealthFields animal={animal} onChange={onChange} />
     </div>
   );
 }

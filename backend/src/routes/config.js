@@ -21,6 +21,7 @@ import { readSectorColor } from "../../../shared/sector-color-contract.js";
 import { lockConfigValue, readConfigValue, updateConfigValue } from "../repositories/config-values.js";
 import { isUuid } from "../repositories/request-tracking.js";
 import { httpError } from "../services/http-error.js";
+import { loadFutureRuleVisits } from "../repositories/adoption-visits.js";
 
 const router = Router();
 const PERMISSION_GROUPS_KEY = "permission_groups";
@@ -319,6 +320,18 @@ router.put("/:key", auth, async (req, res) => {
     if (RESERVATION_CONFIG_KEYS.has(key)) await lockMunicipalSchedule(client, municipalityId);
     if (locksConfigRow) await lockConfigValue(client, key, municipalityId);
     const value = await prepareConfigValue(key, req.body, municipalityId, client);
+    if (key === SCHEDULE_RULES_KEY) {
+      const visits = await loadFutureRuleVisits(client, { municipalityId });
+      if (visits.length) {
+        const { rows } = await client.query("SELECT value FROM config WHERE key=$1 AND municipality_id=$2", [key, municipalityId]);
+        const previous = Array.isArray(rows[0]?.value) ? rows[0].value : [];
+        const proposed = Array.isArray(value) ? value : [];
+        if (visits.some(({ ruleId }) => ruleId && JSON.stringify(previous.find(({ id }) => id === ruleId))
+          !== JSON.stringify(proposed.find(({ id }) => id === ruleId)))) {
+          throw httpError(409, "Use o editor da Agenda para alterar uma regra com visitas de adoção marcadas.");
+        }
+      }
+    }
 
     // A IA só pode ficar ativa com uma chave testada e aceita pelo provedor.
     // O teste só roda quando algo relevante mudou (chave/provider/model ou active passou a true),

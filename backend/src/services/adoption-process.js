@@ -27,7 +27,6 @@ export function adoptionProcessChange(adoption, { action, interestId, reason, ac
     if (!selected) throw httpError(400, "Selecione um interessado deste animal.");
     selectedInterestId = interestId;
     status = AdoptionStatus.IN_PROGRESS;
-    updatedInterests = [selected];
   } else if (action === AdoptionProcessAction.CANCEL) {
     if (!inProgress) throw httpError(409, "O animal precisa estar em processo de adoção.");
     cancellationReason = typeof reason === "string" ? reason.trim() : "";

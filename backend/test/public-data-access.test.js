@@ -47,7 +47,7 @@ async function fixture(t) {
     if (sql.includes("INSERT INTO adoptions")) return { rows: [structuredClone(adoption)] };
     if (sql.startsWith("SELECT id FROM municipalities")) return { rows: [{id:values[0]}] };
     if (sql.includes("FROM config")) return { rows: [] };
-    if (sql.includes("SELECT id, status, schedule_date, animals, workflow_data FROM requests")) return { rows: [] };
+    if (sql.includes("SELECT id, status, schedule_date, animals, workflow_data") && sql.includes("FROM requests")) return { rows: [] };
     if (sql.includes("INSERT INTO schedule_days")) return { rows: [{ id: ANIMAL_ID, date: values[0], municipality_id: values[4] }] };
     if (sql.includes("SELECT * FROM schedule_days")) return { rows: [{ id: ANIMAL_ID, municipality_id: MUNICIPALITY, date: "2027-01-01" }] };
     throw new Error(`Unexpected access test SQL: ${sql}`);
@@ -222,7 +222,7 @@ test("availability HTTP returns aggregates and clamps tutor municipality without
   assert.equal(response.status,200); assert.equal(Array.isArray(response.body.days),true);
   assert.equal(JSON.stringify(response.body).includes("PRIVATE_"),false);
   assert.equal(JSON.stringify(response.body).includes("municipality_id"),false);
-  const reads = calls.filter(({sql})=>sql.includes("SELECT id, status, schedule_date, animals, workflow_data FROM requests"));
+  const reads = calls.filter(({sql})=>sql.includes("SELECT id, status, schedule_date, animals, workflow_data") && sql.includes("FROM requests"));
   assert.equal(reads.length,1); assert.equal(reads[0].values[0],MUNICIPALITY);
   assert.equal((await request(`/schedule/availability?municipalityId=${MUNICIPALITY}&from=invalid`)).status,400);
 });

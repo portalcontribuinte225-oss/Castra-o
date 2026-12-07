@@ -23,7 +23,7 @@ function pick(...values) {
 // Registers a request inside the caller's transaction: the public form, the staff and the WhatsApp Flow all go through here. The staff's
 // requests are internal whatever is asked; the others keep the origin they came from (the public form by default). The caller commits,
 // answers and only then sends the "registered" notice.
-export async function createRequest(client, { body: input, user, municipalityId, origin = RequestOrigin.PUBLIC }) {
+export async function createRequest(client, { body: input, user, municipalityId, origin = RequestOrigin.PUBLIC, internalTutorId = null }) {
   let body = input || {};
   await lockMunicipalSchedule(client, municipalityId);
   const settings = await loadRequestSettings(municipalityId, client);
@@ -38,7 +38,7 @@ export async function createRequest(client, { body: input, user, municipalityId,
   body = await reserveRequestSchedule(client, { body: { ...body, status: RequestStatus.NEW, workflow_data: submittedWorkflow }, municipalityId, user, internal });
   const workflow = body.workflow_data;
   // No account is made here: the tutor creates the password on the first access, with a code sent to the request's contact.
-  const tutorId = await resolveRequestTutor(client, { cpf, municipalityId, user });
+  const tutorId = internal && internalTutorId ? internalTutorId : await resolveRequestTutor(client, { cpf, municipalityId, user });
   const protocol = await nextDocumentNumber(client, { municipalityId, sequence: DocumentSequence.PROTOCOL });
   const requestId = crypto.randomUUID();
   const animals = stripSuppliedProcedures(body.animals);

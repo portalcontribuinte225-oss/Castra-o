@@ -288,10 +288,11 @@ export function allocateScheduleBookings(days, bookings) {
     const matches = output.filter((day) => scheduleDate(day.date) === date);
     const exact = matches.filter((day) => matchesScheduleOccurrence(day, booking.occurrenceKey));
     // A booking without an occurrence the agenda still has takes a place in every location of its date, to stay on the safe side.
-    const targets = exact.length ? exact : matches;
+    const targets = exact.length || booking.requireOccurrence ? exact : matches;
     for (const day of targets) {
       let count = booking.count;
       const slot = day.slots.find((candidate) => candidate.time === booking.slotTime);
+      if (booking.requireOccurrence && !slot) continue;
       if (slot) {
         const used = Math.min(slot.remaining, count); slot.remaining -= used; count -= used;
         if (booking.exactSlot && exact.length) continue;

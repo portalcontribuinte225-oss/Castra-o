@@ -137,7 +137,7 @@ async function fixture(t, { existing, failHistory = false, failChannelLookup = f
             && (!sql.includes("r.tutor_id = $4") || requestRow.tutor_id === values[3]) ? [clone(requestRow)] : [] };
         }
         if (sql.includes("SELECT * FROM schedule_days")) return { rows: [{ id: SCHEDULE_DAY_ID, date: FUTURE_DATE, active: true, slots: [{time:"08:00",vacancies:10}] }] };
-        if (sql.includes("SELECT id, status, schedule_date, animals, workflow_data FROM requests")) return { rows: requestRow ? [clone(requestRow)] : [] };
+        if (sql.includes("SELECT id, status, schedule_date, animals, workflow_data") && sql.includes("FROM requests")) return { rows: requestRow ? [clone(requestRow)] : [] };
         if (sql.includes("INSERT INTO document_counters")) {
           stats.counters.push({ municipalityId: values[0], sequence: values[1] });
           return { rows: [{ seq: stats.counters.length }] };

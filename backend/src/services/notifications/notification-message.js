@@ -93,6 +93,7 @@ export function whatsappNoticeFields(request) {
     [WhatsappTemplateField.GUIDANCE]: rejectionGuidance,
     [WhatsappTemplateField.CHANGED_FIELDS]: request[WhatsappTemplateField.CHANGED_FIELDS] || "contato",
     [WhatsappTemplateField.CONTACT_NAME]: request[WhatsappTemplateField.CONTACT_NAME] || "cidadão",
+    [WhatsappTemplateField.VISIT_CONFIRMATION_URL]: request[WhatsappTemplateField.VISIT_CONFIRMATION_URL] || "",
   };
   for (const [field, fallback] of Object.entries(whatsappFieldDefaults)) {
     values[field] ||= fallback;

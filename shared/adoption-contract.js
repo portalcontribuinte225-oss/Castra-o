@@ -7,6 +7,19 @@ export const AdoptionStatus = Object.freeze({
 
 export const AdoptionProcessAction = Object.freeze({ START: "start", CANCEL: "cancel", COMPLETE: "complete" });
 export const AdoptionInterestStatus = Object.freeze({ SELECTED: "selected", NOT_SELECTED: "not_selected" });
+export const AdoptionVisitStatus = Object.freeze({
+  PENDING: "pending", CONFIRMED: "confirmed", CANCELLED: "cancelled", NO_ADOPTION: "no_adoption", COMPLETED: "completed",
+});
+export const ACTIVE_ADOPTION_VISITS = Object.freeze([AdoptionVisitStatus.PENDING, AdoptionVisitStatus.CONFIRMED]);
+export const isActiveAdoptionVisit = (status) => ACTIVE_ADOPTION_VISITS.includes(status);
+export const ADOPTION_VISIT_CONFIRM_PATH = "/confirmar-visita-adocao";
+export const ADOPTION_VISIT_TEMPLATE_USE = "adoption_visit_invitation";
+export const ADOPTION_REQUEST_SOURCE_LABEL = "Núcleo de adoção";
+export const AdoptionVisitEvent = Object.freeze({ BOOKED: "visit_booked", RESCHEDULED: "visit_rescheduled" });
+
+export function adoptionVisitBooking({ date, occurrenceKey, time }) {
+  return { date, occurrenceKey, slotTime: time, count: 1, exactSlot: true, requireOccurrence: true };
+}
 export const ADOPTION_OPERATOR_ROLES = Object.freeze(["admin_municipal", "analista", "servidor_publico"]);
 export const ADOPTION_SETTINGS_KEY = "castragestao:adoption-settings";
 

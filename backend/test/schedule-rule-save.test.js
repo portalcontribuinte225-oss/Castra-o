@@ -86,6 +86,10 @@ async function fixture(t, access = {}) {
           assert.equal(values[0], lockedTown);
           return { rows: access.bookings || [] };
         }
+        if (sql.includes("FROM adoption_visits")) {
+          assert.equal(values[0], lockedTown);
+          return { rows: access.visits || [] };
+        }
         if (sql.startsWith("DELETE FROM schedule_days")) {
           assert.equal(values[0], lockedTown);
           nextDays = nextDays.filter((day) => day.schedule_rule_id !== values[1] || !values[2].includes(day.id));

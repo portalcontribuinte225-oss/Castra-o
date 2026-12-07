@@ -1,4 +1,5 @@
-import { buildScheduleOccurrences, allocateScheduleAvailability, requestScheduleBookings, matchesScheduleOccurrence, ScheduleKind, scheduleKind, scheduleDate, displayScheduleDate, scheduleLocalDate, scheduleLocationAddress } from "../../../../shared/schedule-contract.js";
+import { buildScheduleOccurrences, allocateScheduleBookings, requestScheduleBookings, matchesScheduleOccurrence, ScheduleKind, scheduleKind, scheduleDate, displayScheduleDate, scheduleLocalDate, scheduleLocationAddress } from "../../../../shared/schedule-contract.js";
+import { adoptionVisitBooking } from "../../../../shared/adoption-contract.js";
 import { RequestStatus, isProcedureRequest, requestStatusOf } from "../../../../shared/request-contract.js";
 import { appointmentNumberOfAnimals, hasStoredProcedures } from "../../../../shared/request-procedure-contract.js";
 import { loadScheduleAvailability, loadScheduleCalendar, loadScheduleReservations } from "../../repositories/schedule-availability.js";
@@ -16,9 +17,13 @@ export function availabilityRange(input = {}, now = new Date()) {
   if (!from || !to || from > to || (Date.parse(to) - Date.parse(from)) / 86400000 > 93) fail("Informe um período válido de até 93 dias.", 400);
   return { from, to };
 }
-export async function getAvailability(database, { municipalityId, from, to, excludeId }) {
-  const source = await loadScheduleAvailability(database, { municipalityId, from, to, excludeId });
-  return { days: allocateScheduleAvailability(buildScheduleOccurrences(source.days, source.rules, from, to), source.requests), from, to };
+export const scheduleReservationBookings = (rows) => rows.flatMap((row) => row.visit_occurrence_key
+  ? [adoptionVisitBooking({ date: row.schedule_date, occurrenceKey: row.visit_occurrence_key, time: row.visit_time })]
+  : requestScheduleBookings(row));
+
+export async function getAvailability(database, { municipalityId, from, to, excludeId, excludeVisitId }) {
+  const source = await loadScheduleAvailability(database, { municipalityId, from, to, excludeId, excludeVisitId });
+  return { days: allocateScheduleBookings(buildScheduleOccurrences(source.days, source.rules, from, to), scheduleReservationBookings(source.requests)), from, to };
 }
 export async function getCampaignAvailability(database, { municipalityId, from = scheduleLocalDate(), excludeId }) {
   const { days, rules } = await loadScheduleCalendar(database, municipalityId);
@@ -29,7 +34,7 @@ export async function getCampaignAvailability(database, { municipalityId, from =
   const dates = new Set(stops.map(({ date }) => date));
   const calendar = buildScheduleOccurrences(days, rules, from, scheduleDate(stops.at(-1).date)).filter(({ date }) => dates.has(date));
   const requests = await loadScheduleReservations(database, { municipalityId, dates: stops.map(({ date }) => date), excludeId });
-  return { days: allocateScheduleAvailability(calendar, requests).filter(({ kind }) => kind === ScheduleKind.CAMPAIGN) };
+  return { days: allocateScheduleBookings(calendar, scheduleReservationBookings(requests)).filter(({ kind }) => kind === ScheduleKind.CAMPAIGN) };
 }
 export async function reserveRequestSchedule(client, { body, municipalityId, user, internal = isInternalUser(user), excludeId, now = new Date() }) {
   const type = body.request_type ?? body.requestType ?? body.type;

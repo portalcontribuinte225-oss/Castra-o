@@ -44,7 +44,7 @@ export function MonthCalendar({ date, today, getDay, onOpenDay, selectedDay }: C
           {inMonth && visits.length > 0 && <span className="ag-cell-events">
             {visits.slice(0, 2).map((visit) => <span key={visit.id} className={`ag-ev ag-tone--${agendaVisitTone(visit)}`}>
               {visit.time && <span className="ag-ev-time">{visit.time}</span>}
-              <span className="ag-ev-name">{visit.request.tutor || "Tutor"}</span>
+              <span className="ag-ev-name">{visit.adoption ? `Visita de adoção · ${visit.adoption.animalName || "Animal"}` : visit.request.tutor || "Tutor"}</span>
             </span>)}
             {visits.length > 2 && <span className="ag-ev-more">+{visits.length - 2} mais</span>}
           </span>}
@@ -85,7 +85,7 @@ export function WeekCalendar({ date, today, getDay, onOpenDay }: CalendarProps) 
             aria-label={`Abrir agenda de ${displayScheduleDate(key)}, ${time ? `horário ${time}` : "sem horário"}`}
             aria-haspopup="dialog" disabled={!key} onClick={(event) => onOpenDay(key, event.currentTarget)}>
             {matching.slice(0, 2).map((visit) => <span key={visit.id} className={`ag-wev ag-tone--${agendaVisitTone(visit)}`}>
-              <span className="ag-ev-name">{visit.request.tutor || "Tutor"}</span>
+              <span className="ag-ev-name">{visit.adoption ? `Visita de adoção · ${visit.adoption.animalName || "Animal"}` : visit.request.tutor || "Tutor"}</span>
             </span>)}
             {matching.length > 2 && <span className="ag-ev-more">+{matching.length - 2} mais</span>}
           </button>;
