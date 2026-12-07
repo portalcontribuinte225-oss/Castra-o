@@ -93,7 +93,7 @@ router.get("/", optionalAuth, requireStaffScope, async (req, res) => {
         u.role AS created_by_role
       FROM adoptions a
       LEFT JOIN users u ON u.id = a.created_by
-      WHERE a.municipality_id = $1 ORDER BY a.created_at DESC`, [municipalityId]);
+      WHERE a.municipality_id = $1 ORDER BY a.created_at DESC NULLS LAST, a.id DESC`, [municipalityId]);
     res.json(rows.map(canManage ? withoutAnimalSize : publicAdoption));
   } catch (err) {
     res.status(500).json({ error: "Não foi possível carregar as adoções." });

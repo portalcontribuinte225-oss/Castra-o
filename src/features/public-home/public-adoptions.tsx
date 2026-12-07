@@ -20,11 +20,10 @@ import { usePublicAdoptions } from "./use-public-adoptions";
 
 interface PublicAdoptionsProps {
   municipalityId: string;
-  limit?: number;
   sharedAdoption?: SharedAdoption | null;
 }
 
-export function PublicAdoptions({ municipalityId, limit = 24, sharedAdoption = null }: PublicAdoptionsProps) {
+export function PublicAdoptions({ municipalityId, sharedAdoption = null }: PublicAdoptionsProps) {
   const { animals, loading, failed, updateAnimal } = usePublicAdoptions(municipalityId);
   const availableAnimals = sortAdoptionsForHighlight(animals.filter((animal) => animal.status !== AdoptionStatus.ADOPTED));
   const [speciesFilter, setSpeciesFilter] = useState("");
@@ -58,8 +57,7 @@ export function PublicAdoptions({ municipalityId, limit = 24, sharedAdoption = n
     { value: "felino", label: "Gatos" },
   ];
   const filteredAnimals = availableAnimals
-    .filter((animal) => !speciesFilter || normalizeText(animal.species).includes(speciesFilter))
-    .slice(0, limit);
+    .filter((animal) => !speciesFilter || normalizeText(animal.species ?? "").includes(speciesFilter));
   // The animal of a shared link opens on its own once it has been found.
   const sharedAnimalId = sharedAdoption?.state === SharedAdoptionState.AVAILABLE ? sharedAdoption.animal?.id || "" : "";
   useEffect(() => {

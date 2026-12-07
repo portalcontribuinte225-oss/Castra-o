@@ -8211,22 +8211,6 @@ form textarea:where(:not([data-ui-input])):focus,
   color: var(--ink-800, #1e293b);
 }
 
-.adoption-shell {
-  grid-column: 1 / -1;
-  width: 100%;
-  display: grid;
-}
-
-.adoption-board-layout {
-  display: grid;
-  align-items: start;
-}
-
-.adoption-results-panel {
-  min-width: 0;
-}
-
-
 .adoption-list-thumb,
 .adoption-drawer-photo {
   position: relative;
@@ -8414,38 +8398,12 @@ form textarea:where(:not([data-ui-input])):focus,
 /* Adoption mockup compact correction */
 .adoption-workspace {
   padding: 24px 18px 42px;
-}
-
-.adoption-shell {
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
   gap: 20px;
 }
 
-.adoption-board-layout {
-  grid-column: 1 / -1;
-  grid-row: 2;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 20px;
-  margin-top: 0;
-}
-
-.adoption-results-panel {
-  border: 0;
-  border-radius: 0;
-  padding: 0;
-  background: transparent;
-}
-
-@media (max-width: 1180px) {
-  .adoption-shell {
-    grid-template-columns: 1fr;
-  }
-
-  .adoption-board-layout {
-    grid-column: 1;
-    grid-row: auto;
-  }
+.adoption-results-cards {
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
 }
 
 .brand-text {
@@ -8859,10 +8817,6 @@ main,
   }
 }
 /* Adoção: remove remaining beige and soften automatic highlight banner */
-.adoption-shell {
-  color: var(--ink-900, #111827) !important;
-}
-
 .adoption-drawer-interest {
   border-color: var(--ui-border, #e2e8f0) !important;
   background: var(--surface, #ffffff) !important;

@@ -46,26 +46,22 @@ export function AdoptionView({
   const drawerTrigger = useRef<HTMLButtonElement | null>(null);
   useModalFocus(drawerLayer, Boolean(selectedAdoptionAnimal), drawerTrigger.current);
   useEffect(() => () => interestsRequest.current?.controller.abort(), []);
-  const availableAnimals = adoptionAnimals.filter((animal) => !animal.status || animal.status === AdoptionStatus.AVAILABLE);
-  const inProgressAnimals = adoptionAnimals.filter((animal) => animal.status === AdoptionStatus.IN_PROGRESS);
-  const adoptedAnimals = adoptionAnimals.filter((animal) => animal.status === AdoptionStatus.ADOPTED);
+  const matchingAnimals = adoptionAnimals.filter((animal) =>
+    (!adoptionFilters.species || normalizeText(animal.species ?? "") === normalizeText(adoptionFilters.species)) &&
+    (!adoptionFilters.sex || normalizeText(animal.sex ?? "") === normalizeText(adoptionFilters.sex)),
+  );
+  const animalsByStatus = (status: string) => matchingAnimals.filter((animal) => (animal.status || AdoptionStatus.AVAILABLE) === status);
   const speciesFilterOptions = [...new Set(["Felino", "Canino", ...adoptionAnimals.map((animal) => animal.species).filter(Boolean)])];
   const sexFilterOptions = [...new Set(["Femea", "Macho", ...adoptionAnimals.map((animal) => animal.sex).filter(Boolean)])];
-  const displayedAnimals = sortAdoptionsForHighlight(adoptionAnimals)
-    .filter((animal) => {
-      if (adoptionStatusFilter === AdoptionStatus.AVAILABLE) return !animal.status || animal.status === AdoptionStatus.AVAILABLE;
-      return animal.status === adoptionStatusFilter;
-    })
-    .filter((animal) => !adoptionFilters.species || animal.species === adoptionFilters.species)
-    .filter((animal) => !adoptionFilters.sex || animal.sex === adoptionFilters.sex);
+  const displayedAnimals = sortAdoptionsForHighlight(animalsByStatus(adoptionStatusFilter));
   const activeFilterCount =
     Number(adoptionStatusFilter !== AdoptionStatus.AVAILABLE) +
     Number(Boolean(adoptionFilters.species)) +
     Number(Boolean(adoptionFilters.sex));
   const statusQuickFilters = [
-    { value: AdoptionStatus.AVAILABLE, label: `Disponíveis (${availableAnimals.length})`, icon: HeartHandshake },
-    { value: AdoptionStatus.IN_PROGRESS, label: `Triagem (${inProgressAnimals.length})`, icon: Clock },
-    { value: AdoptionStatus.ADOPTED, label: `Adotados (${adoptedAnimals.length})`, icon: CheckCircle2 },
+    { value: AdoptionStatus.AVAILABLE, label: `Disponíveis (${animalsByStatus(AdoptionStatus.AVAILABLE).length})`, icon: HeartHandshake },
+    { value: AdoptionStatus.IN_PROGRESS, label: `Triagem (${animalsByStatus(AdoptionStatus.IN_PROGRESS).length})`, icon: Clock },
+    { value: AdoptionStatus.ADOPTED, label: `Adotados (${animalsByStatus(AdoptionStatus.ADOPTED).length})`, icon: CheckCircle2 },
   ];
   const speciesQuickFilters = [
     { value: "", label: "Todas", icon: PawPrint },
@@ -205,134 +201,132 @@ export function AdoptionView({
   if (loadError) return <div><p role="alert">{loadError}</p><Button variant="outline" onClick={retry}>Tentar novamente</Button></div>;
 
   return (
-    <section className="content-grid adoption-workspace">
-      <div className="adoption-shell">
-        <div ref={adoptionToolbar} className="page-toolbar adoption-command-controls">
+    <section className="data-grid-page adoption-workspace">
+      <div ref={adoptionToolbar} className="page-toolbar adoption-command-controls">
+        {canManageAdoptions && (
+          <nav className="tw:flex tw:min-w-0 tw:flex-1 tw:flex-wrap tw:items-center tw:gap-3" aria-label="Filtros de adoção">
+            <AdoptionChoiceGroup label="Filtrar por status" choices={statusQuickFilters} value={adoptionStatusFilter} onChange={setAdoptionStatusFilter} />
+            <AdoptionChoiceGroup label="Filtrar por espécie" choices={speciesQuickFilters} value={adoptionFilters.species} onChange={(species) => setAdoptionFilters((current) => ({ ...current, species }))} />
+            <AdoptionChoiceGroup label="Filtrar por sexo" choices={sexQuickFilters} value={adoptionFilters.sex} onChange={(sex) => setAdoptionFilters((current) => ({ ...current, sex }))} />
+            {activeFilterCount > 0 && (
+              <Button variant="outline" onClick={() => { setAdoptionStatusFilter(AdoptionStatus.AVAILABLE); setAdoptionFilters({ species: "", sex: "" }); }}>
+                Limpar filtros
+              </Button>
+            )}
+          </nav>
+        )}
+
+        <div className="adoption-toolbar-actions tw:flex tw:flex-wrap tw:items-center tw:gap-2">
+          <div role="group" className="tw:flex tw:gap-1.5" aria-label="Modo de visualização">
+            <Button variant="icon" aria-pressed={adoptionViewMode === "grid"} onClick={() => setAdoptionViewMode("grid")} title="Grade" aria-label="Grade">
+              <LayoutDashboard size={15} aria-hidden="true" />
+            </Button>
+            <Button variant="icon" aria-pressed={adoptionViewMode === "list"} onClick={() => setAdoptionViewMode("list")} title="Lista" aria-label="Lista">
+              <ListChecks size={15} aria-hidden="true" />
+            </Button>
+          </div>
           {canManageAdoptions && (
-            <nav className="tw:flex tw:min-w-0 tw:flex-1 tw:flex-wrap tw:items-center tw:gap-3" aria-label="Filtros de adoção">
-              <AdoptionChoiceGroup label="Filtrar por status" choices={statusQuickFilters} value={adoptionStatusFilter} onChange={setAdoptionStatusFilter} />
-              <AdoptionChoiceGroup label="Filtrar por espécie" choices={speciesQuickFilters} value={adoptionFilters.species} onChange={(species) => setAdoptionFilters((current) => ({ ...current, species }))} />
-              <AdoptionChoiceGroup label="Filtrar por sexo" choices={sexQuickFilters} value={adoptionFilters.sex} onChange={(sex) => setAdoptionFilters((current) => ({ ...current, sex }))} />
-              {activeFilterCount > 0 && (
-                <Button variant="outline" onClick={() => { setAdoptionStatusFilter(AdoptionStatus.AVAILABLE); setAdoptionFilters({ species: "", sex: "" }); }}>
-                  Limpar filtros
-                </Button>
-              )}
-            </nav>
+            <Button variant="custom" className={adoptionPrimaryButtonStyle} onClick={(event) => openAnimalForm(event.currentTarget)}>
+              <Plus size={16} aria-hidden="true" />
+              Cadastrar animal
+            </Button>
           )}
-
-          <div className="adoption-toolbar-actions tw:flex tw:flex-wrap tw:items-center tw:gap-2">
-            <div role="group" className="tw:flex tw:gap-1.5" aria-label="Modo de visualização">
-              <Button variant="icon" aria-pressed={adoptionViewMode === "grid"} onClick={() => setAdoptionViewMode("grid")} title="Grade" aria-label="Grade">
-                <LayoutDashboard size={15} aria-hidden="true" />
-              </Button>
-              <Button variant="icon" aria-pressed={adoptionViewMode === "list"} onClick={() => setAdoptionViewMode("list")} title="Lista" aria-label="Lista">
-                <ListChecks size={15} aria-hidden="true" />
-              </Button>
-            </div>
-            {canManageAdoptions && (
-              <Button variant="custom" className={adoptionPrimaryButtonStyle} onClick={(event) => openAnimalForm(event.currentTarget)}>
-                <Plus size={16} aria-hidden="true" />
-                Cadastrar animal
-              </Button>
-            )}
-          </div>
-        </div>
-
-        <div className="adoption-board-layout">
-          <div className="adoption-results-panel">
-            {displayedAnimals.length === 0 && (
-              <EmptyState
-                title={adoptionStatusFilter === AdoptionStatus.ADOPTED ? "Nenhum animal adotado" : "Nenhum animal encontrado"}
-                text={activeFilterCount > 0 ? "Ajuste ou limpe os filtros para ver os animais do programa." : "Cadastre o primeiro animal para liberar a galeria publica."}
-              />
-            )}
-
-            {displayedAnimals.length > 0 && adoptionViewMode === "grid" && (
-              <div className="adoption-animal-grid">
-                {displayedAnimals.map((animal) => {
-                  const displayName = animal.name || animal.animal_name || "Animal";
-                  const adopted = animal.status === AdoptionStatus.ADOPTED;
-                  return (
-                    <AdoptionAnimalCard
-                      key={animal.id || animal.name}
-                      animal={animal}
-                      showName
-                      // The share link is the public one: it only fits the animals the public list shows.
-                      shareable={!adopted}
-                      onPhotoClick={(_index, trigger) => showAdoptionDrawer(animal, trigger)}
-                      onInterestsClick={(trigger) => showAdoptionDrawer(animal, trigger)}
-                    >
-                      {canManageAdoptions && (
-                        <div className="tw:flex tw:items-center tw:justify-end tw:gap-1.5">
-                          {adopted ? (
-                            <Button variant="icon" onClick={() => updateAnimalStatus(animal, AdoptionStatus.AVAILABLE)} title="Reativar" aria-label={`Reativar ${displayName}`}>
-                              <RefreshCw size={15} aria-hidden="true" />
-                            </Button>
-                          ) : (
-                            <Button variant="icon" onClick={(event) => openAdoptionConfirmModal(animal, event.currentTarget)} title="Concluir adoção" aria-label={`Concluir adoção de ${displayName}`}>
-                              <CheckCircle2 size={15} aria-hidden="true" />
-                            </Button>
-                          )}
-                          <Button variant="icon" onClick={(event) => editAnimal(animal, event.currentTarget)} title="Editar" aria-label={`Editar ${displayName}`}>
-                            <Edit3 size={15} aria-hidden="true" />
-                          </Button>
-                          <Button
-                            variant="iconDanger"
-                            onClick={() => deleteAnimal(animal)}
-                            title="Excluir"
-                            aria-label={`Excluir ${displayName}`}
-                          >
-                            <Trash2 size={15} aria-hidden="true" />
-                          </Button>
-                        </div>
-                      )}
-                    </AdoptionAnimalCard>
-                  );
-                })}
-              </div>
-            )}
-
-            {displayedAnimals.length > 0 && adoptionViewMode === "list" && (
-              <DataGrid label="Adoção" columns={["Animal", "Situação", "Interessados", "Tempo no programa", ...(canManageAdoptions ? ["Ações"] : [])]}><tbody>
-                {displayedAnimals.map((animal) => {
-                  const statusView = getAdoptionStatusView(animal);
-                  const interestCount = getAdoptionInterestCount(animal);
-                  const daysInProgram = getAdoptionDaysInProgram(animal);
-                  const displayName = animal.name || animal.animal_name || "Animal";
-                  return (
-                    <tr key={animal.id || animal.name}>
-                      <td><div className="data-grid-identity">
-                        <span className={`adoption-list-thumb ${getAnimalGradient(animal)}`} aria-hidden="true">
-                          {getAnimalMainPhoto(animal) ? <img src={getAnimalMainPhoto(animal)} alt="" /> : <PawPrint size={20} />}
-                        </span>
-                        <div>
-                          <button type="button" className="data-grid-link" aria-label={`Abrir ficha de ${displayName}`} onClick={(event) => showAdoptionDrawer(animal, event.currentTarget)}>{displayName}</button>
-                          <div className="tw:text-ui-muted">{[animal.species, animal.sex, animal.age].filter(Boolean).join(" · ") || "Dados básicos não informados"}</div>
-                        </div>
-                      </div></td>
-                      <td><span className={`adoption-card-status ${statusView.className}`}>{statusView.label}</span></td>
-                      <td>{interestCount}</td><td>{daysInProgram !== null ? `${daysInProgram} dias` : "Sem data"}</td>
-                      {canManageAdoptions && (
-                        <td><div className="data-grid-actions">
-                          <Button variant="icon" onClick={(event) => showAdoptionDrawer(animal, event.currentTarget)} title="Ver ficha" aria-label={`Ver ficha de ${displayName}`}><Eye size={15} aria-hidden="true" /></Button>
-                          <Button variant="icon" onClick={(event) => editAnimal(animal, event.currentTarget)} title="Editar" aria-label={`Editar ${displayName}`}><Edit3 size={15} aria-hidden="true" /></Button>
-                          {animal.status === AdoptionStatus.ADOPTED ? (
-                            <Button variant="icon" onClick={() => updateAnimalStatus(animal, AdoptionStatus.AVAILABLE)} title="Reativar" aria-label={`Reativar ${displayName}`}><RefreshCw size={15} aria-hidden="true" /></Button>
-                          ) : (
-                            <Button variant="icon" onClick={(event) => openAdoptionConfirmModal(animal, event.currentTarget)} title="Concluir adoção" aria-label={`Concluir adoção de ${displayName}`}><CheckCircle2 size={15} aria-hidden="true" /></Button>
-                          )}
-                        </div></td>
-                      )}
-                    </tr>
-                  );
-                })}
-              </tbody></DataGrid>
-            )}
-          </div>
         </div>
       </div>
 
+      <div className={`data-grid-pane${adoptionViewMode === "grid" ? " adoption-results-cards" : ""}`}
+        role={adoptionViewMode === "grid" ? "region" : undefined}
+        aria-label={adoptionViewMode === "grid" ? "Animais para adoção" : undefined}
+        tabIndex={adoptionViewMode === "grid" ? 0 : undefined}>
+        {displayedAnimals.length === 0 && (
+          <EmptyState
+            title={adoptionStatusFilter === AdoptionStatus.ADOPTED ? "Nenhum animal adotado" : "Nenhum animal encontrado"}
+            text={activeFilterCount > 0 ? "Ajuste ou limpe os filtros para ver os animais do programa." : "Cadastre o primeiro animal para liberar a galeria publica."}
+          />
+        )}
+
+        {displayedAnimals.length > 0 && adoptionViewMode === "grid" && (
+          <div className="adoption-animal-grid">
+            {displayedAnimals.map((animal) => {
+              const displayName = animal.name || animal.animal_name || "Animal";
+              const adopted = animal.status === AdoptionStatus.ADOPTED;
+              return (
+                <AdoptionAnimalCard
+                  key={animal.id || animal.name}
+                  animal={animal}
+                  showName
+                  // The share link is the public one: it only fits the animals the public list shows.
+                  shareable={!adopted}
+                  onPhotoClick={(_index, trigger) => showAdoptionDrawer(animal, trigger)}
+                  onInterestsClick={(trigger) => showAdoptionDrawer(animal, trigger)}
+                >
+                  {canManageAdoptions && (
+                    <div className="tw:flex tw:items-center tw:justify-end tw:gap-1.5">
+                      {adopted ? (
+                        <Button variant="icon" onClick={() => updateAnimalStatus(animal, AdoptionStatus.AVAILABLE)} title="Reativar" aria-label={`Reativar ${displayName}`}>
+                          <RefreshCw size={15} aria-hidden="true" />
+                        </Button>
+                      ) : (
+                        <Button variant="icon" onClick={(event) => openAdoptionConfirmModal(animal, event.currentTarget)} title="Concluir adoção" aria-label={`Concluir adoção de ${displayName}`}>
+                          <CheckCircle2 size={15} aria-hidden="true" />
+                        </Button>
+                      )}
+                      <Button variant="icon" onClick={(event) => editAnimal(animal, event.currentTarget)} title="Editar" aria-label={`Editar ${displayName}`}>
+                        <Edit3 size={15} aria-hidden="true" />
+                      </Button>
+                      <Button
+                        variant="iconDanger"
+                        onClick={() => deleteAnimal(animal)}
+                        title="Excluir"
+                        aria-label={`Excluir ${displayName}`}
+                      >
+                        <Trash2 size={15} aria-hidden="true" />
+                      </Button>
+                    </div>
+                  )}
+                </AdoptionAnimalCard>
+              );
+            })}
+          </div>
+        )}
+
+        {displayedAnimals.length > 0 && adoptionViewMode === "list" && (
+          <DataGrid label="Adoção" stickyHeader columns={["Animal", "Situação", "Interessados", "Tempo no programa", ...(canManageAdoptions ? ["Ações"] : [])]}><tbody>
+            {displayedAnimals.map((animal) => {
+              const statusView = getAdoptionStatusView(animal);
+              const interestCount = getAdoptionInterestCount(animal);
+              const daysInProgram = getAdoptionDaysInProgram(animal);
+              const displayName = animal.name || animal.animal_name || "Animal";
+              return (
+                <tr key={animal.id || animal.name}>
+                  <td><div className="data-grid-identity">
+                    <span className={`adoption-list-thumb ${getAnimalGradient(animal)}`} aria-hidden="true">
+                      {getAnimalMainPhoto(animal) ? <img src={getAnimalMainPhoto(animal)} alt="" /> : <PawPrint size={20} />}
+                    </span>
+                    <div>
+                      <button type="button" className="data-grid-link" aria-label={`Abrir ficha de ${displayName}`} onClick={(event) => showAdoptionDrawer(animal, event.currentTarget)}>{displayName}</button>
+                      <div className="tw:text-ui-muted">{[animal.species, animal.sex, animal.age].filter(Boolean).join(" · ") || "Dados básicos não informados"}</div>
+                    </div>
+                  </div></td>
+                  <td><span className={`adoption-card-status ${statusView.className}`}>{statusView.label}</span></td>
+                  <td>{interestCount}</td><td>{daysInProgram !== null ? `${daysInProgram} dias` : "Sem data"}</td>
+                  {canManageAdoptions && (
+                    <td><div className="data-grid-actions">
+                      <Button variant="icon" onClick={(event) => showAdoptionDrawer(animal, event.currentTarget)} title="Ver ficha" aria-label={`Ver ficha de ${displayName}`}><Eye size={15} aria-hidden="true" /></Button>
+                      <Button variant="icon" onClick={(event) => editAnimal(animal, event.currentTarget)} title="Editar" aria-label={`Editar ${displayName}`}><Edit3 size={15} aria-hidden="true" /></Button>
+                      {animal.status === AdoptionStatus.ADOPTED ? (
+                        <Button variant="icon" onClick={() => updateAnimalStatus(animal, AdoptionStatus.AVAILABLE)} title="Reativar" aria-label={`Reativar ${displayName}`}><RefreshCw size={15} aria-hidden="true" /></Button>
+                      ) : (
+                        <Button variant="icon" onClick={(event) => openAdoptionConfirmModal(animal, event.currentTarget)} title="Concluir adoção" aria-label={`Concluir adoção de ${displayName}`}><CheckCircle2 size={15} aria-hidden="true" /></Button>
+                      )}
+                    </div></td>
+                  )}
+                </tr>
+              );
+            })}
+          </tbody></DataGrid>
+        )}
+      </div>
       {selectedAdoptionAnimal && (
         <AdoptionDetailsDrawer
           animal={selectedAdoptionAnimal}
