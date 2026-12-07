@@ -8276,6 +8276,11 @@ form textarea:where(:not([data-ui-input])):focus,
   place-items: center;
 }
 
+html:has(.adoption-workspace),
+body:has(.adoption-workspace) {
+  overflow: hidden;
+}
+
 .adoption-drawer-layer {
   position: fixed;
   inset: 0;
@@ -8298,6 +8303,7 @@ form textarea:where(:not([data-ui-input])):focus,
   color: #1c1917;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
   box-shadow: -24px 0 60px -34px rgba(28, 25, 23, 0.5);
 }
 
@@ -8311,7 +8317,9 @@ form textarea:where(:not([data-ui-input])):focus,
 
 .adoption-drawer-body {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
+  overscroll-behavior-y: contain;
   padding: 18px 22px 22px;
 }
 
@@ -8404,6 +8412,7 @@ form textarea:where(:not([data-ui-input])):focus,
 }
 
 .adoption-drawer-actions {
+  flex-shrink: 0;
   border-top: 1px solid #f2eee6;
   padding: 14px 22px;
   display: flex;

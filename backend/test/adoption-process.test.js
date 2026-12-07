@@ -12,13 +12,13 @@ const available = { status: AdoptionStatus.AVAILABLE, interests: [{ id: selected
 
 const change = (adoption, action, input = {}) => adoptionProcessChange(adoption, { action, actor, now, ...input });
 
-test("start validates the selected interest, cancel records the reason and both retain all interests", () => {
+test("start keeps only the selected interest and cancel does not restore removed interests", () => {
   assert.throws(() => change(available, AdoptionProcessAction.START), { status: 400 });
   const started = change(available, AdoptionProcessAction.START, { interestId: selected });
   assert.equal(started.status, AdoptionStatus.IN_PROGRESS);
   assert.equal(started.selected_interest_id, selected);
-  assert.equal(Object.hasOwn(started, "interests"), false);
-  const pending = { ...available, ...started, process_history: JSON.parse(started.process_history) };
+  assert.deepEqual(JSON.parse(started.interests), [available.interests[0]]);
+  const pending = { ...available, ...started, interests: JSON.parse(started.interests), process_history: JSON.parse(started.process_history) };
   assert.throws(() => change(pending, AdoptionProcessAction.START, { interestId: other }), { status: 409 });
   assert.throws(() => change(pending, AdoptionProcessAction.CANCEL, { reason: "  " }), { status: 400 });
   const canceled = change(pending, AdoptionProcessAction.CANCEL, { reason: "  A pessoa desistiu.  " });

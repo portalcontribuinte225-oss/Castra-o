@@ -23,9 +23,11 @@ export function adoptionProcessChange(adoption, { action, interestId, reason, ac
 
   if (action === AdoptionProcessAction.START) {
     if (!available) throw httpError(409, "Somente um animal disponível pode iniciar a adoção.");
-    if (!isUuid(interestId) || !interests.some(({ id }) => id === interestId)) throw httpError(400, "Selecione um interessado deste animal.");
+    const selected = isUuid(interestId) && interests.find(({ id }) => id === interestId);
+    if (!selected) throw httpError(400, "Selecione um interessado deste animal.");
     selectedInterestId = interestId;
     status = AdoptionStatus.IN_PROGRESS;
+    updatedInterests = [selected];
   } else if (action === AdoptionProcessAction.CANCEL) {
     if (!inProgress) throw httpError(409, "O animal precisa estar em processo de adoção.");
     cancellationReason = typeof reason === "string" ? reason.trim() : "";

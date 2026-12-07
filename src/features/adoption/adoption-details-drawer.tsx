@@ -29,7 +29,6 @@ export function AdoptionDetailsDrawer({
   animal, drawerLayer, canManageAdoptions, isLoadingInterests, isRemovingInterest, interestsError,
   onClose, onEdit, onConfirm, onStart, onCancel, onRemoveInterest, processBusy,
 }: AdoptionDetailsDrawerProps) {
-  const [candidate, setCandidate] = useState("");
   const [canceling, setCanceling] = useState(false);
   const [reason, setReason] = useState("");
   const statusView = getAdoptionStatusView(animal);
@@ -85,21 +84,24 @@ export function AdoptionDetailsDrawer({
                   {item.status === AdoptionInterestStatus.NOT_SELECTED && <small>Não selecionado</small>}
                   {item.visit_date && <small>Visita: {formatAdoptionDate(item.visit_date)}</small>}
                   {canManageAdoptions && animal.status !== AdoptionStatus.ADOPTED && animal.selected_interest_id !== item.id && (
-                    <Button variant="danger" className="tw:mt-1 tw:justify-self-start" disabled={isLoadingInterests || isRemovingInterest} onClick={() => onRemoveInterest(animal.id, item.id)}>
-                      Remover
-                    </Button>
+                    <div className="tw:mt-1 tw:flex tw:flex-wrap tw:gap-2">
+                      {available && <Button variant="custom" className={adoptionPrimaryButtonStyle}
+                        aria-label={`Aceitar ${item.name || "interessado"}`}
+                        disabled={processBusy || isLoadingInterests || isRemovingInterest}
+                        onClick={() => {
+                          setCanceling(false);
+                          setReason("");
+                          void onStart(animal, item.id);
+                        }}><HeartHandshake size={15} aria-hidden="true" /> Aceitar</Button>}
+                      <Button variant="danger" disabled={processBusy || isLoadingInterests || isRemovingInterest} onClick={() => onRemoveInterest(animal.id, item.id)}>
+                        Remover
+                      </Button>
+                    </div>
                   )}
                 </Card>
               ))}
             </div>
           </div>
-          {canManageAdoptions && available && interestList.length > 0 && <label className="tw:grid tw:gap-1 tw:text-sm">
-            Interessado para adoção
-            <select className={fieldControlStyle} value={candidate} onChange={(event) => setCandidate(event.target.value)} disabled={processBusy}>
-              <option value="">Selecione um interessado</option>
-              {interestList.map(({ id, name, phone }) => <option key={id} value={id}>{[name, phone].filter(Boolean).join(" · ")}</option>)}
-            </select>
-          </label>}
           {canManageAdoptions && inProgress && canceling && <label className="tw:grid tw:gap-1 tw:text-sm">
             Motivo do cancelamento *
             <textarea className={fieldControlStyle} value={reason} maxLength={2000} rows={3} required disabled={processBusy}
@@ -117,9 +119,6 @@ export function AdoptionDetailsDrawer({
         {canManageAdoptions && (
           <div className="adoption-drawer-actions tw:flex-wrap">
             <Button variant="outline" className="tw:flex-1" onClick={(event) => onEdit(animal, event.currentTarget)}><Edit3 size={15} aria-hidden="true" /> Editar ficha</Button>
-            {available && <Button variant="custom" className={`${adoptionPrimaryButtonStyle} tw:flex-1`}
-              disabled={processBusy || isLoadingInterests || !interestList.some(({ id }) => id === candidate)}
-              onClick={() => { setCanceling(false); setReason(""); void onStart(animal, candidate); }}><HeartHandshake size={15} aria-hidden="true" /> Iniciar adoção</Button>}
             {inProgress && (canceling ? <>
               <Button variant="outline" disabled={processBusy} onClick={() => setCanceling(false)}>Voltar</Button>
               <Button variant="danger" disabled={processBusy || !reason.trim()} onClick={() => void onCancel(animal, reason)}>Confirmar cancelamento</Button>
