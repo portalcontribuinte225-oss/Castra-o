@@ -30,7 +30,7 @@ export function RegisteredRequestSelection({ context, requestTypes, selectedType
         {chip ? <div className="tw:grid tw:gap-1">
           <RequestTextField label="Número do microchip" value={chip} readOnly />
           <small>{animal.confirmedMicrochip ? "Confirmado" : "A conferir"}</small>
-        </div> : <RequestMicrochipField animal={draft?.id === animal.id ? draft : {}} submitAttempted={submitAttempted} onChange={onChipChange} />}
+        </div> : <RequestMicrochipField animal={draft?.id === animal.id ? draft : {}} submitAttempted={submitAttempted} onChange={onChipChange} showDisabledInput />}
       </Card>
       {context.eligibility?.canSubmit === false && <p className="form-error" role="alert">{context.eligibility.reason || "Este cadastro precisa de conferência antes de um novo pedido."}</p>}
       <fieldset className="tw:m-0 tw:grid tw:min-w-0 tw:gap-2 tw:border-0 tw:p-0">

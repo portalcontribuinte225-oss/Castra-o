@@ -1,10 +1,12 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { MicrochipDeclaration, MICROCHIP_FORMAT_MESSAGE } from "../../../shared/animal-contract.js";
 import { CHECKLIST_SEARCH_THRESHOLD, ScrollChecklist, filterChecklistGroups, toggleSelection } from "../../components/scroll-checklist";
 import { BreedChecklist } from "../breeds/breed-checklist";
 import { AnimalAccordionCard } from "./animal-accordion-card";
 import { AnimalFields } from "./animal-fields";
 import { RequestProcedureList } from "./request-procedure-list";
+import { RequestMicrochipField } from "./request-microchip-field";
 import { blankAnimal } from "./request-procedures";
 
 const noop = () => {};
@@ -158,7 +160,7 @@ describe("AnimalFields", () => {
       expect(html).toContain(label);
     }
     expect(html).toContain("Microchipado");
-    expect(html).not.toContain('aria-label="Número do microchip"');
+    expect(html).toMatch(/Número do microchip<\/span><input(?=[^>]*aria-label="Número do microchip")(?=[^>]*disabled="")(?![^>]*required="")/);
     expect(html).not.toContain("Qual o porte?");
     expect(html).not.toContain("toggle-switch");
   });
@@ -208,11 +210,36 @@ describe("AnimalFields", () => {
     expect(html).toContain('<option value="Raça cadastrada anteriormente" selected="">Raça cadastrada anteriormente</option>');
   });
 
-  it("shows a required chip field only for each marked animal", () => {
-    const html = renderToStaticMarkup(<><AnimalFields {...props} animal={{ ...props.animal, hasChip: "Sim" }} submitAttempted />
+  it("requires the visible chip field only for the animal marked as microchipped", () => {
+    const html = renderToStaticMarkup(<><AnimalFields {...props} animal={{ ...props.animal, hasChip: MicrochipDeclaration.YES }} submitAttempted />
       <AnimalFields {...props} /></>);
-    expect(html.match(/aria-label="Número do microchip"/g)).toHaveLength(1);
-    expect(html).toMatch(/<input(?=[^>]*aria-label="Número do microchip")(?=[^>]*required="")(?=[^>]*aria-invalid="true")/);
+    expect(html.match(/aria-label="Número do microchip"/g)).toHaveLength(2);
+    expect(html).toMatch(/Número do microchip<span class="required-asterisk">\*<\/span><\/span><input(?=[^>]*aria-label="Número do microchip")(?=[^>]*required="")(?=[^>]*aria-invalid="true")(?![^>]*disabled="")/);
+    expect(html).toContain(MICROCHIP_FORMAT_MESSAGE);
   });
 
+  it("keeps the counter chip input conditional", () => {
+    expect(renderToStaticMarkup(<AnimalFields {...props} internal />)).not.toContain('aria-label="Número do microchip"');
+    const marked = { ...props.animal, hasChip: MicrochipDeclaration.YES };
+    expect(renderToStaticMarkup(<AnimalFields {...props} animal={marked} internal />)).toMatch(/<input(?=[^>]*aria-label="Número do microchip")(?=[^>]*required="")(?![^>]*disabled="")/);
+  });
+
+});
+
+it("clears the declaration when unchecking and reopens the same empty input when checking", () => {
+  const animal = { hasChip: MicrochipDeclaration.YES, microchip: "123456789" };
+  const fields = () => RequestMicrochipField({
+    animal, submitAttempted: false, showDisabledInput: true,
+    onChange: (field, value) => Object.assign(animal, { [field]: value }),
+  });
+  const toggle = (checked: boolean) => {
+    const [label] = fields().props.children;
+    const [checkbox] = label.props.children;
+    checkbox.props.onChange({ target: { checked } });
+  };
+  toggle(false);
+  expect(animal).toEqual({ hasChip: MicrochipDeclaration.NO, microchip: "" });
+  expect(fields().props.children[1].props).toMatchObject({ disabled: true, required: false, value: "" });
+  toggle(true);
+  expect(fields().props.children[1].props).toMatchObject({ disabled: false, required: true, value: "" });
 });

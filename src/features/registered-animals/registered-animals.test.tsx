@@ -53,11 +53,13 @@ describe("registered request context", () => {
     const confirmed = { ...context, animal: { ...context.animal, confirmedMicrochip: "CONFIRMED" } };
     let html = renderToStaticMarkup(<RegisteredRequestSelection {...props} context={confirmed} />);
     expect(html).toContain('value="CONFIRMED"'); expect(html).not.toContain("12345");
+    expect(html).toContain("Confirmado");
+    expect(html).toMatch(/<input(?=[^>]*aria-label="Número do microchip")(?=[^>]*readonly="")(?![^>]*disabled="")/);
     const withoutChip = { ...context, animal: { ...context.animal, id: "other-animal", declaredMicrochip: "" } };
     html = renderToStaticMarkup(<RegisteredRequestSelection {...props} context={withoutChip}
       draft={{ id: "animal-a", hasChip: "Sim", microchip: "WRONG" }} />);
     expect(html).toContain("Microchipado"); expect(html).not.toContain("WRONG");
-    expect(html).not.toContain('aria-label="Número do microchip"');
+    expect(html).toMatch(/<input(?=[^>]*aria-label="Número do microchip")(?=[^>]*disabled="")(?![^>]*required="")/);
   });
 
   it("has the same four steps for a registered animal, a tutor and the staff", () => {

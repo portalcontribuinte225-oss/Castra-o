@@ -7,22 +7,35 @@ export function microchipIssue({ hasChip, microchip }: ChipDraft) {
   return hasChip === MicrochipDeclaration.YES && !isValidMicrochip(normalizeChip(microchip)) ? MICROCHIP_FORMAT_MESSAGE : "";
 }
 
-export function RequestMicrochipField({ animal, submitAttempted, onChange }: {
+export function RequestMicrochipField({ animal, submitAttempted, onChange, showDisabledInput = false }: {
   animal: ChipDraft;
   submitAttempted: boolean;
   onChange: (field: string, value: string) => void;
+  showDisabledInput?: boolean;
 }) {
   const checked = animal.hasChip === MicrochipDeclaration.YES;
-  return <div className="tw:grid tw:min-w-0 tw:content-start tw:gap-2">
-    <label className="tw:flex tw:min-h-10 tw:items-center tw:gap-2 tw:text-sm tw:text-ui-text">
-      <input type="checkbox" checked={checked} onChange={(event) => {
-        onChange("hasChip", event.target.checked ? MicrochipDeclaration.YES : MicrochipDeclaration.NO);
-        if (!event.target.checked) onChange("microchip", "");
-      }} />
-      Microchipado
-    </label>
-    {checked && <RequestTextField label="Número do microchip" value={animal.microchip || ""} required
-      autoComplete="off" maxLength={MAX_MICROCHIP_LENGTH} error={submitAttempted ? microchipIssue(animal) : undefined}
-      onChange={(event) => onChange("microchip", normalizeChip(event.target.value))} />}
-  </div>;
+  return (
+    <div className={`tw:grid tw:min-w-0 tw:content-start tw:gap-2 ${showDisabledInput ? "tw:grid-cols-[minmax(0,1fr)_auto] tw:items-start" : ""}`}>
+      <label className={`tw:flex tw:min-h-10 tw:items-center tw:gap-2 tw:text-sm tw:text-ui-text ${showDisabledInput ? "tw:col-start-2 tw:row-start-1 tw:mt-6 tw:h-11" : ""}`}>
+        <input type="checkbox" checked={checked} onChange={(event) => {
+          onChange("hasChip", event.target.checked ? MicrochipDeclaration.YES : MicrochipDeclaration.NO);
+          if (!event.target.checked) onChange("microchip", "");
+        }} />
+        Microchipado
+      </label>
+      {(checked || showDisabledInput) && (
+        <RequestTextField
+          className={showDisabledInput ? "tw:col-start-1 tw:row-start-1 tw:[&>input:disabled]:bg-card-page tw:[&>input:disabled]:cursor-not-allowed" : undefined}
+          label="Número do microchip"
+          value={checked ? animal.microchip || "" : ""}
+          required={checked}
+          disabled={!checked}
+          autoComplete="off"
+          maxLength={MAX_MICROCHIP_LENGTH}
+          error={submitAttempted ? microchipIssue(animal) : undefined}
+          onChange={(event) => onChange("microchip", normalizeChip(event.target.value))}
+        />
+      )}
+    </div>
+  );
 }

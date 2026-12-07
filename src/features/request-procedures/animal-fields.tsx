@@ -17,6 +17,7 @@ const FOOD_OPTIONS = [{ value: "Ração", label: "Sim" }, { value: "Diversos", l
 
 interface AnimalFieldsProps {
   procedures?: React.ReactNode;
+  internal?: boolean;
   animal: AnyRecord;
   speciesNames: string[];
   breedOptions: AnyRecord[];
@@ -28,7 +29,7 @@ interface AnimalFieldsProps {
 }
 
 // The data of one animal of the request, and its health: what is the same whoever asks and whatever is asked for it.
-export function AnimalFields({ procedures, animal, speciesNames, breedOptions, neighborhoodNames = [], submitAttempted, onChange, onSelectSpecies }: AnimalFieldsProps) {
+export function AnimalFields({ procedures, internal = false, animal, speciesNames, breedOptions, neighborhoodNames = [], submitAttempted, onChange, onSelectSpecies }: AnimalFieldsProps) {
   const selectedBreed = animal.species ? animal.breedDescription || "" : "";
   const savedBreedOutsideCatalog = selectedBreed && !breedOptions.some((breed) => breed.name === selectedBreed);
   return (
@@ -62,7 +63,7 @@ export function AnimalFields({ procedures, animal, speciesNames, breedOptions, n
             <NeighborhoodField label="Em que bairro ele vive?" placeholder="Ex.: Centro" value={animal.neighborhood || ""} names={neighborhoodNames} required invalid={submitAttempted && !animal.neighborhood} onChange={(value) => onChange("neighborhood", value)} />
             <small className="form-hint">Ajuda a organizar os atendimentos.</small>
           </div>
-          <RequestMicrochipField animal={animal} submitAttempted={submitAttempted} onChange={onChange} />
+          <RequestMicrochipField animal={animal} submitAttempted={submitAttempted} onChange={onChange} showDisabledInput={!internal} />
         </div>
       </Card>
       <Card className="form-sub-card animal-health-card">

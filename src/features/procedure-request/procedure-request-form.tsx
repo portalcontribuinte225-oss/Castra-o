@@ -136,6 +136,7 @@ export function ProcedureRequestForm(props: ProcedureRequestFormProps) {
                   onToggle={() => setExpandedAnimal(expandedAnimal === index ? -1 : index)}
                 >
                   <AnimalFields
+                    internal={internalSimple}
                     procedures={(
                       <RequestProcedureList
                         types={configuredRequestTypes}
