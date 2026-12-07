@@ -22,9 +22,9 @@ const COMPLETED = NotificationEvent.COMPLETED;
 const switchesOf = (municipalityId) => `${EMAIL_ACTIVE_USES_CONFIG_KEY}:${municipalityId}`;
 const withoutTemplate = { ...TEST_EMAIL_CREDENTIALS, [ServerCredential.EMAILJS_TEMPLATE_ID]: "" };
 
-test("there are eight active notice types and five account messages", () => {
-  assert.equal(emailUses.length, 13);
-  assert.equal(emailUses.filter(({ kind }) => kind === EmailUseKind.NOTICE).length, 8);
+test("there are ten notice types and five account messages", () => {
+  assert.equal(emailUses.length, 15);
+  assert.equal(emailUses.filter(({ kind }) => kind === EmailUseKind.NOTICE).length, 10);
   assert.equal(emailUses.filter(({ kind }) => kind === EmailUseKind.ACCESS).length, 5);
   assert.equal(getEmailUse("initial_password"), null);
   assert.equal(new Set(emailUses.map(({ key }) => key)).size, emailUses.length);

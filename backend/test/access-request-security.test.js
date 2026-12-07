@@ -1,10 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { setTimeout } from "node:timers/promises";
 import express from "express";
 import accessRequestRoutes from "../src/routes/accessRequests.js";
 import { pool } from "../src/db/index.js";
 import { AccessRequestStatus } from "../../shared/access-request-contract.js";
+import { EMAIL_ACTIVE_USES_CONFIG_KEY } from "../../shared/email-contract.js";
+import { AccreditationEmailUse } from "../../shared/email-uses-contract.js";
+import { messageQuotaKey } from "../../shared/message-quota-contract.js";
 import { registerTestSession, resolveTestSession } from "./fixtures/session-user.js";
+import { replaceServerCredentials, TEST_EMAIL_CREDENTIALS } from "./fixtures/server-credentials.js";
 
 const MUNICIPALITY = "11111111-1111-4111-8111-111111111111";
 const OTHER_MUNICIPALITY = "22222222-2222-4222-8222-222222222222";
@@ -13,10 +18,20 @@ const USER_ID = "44444444-4444-4444-8444-444444444444";
 const ADMIN = { id: USER_ID, role: "admin_municipal", municipalityId: MUNICIPALITY };
 const clientFetch = globalThis.fetch;
 
-async function fixture(t, { collision = false, failMembership = false, status = AccessRequestStatus.PENDING } = {}) {
-  const previous = { query: pool.query, connect: pool.connect, secret: process.env.JWT_SECRET };
+async function fixture(t, { collision = false, failMembership = false, status = AccessRequestStatus.PENDING, enabledEmail } = {}) {
+  const previous = { query: pool.query, connect: pool.connect, secret: process.env.JWT_SECRET, fetch: globalThis.fetch };
+  const restoreCredentials = replaceServerCredentials({ ...TEST_EMAIL_CREDENTIALS, APP_PUBLIC_URL: "https://portal.example.test" });
   process.env.JWT_SECRET = "access-request-tests-only";
   const calls = [];
+  const sentEmails = [];
+  const { promise: delivery, resolve: receivedEmail } = Promise.withResolvers();
+  globalThis.fetch = async (url, options) => {
+    assert.equal(url, "https://api.emailjs.com/api/v1.0/email/send");
+    assert.ok(enabledEmail && calls.some(({ sql }) => sql === "COMMIT"));
+    sentEmails.push(JSON.parse(options.body).template_params);
+    receivedEmail(sentEmails[0]);
+    return { ok: true };
+  };
   const users = new Map();
   const approved = status === AccessRequestStatus.APPROVED;
   let row = { id: ID, protocol: "000001/2026", requester_type: "ONG", responsible_name: "Association", email: "association@example.test",
@@ -27,7 +42,15 @@ async function fixture(t, { collision = false, failMembership = false, status = 
     const session = resolveTestSession(sql, values, users);
     if (session) return session;
     if (sql.startsWith("SELECT id, name FROM municipalities")) return { rows: [MUNICIPALITY, OTHER_MUNICIPALITY].includes(values[0]) ? [{ id: values[0] }] : [] };
-    if (sql.includes("SELECT value FROM config")) return { rows: [] };
+    if (sql.includes("SELECT value FROM config")) {
+      if (values[0] === EMAIL_ACTIVE_USES_CONFIG_KEY && enabledEmail && values[1] === MUNICIPALITY) {
+        return { rows: [{ value: { active: { [enabledEmail]: true } } }] };
+      }
+      if (values[0] === messageQuotaKey("email") && values[1] === MUNICIPALITY) {
+        return { rows: [{ value: { active: true, plan: 10, contractStart: "2000-01-01", contractEnd: "2199-12-31" } }] };
+      }
+      return { rows: [] };
+    }
     calls.push({ sql, values });
     if (["BEGIN", "COMMIT", "ROLLBACK"].includes(sql)) return { rows: [] };
     if (sql.includes("FROM access_requests") && !sql.includes("WITH matches")) {
@@ -44,7 +67,7 @@ async function fixture(t, { collision = false, failMembership = false, status = 
     }
     if (sql.includes("UPDATE access_requests")) {
       assert.equal(sql.includes("temporary_password ="), false);
-      row = { ...row, status: values[0], created_user_id: values[3] };
+      row = { ...row, status: values[0], review_note: values[1], created_user_id: values[3] };
       return { rows: [structuredClone(row)] };
     }
     if (sql.includes("INSERT INTO audit_logs")) return { rows: [] };
@@ -71,6 +94,8 @@ async function fixture(t, { collision = false, failMembership = false, status = 
     server.closeAllConnections();
     await new Promise((resolve) => server.close(resolve));
     pool.query = previous.query; pool.connect = previous.connect;
+    globalThis.fetch = previous.fetch;
+    restoreCredentials();
     if (previous.secret === undefined) delete process.env.JWT_SECRET;
     else process.env.JWT_SECRET = previous.secret;
   });
@@ -81,8 +106,36 @@ async function fixture(t, { collision = false, failMembership = false, status = 
     });
     return { status: response.status, body: await response.json(), cache: response.headers.get("cache-control") };
   }
-  return { request, calls };
+  return { request, calls, delivery, sentEmails };
 }
+
+for (const [status, use, title, guidance] of [
+  [AccessRequestStatus.APPROVED, AccreditationEmailUse.APPROVED, "Credenciamento deferido", "Primeiro acesso"],
+  [AccessRequestStatus.REJECTED, AccreditationEmailUse.REJECTED, "Credenciamento indeferido", "um novo pedido"],
+]) {
+  test(`sends the ${use} email once after the review commits`, async (t) => {
+    const { request, delivery, sentEmails } = await fixture(t, { enabledEmail: use });
+    const review = { method: "PATCH", body: { status, review_note: "Parecer interno" } };
+    assert.equal((await request(`/access/${ID}/review`, review)).status, 200);
+    const email = await Promise.race([delivery, setTimeout(4000, null, { ref: false })]);
+    assert.ok(email);
+    assert.deepEqual([email.to_email, email.title, email.greeting, email.action_url],
+      ["association@example.test", title, "Olá, Association.", "https://portal.example.test"]);
+    assert.deepEqual(email.details, [{ label: "Protocolo", value: "000001/2026" }]);
+    const text = JSON.stringify(email);
+    assert.ok(text.includes(guidance));
+    assert.doesNotMatch(text, /Parecer interno|52998224725|12ABC34501DE35/);
+    assert.equal((await request(`/access/${ID}/review`, review)).status, 409);
+    assert.equal(sentEmails.length, 1);
+  });
+}
+
+test("enabling the approval email alone does not produce a rejection email", async (t) => {
+  const { request, sentEmails } = await fixture(t, { enabledEmail: AccreditationEmailUse.APPROVED });
+  const response = await request(`/access/${ID}/review`, { method: "PATCH", body: { status: AccessRequestStatus.REJECTED, review_note: "Parecer" } });
+  assert.equal(response.status, 200);
+  assert.deepEqual(sentEmails, []);
+});
 
 test("tutor, ONG and protector cannot list or approve credentials", async (t) => {
   const { request, calls } = await fixture(t);

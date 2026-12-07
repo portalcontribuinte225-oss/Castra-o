@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildAccessEmail, buildEmailPreview, buildNoticeEmail } from "../src/services/email-message.js";
+import { buildAccessEmail, buildAccreditationEmail, buildEmailPreview, buildNoticeEmail } from "../src/services/email-message.js";
 import { AuthPurpose } from "../../shared/auth-contract.js";
-import { EmailUseKind, emailUses } from "../../shared/email-uses-contract.js";
+import { AccreditationEmailUse, EmailUseKind, emailUses } from "../../shared/email-uses-contract.js";
 import { NotificationEvent, NotificationLabel } from "../../shared/notification-contract.js";
 import { RequestKind, RequestStatus } from "../../shared/request-contract.js";
 
@@ -18,6 +18,12 @@ const protocol = { label: "Protocolo", value: "000123/2026" };
 const visit = [protocol, { label: "Data", value: "20/11/2026" }, { label: "Horário", value: "09:00" }, { label: "Local", value: "Unidade Municipal" }];
 const appointment = [...visit, { label: "Endereço", value: "Rua A, 10" }];
 const team = "Se não foi você, fale com a equipe.";
+const accreditation = { responsible_name: "Maria", protocol: "000123/2026", review_note: "Parecer interno" };
+
+function exampleEmail(key, kind, notice = request) {
+  if (Object.values(AccreditationEmailUse).includes(key)) return buildAccreditationEmail(key, accreditation);
+  return kind === EmailUseKind.NOTICE ? buildNoticeEmail(key, notice) : buildAccessEmail(key, { name: "Maria", code: "123456", minutes: "10" });
+}
 
 test("every notice has its subject, the title of the message, the greeting, its own text and only its own data", () => {
   const expected = {
@@ -94,7 +100,7 @@ test("without a name the greeting is just Olá, and every e-mail message has a t
   assert.equal(buildAccessEmail(AuthPurpose.PASSWORD_RESET, { name: "  ", code: "012345", minutes: "10" }).greeting, "Olá.");
   assert.equal(buildNoticeEmail(COMPLETED, { protocol: "1/2026" }).greeting, "Olá.");
   for (const { key, kind } of emailUses) {
-    const message = kind === EmailUseKind.NOTICE ? buildNoticeEmail(key, request) : buildAccessEmail(key, { name: "Maria", code: "012345", minutes: "10" });
+    const message = exampleEmail(key, kind);
     assert.ok(message.subject && message.title && message.paragraphs.length > 0, key);
   }
 });
@@ -102,7 +108,7 @@ test("without a name the greeting is just Olá, and every e-mail message has a t
 test("the screen preview of every message comes from the same texts, with example data and nothing of a link", () => {
   for (const { key, kind } of emailUses) {
     const preview = buildEmailPreview(key);
-    const sent = kind === EmailUseKind.NOTICE ? buildNoticeEmail(key, { tutor_name: "Maria" }) : buildAccessEmail(key, { name: "Maria", code: "123456", minutes: "10" });
+    const sent = exampleEmail(key, kind, { tutor_name: "Maria" });
     assert.deepEqual([preview.subject, preview.title, preview.greeting], [sent.subject, sent.title, "Olá, Maria."], key);
     assert.ok(preview.paragraphs.length > 0, key);
     assert.doesNotMatch(JSON.stringify(preview), /https?:/, key);

@@ -18,7 +18,9 @@ const TEMPLATES = [
 
 test("the channels share titles and order, the staff edit notice is available by e-mail and WhatsApp, and the desk template only by WhatsApp", () => {
   assert.deepEqual(smsUses.map(({ label }) => label), TITLES);
-  assert.deepEqual(emailUses.map(({ label }) => label), [...TITLES, "Dados do tutor alterados"]);
+  assert.deepEqual(emailUses.map(({ label }) => label), [
+    ...TITLES.slice(0, 8), "Credenciamento deferido", "Credenciamento indeferido", ...TITLES.slice(8), "Dados do tutor alterados",
+  ]);
   assert.deepEqual(whatsappUses.map(({ label }) => label), [...TITLES, "Dados do tutor alterados", "Retomar atendimento", "Aviso de encerramento"]);
 });
 

@@ -1,5 +1,7 @@
 import { NotificationEvent, NotificationChannel, NotificationLabel, DeliveryStatus, DeliveryCode } from "../../../../shared/notification-contract.js";
 import { WhatsappTemplateField } from "../../../../shared/whatsapp-templates-contract.js";
+import { AccessRequestStatus } from "../../../../shared/access-request-contract.js";
+import { AccreditationEmailUse } from "../../../../shared/email-uses-contract.js";
 import { getMunicipalityWhatsappConfig, getRuntimeConfig, sendWhatsappTemplateComponents, toE164Brazil } from "../whatsapp.js";
 import { isWhatsappReady, usesWhatsapp } from "../whatsapp-credentials.js";
 import { resolveActiveTemplate } from "../whatsapp-active-templates.js";
@@ -8,8 +10,9 @@ import { sendResolvedTemplate } from "../whatsapp-template-sender.js";
 import { checkAndConsumeQuota } from "../message-quota.js";
 import { sendEmail } from "../email.js";
 import { loadEmailIdentityParams } from "../email-identity.js";
-import { buildNoticeEmail } from "../email-message.js";
+import { buildAccreditationEmail, buildNoticeEmail } from "../email-message.js";
 import { resolveEmailUse } from "../email-uses.js";
+import { publicOrigin, readPublicUrl } from "../public-url.js";
 import { sendSmsUse } from "../sms-integration-settings.js";
 import { buildWhatsappNoticeText, notificationSchedule, rejectionNoticeFields } from "./notification-message.js";
 import { buildBodyComponents, renderTemplateBody } from "./whatsapp-template-parameters.js";
@@ -75,17 +78,31 @@ async function tryWhatsapp({ event, request, followUp }, dependencies) {
   return deliverWhatsapp({ event, request, phone: followUp.phone, runtime, template: resolved.template }, dependencies);
 }
 
-async function tryEmail({ event, request, followUp }, dependencies) {
-  if (!followUp.email) return null;
+async function tryEmail({ event, municipalityId, toEmail, buildMessage }, dependencies) {
+  if (!toEmail) return null;
   const channel = NotificationChannel.EMAIL;
-  const resolved = await dependencies.resolveEmailUse({ municipalityId: request.municipality_id, use: event });
+  const resolved = await dependencies.resolveEmailUse({ municipalityId, use: event });
   if (!resolved.ok && resolved.code === DeliveryCode.CHANNEL_DISABLED) return null;
   if (!resolved.ok) return { event, channel, ...deliveryFailure(DeliveryStatus.SKIPPED, resolved.code) };
-  const identity = await dependencies.loadEmailIdentity(request.municipality_id);
-  const quota = await dependencies.consumeQuota(channel, request.municipality_id);
+  const identity = await dependencies.loadEmailIdentity(municipalityId);
+  const quota = await dependencies.consumeQuota(channel, municipalityId);
   if (!quota.allowed) return { event, channel, ...deliveryFailure(DeliveryStatus.SKIPPED, DeliveryCode.QUOTA_UNAVAILABLE) };
-  const transport = await dependencies.sendEmail({ toEmail: followUp.email, message: { ...identity, ...buildNoticeEmail(event, request) } });
+  const transport = await dependencies.sendEmail({ toEmail, message: { ...identity, ...buildMessage() } });
   return sanitizedTransportResult(event, channel, transport);
+}
+
+const emailDependencies = { resolveEmailUse, loadEmailIdentity: loadEmailIdentityParams, consumeQuota: checkAndConsumeQuota, sendEmail };
+const accreditationEmailByStatus = Object.freeze({
+  [AccessRequestStatus.APPROVED]: AccreditationEmailUse.APPROVED,
+  [AccessRequestStatus.REJECTED]: AccreditationEmailUse.REJECTED,
+});
+
+export function dispatchAccreditationEmail(request) {
+  const event = accreditationEmailByStatus[request.status];
+  if (!event) return null;
+  return attempt(event, NotificationChannel.EMAIL, () => tryEmail({ event, municipalityId: request.municipality_id, toEmail: request.email,
+    buildMessage: () => buildAccreditationEmail(event, request, readPublicUrl().url || publicOrigin(process.env.RENDER_EXTERNAL_URL)),
+  }, emailDependencies));
 }
 
 // Only the fields used in the SMS text are shared with the sender.
@@ -112,21 +129,23 @@ export async function dispatchNotification({ event, request }, overrides = {}) {
   const followUp = (request.workflow_data || request.workflowData || {}).followUp;
   if (followUp?.enabled !== true) return [];
   const dependencies = {
+    ...emailDependencies,
     loadWhatsappConfig: getMunicipalityWhatsappConfig,
     resolveTemplate: resolveActiveTemplate,
     markTemplateStatus: markCatalogTemplateStatus,
-    consumeQuota: checkAndConsumeQuota,
     sendWhatsapp: sendWhatsappTemplateComponents,
-    sendEmail,
-    resolveEmailUse,
-    loadEmailIdentity: loadEmailIdentityParams,
     sendSms: sendSmsUse,
     recordWhatsappNotice,
     ...overrides,
   };
   // Every channel the municipality uses for this notice sends on its own: a failure in one never stops the others.
-  const channels = [[NotificationChannel.EMAIL, tryEmail], [NotificationChannel.WHATSAPP, tryWhatsapp], [NotificationChannel.SMS, trySms]];
-  const results = await Promise.all(channels.map(([channel, task]) =>
-    attempt(event, channel, () => task({ event, request, followUp }, dependencies))));
+  const input = { event, request, followUp };
+  const results = await Promise.all([
+    attempt(event, NotificationChannel.EMAIL, () => tryEmail({ event, municipalityId: request.municipality_id, toEmail: followUp.email,
+      buildMessage: () => buildNoticeEmail(event, request),
+    }, dependencies)),
+    attempt(event, NotificationChannel.WHATSAPP, () => tryWhatsapp(input, dependencies)),
+    attempt(event, NotificationChannel.SMS, () => trySms(input, dependencies)),
+  ]);
   return results.filter(Boolean);
 }

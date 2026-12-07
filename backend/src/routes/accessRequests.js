@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { Router } from "express";
 import { createAccessRequest } from "../services/access-request-creation.js";
 import { reviewAccessRequest } from "../services/access-request-review.js";
+import { dispatchAccreditationEmail } from "../services/notifications/dispatch-notification.js";
 import { findAccessRequest, listAccessRequests, pageAccessRequests } from "../repositories/access-requests.js";
 import { isUuid } from "../repositories/request-tracking.js";
 import { auth, requireRole, requireWorkspaceMenu } from "../middleware/auth.js";
@@ -71,6 +72,7 @@ router.post("/", endpoint(async (req) => ({ status: 201, data: await createAcces
 router.patch("/:id/review", ...internalOnly, endpoint(async (req) => {
   if (!isUuid(req.params.id)) throw httpError(404, "Credenciamento não encontrado.");
   const item = await reviewAccessRequest({ actor: req.user, id: req.params.id, municipalityId: req.operationalMunicipalityId, body: req.body || {} });
+  void dispatchAccreditationEmail(item);
   return { data: accessRequestView(item) };
 }));
 
