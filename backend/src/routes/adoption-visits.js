@@ -6,9 +6,7 @@ import { pool } from "../db/index.js";
 import { findAdoptionVisit, listAdoptionVisits } from "../repositories/adoption-visits.js";
 import { isUuid } from "../repositories/request-tracking.js";
 import { scheduleDate } from "../../../shared/schedule-contract.js";
-import { findAdoption } from "../repositories/adoptions.js";
 import { httpError } from "../services/http-error.js";
-import { bookAdoptionVisit } from "../services/adoption-visits.js";
 import { adoptionInvitationDetails, sendAdoptionInvitation } from "../services/adoption-invitations.js";
 import { scheduleAdoptionProcedure } from "../services/adoption-procedures.js";
 
@@ -46,19 +44,6 @@ export function adoptionVisitRoutes(requireOperator) {
 
   router.get("/:id/visit", auth, requireOperator, route("Não foi possível consultar a visita.", async (req, res) => {
     res.json(await findAdoptionVisit(pool, scope(req)));
-  }));
-  router.post("/:id/visit", auth, requireOperator, route("Não foi possível marcar a visita.", async (req, res) => {
-    const booking = await bookAdoptionVisit({ ...scope(req), body: req.body || {}, actor: req.authUser || req.user });
-    let visit = booking.visit;
-    if (booking.created) {
-      try {
-        visit = await sendAdoptionInvitation({ ...scope(req), visitId: visit.id });
-      } catch {
-        visit = { ...visit, invitationError: "A visita foi marcada. Confira o envio do convite na ficha." };
-      }
-    }
-    const adoption = await findAdoption({ adoptionId: req.params.id, municipalityId: req.operationalMunicipalityId });
-    res.status(booking.created ? 201 : 200).json({ visit, adoption });
   }));
   router.post("/:id/visit/:visitId/invitation", auth, requireOperator, route("Não foi possível reenviar o convite.", async (req, res) => {
     if (!isUuid(req.params.visitId)) return res.status(400).json({ error: "Identificador da visita inválido." });

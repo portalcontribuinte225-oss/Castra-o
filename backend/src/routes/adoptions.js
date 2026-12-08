@@ -5,7 +5,7 @@ import { auth, optionalAuth, requireConfigItem, requireRole, requireWorkspaceMen
 import { requireOperationalMunicipality } from "../middleware/operational-municipality.js";
 import { WorkspaceConfig, WorkspaceMenu } from "../../../shared/config-permission-contract.js";
 import { userHasWorkspaceMenu } from "../services/config-permission.js";
-import { findAdoption } from "../repositories/adoptions.js";
+import { findAdoption, findAdoptionForUpdate } from "../repositories/adoptions.js";
 import { pagePublicAdoptions } from "../repositories/adoption-share.js";
 import { isUuid } from "../repositories/request-tracking.js";
 import { normalizeCpf, isValidCpf } from "../utils.js";
@@ -233,7 +233,6 @@ router.patch("/:id", auth, requireAdoptionOperator, async (req, res) => {
   const action = req.body.process_action;
   const isAdoptionConfirm = action === AdoptionProcessAction.COMPLETE;
   const isCancel = action === AdoptionProcessAction.CANCEL;
-  if (action === AdoptionProcessAction.START) return res.status(400).json({ error: "Escolha um horário da Agenda para iniciar a adoção." });
   if (Object.hasOwn(req.body, "status")) return res.status(400).json({ error: "Use uma ação do processo para alterar o status." });
   const allowed = ["animal_name", "species", "sex", "description", "health", "photo_url", "photos", "main_photo_index"];
   const incomingEntries = Object.entries(req.body).filter(([k]) => allowed.includes(k));
@@ -257,16 +256,12 @@ router.patch("/:id", auth, requireAdoptionOperator, async (req, res) => {
     await client.query("BEGIN");
     const scope = { municipalityId: req.operationalMunicipalityId, adoptionId: req.params.id };
     if (isAdoptionConfirm || isCancel) await lockMunicipalSchedule(client, scope.municipalityId);
-    const { rows: existingRows } = await client.query(
-      "SELECT * FROM adoptions WHERE id=$1 AND municipality_id = $2 FOR UPDATE",
-      [req.params.id, req.operationalMunicipalityId],
-    );
-    if (!existingRows[0]) {
+    const existing = await findAdoptionForUpdate(client, scope);
+    if (!existing) {
       await client.query("ROLLBACK");
       return res.status(404).json({ error: "Animal nao encontrado." });
     }
 
-    const existing = existingRows[0];
     if (isAdoptionConfirm && existing.status === AdoptionStatus.ADOPTED) {
       await client.query("COMMIT");
       return res.json(withoutAnimalSize(existing));
@@ -307,7 +302,7 @@ router.patch("/:id", auth, requireAdoptionOperator, async (req, res) => {
     if (changesProfile || ["animal_name", "species", "sex", "age"].some((key) => fields.has(key))) {
       animalProfile = await updateAdoptionAnimalProfile(client, rows[0], req.body.animalProfile);
     }
-    const adoption = await findAdoption({ adoptionId: rows[0].id, municipalityId: rows[0].municipality_id ?? undefined }, client);
+    const adoption = await findAdoption(scope, client);
     await client.query("COMMIT");
     res.json(withoutAnimalSize({ ...(adoption ?? rows[0]), ...(animalProfile && { animalProfile }) }));
   } catch (err) {

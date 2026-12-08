@@ -9,16 +9,15 @@ import { PublicSchedulePicker } from "../schedule-picker/public-schedule-picker"
 import type { AdoptionScheduleSelection } from "./adoption-visit-data";
 
 interface AdoptionScheduleDialogProps {
-  title: string;
   detail: string;
   municipalityId: string;
   returnFocus?: HTMLElement | null;
-  procedures?: { value: string; label: string }[];
+  procedures: { value: string; label: string }[];
   onClose: () => void;
   onSave: (selection: AdoptionScheduleSelection, procedureId: string) => Promise<void>;
 }
 
-export function AdoptionScheduleDialog({ title, detail, municipalityId, returnFocus, procedures, onClose, onSave }: AdoptionScheduleDialogProps) {
+export function AdoptionScheduleDialog({ detail, municipalityId, returnFocus, procedures, onClose, onSave }: AdoptionScheduleDialogProps) {
   const [operationId] = useState(() => crypto.randomUUID());
   const [date, setDate] = useState("");
   const [occurrenceKey, setOccurrenceKey] = useState("");
@@ -27,9 +26,9 @@ export function AdoptionScheduleDialog({ title, detail, municipalityId, returnFo
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const availability = useScheduleAvailability(municipalityId);
-  const days = procedures ? availability.days : availability.days.filter((day) => day.kind === ScheduleKind.REGULAR);
+  const days = availability.days.filter((day) => day.kind === ScheduleKind.REGULAR);
   const day = days.find((option) => option.date === date && option.occurrenceKey === occurrenceKey);
-  const canSave = availability.ready && Boolean(day && time && getAvailableScheduleSlot(day, 1, time)) && (!procedures || Boolean(procedureId));
+  const canSave = availability.ready && Boolean(procedureId && day && time && getAvailableScheduleSlot(day, 1, time));
 
   async function save() {
     if (!canSave || busy) return;
@@ -45,13 +44,13 @@ export function AdoptionScheduleDialog({ title, detail, municipalityId, returnFo
     }
   }
 
-  return <ProcessDialog title={title} className="prm-calendar-dialog" busy={busy} returnFocus={returnFocus} onClose={onClose}
-    actions={<Button disabled={!canSave || busy} onClick={save}>{busy ? "Salvando..." : procedures ? "Salvar solicitação" : "Marcar visita e enviar convite"}</Button>}>
+  return <ProcessDialog title="Agendar procedimento" className="prm-calendar-dialog" busy={busy} returnFocus={returnFocus} onClose={onClose}
+    actions={<Button disabled={!canSave || busy} onClick={save}>{busy ? "Salvando..." : "Salvar solicitação"}</Button>}>
     <div className="tw:grid tw:gap-3">
       <p className="tw:m-0">{detail}</p>
-      {procedures && <ConfigSelectField label="Procedimento" value={procedureId} disabled={busy}
-        options={[{ value: "", label: "Selecione o procedimento" }, ...procedures]} onChange={setProcedureId} />}
-      {procedures?.length === 0 && <p role="status">Nenhum procedimento disponível para este município.</p>}
+      <ConfigSelectField label="Procedimento" value={procedureId} disabled={busy}
+        options={[{ value: "", label: "Selecione o procedimento" }, ...procedures]} onChange={setProcedureId} />
+      {procedures.length === 0 && <p role="status">Nenhum procedimento disponível para este município.</p>}
       {availability.loading && <p role="status">Carregando vagas disponíveis...</p>}
       {availability.error && <p role="alert">{availability.error} <Button variant="outline" onClick={availability.refresh}>Tentar novamente</Button></p>}
       {availability.ready && !days.some((option) => getAvailableScheduleSlot(option)) && <p role="status">Nenhuma vaga disponível no período.</p>}

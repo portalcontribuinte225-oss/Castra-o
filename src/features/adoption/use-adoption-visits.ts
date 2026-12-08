@@ -37,7 +37,7 @@ function useVisitResource<T>(key: string, load: (signal: AbortSignal) => Promise
   }, [key, load, attempt]);
 
   const current = state?.key === key ? state : undefined;
-  return { data: current?.data, error: current?.error || "", loading: Boolean(key && !current), refresh, setData };
+  return { data: current?.data, error: current?.error || "", refresh, setData };
 }
 
 export function useAdoptionVisit(id: string, municipalityId: string) {

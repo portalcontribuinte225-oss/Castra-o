@@ -1,5 +1,10 @@
 import { pool } from "../db/index.js";
 
+export async function findAdoptionForUpdate(client, { municipalityId, adoptionId }) {
+  const { rows } = await client.query("SELECT * FROM adoptions WHERE municipality_id=$1 AND id=$2 FOR UPDATE", [municipalityId, adoptionId]);
+  return rows[0] ?? null;
+}
+
 export async function findAdoption({ adoptionId, municipalityId }, database = pool) {
   const scoped = municipalityId !== undefined;
   const { rows } = await database.query(

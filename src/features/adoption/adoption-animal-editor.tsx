@@ -1,19 +1,21 @@
 import { useId, useRef, useState } from "react";
 import { UploadCloud, X } from "lucide-react";
 import { MAX_ADOPTION_PHOTO_BYTES, parseAdoptionAgeMonths } from "../../../shared/adoption-contract.js";
+import { ANIMAL_SEX_OPTIONS } from "../../../shared/animal-contract.js";
 import { findSpeciesIdByName, getBreedOptions, UNDEFINED_BREED_TYPE } from "../../../shared/breed-options-contract.js";
 import { api, apiErrorMessage } from "../../api";
 import { Button } from "../../components/button";
 import { Card } from "../../components/card";
 import { CloseButton } from "../../components/close-button";
-import { Input, fieldControlStyle } from "../../components/input";
+import { fieldControlStyle } from "../../components/input";
 import { useModalFocus } from "../../components/modal-focus";
-import { ConfigField, configFieldStyle, configTextareaStyle } from "../../components/ui";
+import { configFieldStyle, configTextareaStyle } from "../../components/ui";
 import type { AnyRecord } from "../../types";
+import { normalizeText } from "../../utils";
 import { compressAdoptionPhoto } from "../adoption-share/compress-adoption-photo";
-import { AnimalBreedChoice, AnimalBreedDescription, AnimalHealthFields } from "../request-procedures/animal-fields";
+import { AnimalBreedDescription, AnimalHealthFields, AnimalIdentificationChoices } from "../request-procedures/animal-fields";
 import { microchipIssue, RequestMicrochipField } from "../request-procedures/request-microchip-field";
-import { AdoptionChoiceGroup } from "./adoption-controls";
+import { RequestTextField } from "../request-steps/request-text-field";
 import { adoptionAnimalKey, getAnimalPhotos } from "./adoption-model";
 import { MAX_ADOPTION_PHOTOS } from "./adoption-photo-carousel";
 
@@ -35,10 +37,11 @@ export function AdoptionAnimalEditor({
   const editingAnimalId = animal ? adoptionAnimalKey(animal) : undefined;
   const recordedMonths = animal?.age_months ?? parseAdoptionAgeMonths(animal?.age);
   const wholeYears = recordedMonths !== null && recordedMonths > 0 && recordedMonths % 12 === 0;
+  const registeredProfile = animal?.animalProfile;
   const [animalForm, setAnimalForm] = useState(() => ({
     name: animal?.name || animal?.animal_name || "",
     species: animal?.species || "",
-    sex: animal?.sex || "",
+    sex: ANIMAL_SEX_OPTIONS.find((option) => normalizeText(option) === normalizeText(animal?.sex || "")) || animal?.sex || "",
     ageValue: recordedMonths === null ? "" : String(wholeYears ? recordedMonths / 12 : recordedMonths),
     ageUnit: wholeYears ? "years" : "months",
     tone: animal?.tone || animal?.description || "",
@@ -47,10 +50,12 @@ export function AdoptionAnimalEditor({
   }));
   const [formError, setFormError] = useState("");
   const [profile, setProfile] = useState<AnyRecord>(() => ({
-    breedType: "", breedDescription: "", coat: "", hasChip: "", microchip: "",
-    dewormed: "", vaccinated: "", illnessHistory: "", food: "", ...animal?.animalProfile,
+    breedType: registeredProfile?.breedType || "", breedDescription: registeredProfile?.breedDescription || "",
+    hasChip: registeredProfile?.hasChip || "", microchip: registeredProfile?.microchip || "",
+    dewormed: registeredProfile?.dewormed || "", vaccinated: registeredProfile?.vaccinated || "",
+    illnessHistory: registeredProfile?.illnessHistory || "", food: registeredProfile?.food || "",
   }));
-  const animalProfile = { ...profile, species: animalForm.species };
+  const animalProfile = { ...profile, species: animalForm.species, sex: animalForm.sex };
   const [isSavingAnimal, setIsSavingAnimal] = useState(false);
   const editorLayer = useRef<HTMLDivElement>(null);
   const photoInput = useRef<HTMLInputElement>(null);
@@ -70,6 +75,16 @@ export function AdoptionAnimalEditor({
     setProfile((current) => ({ ...current, [field]: value,
       ...(field === "breedType" && value === UNDEFINED_BREED_TYPE && { breedDescription: "" }) }));
     setFormError("");
+  }
+
+  function selectSpecies(value: string) {
+    if (value !== animalForm.species) updateProfile("breedDescription", "");
+    updateAnimalForm("species", value);
+  }
+
+  function changeIdentity(field: string, value: string) {
+    if (field === "sex") updateAnimalForm(field, value);
+    else updateProfile(field, value);
   }
 
   function estimatePhotoBytes(photo = "") {
@@ -242,38 +257,28 @@ export function AdoptionAnimalEditor({
           </div>
 
           <div className="adoption-editor-fields">
-            <div className="animal-main-grid">
-              <ConfigField label="Nome" value={animalForm.name} onChange={(value) => updateAnimalForm("name", value)} />
-              <div className="tw:grid tw:gap-1">
-                <label htmlFor={`${editorTitle}-age`} className="tw:text-sm">Idade aproximada</label>
-                <div className="tw:flex tw:gap-2">
-                  <Input id={`${editorTitle}-age`} type="number" min={0} step={1} max={animalForm.ageUnit === "years" ? 100 : 1200}
+            <Card className="form-sub-card animal-profile-card">
+              <span className="form-sub-card-title">Identifique o animal</span>
+              <AnimalIdentificationChoices animal={animalProfile} submitAttempted={Boolean(formError)} breedRequired={false}
+                speciesNames={speciesOptions.filter(({ active }) => active !== false).map(({ name }) => name)}
+                onSelectSpecies={selectSpecies} onChange={changeIdentity} />
+              <div className="text-field-row">
+                <RequestTextField label="Como ele se chama?" value={animalForm.name} required placeholder="Ex.: Bidu"
+                  onChange={(event) => updateAnimalForm("name", event.target.value)} />
+                <div className="tw:grid tw:min-w-0 tw:grid-cols-[minmax(0,1fr)_auto] tw:items-end tw:gap-2">
+                  <RequestTextField label="Idade aproximada" type="number" min={0} step={1} max={animalForm.ageUnit === "years" ? 100 : 1200}
                     value={animalForm.ageValue} onChange={(event) => updateAnimalForm("ageValue", event.target.value)} />
-                  <select aria-label="Unidade da idade" className={fieldControlStyle} value={animalForm.ageUnit} onChange={(event) => updateAnimalForm("ageUnit", event.target.value)}>
+                  <select aria-label="Unidade da idade" className={`${fieldControlStyle} tw:w-auto`} value={animalForm.ageUnit} onChange={(event) => updateAnimalForm("ageUnit", event.target.value)}>
                     <option value="months">Meses</option><option value="years">Anos</option>
                   </select>
                 </div>
+                <AnimalBreedDescription animal={animalProfile} breedOptions={getBreedOptions(breeds, {
+                  speciesId: findSpeciesIdByName(speciesOptions, animalForm.species),
+                })} onChange={updateProfile} />
               </div>
-            </div>
-            <div className="animal-choice-grid">
-              <div className={configFieldStyle}>
-                <span aria-hidden="true">Espécie</span>
-                <AdoptionChoiceGroup label="Espécie" value={animalForm.species}
-                  choices={speciesOptions.filter(({ active }) => active !== false).map(({ name }) => ({ value: name, label: name }))}
-                  onChange={(value) => { if (value !== animalForm.species) updateProfile("breedDescription", ""); updateAnimalForm("species", value); }} />
-              </div>
-              <div className={configFieldStyle}>
-                <span aria-hidden="true">Sexo</span>
-                <AdoptionChoiceGroup label="Sexo" value={animalForm.sex} choices={[{ value: "Femea", label: "Fêmea" }, { value: "Macho", label: "Macho" }]} onChange={(value) => updateAnimalForm("sex", value)} />
-              </div>
-            </div>
-            <AnimalBreedChoice animal={animalProfile} onChange={updateProfile} />
-            <AnimalBreedDescription animal={animalProfile} breedOptions={getBreedOptions(breeds, {
-              speciesId: findSpeciesIdByName(speciesOptions, animalForm.species),
-            })} onChange={updateProfile} />
-            <ConfigField label="Cor da pelagem" value={profile.coat} onChange={(value) => updateProfile("coat", value)} />
-            <RequestMicrochipField animal={profile} submitAttempted={Boolean(formError)} onChange={updateProfile}
-              readOnly={Boolean(profile.confirmedMicrochip)} />
+              <RequestMicrochipField animal={profile} submitAttempted={Boolean(formError)} onChange={updateProfile}
+                showDisabledInput checkboxLabel="Já tem microchip" readOnly={Boolean(registeredProfile?.confirmedMicrochip)} />
+            </Card>
             <AnimalHealthFields animal={profile} onChange={updateProfile} />
             <label className={configFieldStyle}>
               <span>Descrição para a página pública</span>
@@ -286,8 +291,8 @@ export function AdoptionAnimalEditor({
             </label>
           </div>
         </div>
-        {formError && <p className="form-error-msg" role="alert">{formError}</p>}
         <div className="form-actions">
+          {formError && <p className="form-error-msg tw:m-0 tw:basis-full" role="alert">{formError}</p>}
           <Button variant="outline" onClick={() => closeAnimalForm()} disabled={isSavingAnimal}>
             Cancelar
           </Button>

@@ -9,6 +9,7 @@ import { adoptionPrimaryButtonStyle } from "./adoption-controls";
 import { formatAdoptionDate, getAdoptionDaysInProgram, getAdoptionInterestList, getAdoptionStatusView, getAnimalGradient, getAnimalMainPhoto } from "./adoption-model";
 import { isActiveAdoptionVisit, AdoptionInterestStatus, AdoptionProcessAction, AdoptionStatus, AdoptionVisitEvent, AdoptionVisitStatus } from "../../../shared/adoption-contract.js";
 import { DeliveryStatus } from "../../../shared/notification-contract.js";
+import { isMobilePhone, onlyPhoneDigits } from "../../../shared/phone-contract.js";
 import type { AdoptionVisit } from "./adoption-visit-data";
 import { adoptionVisitLabels } from "./adoption-visit-data";
 
@@ -27,7 +28,7 @@ interface AdoptionDetailsDrawerProps {
   onClose: () => void;
   onEdit: (animal: AnyRecord, trigger: HTMLButtonElement) => void;
   onConfirm: (animal: AnyRecord, trigger: HTMLButtonElement) => void;
-  onStart: (animal: AnyRecord, interestId: string, trigger: HTMLButtonElement, replacementId?: string) => void;
+  onStart: (animal: AnyRecord, interestId: string, trigger: HTMLButtonElement) => void;
   onCancel: (animal: AnyRecord, reason: string, outcome: string) => Promise<void>;
   onResend: (animal: AnyRecord, visitId: string) => Promise<void>;
   onScheduleProcedure: (animal: AnyRecord, trigger: HTMLButtonElement) => void;
@@ -51,6 +52,8 @@ export function AdoptionDetailsDrawer({
   const inProgress = animal.status === AdoptionStatus.IN_PROGRESS;
   const activeVisit = visit && isActiveAdoptionVisit(visit.status) ? visit : null;
   const selected = interestList.find(({ id }) => id === animal.selected_interest_id);
+  const phoneDigits = onlyPhoneDigits(selected?.phone);
+  const mobile = phoneDigits.length === 13 && phoneDigits.startsWith("55") ? phoneDigits.slice(2) : phoneDigits;
   const canRecordOutcome = activeVisit && new Date(activeVisit.visitAt).getTime() <= Date.now();
   const history = Array.isArray(animal.process_history) ? animal.process_history : [];
   const actionLabels = { [AdoptionProcessAction.START]: "Adoção iniciada", [AdoptionProcessAction.CANCEL]: "Processo encerrado",
@@ -98,6 +101,12 @@ export function AdoptionDetailsDrawer({
                   {item.status === AdoptionInterestStatus.NOT_SELECTED && <small>Não selecionado</small>}
                   {animal.selected_interest_id !== item.id && !item.status && <small>Aguardando</small>}
                   {item.visit_date && <small>Preferência de visita · {formatAdoptionDate(item.visit_date)}</small>}
+                  {canManageAdoptions && inProgress && item.id === animal.selected_interest_id && (
+                    isMobilePhone(mobile)
+                      ? <a className="tw:mt-1 tw:w-fit tw:rounded-sm tw:font-semibold tw:text-ui-accent-strong tw:underline tw:focus-visible:outline-2"
+                        href={`https://wa.me/55${mobile}`} target="_blank" rel="noopener noreferrer">Conversar no WhatsApp</a>
+                      : <small>Celular válido com DDD indisponível para contato pelo WhatsApp.</small>
+                  )}
                   {canManageAdoptions && animal.status !== AdoptionStatus.ADOPTED && animal.selected_interest_id !== item.id && (
                     <div className="tw:mt-1 tw:flex tw:flex-wrap tw:gap-2">
                       {available && <Button variant="custom" className={adoptionPrimaryButtonStyle}
@@ -124,12 +133,9 @@ export function AdoptionDetailsDrawer({
             <p role="status">{adoptionVisitLabels[visit.status]}</p>
             {activeVisit?.invitationError && <p role="alert" className="form-error">{activeVisit.invitationError}</p>}
             {activeVisit?.invitationStatus === DeliveryStatus.SENT && <p>Convite enviado pelo WhatsApp.</p>}
-            {canManageAdoptions && inProgress && activeVisit && selected && <div className="tw:mt-2 tw:flex tw:flex-wrap tw:gap-2">
-              <Button variant="outline" disabled={processBusy}
-                onClick={(event) => onStart(animal, selected.id, event.currentTarget, activeVisit.id)}>Remarcar visita</Button>
-              {activeVisit.status === AdoptionVisitStatus.PENDING && <Button variant="outline" disabled={processBusy}
-                onClick={() => void onResend(animal, activeVisit.id)}>Reenviar convite</Button>}
-            </div>}
+            {canManageAdoptions && inProgress && selected && activeVisit?.status === AdoptionVisitStatus.PENDING && (
+              <Button variant="outline" disabled={processBusy} onClick={() => void onResend(animal, activeVisit.id)}>Reenviar convite</Button>
+            )}
           </div>}
           {procedureProtocol && <p role="status">Procedimento agendado · Solicitação #{procedureProtocol}</p>}
           {canManageAdoptions && inProgress && canceling && <label className="tw:grid tw:gap-1 tw:text-sm">
@@ -157,7 +163,6 @@ export function AdoptionDetailsDrawer({
                 {canceling === AdoptionVisitStatus.NO_ADOPTION ? "Registrar desfecho" : "Confirmar cancelamento"}
               </Button>
             </> : <>
-              {!activeVisit && selected && <Button variant="outline" disabled={processBusy} onClick={(event) => onStart(animal, selected.id, event.currentTarget)}>Marcar visita</Button>}
               <Button variant="outline" disabled={processBusy} onClick={() => setCanceling(AdoptionVisitStatus.CANCELLED)}>Cancelar processo</Button>
               {canRecordOutcome && <Button variant="outline" disabled={processBusy} onClick={() => setCanceling(AdoptionVisitStatus.NO_ADOPTION)}>Visita sem adoção</Button>}
               <Button variant="custom" className={`${adoptionPrimaryButtonStyle} tw:flex-1`}

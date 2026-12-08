@@ -1,6 +1,5 @@
 import { ACTIVE_ADOPTION_VISITS, AdoptionVisitStatus } from "../../../shared/adoption-contract.js";
 import { DeliveryStatus } from "../../../shared/notification-contract.js";
-import { scheduleDate } from "../../../shared/schedule-contract.js";
 
 const visitColumns = `v.id, v.adoption_id AS "adoptionId", v.municipality_id AS "municipalityId",
   v.interest_id AS "interestId", v.occurrence_key AS "occurrenceKey", v.rule_id AS "ruleId",
@@ -22,16 +21,6 @@ export async function listAdoptionVisits(client, { municipalityId, from, to }) {
     WHERE ($1::uuid IS NULL OR v.municipality_id=$1) AND v.visit_date BETWEEN $2 AND $3 AND v.status<>$4
     ORDER BY v.visit_at, v.id`, [municipalityId, from, to, AdoptionVisitStatus.CANCELLED]);
   return rows;
-}
-
-export async function insertAdoptionVisit(client, { id, municipalityId, adoptionId, interestId, day, time, locationAddress, userId }) {
-  await client.query(`INSERT INTO adoption_visits (
-      id, municipality_id, adoption_id, interest_id, occurrence_key, rule_id, visit_date, visit_time,
-      visit_at, location_name, location_address, status, created_by, created_at
-    ) VALUES ($1,$2,$3,$4,$5,$6,$7::date,$8::text,($7::date + $8::text::time) AT TIME ZONE 'America/Sao_Paulo',$9,$10,$11,$12,clock_timestamp())`,
-  [id, municipalityId, adoptionId, interestId, day.occurrenceKey, day.scheduleRuleId || "", scheduleDate(day.date),
-    time, day.locationName, locationAddress, AdoptionVisitStatus.PENDING, userId]);
-  return findAdoptionVisit(client, { municipalityId, adoptionId, visitId: id });
 }
 
 export async function closeAdoptionVisit(client, { municipalityId, adoptionId, status }) {

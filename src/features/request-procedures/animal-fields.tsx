@@ -17,13 +17,6 @@ const FOOD_OPTIONS = [{ value: "Ração", label: "Sim" }, { value: "Diversos", l
 
 type AnimalFieldChange = (field: string, value: string) => void;
 
-export function AnimalBreedChoice({ animal, onChange, invalid = false, required = false, stacked = true }: {
-  animal: AnyRecord; onChange: AnimalFieldChange; invalid?: boolean; required?: boolean; stacked?: boolean;
-}) {
-  return <OptionCardGroup label="Tem raça definida?" value={animal.breedType} options={BREED_TYPE_OPTIONS}
-    onChange={(value) => onChange("breedType", value)} invalid={invalid} required={required} stacked={stacked} />;
-}
-
 export function AnimalBreedDescription({ animal, breedOptions, onChange }: {
   animal: AnyRecord; breedOptions: AnyRecord[]; onChange: AnimalFieldChange;
 }) {
@@ -67,6 +60,17 @@ interface AnimalFieldsProps {
   onSelectSpecies: (value: string) => void;
 }
 
+export function AnimalIdentificationChoices({ animal, speciesNames, submitAttempted, onChange, onSelectSpecies, breedRequired = true }: Pick<
+  AnimalFieldsProps, "animal" | "speciesNames" | "submitAttempted" | "onChange" | "onSelectSpecies"
+> & { breedRequired?: boolean }) {
+  return <div className="option-card-grid">
+    <OptionCardGroup label="Espécie" value={animal.species} options={speciesNames} onChange={onSelectSpecies} invalid={submitAttempted && !animal.species} required />
+    <OptionCardGroup label="Sexo" value={animal.sex} options={ANIMAL_SEX_OPTIONS} onChange={(value) => onChange("sex", value)} invalid={submitAttempted && !animal.sex} required />
+    <OptionCardGroup label="Tem raça definida?" value={animal.breedType} options={BREED_TYPE_OPTIONS}
+      onChange={(value) => onChange("breedType", value)} invalid={submitAttempted && breedRequired && !animal.breedType} required={breedRequired} />
+  </div>;
+}
+
 // The data of one animal of the request, and its health: what is the same whoever asks and whatever is asked for it.
 export function AnimalFields({ procedures, animal, speciesNames, breedOptions, neighborhoodNames = [], neighborhoodRequired = true, submitAttempted, onChange, onSelectSpecies }: AnimalFieldsProps) {
   return (
@@ -77,11 +81,8 @@ export function AnimalFields({ procedures, animal, speciesNames, breedOptions, n
       </Card>
       <Card className="form-sub-card animal-profile-card">
         <span className="form-sub-card-title">Identifique o animal</span>
-        <div className="option-card-grid">
-          <OptionCardGroup label="Espécie" value={animal.species} options={speciesNames} onChange={onSelectSpecies} invalid={submitAttempted && !animal.species} required />
-          <OptionCardGroup label="Sexo" value={animal.sex} options={ANIMAL_SEX_OPTIONS} onChange={(value) => onChange("sex", value)} invalid={submitAttempted && !animal.sex} required />
-          <AnimalBreedChoice animal={animal} onChange={onChange} invalid={submitAttempted && !animal.breedType} required stacked={false} />
-        </div>
+        <AnimalIdentificationChoices animal={animal} speciesNames={speciesNames} submitAttempted={submitAttempted}
+          onChange={onChange} onSelectSpecies={onSelectSpecies} />
         <div className="text-field-row">
           <RequestTextField label="Como ele se chama?" type="text" placeholder="Ex.: Bidu" value={animal.name} onChange={(event) => onChange("name", event.target.value)} />
           <RequestTextField label="Idade aproximada" type="text" placeholder="Ex.: 2 anos" value={animal.age || ""} onChange={(event) => onChange("age", event.target.value)} />

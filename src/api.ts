@@ -312,8 +312,6 @@ export const api = {
     request("GET", scopedPath(`/adoptions/${id}/visit`, municipalityId), undefined, "json", { signal }),
   getAdoptionVisits: (municipalityId: string, from: string, to: string, signal?: AbortSignal): Promise<AdoptionVisit[]> =>
     request("GET", `/adoptions/visits?${new URLSearchParams({ municipalityId, from, to })}`, undefined, "json", { signal }),
-  bookAdoptionVisit: (id: string, body: AdoptionScheduleSelection & { interestId: string; replacementId?: string }, municipalityId: string): Promise<{ visit: AdoptionVisit; adoption: AnyRecord }> =>
-    request("POST", scopedPath(`/adoptions/${id}/visit`, municipalityId), body),
   resendAdoptionInvitation: (id: string, visitId: string, municipalityId: string): Promise<AdoptionVisit> =>
     request("POST", scopedPath(`/adoptions/${id}/visit/${visitId}/invitation`, municipalityId)),
   getAdoptionInvitation: (token: string, signal?: AbortSignal): Promise<PublicAdoptionVisit> =>

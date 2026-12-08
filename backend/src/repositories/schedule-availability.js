@@ -2,13 +2,13 @@ import { SCHEDULE_RULES_KEY, scheduleDate, displayScheduleDate } from "../../../
 import { AdoptionVisitStatus } from "../../../shared/adoption-contract.js";
 
 // Uses the established pg transaction, with an explicit municipality in every query.
-export async function loadScheduleAvailability(database, { municipalityId, from, to, excludeId = null, excludeVisitId = null }) {
+export async function loadScheduleAvailability(database, { municipalityId, from, to, excludeId = null }) {
   const dates = [];
   for (let instant = Date.parse(`${from}T00:00:00Z`); instant <= Date.parse(`${to}T00:00:00Z`); instant += 86400000) {
     dates.push(new Date(instant).toISOString().slice(0, 10));
   }
   const calendar = await loadScheduleCalendar(database, municipalityId);
-  return { ...calendar, requests: await loadScheduleReservations(database, { municipalityId, dates, excludeId, excludeVisitId }) };
+  return { ...calendar, requests: await loadScheduleReservations(database, { municipalityId, dates, excludeId }) };
 }
 
 export async function loadScheduleCalendar(database, municipalityId) {
@@ -17,7 +17,7 @@ export async function loadScheduleCalendar(database, municipalityId) {
   return { days, rules: Array.isArray(configuration[0]?.value) ? configuration[0].value : [] };
 }
 
-export async function loadScheduleReservations(database, { municipalityId, dates, excludeId = null, excludeVisitId = null }) {
+export async function loadScheduleReservations(database, { municipalityId, dates, excludeId = null }) {
   const keys = [...new Set(dates.map(scheduleDate).filter(Boolean).flatMap((date) => [date, displayScheduleDate(date)]))];
   if (!keys.length) return [];
   const { rows: requests } = await database.query(
@@ -27,9 +27,8 @@ export async function loadScheduleReservations(database, { municipalityId, dates
        AND ($3::uuid IS NULL OR id <> $3::uuid)
      UNION ALL
      SELECT id, status, visit_date::text, NULL::jsonb, NULL::jsonb, occurrence_key, visit_time FROM adoption_visits
-     WHERE municipality_id=$1 AND visit_date=ANY($4::date[]) AND status<>$5
-       AND ($6::uuid IS NULL OR id<>$6)`,
-    [municipalityId, keys, excludeId, dates.map(scheduleDate).filter(Boolean), AdoptionVisitStatus.CANCELLED, excludeVisitId],
+     WHERE municipality_id=$1 AND visit_date=ANY($4::date[]) AND status<>$5`,
+    [municipalityId, keys, excludeId, dates.map(scheduleDate).filter(Boolean), AdoptionVisitStatus.CANCELLED],
   );
   return requests;
 }

@@ -2,11 +2,11 @@ import { AdoptionStatus } from "../../../shared/adoption-contract.js";
 import { AuthAudience } from "../../../shared/auth-contract.js";
 import { RequestKind } from "../../../shared/request-contract.js";
 import { AnimalTutorship } from "../../../shared/request-tutorship-contract.js";
-import { scheduleDate, scheduleSlotTime } from "../../../shared/schedule-contract.js";
+import { ScheduleKind, scheduleDate, scheduleSlotTime } from "../../../shared/schedule-contract.js";
 import { withTransaction } from "../db/index.js";
 import { isUuid } from "../repositories/request-tracking.js";
 import { findOwnedAnimal } from "../repositories/registered-animals.js";
-import { lockAdoption } from "./adoption-visits.js";
+import { findAdoptionForUpdate } from "../repositories/adoptions.js";
 import { createRequest } from "./request-creation.js";
 import { lockMunicipalSchedule } from "./schedule/schedule-lock.js";
 import { httpError } from "./http-error.js";
@@ -21,7 +21,8 @@ export async function scheduleAdoptionProcedure({ municipalityId, adoptionId, us
   }
   return withTransaction(async (client) => {
     await lockMunicipalSchedule(client, municipalityId);
-    const adoption = await lockAdoption(client, { municipalityId, adoptionId });
+    const adoption = await findAdoptionForUpdate(client, { municipalityId, adoptionId });
+    if (!adoption) throw httpError(404, "Animal não encontrado.");
     if (adoption.status !== AdoptionStatus.ADOPTED || !adoption.animal_id) throw httpError(409, "Conclua a adoção antes de agendar.");
     const { rows: [existing] } = await client.query(`SELECT id, protocol, municipality_id FROM requests
       WHERE municipality_id=$1 AND adoption_id=$2 AND adoption_booking_id=$3`, [municipalityId, adoptionId, operationId]);
@@ -34,7 +35,7 @@ export async function scheduleAdoptionProcedure({ municipalityId, adoptionId, us
       ORDER BY t.started_at DESC NULLS LAST,t.created_at DESC,t.id DESC LIMIT 1 FOR UPDATE OF t`,
     [municipalityId, adoption.animal_id, AuthAudience.TUTOR]);
     if (!tutor) throw httpError(409, "Confira o tutor atual no Registro de animais.");
-    const request = await createRequest(client, { user, municipalityId, internalTutorId: tutor.account_id, body: {
+    const request = await createRequest(client, { user, municipalityId, internalTutorId: tutor.account_id, requiredScheduleKind: ScheduleKind.REGULAR, body: {
       request_type: RequestKind.PROCEDURE,
       tutor_name: tutor.tutor_name, tutor_email: tutor.tutor_email, cpf: tutor.cpf, phone: tutor.phone,
       address: tutor.address, neighborhood: tutor.neighborhood, city: tutor.city, state: tutor.state, cep: tutor.cep,

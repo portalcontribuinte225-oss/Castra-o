@@ -1,13 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
-import { AdoptionStatus, AdoptionVisitStatus, adoptionVisitBooking } from "../../shared/adoption-contract.js";
+import express from "express";
+import { AdoptionProcessAction, AdoptionStatus, AdoptionVisitStatus, adoptionVisitBooking } from "../../shared/adoption-contract.js";
 import { ScheduleKind, allocateScheduleBookings } from "../../shared/schedule-contract.js";
+import { pool } from "../src/db/index.js";
+import adoptionsRouter from "../src/routes/adoptions.js";
 import { adoptionInvitationDetails } from "../src/services/adoption-invitations.js";
-import { bookAdoptionVisit } from "../src/services/adoption-visits.js";
 import { scheduleReservationBookings } from "../src/services/schedule/schedule-booking.js";
 import { completeAdoptionAnimal } from "../src/services/registered-animals/adoption-animal.js";
 import { scheduleAdoptionProcedure } from "../src/services/adoption-procedures.js";
+import { registerTestSession, resolveTestSession } from "./fixtures/session-user.js";
 
 const date = "2099-07-01";
 const municipalityId = randomUUID();
@@ -16,7 +19,7 @@ const interest = { id: randomUUID(), name: "Maria", phone: "48999999999" };
 const actor = { id: randomUUID(), name: "Equipe" };
 const day = { id: randomUUID(), date, active: true, municipality_id: municipalityId, slots: [{ time: "14:00", vacancies: 1 }] };
 const occurrenceKey = `day:${day.id}`;
-const selection = { operationId: randomUUID(), interestId: interest.id, occurrenceKey, date, time: "14:00" };
+const selection = { operationId: randomUUID(), occurrenceKey, date, time: "14:00" };
 
 test("a visit uses one exact slot and preserves the rest of the standard agenda", () => {
   const days = [{ date, occurrenceKey, kind: ScheduleKind.REGULAR,
@@ -30,45 +33,73 @@ test("a visit uses one exact slot and preserves the rest of the standard agenda"
   assert.deepEqual(other.slots.map(({ remaining }) => remaining), [2, 1]);
 });
 
-function bookingDatabase(reservations = []) {
-  let visit;
+test("acceptance selects one interest under the tenant row lock without creating a visit or a protocol", async (t) => {
+  const otherInterest = { ...interest, id: randomUUID() };
+  const foreignAdoptionId = randomUUID();
+  const otherMunicipalityId = randomUUID();
+  const record = { id: adoptionId, municipality_id: municipalityId, status: AdoptionStatus.AVAILABLE, interests: [interest, otherInterest] };
+  const users = new Map();
+  const { query, connect } = pool;
+  const secret = process.env.JWT_SECRET;
+  process.env.JWT_SECRET = "adoption-selection-route-tests";
+  const token = registerTestSession(users, { id: actor.id, name: actor.name, role: "admin_municipal", municipalityId });
   const trace = [];
-  const database = { connect: async () => ({ release() {}, async query(sql, params = []) {
-    trace.push(sql);
-    if (sql.includes("pg_advisory_xact_lock") || ["BEGIN", "COMMIT", "ROLLBACK"].includes(sql)) return { rows: [] };
-    if (sql.includes("FROM config")) {
-      assert.equal(params[1], municipalityId);
-      return { rows: [] };
-    }
-    assert.equal(params[0], sql.startsWith("INSERT INTO adoption_visits") ? selection.operationId : municipalityId);
-    if (sql.startsWith("SELECT * FROM adoptions")) return { rows: [{ status: AdoptionStatus.AVAILABLE, interests: [interest] }] };
-    if (sql.includes("FROM adoption_visits v") && !sql.includes("FROM requests")) return { rows: visit ? [visit] : [] };
-    if (sql.includes("FROM schedule_days")) return { rows: [day] };
-    if (sql.includes("FROM requests")) return { rows: reservations };
-    if (sql.startsWith("INSERT INTO adoption_visits")) {
-      visit = { id: params[0], adoptionId, status: AdoptionVisitStatus.PENDING, visitAt: "2099-07-01T17:00:00Z" };
-      return { rows: [] };
-    }
-    if (sql.startsWith("UPDATE adoptions SET")) return { rows: [] };
-    throw new Error(`Unexpected visit booking query: ${sql}`);
-  } }) };
-  return { database, trace };
-}
-
-test("booking a visit retries without a duplicate insert or a numbered request", async () => {
-  const { database, trace } = bookingDatabase();
-  const args = { municipalityId, adoptionId, body: selection, actor };
-  assert.equal((await bookAdoptionVisit(args, database)).created, true);
-  assert.equal((await bookAdoptionVisit(args, database)).created, false);
-  assert.equal(trace.filter((sql) => sql.startsWith("INSERT INTO adoption_visits")).length, 1);
-  assert.ok(trace.every((sql) => !/INSERT INTO requests|document_sequences/i.test(sql)));
-});
-
-test("an occupied last slot rolls back the visit and leaves the selection untouched", async () => {
-  const { database, trace } = bookingDatabase([{ schedule_date: date, visit_occurrence_key: occurrenceKey, visit_time: "14:00" }]);
-  await assert.rejects(bookAdoptionVisit({ municipalityId, adoptionId, body: selection, actor }, database), { status: 409 });
-  assert.equal(trace.at(-1), "ROLLBACK");
-  assert.ok(trace.every((sql) => !sql.startsWith("UPDATE adoptions")));
+  let lockTail = Promise.resolve();
+  pool.query = async (sql, values) => {
+    const session = resolveTestSession(sql, values, users);
+    if (session) return session;
+    assert.match(sql, /FROM municipalities/);
+    assert.deepEqual(values, [municipalityId]);
+    return { rows: [{ id: municipalityId }] };
+  };
+  pool.connect = async () => {
+    let unlock;
+    return { release() { unlock?.(); }, async query(sql, values) {
+      trace.push(sql);
+      if (["BEGIN", "COMMIT", "ROLLBACK"].includes(sql)) return { rows: [] };
+      if (sql.includes("FOR UPDATE")) {
+        assert.equal(values[0], municipalityId);
+        const previous = lockTail;
+        lockTail = new Promise((resolve) => { unlock = resolve; });
+        await previous;
+        return { rows: values[1] === adoptionId ? [structuredClone(record)] : [] };
+      }
+      if (sql.startsWith("UPDATE adoptions")) {
+        assert.deepEqual(values.slice(3), [adoptionId, municipalityId]);
+        Object.assign(record, { status: values[0], selected_interest_id: values[1], process_history: JSON.parse(values[2]) });
+      } else {
+        assert.match(sql, /SELECT a\.\*.*FROM adoptions a/s);
+        assert.deepEqual(values, [adoptionId, municipalityId]);
+      }
+      return { rows: [structuredClone(record)] };
+    } };
+  };
+  const app = express();
+  app.use(express.json());
+  app.use("/adoptions", adoptionsRouter);
+  const server = await new Promise((resolve) => { const listener = app.listen(0, "127.0.0.1", () => resolve(listener)); });
+  t.after(async () => {
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+    Object.assign(pool, { query, connect });
+    if (secret === undefined) delete process.env.JWT_SECRET;
+    else process.env.JWT_SECRET = secret;
+  });
+  const accept = (interestId, id = adoptionId) => fetch(`http://127.0.0.1:${server.address().port}/adoptions/${id}?municipalityId=${otherMunicipalityId}`, {
+    method: "PATCH", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ process_action: AdoptionProcessAction.START, interest_id: interestId }),
+  });
+  assert.equal((await accept(interest.id, foreignAdoptionId)).status, 404);
+  assert.equal((await accept(randomUUID())).status, 400);
+  const results = await Promise.all([accept(interest.id), accept(otherInterest.id)]);
+  assert.deepEqual(results.map(({ status }) => status).sort(), [200, 409]);
+  const chosen = await results.find(({ status }) => status === 200).json();
+  assert.equal(chosen.status, AdoptionStatus.IN_PROGRESS);
+  assert.equal(chosen.selected_interest_id, record.selected_interest_id);
+  assert.deepEqual(chosen.process_history.map(({ action, interestId }) => ({ action, interestId })),
+    [{ action: AdoptionProcessAction.START, interestId: chosen.selected_interest_id }]);
+  assert.equal(trace.filter((sql) => sql.startsWith("UPDATE adoptions")).length, 1);
+  assert.ok(trace.every((sql) => !/adoption_visits|requests|document_sequences|schedule_days/i.test(sql)));
 });
 
 test("preview reads the invitation while explicit confirmation performs the update", async () => {

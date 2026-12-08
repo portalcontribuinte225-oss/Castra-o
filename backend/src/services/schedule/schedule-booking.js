@@ -21,8 +21,8 @@ export const scheduleReservationBookings = (rows) => rows.flatMap((row) => row.v
   ? [adoptionVisitBooking({ date: row.schedule_date, occurrenceKey: row.visit_occurrence_key, time: row.visit_time })]
   : requestScheduleBookings(row));
 
-export async function getAvailability(database, { municipalityId, from, to, excludeId, excludeVisitId }) {
-  const source = await loadScheduleAvailability(database, { municipalityId, from, to, excludeId, excludeVisitId });
+export async function getAvailability(database, { municipalityId, from, to, excludeId }) {
+  const source = await loadScheduleAvailability(database, { municipalityId, from, to, excludeId });
   return { days: allocateScheduleBookings(buildScheduleOccurrences(source.days, source.rules, from, to), scheduleReservationBookings(source.requests)), from, to };
 }
 export async function getCampaignAvailability(database, { municipalityId, from = scheduleLocalDate(), excludeId }) {
@@ -36,7 +36,7 @@ export async function getCampaignAvailability(database, { municipalityId, from =
   const requests = await loadScheduleReservations(database, { municipalityId, dates: stops.map(({ date }) => date), excludeId });
   return { days: allocateScheduleBookings(calendar, scheduleReservationBookings(requests)).filter(({ kind }) => kind === ScheduleKind.CAMPAIGN) };
 }
-export async function reserveRequestSchedule(client, { body, municipalityId, user, internal = isInternalUser(user), excludeId, now = new Date() }) {
+export async function reserveRequestSchedule(client, { body, municipalityId, user, internal = isInternalUser(user), excludeId, requiredScheduleKind, now = new Date() }) {
   const type = body.request_type ?? body.requestType ?? body.type;
   if ([RequestStatus.CANCELLED, RequestStatus.REJECTED].includes(requestStatusOf(body))) return body;
   const workflow = { ...(body.workflow_data || body.workflowData || {}) };
@@ -54,6 +54,7 @@ export async function reserveRequestSchedule(client, { body, municipalityId, use
   const candidates = days.filter((day) => !workflow.scheduleOccurrenceKey || matchesScheduleOccurrence(day, workflow.scheduleOccurrenceKey));
   if (candidates.length !== 1) fail("A ocorrência da agenda mudou. Escolha a data e o local novamente.");
   const day = candidates[0];
+  if (requiredScheduleKind && day.kind !== requiredScheduleKind) fail("Escolha um horário da Agenda Normal.");
   const count = Math.max(Array.isArray(body.animals) ? body.animals.length : 0, 1);
   const time = workflow.scheduleSlotTime || workflow.scheduleTime || body.scheduleSlotTime || body.scheduleTime;
   const slot = time ? day.slots.find((item) => item.time === time) : day.slots.find((item) => item.remaining >= count);

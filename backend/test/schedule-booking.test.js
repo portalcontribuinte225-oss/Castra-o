@@ -73,7 +73,7 @@ test("the last place is reserved once under the municipal transaction lock", asy
     const client = connection();
     await lockMunicipalSchedule(client, MUNICIPALITY);
     try {
-      const reserved = await reserveRequestSchedule(client, { body: body(), municipalityId: MUNICIPALITY, now });
+      const reserved = await reserveRequestSchedule(client, { body: body(), municipalityId: MUNICIPALITY, now, requiredScheduleKind: ScheduleKind.REGULAR });
       requests.push({ ...reserved, status: "NOVA" });
       return reserved;
     } finally { client.commit(); }
@@ -134,8 +134,10 @@ test("Buscão lists each future stop with per-slot capacity and retains the expl
   const { days } = await getCampaignAvailability(database, { municipalityId: MUNICIPALITY, from: "2026-11-13" });
   assert.deepEqual(days.map(({ date }) => date), ["20/12/2026", "05/06/2027"]);
   assert.deepEqual(days[0].slots.map(({ remaining }) => remaining), [10, 9]);
-  const booked = await reserveRequestSchedule(database, { municipalityId: MUNICIPALITY, now,
-    body: { ...body(), workflow_data: { scheduleOccurrenceKey: days[0].occurrenceKey, scheduleSlotTime: "10:00" } } });
+  const campaignBooking = { ...body(), workflow_data: { scheduleOccurrenceKey: days[0].occurrenceKey, scheduleSlotTime: "10:00" } };
+  await assert.rejects(reserveRequestSchedule(database, { municipalityId: MUNICIPALITY, now,
+    body: campaignBooking, requiredScheduleKind: ScheduleKind.REGULAR }), { status: 409, message: /Agenda Normal/ });
+  const booked = await reserveRequestSchedule(database, { municipalityId: MUNICIPALITY, now, body: campaignBooking });
   assert.deepEqual(requestAppointment(booked), { date: day.date, kind: ScheduleKind.CAMPAIGN, publicName: "Castramóvel",
     locationName: "Centro", address: "Rua de teste", addressUrl: "https://example.org/mapa", time: "10:00", endTime: "12:00" });
 });

@@ -31,7 +31,7 @@ import { AdoptionScheduleDialog } from "./adoption-schedule-dialog";
 import type { AdoptionScheduleSelection } from "./adoption-visit-data";
 import { useAdoptionVisit } from "./use-adoption-visits";
 
-type AdoptionSchedule = { animal: AnyRecord; trigger: HTMLButtonElement; interest?: { id: string; replacementId?: string } };
+type AdoptionSchedule = { animal: AnyRecord; trigger: HTMLButtonElement };
 
 export function AdoptionView({
   currentUser,
@@ -158,6 +158,24 @@ export function AdoptionView({
     return normalized;
   }
 
+  async function startAdoption(animal: AnyRecord, interestId: string, trigger: HTMLButtonElement) {
+    if (processBusy || isLoadingInterests || isRemovingInterest) return;
+    const drawer = drawerLayer.current;
+    setProcessBusy(true);
+    setInterestsError("");
+    try {
+      const updated = await api.updateAdoption(animal.id, {
+        process_action: AdoptionProcessAction.START, interest_id: interestId,
+      }, selectedMunicipalityId);
+      updateAdoption(animal.id, updated);
+      if (drawerLayer.current === drawer) restoreAvailableAdoptionFocus(trigger);
+    } catch (error) {
+      if (drawerLayer.current === drawer) setInterestsError(apiErrorMessage(error, "Não foi possível aceitar o interessado."));
+    } finally {
+      setProcessBusy(false);
+    }
+  }
+
   async function cancelProcess(animal: AnyRecord, reason: string, outcome: string) {
     if (processBusy) return;
     const drawer = drawerLayer.current;
@@ -195,16 +213,10 @@ export function AdoptionView({
 
   async function saveSchedule(selection: AdoptionScheduleSelection, procedureId: string) {
     if (!schedule) return;
-    const { animal, interest } = schedule;
-    if (interest) {
-      const booked = await api.bookAdoptionVisit(animal.id, { ...selection, interestId: interest.id, replacementId: interest.replacementId }, selectedMunicipalityId);
-      updateAdoption(animal.id, booked.adoption);
-      visit.setData(booked.visit);
-    } else {
-      const request = await api.scheduleAdoptionProcedure(animal.id, { ...selection, procedureId }, selectedMunicipalityId);
-      setProcedureReceipt({ animalId: animal.id, protocol: request.protocol });
-      showToast?.({ title: `Procedimento agendado · Solicitação #${request.protocol}`, tone: "success" });
-    }
+    const { animal } = schedule;
+    const request = await api.scheduleAdoptionProcedure(animal.id, { ...selection, procedureId }, selectedMunicipalityId);
+    setProcedureReceipt({ animalId: animal.id, protocol: request.protocol });
+    showToast?.({ title: `Procedimento agendado · Solicitação #${request.protocol}`, tone: "success" });
     closeSchedule();
   }
 
@@ -394,12 +406,12 @@ export function AdoptionView({
           onClose={closeAdoptionDrawer}
           onEdit={editAnimal}
           onConfirm={openAdoptionConfirmModal}
-          processBusy={processBusy || visit.loading}
+          processBusy={processBusy}
           visit={visit.data}
           visitError={visit.error}
           canScheduleProcedure={canScheduleAdoptionProcedure}
           procedureProtocol={procedureReceipt?.animalId === selectedAdoptionAnimal.id ? procedureReceipt.protocol : ""}
-          onStart={(animal, id, trigger, replacementId) => setSchedule({ animal, trigger, interest: { id, replacementId } })}
+          onStart={startAdoption}
           onCancel={cancelProcess}
           onResend={resendInvitation}
           onScheduleProcedure={(animal, trigger) => setSchedule({ animal, trigger })}
@@ -429,11 +441,8 @@ export function AdoptionView({
         />
       )}
       {schedule && <AdoptionScheduleDialog
-        title={schedule.interest ? "Visita de adoção" : "Agendar procedimento"}
-        detail={[schedule.animal.name, schedule.interest
-          ? schedule.animal.interests?.find(({ id }) => id === schedule.interest.id)?.name
-          : schedule.animal.adoption_tutor?.tutor].filter(Boolean).join(" · ")}
-        procedures={schedule.interest ? undefined : submissionRequestTypes(requestTypes, selectedMunicipalityId, true)
+        detail={[schedule.animal.name, schedule.animal.adoption_tutor?.tutor].filter(Boolean).join(" · ")}
+        procedures={submissionRequestTypes(requestTypes, selectedMunicipalityId, true)
           .map(({ id, name }) => ({ value: id, label: name }))}
         municipalityId={selectedMunicipalityId}
         returnFocus={schedule.trigger}
