@@ -4,11 +4,12 @@
 }
 
 .quick-attendance-table th:nth-child(1) { width: 14%; }
-.quick-attendance-table th:nth-child(2) { width: 16%; }
-.quick-attendance-table th:nth-child(3) { width: 22%; }
-.quick-attendance-table th:nth-child(4) { width: 9%; }
-.quick-attendance-table th:nth-child(5) { width: 17%; }
-.quick-attendance-table th:nth-child(6) { width: 22%; text-align: end; }
+.quick-attendance-table th:nth-child(2) { width: 13%; }
+.quick-attendance-table th:nth-child(3) { width: 20%; }
+.quick-attendance-table th:nth-child(4) { width: 21%; }
+.quick-attendance-table th:nth-child(5) { width: 8%; }
+.quick-attendance-table th:nth-child(6) { width: 17%; }
+.quick-attendance-table th:nth-child(7) { width: 7%; text-align: end; }
 
 .quick-attendance-table td { vertical-align: middle; }
 .quick-attendance-table td > strong { display: block; }
@@ -24,7 +25,7 @@
 .quick-attendance-actions { justify-content: end; }
 .quick-attendance-actions > [data-ui-icon-button] { width: 2rem; height: 2.25rem; }
 .quick-attendance-feedback td { background: var(--ui-page); padding-block: 5px; }
-.quick-medication-selector { inline-size: 11rem; }
+.quick-medication-selector { inline-size: min(100%, 11rem); }
 .quick-medication-selector .multi-select-trigger { gap: 6px; padding-inline: 9px; font-size: 0.8125rem; }
 .quick-medication-selector-summary { display: grid; min-inline-size: 0; line-height: 1.15; }
 .quick-medication-selector-summary small { color: var(--ui-danger); font-size: 0.6875rem; }

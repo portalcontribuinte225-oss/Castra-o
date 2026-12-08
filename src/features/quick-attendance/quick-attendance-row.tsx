@@ -9,7 +9,7 @@ import { QuickAttendanceMedications } from "./quick-attendance-medications";
 import { changeQuickProcedures, quickMedications, quickVisit, requestVersion, reviewQuickDraft } from "./quick-attendance-model";
 import type { QuickDraft, QuickOptions, QuickRow, QuickVisit } from "./quick-attendance-model";
 
-export const PROCEDURE_DATA_COLUMNS = ["Animal", "Procedimento", "Peso (kg)", "Número do microchip", "Ações"] as const;
+export const PROCEDURE_DATA_COLUMNS = ["Animal", "Procedimento", "Medicamentos", "Peso (kg)", "Número do microchip", "Receita"] as const;
 const columnCount = PROCEDURE_DATA_COLUMNS.length + 1;
 
 interface Props {
@@ -48,6 +48,7 @@ export function QuickAttendanceRow({ row, draft, options, selected, busy, error,
       <td><MultiSelectDropdown label={`Procedimentos de ${name}`} emptyText="Nenhum procedimento agendado" placeholder="Selecione" disabled={disabled} floatingPanel
         items={row.procedures.map(({ requestTypeId: id, name: label }) => ({ id, label }))} selectedIds={draft.requestTypeIds}
         onChange={(ids) => onChange(changeQuickProcedures(row, draft, ids))} /></td>
+      <td><QuickAttendanceMedications name={name} row={row} draft={draft} options={options} disabled={disabled} onChange={onChange} /></td>
       <td><span title={stale ? "Peso atual na recepção" : "Peso aferido na recepção"}>{row.weight.replace(".", ",")}</span></td>
       <td><Input aria-label={`Número do microchip de ${name}`} value={chip} maxLength={MAX_MICROCHIP_LENGTH} disabled={disabled}
         readOnly={Boolean(row.animal.confirmedMicrochip)} title={row.animal.confirmedMicrochip ? "Microchip confirmado no cadastro" : undefined}
@@ -56,7 +57,6 @@ export function QuickAttendanceRow({ row, draft, options, selected, busy, error,
         {invalidChip && <span id={`${fieldHintPrefix}-chip`} className="field-error-message">{MICROCHIP_FORMAT_MESSAGE}</span>}
       </td>
       <td><div className="data-grid-actions quick-attendance-actions">
-        <QuickAttendanceMedications name={name} row={row} draft={draft} options={options} disabled={disabled} onChange={onChange} />
         {onIssuePrescription && <Button variant="icon" title="Emitir receita" aria-label={`Emitir receita de ${name}`}
           disabled={disabled || issuingPrescription || !visit}
           onClick={() => { if (visit) onIssuePrescription(visit); }}><FileText size={17} aria-hidden="true" /></Button>}

@@ -248,7 +248,10 @@ it("renders each medication linked to the selected procedures once and keeps man
     .toEqual([medication.id, second.id]);
   const html = renderToStaticMarkup(<QuickAttendanceRow row={row} draft={initialQuickDraft(row)} options={configured}
     busy={false} selected={false} onChange={noop} onOpen={noop} onSelect={noop} onIssuePrescription={noop} />);
-  expect(html).toContain('aria-label="Medicamentos de Lua (2)"');
+  const cells = Array.from(html.matchAll(/<td>(.*?)<\/td>/g), ([, cell]) => cell);
+  expect(cells[2]).toContain('aria-label="Procedimentos de Lua:');
+  expect(cells[3]).toContain('aria-label="Medicamentos de Lua (2)"');
+  expect(cells[6]).toContain('aria-label="Emitir receita de Lua"');
   expect(html).not.toContain('aria-label="Dose de Amostra de teste para Lua em mL"');
   const editor = renderMedicationEditor(row, initialQuickDraft(row), configured);
   expect(editor.match(/<input[^>]*value="0,85"/g)).toHaveLength(2);
