@@ -8,7 +8,7 @@ export const WHATSAPP_CATALOG_CONFIG_KEY = "whatsapp_catalog";
 // Which notice each template sends and which field fills each numbered variable, as chosen on the templates screen.
 export const WHATSAPP_TEMPLATE_LINKS_CONFIG_KEY = "whatsapp_template_links";
 export const WHATSAPP_APPROVED_STATUS = "APPROVED";
-// Meta's fixed template for testing a direct integration.
+// Meta's sample template stays out of the system's notice catalog.
 export const WHATSAPP_TEST_TEMPLATE = Object.freeze({ name: "3p_direct_integration_test_template", language: "en_US" });
 export const isWhatsappTestTemplate = (name) => name === WHATSAPP_TEST_TEMPLATE.name;
 // Reason for a template whose name is simply not one of the system's notices (not a defect of the template).

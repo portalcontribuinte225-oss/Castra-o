@@ -13,7 +13,7 @@ function normalizeEntry(entry) {
   if (!entry || typeof entry !== "object") return null;
   const { name, language, status, category, parameterFormat, hasBody, bodyVariables, bodySequential, header, buttons, extraComponents } = entry;
   if ([name, language, status, category].some((value) => typeof value !== "string") || !name || !language) return null;
-  // The Meta's test template is only for the connection test: it is neither listed nor linked to a notice.
+  // Meta's sample template is neither listed nor linked to a notice.
   if (isWhatsappTestTemplate(name)) return null;
   if (!PARAMETER_FORMATS.includes(parameterFormat) || !HEADER_KINDS.includes(header)) return null;
   if ([hasBody, bodySequential, extraComponents].some((value) => typeof value !== "boolean")) return null;

@@ -3,9 +3,10 @@ import { auth, requireMaster } from "../middleware/auth.js";
 import { pickMunicipalityId } from "../tenant.js";
 import { isValidPhone } from "../utils.js";
 import { DeliveryCode, DeliveryStatus } from "../../../shared/notification-contract.js";
-import { WHATSAPP_TEST_TEMPLATE } from "../../../shared/whatsapp-templates-contract.js";
 import { getMunicipalityWhatsappConfig, getRuntimeConfig, sendWhatsappTemplateComponents } from "../services/whatsapp.js";
 import { isWhatsappReady } from "../services/whatsapp-credentials.js";
+import { resolveWhatsappTestTemplate } from "../services/whatsapp-test-template.js";
+import { buildBodyComponents, previewRequest } from "../services/notifications/whatsapp-template-parameters.js";
 import { checkFlowHealth, registerFlowKey } from "../services/whatsapp-flow/flow-health.js";
 import { isFlowId } from "../services/whatsapp-flow/flow-contract.js";
 import { isUuid } from "../repositories/request-tracking.js";
@@ -17,10 +18,10 @@ const router = Router();
 // The reason of a test the Meta refused, in the platform's words: the provider's own answer is never shown.
 function testRefusalReason(result) {
   return result.templateStatus !== undefined || result.code === DeliveryCode.TEMPLATE_UNAVAILABLE
-    ? "O template de teste da Meta não está disponível nesta conta." : "O provedor recusou o envio de teste.";
+    ? "A Meta recusou o modelo de confirmação de solicitação. Confira se ele está aprovado e disponível na conta." : "O provedor recusou o envio de teste.";
 }
 
-// The connection test sends the Meta's own test template (fixed text, no parameters): it needs no template of the system to be active.
+// The test uses the municipality's approved registration notice and fills it with sample data.
 router.post("/test", auth, requireMaster, async (req, res) => {
   const { phone } = req.body || {};
   if (typeof phone !== "string" || !isValidPhone(phone)) {
@@ -33,8 +34,20 @@ router.post("/test", auth, requireMaster, async (req, res) => {
     if (!isWhatsappReady(config)) {
       return res.json({ status: "skipped", reason: "Escolha a key do token e informe o ID do número antes de testar." });
     }
+    const template = await resolveWhatsappTestTemplate(mId, config);
+    if (!template) {
+      return res.json({
+        status: DeliveryStatus.SKIPPED,
+        reason: config.wabaId ? "A conta não tem um modelo de confirmação de solicitação aprovado e compatível."
+          : "Informe o ID da conta do WhatsApp Business para localizar o modelo de confirmação de solicitação.",
+      });
+    }
+    const components = buildBodyComponents(template.fields, {
+      ...previewRequest(), tutor_name: "Teste do WhatsApp", protocol: "TESTE",
+      notification_message: "Mensagem de teste da integração WhatsApp.",
+    });
     const result = await sendWhatsappTemplateComponents(
-      { ...config, templateName: WHATSAPP_TEST_TEMPLATE.name, languageCode: WHATSAPP_TEST_TEMPLATE.language }, phone, [],
+      { ...config, templateName: template.name, languageCode: template.language }, phone, components,
     );
     res.json({
       status: result.status,

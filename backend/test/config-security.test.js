@@ -300,8 +300,13 @@ test("the WhatsApp connection is written by the master only, who chooses the mun
 test("WhatsApp test requires valid phone and does not expose provider error data", async (t) => {
   const { request, store } = await fixture(t);
   assert.equal((await request("/whatsapp/test", { method: "POST", user: MASTER, body: { phone: "123", municipalityId: MUNICIPALITY_ID } })).status, 400);
-  store.set(`whatsapp:${MUNICIPALITY_ID}`, { tokenVariable: "WHATSAPP_TOKEN_TEST", phoneNumberId: "12345" });
-  globalThis.fetch = async () => ({ ok: false, status: 400, statusText: "refused", json: async () => ({ error: { message: "private-provider-details", code: 400 } }) });
+  store.set(`whatsapp:${MUNICIPALITY_ID}`, { tokenVariable: "WHATSAPP_TOKEN_TEST", phoneNumberId: "12345", wabaId: "67890" });
+  globalThis.fetch = async (_url, options) => options.method === "POST"
+    ? { ok: false, status: 400, json: async () => ({ error: { message: "private-provider-details", code: 400 } }) }
+    : { ok: true, json: async () => ({ data: [{
+      name: "castracao_solicitacao_registrada", language: "pt_BR", status: "APPROVED", category: "UTILITY",
+      components: [{ type: "BODY", text: "Protocolo {{1}}. {{2}}" }],
+    }] }) };
   const response = await request("/whatsapp/test", { method: "POST", user: MASTER, body: { phone: "48999991234", municipalityId: MUNICIPALITY_ID } });
   assert.equal(response.status, 200);
   assert.equal(response.body.status, "failed");
