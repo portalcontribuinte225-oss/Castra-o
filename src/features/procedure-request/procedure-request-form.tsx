@@ -195,7 +195,7 @@ export function ProcedureRequestForm(props: ProcedureRequestFormProps) {
             </>)}
           </div>}
 
-          {formStep === RequestStep.SCHEDULE && <div className="form-section">
+          {formStep === RequestStep.SCHEDULE && <div className={publicAgenda ? "form-section public-procedure-schedule" : "form-section"}>
             {publicAgenda && submissionError && <p className="form-error-msg" role="alert">{submissionError}</p>}
             {publicAgenda && canChooseScheduleKind && <fieldset className="tw:m-0 tw:flex tw:flex-wrap tw:gap-2 tw:border-0 tw:p-0">
               <legend className="tw:mb-2 tw:text-sm tw:font-semibold">Tipo de agenda</legend>
@@ -205,7 +205,7 @@ export function ProcedureRequestForm(props: ProcedureRequestFormProps) {
             {availability.loading && <p role="status">Carregando vagas disponíveis...</p>}
             {availability.error && <p className="form-error" role="alert">{availability.error} <Button variant="outline" onClick={availability.refresh}>Tentar novamente</Button></p>}
             {publicAgenda && availability.ready && <PublicAppointmentPicker key={scheduleKind}
-              days={scheduleDays} kind={scheduleKind} rangeStart={usingCampaign ? scheduleDays[0]?.date || "" : availability.from}
+              days={scheduleDays} kind={scheduleKind}
               selectedDate={requestData.schedule} selectedOccurrenceKey={requestData.scheduleOccurrenceKey} selectedTime={requestData.scheduleSlotTime}
               animalCount={animalCount} continueLabel={agendaContinueLabel} onSelect={selectSchedule} onContinue={continueWithSchedule} />}
             {internalSimple && availability.ready && (

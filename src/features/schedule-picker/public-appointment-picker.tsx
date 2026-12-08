@@ -11,7 +11,6 @@ import { ScheduleSlotDialog } from "./schedule-slot-dialog";
 interface PublicAppointmentPickerProps {
   days: AvailableScheduleDay[];
   kind: PublicScheduleKind;
-  rangeStart: string;
   selectedDate: string;
   selectedOccurrenceKey: string;
   selectedTime: string;
@@ -29,7 +28,7 @@ export function publicDateOccurrences(days: AvailableScheduleDay[], date: string
     && (!campaign || scheduleStopKey(item) === stop));
 }
 
-export function PublicAppointmentPicker({ days, kind, rangeStart, selectedDate, selectedOccurrenceKey, selectedTime,
+export function PublicAppointmentPicker({ days, kind, selectedDate, selectedOccurrenceKey, selectedTime,
   animalCount, continueLabel, onSelect, onContinue }: PublicAppointmentPickerProps) {
   const [pending, setPending] = useState<{ date: string; occurrenceKey: string; trigger: HTMLElement }>();
   const campaign = kind === ScheduleKind.CAMPAIGN;
@@ -59,12 +58,10 @@ export function PublicAppointmentPicker({ days, kind, rangeStart, selectedDate, 
       {mapUrl && <a className="tw:justify-self-start tw:underline" href={mapUrl} target="_blank" rel="noreferrer">Ver no mapa</a>}
       <p className="form-hint">A vaga é confirmada no envio da solicitação.</p>
     </div>
-    {campaign && days.length === 0 ? <p role="status">Nenhuma parada do BusCão disponível.</p> : (
-      <PublicSchedulePicker scheduleDays={days} rangeStart={rangeStart} selectedDate={selectedDate}
-        selectedOccurrenceKey={selectedOccurrenceKey} animalCount={animalCount} pickSlot groupByLocation={campaign}
-        title="Escolha quando você pode levar seu animal" hint={campaign ? "Selecione uma parada e toque em uma data para ver as faixas de horário." : "Toque em um dia com vagas."}
-        onSelect={chooseDate} />
-    )}
+    <PublicSchedulePicker scheduleDays={days} selectedDate={selectedDate} selectedOccurrenceKey={selectedOccurrenceKey}
+      selectedTime={selectedTime} animalCount={animalCount} pickSlot groupByLocation={campaign}
+      title="Escolha quando você pode levar seu animal" hint={campaign ? "Selecione uma parada e toque em uma data para ver as faixas de horário." : "Toque em um dia com vagas."}
+      onSelect={chooseDate} />
     {pending && dialogDays.length > 0 && createPortal(
       <ScheduleSlotDialog days={dialogDays} animalCount={animalCount} selectedOccurrenceKey={selectedOccurrenceKey}
         selectedTime={selectedTime} returnFocus={pending.trigger} continueLabel={continueLabel}

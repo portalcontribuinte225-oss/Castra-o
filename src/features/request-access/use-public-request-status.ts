@@ -11,12 +11,16 @@ export function usePublicRequestStatus(municipalityId: string, initialProtocol: 
   const [error, setError] = useState("");
   const operation = useAuthOperation(municipalityId);
 
-  function changeProtocol(value: string) {
+  function clearLookup() {
     operation.cancel();
-    setProtocol(value);
     setResult(null);
     setError("");
     setLoading(false);
+  }
+
+  function changeProtocol(value: string) {
+    setProtocol(value);
+    clearLookup();
   }
 
   async function consult() {
@@ -41,5 +45,5 @@ export function usePublicRequestStatus(municipalityId: string, initialProtocol: 
     }
   }
 
-  return { protocol, result, loading, error, changeProtocol, consult };
+  return { protocol, result, loading, error, changeProtocol, clearLookup, consult };
 }

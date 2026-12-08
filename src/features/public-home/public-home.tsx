@@ -53,6 +53,7 @@ export function PublicHome({
   const [menuOpen, setMenuOpen] = useState(false);
   const menuTriggerRef = useRef<HTMLButtonElement>(null);
   const adoptionSectionRef = useRef(null);
+  const returnToAdoption = useRef(false);
   // A shared adoption link lands on the adoption section, where its animal or its notice is.
   const sharedAdoptionState = sharedAdoption?.state || SharedAdoptionState.NONE;
   useEffect(() => {
@@ -74,9 +75,14 @@ export function PublicHome({
   const publicHomeMetrics = usePublicHomeMetrics(activePublicService ? "" : activeMunicipality?.id ?? "");
   const activePublicServiceDetails = publicHomeServices.find((service) => service.id === activePublicService) || null;
   const campaign = useCampaignSchedule(activePublicService ? "" : selectedMunicipalityId);
+  useEffect(() => {
+    if (activePublicService || !returnToAdoption.current) return;
+    returnToAdoption.current = false;
+    adoptionSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [activePublicService]);
 
-  function openAuthEntry(origin: AuthEntryOrigin, scheduleSelection?: PublicScheduleSelection) {
-    const context = createAuthEntryContext(origin, selectedMunicipalityId);
+  function openAuthEntry(origin: AuthEntryOrigin, { scheduleSelection, initialCpf }: { scheduleSelection?: PublicScheduleSelection; initialCpf?: string } = {}) {
+    const context = createAuthEntryContext(origin, selectedMunicipalityId, initialCpf);
     if (!context || (origin !== AuthEntryOrigin.STAFF && (!activeMunicipality || activeMunicipality.active === false))) { setAuthEntryError("Selecione o município na página."); return; }
     setAuthEntryError("");
     if (origin === AuthEntryOrigin.REGISTERED_ANIMAL) onProcedureIntent({ municipalityId: selectedMunicipalityId, scheduleSelection });
@@ -85,7 +91,11 @@ export function PublicHome({
   }
 
   function scrollToAdoption() {
-    if (activePublicService) setActivePublicService(null);
+    if (activePublicService) {
+      returnToAdoption.current = true;
+      closePublicService();
+      return;
+    }
     adoptionSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
@@ -222,7 +232,7 @@ export function PublicHome({
                   selectedMunicipalityId={selectedMunicipalityId}
                   municipality={activeMunicipality}
                   onBack={closePublicService}
-                  onRegisteredAnimal={(selection) => openAuthEntry(AuthEntryOrigin.REGISTERED_ANIMAL, selection)}
+                  onRegisteredAnimal={(selection) => openAuthEntry(AuthEntryOrigin.REGISTERED_ANIMAL, { scheduleSelection: selection })}
                   onDone={(request) => {
                     if (selectedMunicipalityId !== publicMunicipalityRef.current) return;
                     const normalized = onRequestCreated?.(request, { openAdmin: true }) || normalizeRequest(request);
@@ -246,7 +256,7 @@ export function PublicHome({
                   municipalityId={activeMunicipality?.active === false ? "" : activeMunicipality?.id || ""}
                   municipalityName={activeMunicipality?.name}
                   initialProtocol={initialProtocol}
-                  onLogin={() => openAuthEntry(AuthEntryOrigin.REQUEST_ACCESS)}
+                  onLogin={(initialCpf) => openAuthEntry(AuthEntryOrigin.REQUEST_ACCESS, { initialCpf })}
                 />
               ) : null}
             </Suspense>
@@ -298,7 +308,7 @@ export function PublicHome({
       )}
       <PwaInstallPrompt visible={!activePublicService} />
       {authEntry && <AuthEntry key={authEntryKey(authEntry)} audience={authEntry.audience} municipalityId={authEntry.municipalityId}
-        allowFirstAccess={authEntry.origin === AuthEntryOrigin.REQUEST_ACCESS} onLogin={onLogin} onClose={closeAuthEntry} />}
+        initialCpf={authEntry.initialCpf} allowFirstAccess={authEntry.origin === AuthEntryOrigin.REQUEST_ACCESS} onLogin={onLogin} onClose={closeAuthEntry} />}
     </main>
   );
 }

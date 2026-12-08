@@ -44,7 +44,7 @@ it("shows the remaining vacancies at each offered location for the full group of
   expect(html).toContain("Unidade B · 10:00 · 3 vagas");
 });
 
-it("starts in the first queried month when the calendar is opened for a later mutirão", () => {
+it("keeps the queried month for the calendars that display the full schedule", () => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date(2099, 5, 1, 12));
   const html = renderToStaticMarkup(<PublicSchedulePicker rangeStart="2099-11-01" onSelect={() => {}} />);
@@ -92,7 +92,9 @@ it("puts campaign slots in a dialog and disables ranges that cannot fit the full
   const splitSlots = { ...day, slots: day.slots.map((slot) => ({ ...slot, remaining: 1 })) };
   const unavailable = renderToStaticMarkup(<PublicSchedulePicker scheduleDays={[splitSlots]} onSelect={() => {}}
     pickSlot groupByLocation animalCount={2} />);
-  expect(unavailable).toMatch(/<button[^>]*disabled=""[^>]*><strong>05<\/strong><small>Sem vagas suficientes/);
+  expect(unavailable).toContain("Nenhum horário disponível com vagas suficientes para a solicitação.");
+  expect(unavailable).not.toContain("calendar-availability");
+  expect(unavailable).not.toContain("Junho 2099");
 });
 
 it("keeps same-day BusCão occurrences scoped to the selected stop and shows the fixed location in the regular calendar", () => {
@@ -102,17 +104,56 @@ it("keeps same-day BusCão occurrences scoped to the selected stop and shows the
     vacancies: 1, remaining: 1, slots: [{ time: "08:00", vacancies: 1, remaining: 1 }] };
   const other = { ...day, id: "vila", occurrenceKey: "vila", locationName: "Vila Nova", date: "06/06/2099" };
   const calendar = renderToStaticMarkup(<PublicSchedulePicker scheduleDays={[day, other]} selectedDate={day.date}
-    selectedOccurrenceKey={day.occurrenceKey} onSelect={() => {}} groupByLocation pickSlot />);
+    selectedOccurrenceKey={day.occurrenceKey} selectedTime="08:00" onSelect={() => {}} groupByLocation pickSlot />);
   expect(calendar).toMatch(/Paradas do BusCão.*aria-pressed="true"[^>]*><span[^>]*>Centro.*Vila Nova.*schedule-picker-calendar/);
+  expect(calendar).toContain("tw:auto-rows-fr tw:grid-cols-1");
   expect(calendar).toMatch(/<button[^>]*disabled=""[^>]*><strong>06<\/strong><small>Sem atendimento/);
   const sameDate = { ...other, date: day.date };
   const later = { ...day, id: "centro-tarde", occurrenceKey: "centro-tarde" };
   expect(publicDateOccurrences([day, sameDate, later], day.date, day.occurrenceKey, true)).toEqual([day, later]);
 
-  const fixed = renderToStaticMarkup(<PublicAppointmentPicker days={[day]} kind={ScheduleKind.REGULAR} rangeStart=""
+  const fixed = renderToStaticMarkup(<PublicAppointmentPicker days={[day]} kind={ScheduleKind.REGULAR}
     selectedDate="" selectedOccurrenceKey="" selectedTime="" animalCount={1} continueLabel="Continuar"
     onSelect={() => {}} onContinue={() => {}} />);
   expect(fixed).toContain("Agenda Normal · Local fixo");
   expect(fixed).toContain("Centro");
   expect(fixed).not.toContain("Paradas do BusCão");
+});
+
+it("starts at the earliest usable month and excludes months without a single slot for the group", () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date(2099, 5, 15, 12));
+  const day = (date: string, vacancies: number[], active = true) => ({
+    date, id: date, occurrenceKey: date, active,
+    slots: vacancies.map((remaining, index) => ({ time: `10:${index}0`, remaining })),
+  });
+  const usable = day("01/09/2099", [2]);
+  const days = [usable, day("09/06/2099", [3]), day("20/07/2099", [1, 1]), day("20/08/2099", [4], false)];
+  const html = renderToStaticMarkup(<PublicSchedulePicker scheduleDays={days} rangeStart="2099-06-01" animalCount={2} onSelect={() => {}} pickSlot />);
+  expect(html).toContain("Setembro 2099");
+  expect(html).toContain("2 vagas");
+  expect(html).not.toContain("aria-expanded");
+  expect(html).not.toMatch(/Junho|Julho|Agosto/);
+});
+
+it("restores the month of a valid appointment and falls back when its slot stops fitting", () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date(2099, 5, 15, 12));
+  const first = { date: "21/06/2099", occurrenceKey: "first", slots: [{ time: "08:00", remaining: 2 }] };
+  const later = { date: "03/09/2099", occurrenceKey: "later", slots: [{ time: "08:00", remaining: 1 }, { time: "09:00", remaining: 3 }] };
+  const render = (selectedTime: string) => renderToStaticMarkup(<PublicSchedulePicker scheduleDays={[later, first]}
+    selectedDate={later.date} selectedOccurrenceKey={later.occurrenceKey} selectedTime={selectedTime} animalCount={2} pickSlot onSelect={() => {}} />);
+  expect(render("09:00")).toMatch(/aria-expanded="false"[^>]*>.*Setembro 2099/);
+  expect(render("08:00")).toMatch(/aria-expanded="false"[^>]*>.*Junho 2099/);
+});
+
+it("lists BusCão stops with an eligible slot and selects the single available one", () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date(2099, 5, 1, 12));
+  const booked = { date: "05/06/2099", occurrenceKey: "booked", locationName: "Centro", slots: [{ time: "10:00", remaining: 1 }] };
+  const offered = { ...booked, occurrenceKey: "offered", locationName: "Aurora", slots: [{ time: "10:00", remaining: 2 }] };
+  const html = renderToStaticMarkup(<PublicSchedulePicker scheduleDays={[booked, offered]} groupByLocation pickSlot animalCount={2} onSelect={() => {}} />);
+  expect(html).not.toContain("Centro");
+  expect(html).toMatch(/aria-pressed="true"[^>]*><span[^>]*>Aurora/);
+  expect(html).toContain("2 vagas");
 });

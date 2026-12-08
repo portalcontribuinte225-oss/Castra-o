@@ -9,8 +9,8 @@ import type { AccessFields } from "./access-state";
 import type { AccessChannel } from "./access-types";
 import { useAccessChannels } from "./use-access-channels";
 
-export function useRequestAccess(municipalityId: string) {
-  const [state, dispatch] = useReducer(accessReducer, undefined, initialAccessState);
+export function useRequestAccess(municipalityId: string, initialCpf = "") {
+  const [state, dispatch] = useReducer(accessReducer, initialCpf, (cpf) => ({ ...initialAccessState(), cpf }));
   const operation = useAuthOperation(municipalityId);
   const clock = useAuthChallengeClock(state.challenge, state.retryUntil);
   const availableChannels = useAccessChannels(municipalityId);

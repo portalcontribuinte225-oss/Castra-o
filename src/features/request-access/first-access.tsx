@@ -20,16 +20,17 @@ const fieldLabel = "tw:grid tw:gap-1.5 tw:text-sm tw:font-medium tw:text-ui-ink"
 
 interface FirstAccessProps {
   municipalityId: string;
+  initialCpf?: string;
   onSession: (user: SessionUser) => void;
-  onBack: () => void;
+  onBack: (cpf: string) => void;
 }
 
-export function FirstAccess({ municipalityId, onSession, onBack }: FirstAccessProps) {
-  const access = useRequestAccess(municipalityId);
+export function FirstAccess({ municipalityId, initialCpf = "", onSession, onBack }: FirstAccessProps) {
+  const access = useRequestAccess(municipalityId, initialCpf);
   if (access.step === AccessStep.VERIFIED) {
     return access.accountExists ? <div className="tw:grid tw:gap-4">
       <p role="status">Este CPF já tem acesso neste município. Entre com seu CPF e sua senha.</p>
-      <Button onClick={onBack}>Voltar para entrar</Button>
+      <Button onClick={() => onBack(access.cpf)}>Voltar para entrar</Button>
     </div> : <PasswordCreation loading={access.loading} error={access.error} onSubmit={async (password) => {
       const user = await access.createPassword(password);
       if (user) onSession(user);
@@ -51,7 +52,7 @@ export function FirstAccess({ municipalityId, onSession, onBack }: FirstAccessPr
         : channels.length === 0 ? <p role="status">No momento não é possível enviar o código. Procure o atendimento do município.</p>
         : <CompactChoiceField label="Receber o código por" value={access.channel} options={channels.map((value) => ({ value, label: channelLabels[value] }))} onChange={(channel: AccessChannel) => access.edit({ channel })} />}
       <Button type="submit" className="tw:justify-self-end tw:max-sm:w-full" disabled={access.loading || waiting || !access.channel || access.cpf.length !== 11}>{access.loading ? "Enviando..." : waiting ? `Aguarde ${access.clock.retryIn}s` : "Enviar código"}</Button>
-      <Button variant="outline" onClick={onBack}>Já tenho senha</Button>
+      <Button variant="outline" onClick={() => onBack(access.cpf)}>Já tenho senha</Button>
     </>}
     {coding && <>
       <p role="status">Se o CPF tiver solicitação, enviamos um código de 6 dígitos{access.channel ? ` por ${channelNames[access.channel]}` : ""} para o contato informado nela. Ele vale por 10 minutos.</p>

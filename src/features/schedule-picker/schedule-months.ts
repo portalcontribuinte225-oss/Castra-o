@@ -32,8 +32,8 @@ export function getScheduleMonthKey(dateText: string) {
   return `${month}/${year}`;
 }
 
-export function buildScheduleMonths(days, firstMonth = getCurrentScheduleMonthKey()) {
-  const monthSet = new Set([firstMonth]);
+export function buildScheduleMonths(days: readonly { date: string }[], firstMonth = "") {
+  const monthSet = new Set(firstMonth ? [firstMonth] : []);
 
   days.forEach((day) => {
     const monthKey = getScheduleMonthKey(day.date);

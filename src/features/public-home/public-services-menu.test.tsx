@@ -45,4 +45,12 @@ describe("public services menu", () => {
     expect(confirmed).toContain("37 procedimentos realizados");
     expect(confirmed).not.toMatch(/ONGs parceiras|Agendar castração|Quero adotar/);
   });
+
+  it.each(["service", "request"] as const)("uses the home action cards in a single column in the %s sidebar", (variant) => {
+    const actions = { onGoToAdoption: noop, onPublicRequest: noop };
+    const home = renderToStaticMarkup(<HeroCard {...actions} />);
+    const sidebar = renderToStaticMarkup(<HeroCard variant={variant} {...actions} />);
+    expect(sidebar.match(/<button\b.*?<\/button>/g)).toEqual(home.match(/<button\b.*?<\/button>/g));
+    expect(sidebar).not.toContain("tw:sm:grid-cols-2");
+  });
 });

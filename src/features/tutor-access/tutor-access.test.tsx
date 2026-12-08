@@ -136,4 +136,10 @@ describe("tutor entry and validation", () => {
     expect(html).toContain("Primeiro acesso");
     expect(html).toContain("Esqueci minha senha");
   });
+
+  it("prefills the CPF in the tutor login opened from tracking", () => {
+    const html = renderToStaticMarkup(<AuthEntry audience={AuthAudience.TUTOR} municipalityId="municipality-a"
+      allowFirstAccess initialCpf="52998224725" onLogin={() => {}} onClose={() => {}} />);
+    expect(html).toMatch(/<input\b(?=[^>]*autocomplete="username")(?=[^>]*value="529\.982\.247-25")/i);
+  });
 });

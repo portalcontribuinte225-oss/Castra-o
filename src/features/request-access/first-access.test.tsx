@@ -4,8 +4,11 @@ import { NotificationChannel } from "../../../shared/notification-contract.js";
 import { AccessStep, initialAccessState } from "./access-state";
 import { FirstAccess } from "./first-access";
 
-const hook = vi.hoisted(() => ({ state: {} as Record<string, unknown> }));
-vi.mock("./use-request-access", () => ({ useRequestAccess: () => hook.state }));
+const hook = vi.hoisted(() => ({ state: undefined as Record<string, unknown> | undefined }));
+vi.mock("./use-request-access", async (importOriginal) => {
+  const { useRequestAccess } = await importOriginal<typeof import("./use-request-access")>();
+  return { useRequestAccess: (municipalityId: string, cpf: string) => hook.state ?? useRequestAccess(municipalityId, cpf) };
+});
 
 function render(state: Record<string, unknown> = {}) {
   hook.state = { ...initialAccessState(), cpf: "52998224725", channel: NotificationChannel.EMAIL, clock: { retryIn: 0, expiresIn: 600 },
@@ -15,6 +18,12 @@ function render(state: Record<string, unknown> = {}) {
 }
 
 describe("Primeiro acesso", () => {
+  it("starts with the CPF already entered for tracking", () => {
+    hook.state = undefined;
+    const html = renderToStaticMarkup(<FirstAccess municipalityId="municipality-a" initialCpf="52998224725" onSession={vi.fn()} onBack={vi.fn()} />);
+    expect(html).toContain('value="529.982.247-25"');
+  });
+
   it("asks for CPF and only offers available channels", () => {
     const html = render();
     expect(html).toContain('aria-label="Primeiro acesso"');

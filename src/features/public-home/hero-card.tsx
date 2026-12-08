@@ -1,6 +1,5 @@
 import { ArrowRight, ClipboardCheck, HeartHandshake } from "lucide-react";
 import { Card } from "../../components/card";
-import { Button } from "../../components/button";
 import type { PublicHomeMetrics } from "../../api";
 import petHeroImage from "../../assets/caogato.avif";
 
@@ -35,7 +34,7 @@ const counterFormat = new Intl.NumberFormat("pt-BR");
 export function HeroCard({ variant = "home", metrics, onGoToAdoption, onPublicRequest }: HeroCardProps) {
   const home = variant === "home";
   const artHeight = variant === "request"
-    ? "tw:min-[981px]:h-[clamp(0px,100%_-_315px,58%)]"
+    ? "tw:min-[981px]:h-[clamp(0px,100%_-_380px,58%)]"
     : "tw:min-[981px]:h-[58%]";
 
   return (
@@ -47,23 +46,12 @@ export function HeroCard({ variant = "home", metrics, onGoToAdoption, onPublicRe
         <p className="tw:m-0 tw:text-[0.92rem] tw:leading-relaxed tw:text-ui-text">
           Castração gratuita, adoção responsável e bem-estar animal - digital e acessível.
         </p>
-        {home ? (
-          <div className="tw:mt-1.5 tw:grid tw:gap-3 tw:sm:grid-cols-2">
-            <HomeActionCard title="Ver animais para adoção" icon={HeartHandshake} onClick={onGoToAdoption}
-              count={metrics?.adoptedCount} singular="animal adotado" plural="animais adotados" />
-            <HomeActionCard title="Solicitar procedimento" icon={ClipboardCheck} onClick={onPublicRequest}
-              count={metrics?.completedProcedureCount} singular="procedimento realizado" plural="procedimentos realizados" />
-          </div>
-        ) : (
-          <div className="tw:mt-1.5 tw:flex tw:max-w-[260px] tw:flex-col tw:gap-3">
-            <Button variant="custom" className="tw:border-ui-accent tw:bg-ui-accent tw:text-white tw:hover:border-ui-accent-strong tw:hover:bg-ui-accent-strong" onClick={onGoToAdoption}>
-              Quero adotar
-            </Button>
-            <Button variant="custom" className="tw:border-ui-ink tw:bg-transparent tw:text-ui-ink tw:hover:bg-ui-accent-soft" onClick={onPublicRequest}>
-              Agendar castração
-            </Button>
-          </div>
-        )}
+        <div className={`tw:mt-1.5 tw:grid tw:gap-3 ${home ? "tw:sm:grid-cols-2" : ""}`}>
+          <HomeActionCard title="Ver animais para adoção" icon={HeartHandshake} onClick={onGoToAdoption}
+            count={metrics?.adoptedCount} singular="animal adotado" plural="animais adotados" />
+          <HomeActionCard title="Solicitar procedimento" icon={ClipboardCheck} onClick={onPublicRequest}
+            count={metrics?.completedProcedureCount} singular="procedimento realizado" plural="procedimentos realizados" />
+        </div>
       </div>
       <img src={petHeroImage} alt="" className={`tw:pointer-events-none tw:block tw:min-w-0 tw:object-cover ${home ? homeArt : `${sidebarArt} ${artHeight}`}`} />
     </Card>

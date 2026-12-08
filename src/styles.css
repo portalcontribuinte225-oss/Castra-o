@@ -9784,6 +9784,10 @@ small,
    Taller content scrolls inside the form body. */
 @media (min-height: 600px) {
   @container request-form (min-width: 720px) {
+    .nr-shell--public .single-request-form:has(> .public-procedure-schedule > .public-schedule-picker) {
+      align-content: stretch;
+    }
+
     .nr-shell--public .single-request-form > .form-section {
       display: flex;
       flex-direction: column;
@@ -9809,6 +9813,10 @@ small,
     .nr-shell--public .schedule-picker-calendar {
       align-self: stretch;
       grid-template-rows: auto minmax(min-content, 1fr);
+    }
+
+    .public-procedure-schedule .calendar-availability {
+      grid-auto-rows: 1fr;
     }
 
     .nr-shell--public .documents-step-card {

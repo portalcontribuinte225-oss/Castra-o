@@ -6,6 +6,7 @@ import { Button } from "../../components/button";
 import { Card } from "../../components/card";
 import { CloseButton } from "../../components/close-button";
 import { Input } from "../../components/input";
+import { formatCpf, isValidCpf, onlyDigits } from "../../utils";
 import { FirstAccess } from "../request-access/first-access";
 import { AccreditedFirstAccess } from "./accredited-first-access";
 import { authErrorStyle, authFieldStyle, authFormStyle, authHeadingStyle, authLabelStyle, authTitleStyle } from "./auth-form-styles";
@@ -17,6 +18,7 @@ interface AuthEntryProps {
   municipalityId: string;
   audience: AuthAudienceValue;
   allowFirstAccess?: boolean;
+  initialCpf?: string;
   onLogin: (user: SessionUser) => void;
   onClose: () => void;
 }
@@ -31,15 +33,16 @@ const passwordToggleStyle = [
 ].join(" ");
 const focusableControls = "button:not(:disabled), input:not(:disabled)";
 
-export function AuthEntry({ municipalityId, audience, allowFirstAccess = false, onLogin, onClose }: AuthEntryProps) {
-  const login = useAuthLogin(audience, municipalityId, onLogin);
+export function AuthEntry({ municipalityId, audience, allowFirstAccess = false, initialCpf = "", onLogin, onClose }: AuthEntryProps) {
+  const tutor = audience === AuthAudience.TUTOR;
+  const prefilledCpf = tutor && isValidCpf(initialCpf) ? formatCpf(initialCpf) : "";
+  const login = useAuthLogin(audience, municipalityId, onLogin, prefilledCpf);
   const passwordId = useId();
   const modal = useRef<HTMLDivElement>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [recovery, setRecovery] = useState(false);
   const [firstAccess, setFirstAccess] = useState(false);
   const [notice, setNotice] = useState("");
-  const tutor = audience === AuthAudience.TUTOR;
   const missingMunicipality = tutor && !municipalityId;
   const title = firstAccess ? "Primeiro acesso" : tutor ? allowFirstAccess ? "Acessar minha área" : "Entrar como tutor" : "Entrar como equipe";
 
@@ -52,9 +55,10 @@ export function AuthEntry({ municipalityId, audience, allowFirstAccess = false, 
 
   useEffect(() => {
     if (recovery) return;
-    const input = modal.current?.querySelector<HTMLInputElement>(firstAccess ? "input" : 'input[autocomplete="username"]');
+    const credential = prefilledCpf ? 'input[autocomplete="current-password"]' : 'input[autocomplete="username"]';
+    const input = modal.current?.querySelector<HTMLInputElement>(firstAccess ? "input" : credential);
     (input || modal.current?.querySelector<HTMLButtonElement>("button"))?.focus();
-  }, [recovery, firstAccess, missingMunicipality]);
+  }, [recovery, firstAccess, missingMunicipality, prefilledCpf]);
 
   function closeAccess() {
     login.reset();
@@ -115,7 +119,9 @@ export function AuthEntry({ municipalityId, audience, allowFirstAccess = false, 
         {missingMunicipality ? (
           <p className={authErrorStyle} role="alert">Selecione o município na página.</p>
         ) : firstAccess ? (
-          tutor ? <FirstAccess municipalityId={municipalityId} onSession={onLogin} onBack={backToLogin} />
+          tutor ? <FirstAccess municipalityId={municipalityId}
+            initialCpf={/^[\d.\s-]+$/.test(login.identifier) && isValidCpf(login.identifier) ? onlyDigits(login.identifier) : ""}
+            onSession={onLogin} onBack={(cpf) => { if (isValidCpf(cpf)) login.setIdentifier(formatCpf(cpf)); backToLogin(); }} />
             : <AccreditedFirstAccess municipalityId={municipalityId} initialEmail={login.identifier} onSession={onLogin} onBack={backToLogin} />
         ) : recovery ? (
           <PasswordRecoveryForm
