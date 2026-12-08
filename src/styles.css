@@ -9930,7 +9930,7 @@ small,
 }
 
 @container dashboard (min-width: 740px) {
-  .dash-grid:not(.dash-grid-calendar, .dash-grid-hours, .dash-overview-grid) {
+  .dash-grid:not(.dash-grid-hours, .dash-overview-grid) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
@@ -9956,10 +9956,6 @@ small,
 @container dashboard (min-width: 960px) {
   .dash-overview-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .dash-grid-calendar {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   }
 }
 
@@ -10105,9 +10101,21 @@ small,
 }
 
 .dash-calendar {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px 22px;
+}
+
+@container dashboard (min-width: 500px) {
+  .dash-calendar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container dashboard (min-width: 740px) {
+  .dash-calendar {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 .dash-calendar-controls {
@@ -10116,47 +10124,6 @@ small,
   gap: 6px;
   color: var(--type-color-secondary);
   font-size: var(--type-size-label);
-}
-
-.dash-capacity {
-  display: grid;
-  gap: 10px;
-}
-
-.dash-capacity-kind {
-  padding: 10px 12px;
-  border-inline-start: 3px solid;
-  border-radius: var(--ui-radius-md);
-  background: var(--ink-25);
-}
-
-.dash-capacity-kind h3 {
-  margin: 0 0 8px;
-  color: var(--type-color-primary);
-  font-size: var(--type-size-body);
-}
-
-.dash-capacity-kind dl {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-  margin: 0;
-}
-
-.dash-capacity-kind dl > div {
-  flex: 1 0 min-content;
-}
-
-.dash-capacity-kind dt {
-  color: var(--type-color-secondary);
-  font-size: var(--type-size-label);
-}
-
-.dash-capacity-kind dd {
-  margin: 2px 0 0;
-  color: var(--type-color-primary);
-  font-weight: var(--type-weight-strong);
-  font-variant-numeric: tabular-nums;
 }
 
 .dash-calendar-month {
@@ -10173,7 +10140,7 @@ small,
 
 .dash-calendar-grid {
   display: grid;
-  grid-template-columns: repeat(7, 26px);
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 3px;
 }
 
@@ -10186,7 +10153,7 @@ small,
 .dash-calendar-day {
   display: grid;
   place-items: center;
-  height: 26px;
+  height: clamp(26px, 4cqi, 36px);
   border-radius: 4px;
   background: var(--dash-empty-day);
   color: var(--type-color-disabled);

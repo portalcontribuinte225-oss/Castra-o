@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { CalendarCheck, CalendarDays, Gauge, Layers3, Ticket, UserX } from "lucide-react";
 import { Metric } from "../../../components/ui";
-import { scheduleDate, ScheduleKind, scheduleLocalDate } from "../../../../shared/schedule-contract.js";
+import { scheduleDate, scheduleLocalDate } from "../../../../shared/schedule-contract.js";
 import { fromInputDate, observedPeriod } from "../dashboard-period";
 import type { DashboardData } from "../dashboard-data";
 import { DashboardDataNotice } from "../dashboard-data-notice";
@@ -14,27 +14,19 @@ import {
   occupancyByTime,
   occupancyByWeekday,
   scheduleSummary,
-  scheduleCapacityByKind,
-  upcomingDays,
 } from "../schedule-metrics";
 import { CalendarHeat } from "../charts/calendar-heat";
 import { BarLayout, CategoryBarChart } from "../charts/category-bar-chart";
-import { ChartEmpty, ChartPanel } from "../charts/chart-panel";
-import { CAMPAIGN_COLOR } from "../charts/chart-colors";
+import { ChartPanel } from "../charts/chart-panel";
 
 const SHARE_SERIES = [{ key: "value", label: "Ocupação" }];
 const NO_SHOW_SERIES = [{ key: "value", label: "Faltas" }];
-const AGENDA_TYPES = [
-  { kind: ScheduleKind.REGULAR, label: "Agenda Normal", color: "var(--dash-series-1)" },
-  { kind: ScheduleKind.CAMPAIGN, label: "BusCão", color: CAMPAIGN_COLOR },
-] as const;
 
 export function ScheduleTab({ data }: { data: DashboardData }) {
   const { requests, scheduleUsages: usages, scheduleNotice, range, now } = data;
   const today = scheduleLocalDate(now);
   const inRange = useMemo(() => daysInRange(usages, range), [usages, range]);
   const calendar = useMemo(() => inRange.map((day) => ({ ...day, ahead: scheduleDate(day.dateText) >= today })), [inRange, today]);
-  const capacity = useMemo(() => scheduleCapacityByKind(upcomingDays(inRange, now)), [inRange, now]);
   const days = useMemo(() => pastDaysInRange(usages, range, now), [usages, range, now]);
   const summary = useMemo(() => scheduleSummary(usages, range, now), [usages, range, now]);
   const byTime = useMemo(() => occupancyByTime(days), [days]);
@@ -59,31 +51,9 @@ export function ScheduleTab({ data }: { data: DashboardData }) {
           trend={ready && (summary.nextOpenDay ? pluralize(summary.nextOpenDay.remaining, "vaga livre", "vagas livres") : "sem vagas à frente no período")}
         />
       </div>
-      <div className="dash-grid dash-grid-calendar">
-        <ChartPanel title="Agenda por dia" subtitle="Ocupação dos dias anteriores e vagas para os próximos atendimentos.">
-          {scheduleNotice ? <DashboardDataNotice {...scheduleNotice} /> : <CalendarHeat days={calendar} initialDay={today} />}
-        </ChartPanel>
-        <ChartPanel title="Vagas à frente por tipo" subtitle="De hoje em diante, dentro do período selecionado.">
-          {scheduleNotice ? <DashboardDataNotice {...scheduleNotice} /> :
-            AGENDA_TYPES.some(({ kind }) => capacity[kind].vacancies > 0) ? (
-              <div className="dash-capacity">
-                {AGENDA_TYPES.map(({ kind, label, color }) => {
-                  const { vacancies, used } = capacity[kind];
-                  return (
-                    <div className="dash-capacity-kind" key={kind} style={{ borderInlineStartColor: color }}>
-                      <h3>{label}</h3>
-                      <dl>
-                        <div><dt>Ofertadas</dt><dd>{formatNumber(vacancies)}</dd></div>
-                        <div><dt>Reservadas</dt><dd>{formatNumber(used)}</dd></div>
-                        <div><dt>Livres</dt><dd>{formatNumber(vacancies - used)}</dd></div>
-                      </dl>
-                    </div>
-                  );
-                })}
-              </div>
-            ) : <ChartEmpty text="Nenhuma vaga ofertada à frente no período." />}
-        </ChartPanel>
-      </div>
+      <ChartPanel title="Agenda por dia" subtitle="Ocupação dos dias anteriores e vagas para os próximos atendimentos.">
+        {scheduleNotice ? <DashboardDataNotice {...scheduleNotice} /> : <CalendarHeat days={calendar} initialDay={today} />}
+      </ChartPanel>
       <div className="dash-grid dash-grid-hours">
         {ready && (
           <ChartPanel title="Ocupação por horário" subtitle="Percentual de vagas ocupadas por hora, até hoje.">

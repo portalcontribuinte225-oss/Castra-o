@@ -66,7 +66,7 @@ const filled = dashboardData({
 const TABS = [
   { name: "overview", Tab: OverviewTab, expected: ["Entradas e realizadas", "Pede atenção hoje", "Fila atual por etapa", "Agenda Normal × BusCão"] },
   { name: "queue", Tab: QueueTab, expected: ["Idade da fila", "Encerradas sem atendimento", "Quando as solicitações chegam"] },
-  { name: "schedule", Tab: ScheduleTab, expected: ["Agenda Normal", "BusCão", "Agenda por dia", "Vagas à frente por tipo"] },
+  { name: "schedule", Tab: ScheduleTab, expected: ["Agenda por dia", "Vagas livres à frente", "Próximo dia com vaga"] },
   { name: "neighborhoods", Tab: NeighborhoodsTab, expected: ["Nunca atendido", "Animais atendidos por bairro"] },
   { name: "team", Tab: TeamTab, expected: ["Concentração da fila", "Fila por setor"] },
   { name: "animals", Tab: AnimalsTab, expected: ["Animais atendidos", "Origem das solicitações"] },
@@ -155,6 +155,7 @@ describe("dashboard tabs", () => {
     const html = renderToStaticMarkup(<ScheduleTab data={dashboardData({ range, scheduleUsages: filled.scheduleUsages })} />);
     expect(html).toContain("20/11/2026");
     expect(html).toContain("1 reservada, 1 livre de 2 vagas");
+    expect(html).not.toContain("Vagas à frente por tipo");
     expect(html).not.toContain("12/11,");
     expect(html).not.toContain("Quando as solicitações chegam");
   });
