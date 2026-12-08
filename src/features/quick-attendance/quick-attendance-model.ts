@@ -83,8 +83,9 @@ export function medicationValue(row: QuickRow, draft: QuickDraft, item: Medicati
   const calculation = item.manual ? null : evaluateMedicationDose(medication, row.animal, draft.weight, options);
   const suggestion = calculation?.dose;
   const catalogChanged = item.manual && medication !== undefined && item.reviewedMedicationVersion !== medication.version;
-  return { medication, calculation, suggestion, catalogChanged, requiresReview: item.review || catalogChanged, quantity: item.manual ? item.quantity : suggestion?.quantity || "",
-    unit: item.manual ? item.unit : suggestion?.unit || item.unit };
+  const quantity = item.manual ? item.quantity : suggestion?.quantity || "";
+  return { medication, calculation, suggestion, catalogChanged, requiresReview: item.review || catalogChanged, quantity,
+    normalizedQuantity: positiveMedicationDecimal(quantity), unit: item.manual ? item.unit : suggestion?.unit || item.unit };
 }
 
 type DoseEdit = Pick<Partial<MedicationDraft>, "quantity" | "unit">;
@@ -122,10 +123,9 @@ export function quickVisit(row: QuickRow, draft: QuickDraft, options: QuickOptio
   const entries = quickMedications(row, draft, options);
   if (entries.length > MAX_ATTENDANCE_MEDICATIONS) return null;
   for (const item of entries) {
-    const { medication, quantity, unit, requiresReview } = medicationValue(row, draft, item, options);
-    const value = positiveMedicationDecimal(quantity);
-    if (!medication || !value || !unit || requiresReview) return null;
-    medications.push({ medicationId: medication.id, version: medication.version, unit, quantity: value,
+    const { medication, normalizedQuantity, unit, requiresReview } = medicationValue(row, draft, item, options);
+    if (!medication || !normalizedQuantity || !unit || requiresReview) return null;
+    medications.push({ medicationId: medication.id, version: medication.version, unit, quantity: normalizedQuantity,
       source: item.manual ? AttendanceDoseSource.MANUAL : AttendanceDoseSource.SUGGESTED });
   }
   return { animalIndex: row.animalIndex, requestTypeIds: procedures.map(({ requestTypeId }) => requestTypeId),

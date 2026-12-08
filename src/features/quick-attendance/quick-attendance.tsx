@@ -179,7 +179,7 @@ export function QuickAttendance({ municipalityId, requests, receiptRequests, req
   if (!options) return <p role="status">Carregando procedimentos...</p>;
 
   return (
-    <section className="data-grid-pane quick-attendance-pane tw:gap-3" aria-label="Atendimento rápido">
+    <section className="data-grid-pane tw:gap-3" aria-label="Atendimento rápido">
       <div className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2">
         <strong aria-live="polite">{rows.length} {rows.length === 1 ? "animal pronto" : "animais prontos"} para procedimento</strong>
         <div className="tw:flex tw:flex-wrap tw:gap-2">

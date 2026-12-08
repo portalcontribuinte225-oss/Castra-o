@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { ChevronDown } from "lucide-react";
+import { positionFloatingFieldPanel } from "./floating-field-panel";
 import { topModalLayer } from "./modal-focus";
 import { CHECKLIST_SEARCH_THRESHOLD, filterChecklistGroups, toggleSelection } from "./scroll-checklist";
 import type { ChecklistItem } from "./scroll-checklist";
@@ -46,21 +47,7 @@ export function MultiSelectDropdown({
     panel.showPopover();
 
     function position() {
-      if (!panel || !trigger) return;
-      const anchor = trigger.getBoundingClientRect();
-      const gap = 6;
-      const margin = 8;
-      const width = Math.min(anchor.width, document.documentElement.clientWidth - 2 * margin);
-      panel.style.width = `${width}px`;
-      panel.style.maxHeight = "";
-      const height = panel.offsetHeight;
-      const below = window.innerHeight - anchor.bottom - gap - margin;
-      const above = anchor.top - gap - margin;
-      const openAbove = below < height && above > below;
-      panel.style.maxHeight = `${Math.min(height, Math.max(0, openAbove ? above : below))}px`;
-      panel.style.left = `${Math.max(margin, Math.min(anchor.left, document.documentElement.clientWidth - width - margin))}px`;
-      panel.style.top = openAbove ? "auto" : `${anchor.bottom + gap}px`;
-      panel.style.bottom = openAbove ? `${window.innerHeight - anchor.top + gap}px` : "auto";
+      if (panel && trigger) positionFloatingFieldPanel(panel, trigger);
     }
 
     position();
