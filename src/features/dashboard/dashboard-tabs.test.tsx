@@ -160,13 +160,14 @@ describe("dashboard tabs", () => {
     expect(html).not.toContain("Quando as solicitações chegam");
   });
 
-  it("opens a long calendar near the upcoming dates and offers navigation to its earlier months", () => {
+  it("renders every month with an agenda in chronological order", () => {
     const days = ["2026-04-12", "2026-06-12", "2026-08-12", "2026-11-27", "2026-12-10"]
       .map((date) => ({ id: date, date, slots: [{ time: "08:00", vacancies: 2 }] }));
     const scheduleUsages = dayUsages(buildScheduleOccurrences(days, []), [], scheduleLocalDate(TEST_NOW));
     const html = renderToStaticMarkup(<ScheduleTab data={dashboardData({ scheduleUsages })} />);
-    expect(html).toContain("4–5 de 5 meses");
-    expect(html).toContain('aria-label="Meses anteriores"');
+    const months = Array.from(html.matchAll(/class="dash-calendar-month"><strong>([^<]+)<\/strong>/g), ([, month]) => month);
+    expect(months).toEqual(["abr/26", "jun/26", "ago/26", "nov/26", "dez/26"]);
+    expect(html).not.toContain('aria-label="Meses seguintes"');
     expect(html).toContain("27/11,");
     expect(html).toContain("10/12,");
   });

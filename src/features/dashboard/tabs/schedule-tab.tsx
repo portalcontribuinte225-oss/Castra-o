@@ -52,7 +52,7 @@ export function ScheduleTab({ data }: { data: DashboardData }) {
         />
       </div>
       <ChartPanel title="Agenda por dia" subtitle="Ocupação dos dias anteriores e vagas para os próximos atendimentos.">
-        {scheduleNotice ? <DashboardDataNotice {...scheduleNotice} /> : <CalendarHeat days={calendar} initialDay={today} />}
+        {scheduleNotice ? <DashboardDataNotice {...scheduleNotice} /> : <CalendarHeat days={calendar} />}
       </ChartPanel>
       <div className="dash-grid dash-grid-hours">
         {ready && (
