@@ -37,7 +37,7 @@ async function persistRequestUpdate(client, previous, patch, user, { columns, wo
     && (typeof patch.expectedUpdatedAt !== "string" || patch.expectedUpdatedAt !== (previous.updated_at ? new Date(previous.updated_at).toISOString() : ""))) {
     throw requestUpdateError("O processo foi atualizado. Reabra para conferir a situação atual.", 409);
   }
-  const assignment = await resolveRequestAssignment(client, previous, workflowPatch);
+  const assignment = await resolveRequestAssignment(client, previous, workflowPatch, user);
   if (assignment) Object.assign(workflow, assignment);
   if (!assignment && assignmentRequested && Object.keys(patch).every((key) => assignmentFields.has(key))) {
     throw requestUpdateError("O setor e o responsável já estão definidos assim.", 409);

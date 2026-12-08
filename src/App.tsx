@@ -11,7 +11,7 @@ import {
   DEFAULT_DOCUMENT_MINIMUM_CONFIDENCE, filterByMunicipalityScope, displayText,
   getItemMunicipalityId, initialAiSettings, initialBreeds, initialNeighborhoods, initialDocumentTypes,
   initialMunicipalities, initialRequestTypes, initialSpecies, initialTeams,
-  normalizeDocumentType, normalizeRequest, requestResultLabel, requestTypeLabel, textToCriteriaList, triageStatusTone,
+  normalizeDocumentType, normalizeRequest, requestIsInProcedure, requestResultLabel, requestTypeLabel, textToCriteriaList, triageStatusTone,
 } from "./domain";
 import { ConfigActiveToggle, ConfigField, ConfigRow, ConfigSectionHeader, ConfigSelectField, ConfigStatusFilter, configFieldStyle, configTextareaStyle, EmptyState, InfoTile, ModalHeader, PanelHeader, StatusBadge } from "./components/ui";
 import { Button } from "./components/button";
@@ -1209,7 +1209,7 @@ function AdminDashboard({
     assignFromPreview,
     rejectRequestFromProcess,
     confirmSpecialRequest,
-  } = useRequestActions({ patchRequest, runProcedureAction, currentUser, teams, showToast });
+  } = useRequestActions({ patchRequest, runProcedureAction, currentUser, selectedMunicipalityId, teams, showToast });
 
   function openRequestPreview(request: AnyRecord, openReception = false) {
     setPreviewReception(openReception);
@@ -1354,7 +1354,7 @@ function AdminDashboard({
           const agendaLabel = appointment ? [appointment.date, scheduleSlotLabel(appointment)].filter(Boolean).join(" · ") : request.preferredSchedule || request.appointment;
           const selfAssignment = canManageRequest && !isAccessRequest ? selfAssignmentFor(request) : null;
           const showRescheduled = request.status === RequestStatus.SCHEDULED && request.rescheduleCount > 0
-            && !isAwaitingProcedureClosure(request);
+            && !isAwaitingProcedureClosure(request) && !requestIsInProcedure(request);
           function openRow(row: HTMLTableRowElement) {
             if (isAccessRequest) openReview(request.accessRequest, row);
             else openRequestPreview(request);

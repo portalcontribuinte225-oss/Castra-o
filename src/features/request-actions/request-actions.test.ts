@@ -90,3 +90,29 @@ it("offers self-assignment for new requests in the user's active municipal secto
     assignedSectorId: "desk", assignedUserId: "operator", expectedUpdatedAt: request.updatedAt, tags: [RequestTag.ASSIGNED],
   }, "Atendimento assumido · Atendimento · Joana", request.municipalityId);
 });
+
+it("lets the master assume a request in the selected municipality using its assigned or default sector", async () => {
+  const currentUser = { id: "master", role: "master", name: "Admin Global" };
+  const request = { id: "request", municipalityId: "town", status: RequestStatus.NEW, tags: ["TESTE"] };
+  const patchRequest = vi.fn(async () => ({ ...request, assignedUserId: currentUser.id }));
+  const teams = { users: [], sectors: [
+    { id: "clinic", name: "Clínica", municipalityId: "town" },
+    { id: "default", name: "Gestão Municipal", municipalityId: "town", defaultMunicipalitySector: true },
+    { id: "elsewhere", name: "Outro município", municipalityId: "other" },
+  ] };
+  const actions = captureActions({ currentUser, selectedMunicipalityId: "town", teams, patchRequest });
+  const assignment = actions.selfAssignmentFor(request);
+
+  expect(assignment).toEqual({ sectorId: "default", userId: "master" });
+  expect(actions.selfAssignmentFor({ ...request, assignedSectorId: "clinic" })).toEqual({ sectorId: "clinic", userId: "master" });
+  expect(actions.selfAssignmentFor({ ...request, assignedSectorId: "elsewhere" })).toBeNull();
+  expect(actions.selfAssignmentFor({ ...request, municipalityId: "other" })).toBeNull();
+  expect(actions.selfAssignmentFor({ ...request, assignedUserId: "operator" })).toBeNull();
+  expect(captureActions({ currentUser: { ...currentUser, role: "suporte" }, selectedMunicipalityId: "town", teams })
+    .selfAssignmentFor(request)).toBeNull();
+
+  await expect(actions.assignFromPreview(request, assignment ?? {}, true)).resolves.toEqual({ ok: true });
+  expect(patchRequest).toHaveBeenCalledWith("request",
+    expect.objectContaining({ assignedSectorId: "default", assignedUserId: "master", tags: [RequestTag.ASSIGNED] }),
+    "Atendimento assumido · Gestão Municipal · Admin Global", "town");
+});

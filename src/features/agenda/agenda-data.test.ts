@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { RequestKind, RequestStatus } from "../../../shared/request-contract.js";
 import { ProcedureStatus } from "../../../shared/request-procedure-contract.js";
+import { RECEPTION_WORKFLOW_KEY, receptionSlotKey } from "../../../shared/request-reception-contract.js";
 import { normalizeRequest } from "../../domain";
 import { agendaRange, calendarDate, calendarKey, moveAgendaDate } from "./agenda-calendar";
-import { agendaDayCapacity, agendaDays, agendaTimeRows, buildAgendaVisits, summarizeAgenda } from "./agenda-data";
+import { agendaDayCapacity, agendaDays, agendaTimeRows, agendaVisitTone, buildAgendaVisits, summarizeAgenda } from "./agenda-data";
 import { filterAgendaVisits, initialAgendaFilters } from "./agenda-filters";
 
 const sunday = "2027-01-31";
@@ -56,6 +57,22 @@ describe("staff agenda", () => {
     expect(filtered).toMatchObject({ total: 15, occupied: 2, available: 13, visits: [] });
     expect(day.places.map(({ locationName, remaining }) => [locationName, remaining])).toEqual([["Unidade A", 6], ["Unidade B", 7]]);
     expect(agendaTimeRows([day])).toEqual(["06:15", "21:30", ""]);
+  });
+
+  it("shows Em procedimento only on the appointment with a recorded weight", () => {
+    const received = appointment();
+    const upcoming = appointment("2027-02-01");
+    const request = normalizeRequest({
+      status: RequestStatus.SCHEDULED,
+      animals: [{ id: "animal", procedures: [procedure("chip", ProcedureStatus.SCHEDULED, received),
+        procedure("castracao", ProcedureStatus.SCHEDULED, upcoming)] }],
+      workflow_data: { [RECEPTION_WORKFLOW_KEY]: [{ animalId: "animal", slotKey: receptionSlotKey(received),
+        arrivedAt: "2027-01-31T23:00:00Z", weight: "8.5" }] },
+    });
+    expect(buildAgendaVisits([request]).map((visit) => [visit.label, agendaVisitTone(visit)])).toEqual([
+      ["Em procedimento", "in-procedure"],
+      ["Agendada", "scheduled"],
+    ]);
   });
 
   it("uses civil dates for Sunday, list periods, and advancing from the last day of a long month", () => {

@@ -7,7 +7,7 @@ import { userBelongsToSector } from "../teams/user-sectors";
 import { ProcessDialog } from "./process-dialog";
 
 export function AssignDialog({ sectors, users, initial, currentUserId, busy, onConfirm, onClose }: {
-  sectors: AnyRecord[]; users: AnyRecord[]; initial: { sectorId: string; userId: string }; currentUserId: string;
+  sectors: AnyRecord[]; users: AnyRecord[]; initial: { sectorId: string; userId: string; userName?: string }; currentUserId: string;
   busy: boolean; onConfirm: (assignment: { sectorId: string; userId: string }) => void; onClose: () => void;
 }) {
   const [assignment, setAssignment] = useState(initial);
@@ -35,6 +35,8 @@ export function AssignDialog({ sectors, users, initial, currentUserId, busy, onC
         <span>Responsável</span>
         <select value={assignment.userId} disabled={busy || !assignment.sectorId} onChange={(event) => setAssignment((current) => ({ ...current, userId: event.target.value }))}>
           <option value="">{assignment.sectorId ? "Sem responsável — fila do setor" : "Selecione primeiro o setor"}</option>
+          {assignment.userId === initial.userId && initial.userId && !sectorUsers.some((user) => user.id === initial.userId)
+            && <option value={initial.userId} disabled>{initial.userName || "Responsável atual"}</option>}
           {sectorUsers.map((user) => <option key={user.id} value={user.id}>{user.id === currentUserId && initial.userId !== currentUserId ? "Eu — assumir atendimento" : user.name}</option>)}
         </select>
       </label>

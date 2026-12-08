@@ -13,7 +13,7 @@ import { Button } from "../../components/button";
 import { DocumentPreviewModal } from "../../components/document-preview-modal";
 import { useModalFocus } from "../../components/modal-focus";
 import { StatusBadge } from "../../components/ui";
-import { displayText, getItemMunicipalityId, normalizeRequestType, requestResultLabel, requestTypeDomainLabels, requestTypeLabel } from "../../domain";
+import { displayText, getItemMunicipalityId, normalizeRequestType, requestIsInProcedure, requestResultLabel, requestTypeDomainLabels, requestTypeLabel } from "../../domain";
 import type { AnyRecord } from "../../types";
 import { getUserUploadedProcessDocuments } from "../../utils";
 import { resolveRequestDocument } from "../municipal-documents/request-document-pdf";
@@ -268,7 +268,7 @@ export function ProcessModal({ request, readOnly = true, canRegisterProcedure = 
   const currentError = actionError?.dialog === dialog ? actionError.message : "";
   const rejected = request.status === RequestStatus.REJECTED;
   const appointmentStatus = request.status === RequestStatus.COMPLETED ? POSITIVE_CLOSURE
-    : closed || isAwaitingProcedureClosure(request) ? requestResultLabel(request)
+    : closed || isAwaitingProcedureClosure(request) || requestIsInProcedure(request) ? requestResultLabel(request)
       : confirmed ? "Confirmado" : request.documentStage ? requestResultLabel(request) : "Aguardando confirmação";
   const awaitingConfirmation = editable && !confirmed && !canClose && animalCount > 0;
   const confirmationBlocked = scheduleBlocked || reservationUnavailable;
@@ -358,7 +358,8 @@ export function ProcessModal({ request, readOnly = true, canRegisterProcedure = 
       </div>
 
       {attachments.preview && <DocumentPreviewModal document={attachments.preview} onClose={attachments.closePreview} returnFocus={attachmentTrigger.current} />}
-      {dialog?.kind === DialogKind.ASSIGN && <AssignDialog sectors={localSectors} users={localUsers} initial={{ sectorId: request.assignedSectorId, userId: request.assignedUserId }}
+      {dialog?.kind === DialogKind.ASSIGN && <AssignDialog sectors={localSectors} users={localUsers}
+        initial={{ sectorId: request.assignedSectorId, userId: request.assignedUserId, userName: request.responsible }}
         currentUserId={currentUserId} busy={pending} onClose={closeDialog} onConfirm={(assignment) => void perform(() => onAssign?.(request, assignment))} />}
       {dialog?.kind === DialogKind.RESCHEDULE && <RescheduleDialog requestId={request.id} municipalityId={request.municipalityId} schedules={current}
         animalCount={animalCount} busy={pending} onClose={closeDialog}

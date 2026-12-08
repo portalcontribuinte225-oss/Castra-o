@@ -5,7 +5,7 @@ import { AttendanceDoseSource, evaluateMedicationDose, suggestAttendanceDose } f
 import { RECEPTION_WORKFLOW_KEY, receptionVisits } from "../../../shared/request-reception-contract.js";
 import { resolveRequestProcedures } from "../../../shared/request-procedure-contract.js";
 import type { AnyRecord } from "../../types";
-import { changeQuickProcedures, changeQuickWeight, initialQuickDraft, quickMedications, quickProcedureChoices, quickRows, quickVisit, selectedQuickProcedures } from "./quick-attendance-model";
+import { changeQuickProcedures, changeQuickWeight, editMedicationDose, initialQuickDraft, medicationValue, quickMedications, quickProcedureChoices, quickRows, quickVisit, selectedQuickProcedures } from "./quick-attendance-model";
 import type { QuickOptions } from "./quick-attendance-model";
 import { QuickAttendanceRow } from "./quick-attendance-row";
 import { createAttendancePrescriptionPdf, savedAttendancePrescriptions } from "./quick-attendance-prescription";
@@ -67,11 +67,20 @@ it("turns a linked medication into a reviewed draft with just the measured weigh
     draft={draft} options={options} selected={false} busy={false} onChange={noop} onOpen={noop} onSelect={noop} onIssuePrescription={noop} />);
   expect(quickMedications(chip, initialQuickDraft(chip), options)).toHaveLength(0);
   const draft = initial;
-  expect(renderRow(draft)).toContain("Editar dose");
-  expect(renderRow(draft)).toContain("0,85 mL");
+  const html = renderRow(draft);
+  expect(html).toMatch(/<input[^>]*aria-label="Dose de Amostra de teste para Lua em mL"[^>]*value="0,85"/);
+  expect(html).not.toContain('aria-label="Unidade de Amostra de teste para Lua"');
   expect(quickVisit(row, draft, options)?.medications).toEqual([{
     medicationId: medication.id, version: medication.version, quantity: "0.85", unit: DoseUnit.VOLUME, source: AttendanceDoseSource.SUGGESTED,
   }]);
+  const [item] = quickMedications(row, draft, options);
+  const change = editMedicationDose(item, medicationValue(row, draft, item, options), { quantity: "0,75" });
+  const edited = { ...draft, medications: [{ ...item, ...change }] };
+  expect(quickVisit(row, edited, options)?.medications).toEqual([{
+    medicationId: medication.id, version: medication.version, quantity: "0.75", unit: DoseUnit.VOLUME, source: AttendanceDoseSource.MANUAL,
+  }]);
+  expect(renderRow(edited)).toMatch(/<input[^>]*aria-label="Dose de Amostra de teste para Lua em mL"[^>]*value="0,75"/);
+  expect(quickVisit(row, { ...edited, medications: [{ ...edited.medications[0], quantity: "" }] }, options)).toBeNull();
   expect(quickVisit(row, { ...draft, dismissed: [medication.id] }, options)?.medications).toEqual([]);
   expect(quickVisit(row, { ...draft, requestVersion: "old" }, options)).toBeNull();
 });
@@ -203,6 +212,7 @@ it("uses compatible units and leaves approximations for manual entry in the grid
   expect(quickVisit(row, draft, configured)).toBeNull();
   const html = renderToStaticMarkup(<QuickAttendanceRow row={row} draft={draft} options={configured} busy={false} selected={false}
     onChange={noop} onOpen={noop} onSelect={noop} onIssuePrescription={noop} />);
+  expect(html).toMatch(/<input[^>]*aria-label="Dose de Amostra de teste para Lua"[^>]*value=""/);
   expect(html).toContain("≈ 2,833333 mL · informe a dose aplicada");
 });
 
@@ -227,7 +237,7 @@ it("renders each medication linked to the selected procedures once and keeps man
   const html = renderToStaticMarkup(<QuickAttendanceRow row={row} draft={initialQuickDraft(row)} options={configured}
     busy={false} selected={false} onChange={noop} onOpen={noop} onSelect={noop} onIssuePrescription={noop} />);
   expect(html.match(/<tr class="quick-attendance-medications"/g)).toHaveLength(1);
-  expect(html.match(/>0,85 mL<\/button>/g)).toHaveLength(2);
+  expect(html.match(/<input[^>]*value="0,85"/g)).toHaveLength(2);
   expect(html).not.toContain("05/12/2026");
   const unrelated = renderToStaticMarkup(<QuickAttendanceRow row={chip} draft={initialQuickDraft(chip)} options={configured}
     busy={false} selected={false} onChange={noop} onOpen={noop} onSelect={noop} onIssuePrescription={noop} />);

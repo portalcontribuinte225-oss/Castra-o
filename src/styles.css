@@ -3786,6 +3786,7 @@ form textarea:where(:not([data-ui-input])):focus {
 
 .ag-tone--pending { --agenda-status-bg: var(--status-warn-bg); --agenda-status-ink: var(--status-warn-ink); }
 .ag-tone--scheduled { --agenda-status-bg: var(--status-info-bg); --agenda-status-ink: var(--status-info-ink); }
+.ag-tone--in-procedure { --agenda-status-bg: var(--accent-teal-soft); --agenda-status-ink: var(--accent-teal); }
 .ag-tone--info { --agenda-status-bg: var(--status-purple-bg); --agenda-status-ink: var(--status-purple-ink); }
 .ag-tone--success { --agenda-status-bg: var(--status-success-bg); --agenda-status-ink: var(--status-success-ink); }
 .ag-tone--danger { --agenda-status-bg: var(--status-danger-bg); --agenda-status-ink: var(--status-danger-ink); }
@@ -8436,6 +8437,11 @@ textarea::placeholder {
 .status-badge.status-AGENDADA {
   background: var(--status-info-bg) !important;
   color: var(--status-info-ink) !important;
+}
+
+.status-badge.triage-status-badge.triage-status--in-procedure {
+  background: var(--accent-teal-soft) !important;
+  color: var(--accent-teal) !important;
 }
 
 .prm-reschedule-badge {

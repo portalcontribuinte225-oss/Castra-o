@@ -2,9 +2,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { RequestKind, RequestStatus, RequestTag } from "../../../shared/request-contract.js";
 import { api, ApiError } from "../../api";
 import type { AnyRecord } from "../../types";
-import { getItemMunicipalityId, mergeTags, normalizeRequest, requestHasTag } from "../../domain";
+import { getItemMunicipalityId, normalizeRequest, requestHasTag } from "../../domain";
 import { buildActionNotice } from "../notifications/notification-results";
-import { normalizeText } from "../../utils";
+import { isMasterRole, normalizeText } from "../../utils";
 import { getUserSectorIds } from "../teams/user-sectors";
 import { ProcessPreviewStatus } from "../process-modal/process-types";
 import type { ProcessActionResult, ProcedureOperation, ProcessPreview } from "../process-modal/process-types";
@@ -31,12 +31,14 @@ export function useRequestActions({
   patchRequest,
   runProcedureAction,
   currentUser,
+  selectedMunicipalityId,
   teams = { sectors: [], users: [] },
   showToast,
 }: {
   patchRequest?: (id: string, patch: AnyRecord, note?: string, municipalityId?: string) => Promise<AnyRecord>;
   runProcedureAction?: (id: string, action: AnyRecord, municipalityId?: string) => Promise<AnyRecord>;
   currentUser: AnyRecord;
+  selectedMunicipalityId?: string;
   teams?: AnyRecord;
   showToast?: (notice: ToastNotice) => void;
 }) {
@@ -51,13 +53,24 @@ export function useRequestActions({
 
   function selfAssignmentFor(request: AnyRecord) {
     const municipalityId = getItemMunicipalityId(request);
-    if (!operator || !municipalityId || municipalityId !== getItemMunicipalityId(currentUser)
-      || request.status !== RequestStatus.NEW || request.assignedUserId || requestHasTag(request, RequestTag.ASSIGNED)) return null;
+    if (!municipalityId || request.status !== RequestStatus.NEW || request.assignedUserId
+      || requestHasTag(request, RequestTag.ASSIGNED)) return null;
+
+    const localSectors = activeSectors.filter((sector: AnyRecord) =>
+      !getItemMunicipalityId(sector) || getItemMunicipalityId(sector) === municipalityId);
+    if (isMasterRole(currentUser?.role) && currentUser?.id && municipalityId === selectedMunicipalityId) {
+      const sector = request.assignedSectorId
+        ? localSectors.find((item: AnyRecord) => item.id === request.assignedSectorId)
+        : localSectors.find((item: AnyRecord) => item.defaultMunicipalitySector === true)
+          ?? (localSectors.length === 1 ? localSectors[0] : undefined);
+      return sector ? { sectorId: sector.id, userId: currentUser.id } : null;
+    }
+
+    if (!operator || municipalityId !== getItemMunicipalityId(currentUser)) return null;
 
     const memberIds = getUserSectorIds(operator);
     const candidates = request.assignedSectorId ? [request.assignedSectorId] : [operator.sectorId, ...memberIds];
-    const sectorId = candidates.find((id) => memberIds.includes(id) && activeSectors.some((sector: AnyRecord) =>
-      sector.id === id && (!getItemMunicipalityId(sector) || getItemMunicipalityId(sector) === municipalityId)));
+    const sectorId = candidates.find((id) => memberIds.includes(id) && localSectors.some((sector: AnyRecord) => sector.id === id));
     return sectorId ? { sectorId, userId: operator.id } : null;
   }
 
@@ -132,13 +145,15 @@ export function useRequestActions({
   async function assignFromPreview(request: AnyRecord, assignment: AnyRecord = {}, openOnSuccess = false): Promise<ProcessActionResult> {
     const fallback = "Não foi possível atribuir o processo.";
     const sector = activeSectors.find((item: AnyRecord) => item.id === assignment.sectorId);
-    const user = activeUsers.find((item: AnyRecord) => item.id === assignment.userId);
+    const self = isMasterRole(currentUser?.role) && assignment.userId === currentUser?.id ? selfAssignmentFor(request) : null;
+    const user = self && self.sectorId === assignment.sectorId
+      ? currentUser : activeUsers.find((item: AnyRecord) => item.id === assignment.userId);
     if (!sector || (assignment.userId && !user)) return actionFailure("Selecione um setor e um responsável válidos.");
     const patch = {
       assignedSectorId: sector.id,
       assignedUserId: user?.id || "",
       expectedUpdatedAt: request.updated_at || request.updatedAt || "",
-      tags: mergeTags(request.tags, [RequestTag.ASSIGNED]),
+      tags: [RequestTag.ASSIGNED],
     };
     try {
       const label = [sector.name, user?.name || "Fila do setor"].join(" · ");

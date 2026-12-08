@@ -1,14 +1,14 @@
 import { FileText, Plus, X } from "lucide-react";
-import { useRef } from "react";
+import { useId } from "react";
 import { MAX_MICROCHIP_LENGTH, normalizeChip } from "../../../shared/animal-contract.js";
-import { DOSE_UNITS, DoseUnit, MEDICATION_DECIMAL_MAX_LENGTH } from "../../../shared/medication-settings-contract.js";
+import { DOSE_UNITS, DoseUnit, MEDICATION_DECIMAL_MAX_LENGTH, positiveMedicationDecimal } from "../../../shared/medication-settings-contract.js";
 import { MAX_ATTENDANCE_MEDICATIONS } from "../../../shared/quick-attendance-contract.js";
 import { Button } from "../../components/button";
 import { Input, fieldControlStyle } from "../../components/input";
 import { MultiSelectDropdown } from "../../components/multi-select-dropdown";
 import { doseEvaluationMessage } from "../medication-settings/medication-draft";
 import type { MedicationUnit } from "../medication-settings/medication-types";
-import { changeQuickProcedures, chipSelected, medicationValue, quickMedications, quickProcedureChoices, quickVisit, requestVersion, reviewQuickDraft } from "./quick-attendance-model";
+import { changeQuickProcedures, chipSelected, editMedicationDose, medicationValue, quickMedications, quickProcedureChoices, quickVisit, requestVersion, reviewQuickDraft } from "./quick-attendance-model";
 import type { MedicationDraft, QuickDraft, QuickOptions, QuickRow, QuickVisit } from "./quick-attendance-model";
 
 export const PROCEDURE_DATA_COLUMNS = ["Animal", "Procedimento", "Peso (kg)", "Número do microchip", "Ações"] as const;
@@ -33,7 +33,7 @@ function emptyMedication(): MedicationDraft {
 }
 
 export function QuickAttendanceRow({ row, draft, options, selected, busy, error, onSelect, onChange, onOpen, issuingPrescription, onIssuePrescription }: Props) {
-  const doseToFocus = useRef("");
+  const doseHintPrefix = useId();
   const name = row.animal.name || `Animal ${row.animalIndex + 1}`;
   const stale = draft.requestVersion !== requestVersion(row.request);
   const disabled = busy || stale || Boolean(row.blocked);
@@ -81,34 +81,39 @@ export function QuickAttendanceRow({ row, draft, options, selected, busy, error,
         <span className="tw:font-medium">Medicamentos</span>
         {entries.map((item, index) => {
           const dose = medicationValue(row, draft, item, options);
-          const { medication, quantity, unit, requiresReview, catalogChanged, calculation } = dose;
+          const { medication, quantity, unit, suggestion, requiresReview, catalogChanged, calculation } = dose;
           const label = medication?.name || `Medicamento ${index + 1}`;
-          const edit = { manual: true, quantity, unit: unit || DoseUnit.VOLUME, reviewedMedicationVersion: medication?.version };
+          const inputUnit = unit || DoseUnit.VOLUME;
+          const unitLocked = item.unitLocked || Boolean(suggestion);
+          const invalidQuantity = Boolean(quantity && !positiveMedicationDecimal(quantity));
+          const hint = invalidQuantity ? "Informe uma dose válida." : calculation && !suggestion ? doseEvaluationMessage(calculation) : "";
+          const hintId = `${doseHintPrefix}-dose-${index}`;
           return <div className="quick-attendance-medication" key={item.id}>
             {item.routine && medication ? <span className="tw:font-medium">{label}</span> :
               <select className={`${fieldControlStyle} quick-attendance-medication-select`} aria-label={`${label} de ${name}`} value={item.medicationId} disabled={disabled}
-                onChange={(event) => patchMedication(item, { medicationId: event.target.value, manual: false, quantity: "", unit: "", review: false, reviewedMedicationVersion: undefined })}>
+                onChange={(event) => patchMedication(item, { medicationId: event.target.value, manual: false, quantity: "", unit: "", unitLocked: false, review: false, reviewedMedicationVersion: undefined })}>
                 <option value="">Selecione</option>
                 {options.medications.filter(({ id }) => !entries.some((entry) => entry !== item && entry.medicationId === id)).map(({ id, name }) =>
                   <option key={id} value={id}>{name}</option>)}
                 {item.medicationId && !medication && <option value={item.medicationId}>Medicamento indisponível</option>}
               </select>}
-            {medication && (item.manual ? <>
-              <Input className="quick-attendance-medication-volume" aria-label={`Dose de ${label} para ${name}`} value={quantity.replace(".", ",")}
-                ref={(input) => { if (input && doseToFocus.current === item.id) { doseToFocus.current = ""; input.focus(); input.select(); } }}
-                autoComplete="off" inputMode="decimal" maxLength={MEDICATION_DECIMAL_MAX_LENGTH} disabled={disabled} aria-invalid={requiresReview || undefined}
-                onChange={(event) => patchMedication(item, { quantity: event.target.value })} />
-              <select className={`${fieldControlStyle} quick-attendance-medication-unit`} aria-label={`Unidade de ${label} para ${name}`} value={unit} disabled={disabled}
-                onChange={(event) => patchMedication(item, { unit: event.target.value as MedicationUnit })}>
+            {medication && <>
+              <Input className="quick-attendance-medication-dose" value={quantity.replace(".", ",")}
+                aria-label={`Dose de ${label} para ${name}${unitLocked ? ` em ${inputUnit}` : ""}`}
+                aria-describedby={hint ? hintId : undefined} aria-invalid={invalidQuantity || requiresReview || undefined}
+                autoComplete="off" inputMode="decimal" maxLength={MEDICATION_DECIMAL_MAX_LENGTH} disabled={disabled}
+                onFocus={(event) => { if (!item.manual && suggestion) event.currentTarget.select(); }}
+                onChange={(event) => patchMedication(item, editMedicationDose(item, dose, { quantity: event.target.value }))} />
+              {unitLocked ? <span className="tw:text-ui-muted">{inputUnit}</span>
+              : <select className={`${fieldControlStyle} quick-attendance-medication-unit`} aria-label={`Unidade de ${label} para ${name}`} value={inputUnit} disabled={disabled}
+                onChange={(event) => patchMedication(item, editMedicationDose(item, dose, { unit: event.target.value as MedicationUnit }))}>
                 {DOSE_UNITS.map((value) => <option key={value} value={value}>{value}</option>)}
-              </select>
-              {requiresReview && <Button variant="outline" disabled={disabled || !quantity || !unit}
+              </select>}
+              {hint && <span id={hintId} className="field-error-message">{hint}</span>}
+              {requiresReview && <Button variant="outline" disabled={disabled || !quantity || !unit || invalidQuantity}
                 title={catalogChanged ? "O cadastro do medicamento mudou" : "O peso aferido mudou"}
                 onClick={() => patchMedication(item, { review: false, reviewedMedicationVersion: medication.version })}>Confirmar dose manual</Button>}
-            </> : <button type="button" className={`data-grid-link${!quantity ? " field-error-message" : ""}`} disabled={disabled} title="Editar dose"
-              aria-label={`Editar dose de ${label} para ${name}`} onClick={() => { doseToFocus.current = item.id; patchMedication(item, edit); }}>
-              {quantity ? `${quantity.replace(".", ",")} ${unit}` : calculation && doseEvaluationMessage(calculation)}
-            </button>)}
+            </>}
             <Button variant="iconDanger" title="Remover medicamento" aria-label={`Remover ${label} de ${name}`} disabled={disabled}
               onClick={() => removeMedication(item)}><X size={16} aria-hidden="true" /></Button>
           </div>;

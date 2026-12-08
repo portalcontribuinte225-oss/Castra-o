@@ -7,7 +7,7 @@ import { pool } from "../src/db/index.js";
 import { DocumentSequence, documentNumberYear } from "../../shared/document-number-contract.js";
 import { DocumentReviewStatus, RequestDocumentStage } from "../../shared/document-reuse-contract.js";
 import { NotificationEvent } from "../../shared/notification-contract.js";
-import { LEGACY_REJECTION_CANCEL_REASON, REQUEST_CONTACT_CPF_KEY, RequestOrigin, RequestStatus } from "../../shared/request-contract.js";
+import { LEGACY_REJECTION_CANCEL_REASON, REQUEST_CONTACT_CPF_KEY, RequestOrigin, RequestStatus, RequestTag } from "../../shared/request-contract.js";
 import { ProcedureAction } from "../../shared/request-procedure-contract.js";
 import { RequestHistoryEvent } from "../../shared/request-history-contract.js";
 import { RECEPTION_WORKFLOW_KEY } from "../../shared/request-reception-contract.js";
@@ -613,6 +613,34 @@ test("assignment is serialized and alerts the account of an eligible reassignmen
   assert.equal(row().workflow_data.assignedUserId, ADMIN.id);
   assert.deepEqual(stats.staffNotifications, [first.id, second.id, first.id]
     .map((recipient) => [MUNICIPALITY_ID, REQUEST_ID, StaffNotificationType.REQUEST_ASSIGNED, recipient]));
+});
+
+test("master can assume a new request in the selected municipality with a legacy tag stored", async (t) => {
+  const master = { id: "55555555-5555-4555-8555-555555555555", role: "master", name: "Admin Global" };
+  const employee = { ...ADMIN, name: "Gestor Municipal", municipality_id: MUNICIPALITY_ID, active: true };
+  const sectorId = "clinic";
+  const { request, row, stats } = await fixture(t, {
+    existing: { ...pendingRequest(), tags: ["TESTE"] }, staffAccounts: [employee],
+    teamSectors: [{ id: sectorId, name: "Clínica" }, { id: "remote", name: "Outro município", municipalityId: OTHER_MUNICIPALITY_ID }],
+    teamUsers: [{ id: employee.id, sectorIds: [sectorId] }],
+  });
+  function assign(user, assignedUserId, municipalityId = MUNICIPALITY_ID, assignedSectorId = sectorId) {
+    return request({ method: "PATCH", path: `/requests/${REQUEST_ID}?municipalityId=${municipalityId}`, user,
+      body: { assignedUserId, assignedSectorId, tags: [RequestTag.ASSIGNED] } });
+  }
+
+  assert.equal((await assign(master, master.id, OTHER_MUNICIPALITY_ID)).status, 404);
+  assert.equal((await assign(master, master.id, MUNICIPALITY_ID, "remote")).status, 409);
+  assert.equal((await assign(ADMIN, master.id)).status, 409);
+  assert.equal((await assign(master, master.id)).status, 200);
+  assert.equal(row().workflow_data.assignedUserId, master.id);
+  assert.equal(row().workflow_data.responsible, master.name);
+  assert.deepEqual(row().tags, ["TESTE", RequestTag.ASSIGNED]);
+  assert.equal(stats.staffNotifications.length, 0);
+
+  assert.equal((await assign(ADMIN, employee.id)).status, 200);
+  assert.equal((await assign(master, master.id)).status, 409);
+  assert.equal(row().workflow_data.assignedUserId, employee.id);
 });
 
 test("concurrent evidence uploads append both files to the locked request without replacing existing documents", async (t) => {

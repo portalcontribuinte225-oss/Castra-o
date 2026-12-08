@@ -1,12 +1,14 @@
 import { readMunicipalityPermissions, requestsMenuAllowed } from "./config-permission.js";
 import { isUuid } from "../repositories/request-tracking.js";
 import { isClosedRequest } from "../../../shared/request-procedure-contract.js";
+import { RequestStatus, RequestTag, requestStatusOf } from "../../../shared/request-contract.js";
+import { isMasterUser } from "../tenant.js";
 
 function fail(message, status = 409) {
   throw Object.assign(new Error(message), { status });
 }
 
-export async function resolveRequestAssignment(database, request, incoming) {
+export async function resolveRequestAssignment(database, request, incoming, actor) {
   const current = request.workflow_data || {};
   const sectorId = incoming.assignedSectorId ?? current.assignedSectorId ?? "";
   const userId = incoming.assignedUserId ?? current.assignedUserId ?? "";
@@ -22,6 +24,14 @@ export async function resolveRequestAssignment(database, request, incoming) {
   const sector = sectors.find((item) => item?.id === sectorId && item.active !== false
     && (!item.municipalityId || item.municipalityId === municipalityId));
   if (!sector) fail("Selecione um setor ativo da prefeitura.");
+  if (userId && userId === actor?.id && isMasterUser(actor)) {
+    if (requestStatusOf(request) !== RequestStatus.NEW || current.assignedUserId
+      || (current.assignedSectorId && current.assignedSectorId !== sectorId)
+      || (Array.isArray(request.tags) && request.tags.includes(RequestTag.ASSIGNED))) {
+      fail("Esta solicitação não está mais disponível para assumir.");
+    }
+    return { assignedSectorId: sectorId, assignedUserId: userId, assignedSectorName: sector.name, responsible: actor.name };
+  }
   let responsible = "";
   if (userId) {
     const users = Array.isArray(permissions.teams?.users) ? permissions.teams.users : [];

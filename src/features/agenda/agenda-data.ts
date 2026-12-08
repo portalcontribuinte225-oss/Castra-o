@@ -1,8 +1,9 @@
-import { getItemMunicipalityId, normalizeScheduleDateText, requestResultLabel, requestTypeLabel, requestTypeLabels, statusLabels } from "../../domain";
+import { getItemMunicipalityId, IN_PROCEDURE_LABEL, normalizeScheduleDateText, requestResultLabel, requestTypeLabel, requestTypeLabels, statusLabels } from "../../domain";
 import type { AnyRecord } from "../../types";
 import { groupBy } from "../../group-by";
 import { RequestStatus, RequestTag, isProcedureRequest, requestStatusOf } from "../../../shared/request-contract.js";
 import { ProcedureStatus, deriveRequestStatus, hasStoredProcedures, scheduleFromRequest } from "../../../shared/request-procedure-contract.js";
+import { receptionSlotKey } from "../../../shared/request-reception-contract.js";
 import { allocateScheduleBookings, buildScheduleOccurrences, requestScheduleBookings, scheduleDate, scheduleSlotTime } from "../../../shared/schedule-contract.js";
 import { addCalendarDays, agendaRange, calendarDate, calendarKey } from "./agenda-calendar";
 import type { CalendarRange } from "./agenda-calendar";
@@ -52,7 +53,7 @@ const normalizeDate = (value: string) => scheduleDate(normalizeScheduleDateText(
 
 function storedVisits(request: AnyRecord, typeNames: Map<string, string>): AgendaVisit[] {
   const groups = new Map<string, {
-    date: string; time: string; location: string; animals: Set<string>; types: Set<string>; procedures: AnyRecord[];
+    date: string; time: string; location: string; receptionKey: string; animals: Set<string>; types: Set<string>; procedures: AnyRecord[];
   }>();
   const municipality = getItemMunicipalityId(request);
   const workflow = request.workflowData || request.workflow_data || {};
@@ -65,7 +66,8 @@ function storedVisits(request: AnyRecord, typeNames: Map<string, string>): Agend
       const { slotTime, locationName = "", occurrenceKey = "" } = procedure.schedule;
       const time = scheduleSlotTime(slotTime);
       const key = JSON.stringify([date, time, occurrenceKey || locationName]);
-      const group = groups.get(key) || { date, time, location: locationName, animals: new Set<string>(), types: new Set<string>(), procedures: [] };
+      const group = groups.get(key) || { date, time, location: locationName, receptionKey: receptionSlotKey(procedure.schedule),
+        animals: new Set<string>(), types: new Set<string>(), procedures: [] };
       if (animal.name) group.animals.add(animal.name);
       const typeId = procedure.requestTypeId;
       const typeName = names[ids.indexOf(typeId)] || procedure.name || typeNames.get(scopedKey(municipality, typeId)) || typeNames.get(scopedKey("", typeId));
@@ -79,7 +81,7 @@ function storedVisits(request: AnyRecord, typeNames: Map<string, string>): Agend
   return [...groups].map(([key, group]) => {
     const outcome = deriveRequestStatus([{ procedures: group.procedures }]);
     const status = outcome?.status || requestStatus;
-    const label = status === requestStatus ? requestResultLabel(request) : outcome?.cancelReason || statusLabels[status];
+    const label = status === requestStatus ? requestResultLabel(request, group.receptionKey) : outcome?.cancelReason || statusLabels[status];
     return {
       id: JSON.stringify([municipality, request.id, key]), request, date: group.date, time: group.time, location: group.location,
       animalNames: [...group.animals], typeLabels: [...group.types], status, label,
@@ -151,9 +153,10 @@ export function summarizeAgenda(visits: AgendaVisit[], today: string, range: Cal
   };
 }
 
-export function agendaVisitTone({ status, request }: AgendaVisit) {
+export function agendaVisitTone({ status, request, label }: AgendaVisit) {
   if (status === RequestStatus.COMPLETED) return "success";
   if (status === RequestStatus.CANCELLED || status === RequestStatus.REJECTED) return "danger";
+  if (status === RequestStatus.SCHEDULED && label === IN_PROCEDURE_LABEL) return "in-procedure";
   if (request?.tags?.includes(RequestTag.RESCHEDULED)) return "info";
   return status === RequestStatus.SCHEDULED ? "scheduled" : "pending";
 }

@@ -2,6 +2,7 @@ import type { AnyRecord } from "./types";
 import { normalizeDocumentReusePolicy, RequestDocumentStageLabel } from "../shared/document-reuse-contract.js";
 import { RequestKind, RequestOrigin, RequestStatus, RequestTag, requestStatusOf } from "../shared/request-contract.js";
 import { ProcedureStatus, isAwaitingProcedureClosure, requestAnimals } from "../shared/request-procedure-contract.js";
+import { receptionVisits } from "../shared/request-reception-contract.js";
 import { isScheduleChangeEntry } from "../shared/request-history-contract.js";
 import { animalRequestTypeIds } from "../shared/request-types-contract.js";
 import { AccessRequesterDetails } from "../shared/access-request-contract.js";
@@ -15,6 +16,8 @@ export const statusLabels: AnyRecord = {
   [RequestStatus.CANCELLED]: "Cancelada",
   [RequestStatus.REJECTED]: "Indeferida",
 };
+
+export const IN_PROCEDURE_LABEL = "Em procedimento";
 
 export const RequestType = {
   PROCEDURE: RequestKind.PROCEDURE,
@@ -174,9 +177,16 @@ export function requestHasTag(request: AnyRecord, tag: string) {
   return Array.isArray(request?.tags) && request.tags.includes(tag);
 }
 
-export function requestResultLabel(request: AnyRecord = {}) {
+export function requestIsInProcedure(request: AnyRecord, slotKey?: string): boolean {
+  return requestStatusOf(request) === RequestStatus.SCHEDULED
+    && receptionVisits(request, requestAnimals(request)).some((visit) =>
+      Boolean(visit.weight) && (!slotKey || visit.slotKey === slotKey));
+}
+
+export function requestResultLabel(request: AnyRecord = {}, slotKey?: string) {
   const status = requestStatusOf(request);
   if (isAwaitingProcedureClosure(request)) return "Aguardando encerramento";
+  if (requestIsInProcedure(request, slotKey)) return IN_PROCEDURE_LABEL;
   if (status === RequestStatus.NEW && Object.prototype.hasOwnProperty.call(RequestDocumentStageLabel, request.documentStage)) {
     return RequestDocumentStageLabel[request.documentStage as keyof typeof RequestDocumentStageLabel];
   }
@@ -187,6 +197,7 @@ export function requestResultLabel(request: AnyRecord = {}) {
 
 export function triageStatusTone(request: AnyRecord = {}) {
   if (request.status === RequestStatus.NEW) return requestHasTag(request, RequestTag.ASSIGNED) ? "triage-status--analysis" : "triage-status--inbox";
+  if (requestIsInProcedure(request)) return "triage-status--in-procedure";
   if (request.status === RequestStatus.SCHEDULED) return "triage-status--surgery";
   return "";
 }
@@ -362,10 +373,6 @@ export function isPastScheduleDay(dateText: string) {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   return date < today.getTime();
-}
-
-export function mergeTags(current: any[] = [], next: any[] = []) {
-  return [...new Set([...(Array.isArray(current) ? current : []), ...next].filter(Boolean))];
 }
 
 export function getItemMunicipalityId(item: AnyRecord = {}) {

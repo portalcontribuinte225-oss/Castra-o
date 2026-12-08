@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { normalizeRequest, requestResultLabel } from "../../domain";
 import { RequestHistoryCategory, RequestHistoryEvent, RequestScheduleHistoryTitle } from "../../../shared/request-history-contract.js";
 import { ProcedureStatus } from "../../../shared/request-procedure-contract.js";
+import { RECEPTION_WORKFLOW_KEY, receptionSlotKey } from "../../../shared/request-reception-contract.js";
 import type { AnyRecord } from "../../types";
 import {
   ACCESS_REQUEST_SOURCE,
@@ -32,6 +33,21 @@ it("counts actual reschedule movements and ignores notes from document analysis"
 it("describes a process with all outcomes saved and closure still pending", () => {
   const pending = normalizeRequest({ status: "AGENDADA", animals: [{ procedures: [{ status: ProcedureStatus.DONE }] }] });
   expect(requestResultLabel(pending)).toBe("Aguardando encerramento");
+});
+
+it("moves a scheduled request to Em procedimento after weighing its animal for the current visit", () => {
+  const schedule = { date: TODAY, slotTime: "08:00", occurrenceKey: "day:today" };
+  const procedure = { requestTypeId: "castracao", status: ProcedureStatus.SCHEDULED, schedule };
+  const visit = { animalId: "animal", slotKey: receptionSlotKey(schedule), arrivedAt: "2026-11-12T11:00:00Z" };
+  const base = { status: "AGENDADA", tags: ["REAGENDADA"], animals: [{ id: visit.animalId, procedures: [procedure] }] };
+  const arrived = normalizeRequest({ ...base, workflow_data: { [RECEPTION_WORKFLOW_KEY]: [visit] } });
+  const weighed = normalizeRequest({ ...base, workflow_data: { [RECEPTION_WORKFLOW_KEY]: [{ ...visit, weight: "8.5" }] } });
+
+  expect(requestResultLabel(arrived)).toBe("Agendada");
+  expect(getRequestStage(arrived)).toBe(RequestStage.RESCHEDULED);
+  expect(requestResultLabel(weighed)).toBe("Em procedimento");
+  expect(filterRequestItems([arrived, weighed], filters({ stages: [RequestStage.IN_PROCEDURE] }), context)).toEqual([weighed]);
+  expect(requestResultLabel({ ...weighed, status: "REALIZADA" })).toBe("Realizada");
 });
 
 function request(overrides: AnyRecord = {}): AnyRecord {
@@ -193,6 +209,7 @@ describe("buildRequestFacetCounts", () => {
       [RequestStage.ANALYSIS]: 1,
       [RequestStage.SCHEDULED]: 1,
       [RequestStage.RESCHEDULED]: 1,
+      [RequestStage.IN_PROCEDURE]: 0,
       [RequestStage.DONE]: 1,
       [RequestStage.CANCELED]: 1,
       [RequestStage.REJECTED]: 0,
@@ -209,6 +226,7 @@ describe("buildRequestFacetCounts", () => {
       [RequestStage.ANALYSIS]: 0,
       [RequestStage.SCHEDULED]: 1,
       [RequestStage.RESCHEDULED]: 0,
+      [RequestStage.IN_PROCEDURE]: 0,
       [RequestStage.DONE]: 0,
       [RequestStage.CANCELED]: 0,
       [RequestStage.REJECTED]: 0,
@@ -225,6 +243,7 @@ describe("buildRequestFacetCounts", () => {
       [RequestStage.ANALYSIS]: 0,
       [RequestStage.SCHEDULED]: 1,
       [RequestStage.RESCHEDULED]: 0,
+      [RequestStage.IN_PROCEDURE]: 0,
       [RequestStage.DONE]: 1,
       [RequestStage.CANCELED]: 0,
       [RequestStage.REJECTED]: 0,

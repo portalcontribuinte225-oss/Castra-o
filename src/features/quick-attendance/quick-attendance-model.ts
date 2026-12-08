@@ -2,7 +2,7 @@ import { hasMicrochipProcedure, isClosedRequest, isMicrochipProcedure, needsProc
 import { isValidMicrochip, normalizeChip } from "../../../shared/animal-contract.js";
 import { receptionVisits } from "../../../shared/request-reception-contract.js";
 import { AttendanceDoseSource, MAX_ATTENDANCE_MEDICATIONS, attendanceWeight, evaluateMedicationDose, isRoutineMedication } from "../../../shared/quick-attendance-contract.js";
-import { positiveMedicationDecimal } from "../../../shared/medication-settings-contract.js";
+import { DoseUnit, positiveMedicationDecimal } from "../../../shared/medication-settings-contract.js";
 import { scheduleDate } from "../../../shared/schedule-contract.js";
 import type { AnyRecord } from "../../types";
 import type { Medication, MedicationCatalog, MedicationRuleInput, MedicationUnit } from "../medication-settings/medication-types";
@@ -21,6 +21,7 @@ export type MedicationDraft = {
   manual: boolean;
   quantity: string;
   unit: MedicationUnit | "";
+  unitLocked?: boolean;
   review: boolean;
   routine?: boolean;
   reviewedMedicationVersion?: number;
@@ -100,6 +101,14 @@ export function medicationValue(row: QuickRow, draft: QuickDraft, item: Medicati
   const catalogChanged = item.manual && medication !== undefined && item.reviewedMedicationVersion !== medication.version;
   return { medication, calculation, suggestion, catalogChanged, requiresReview: item.review || catalogChanged, quantity: item.manual ? item.quantity : suggestion?.quantity || "",
     unit: item.manual ? item.unit : suggestion?.unit || item.unit };
+}
+
+type DoseEdit = Pick<Partial<MedicationDraft>, "quantity" | "unit">;
+
+export function editMedicationDose(item: MedicationDraft, dose: ReturnType<typeof medicationValue>, edit: DoseEdit): Partial<MedicationDraft> {
+  if (item.manual) return edit;
+  return { manual: true, unit: dose.unit || DoseUnit.VOLUME, unitLocked: Boolean(dose.suggestion),
+    reviewedMedicationVersion: dose.medication?.version, ...edit };
 }
 
 export function quickMedications(row: QuickRow, draft: QuickDraft, options: QuickOptions): MedicationDraft[] {
