@@ -30,9 +30,8 @@ function timestamp(value) {
 async function saveProcedureAction(client, { request, input, user, settings, professional }) {
   const animals = resolveRequestProcedures(request, settings.requestTypes);
   const quick = input.action === ProcedureAction.QUICK_ATTENDANCE;
-  const visits = quick ? await prepareQuickAttendance(client, { request, animals, visits: input.visits, user, professional, settings }) : [];
-  const supplementalMicrochips = visits.flatMap(({ supplementalMicrochip }) => supplementalMicrochip ? [supplementalMicrochip] : []);
-  const { request: updatedRequest, events, outcomes, previousSchedule, closed: close } = await applyProcedureAction(client, { request, animals, input, user, settings, supplementalMicrochips });
+  const visits = quick ? await prepareQuickAttendance(client, { request, animals, visits: input.visits, user, professional }) : [];
+  const { request: updatedRequest, events, outcomes, previousSchedule, closed: close } = await applyProcedureAction(client, { request, animals, input, user, settings });
   if (!events.length) return { request, outcomes, closed: close };
   const state = deriveProcedureRequestState(updatedRequest, animals, { close });
   if (!Object.hasOwn(state.workflow, REQUESTED_SCHEDULE_KEY)) state.workflow[REQUESTED_SCHEDULE_KEY] = scheduleFromRequest(request);
@@ -58,7 +57,7 @@ async function saveProcedureAction(client, { request, input, user, settings, pro
   if (input.action === ProcedureAction.SAVE || close || quick) {
     for (const { animal, animalIndex, procedure, chip } of outcomes) {
       const animalId = animal.id || (animalIndex === 0 ? request.animal_id : "");
-      if (animalId) await applyProcedureAttendance(client, { request: saved, user, animalId, animalIndex, procedure, chip });
+      if (animalId) await applyProcedureAttendance(client, { request: saved, user, animalId, animalIndex, procedure, chip: quick ? undefined : chip });
     }
   }
   if (quick) await saveQuickAttendanceVisits(client, visits);

@@ -73,10 +73,6 @@ export function submissionRequestTypes(types, municipalityId, internal = false) 
     && (internal || !isMicrochipProcedure(type.name, type.id)));
 }
 
-export function hasMicrochipProcedure(animal) {
-  return animal.procedures.some(({ name, requestTypeId }) => isMicrochipProcedure(name, requestTypeId));
-}
-
 function workflowOf(request) {
   const workflow = request?.workflow_data || request?.workflowData;
   return workflow && typeof workflow === "object" && !Array.isArray(workflow) ? workflow : {};

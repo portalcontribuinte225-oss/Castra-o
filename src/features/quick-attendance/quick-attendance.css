@@ -1,3 +1,5 @@
+.quick-attendance-pane { container-type: inline-size; }
+
 .data-grid-table.quick-attendance-table {
   min-width: 59rem;
   table-layout: fixed;
@@ -26,30 +28,41 @@
 .quick-attendance-medications td { padding-block: 2px 6px; border-top: 0; }
 .quick-attendance-medication-list {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
-  overflow-x: auto;
-  white-space: nowrap;
+  gap: 4px 8px;
+  max-inline-size: 100%;
+  max-inline-size: min(100%, calc(100cqi - 22px));
 }
 .quick-attendance-medication {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 6px;
-  padding-inline-start: 8px;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  padding-inline-start: 7px;
   border-inline-start: 1px solid var(--ui-border);
 }
-.quick-attendance-medication :is(input, select) { height: 34px; padding-inline: 8px; }
-.quick-attendance-medication-select { width: 11rem; }
+.quick-attendance-medication-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.quick-attendance-medication :is(input, select) {
+  height: 28px;
+  max-inline-size: 100%;
+  padding-inline: 6px;
+  font-size: 0.8rem;
+}
+.quick-attendance-medication .quick-attendance-medication-select { width: 9rem; }
 .quick-attendance-medication .quick-attendance-medication-dose {
-  width: 5.5rem;
+  width: 4.25rem;
   font-variant-numeric: tabular-nums;
 }
-.quick-attendance-medication-unit { width: 4rem; }
-.quick-attendance-medication [data-ui-icon-button] { width: 2rem; height: 2rem; }
+.quick-attendance-medication .quick-attendance-medication-unit { width: 3.5rem; }
+.quick-attendance-medication [data-ui-icon-button] { width: 1.5rem; height: 1.75rem; }
 .quick-attendance-feedback td { background: var(--ui-page); padding-block: 5px; }
 
 @media (pointer: coarse) {
   .quick-attendance-actions [data-ui-icon-button] { min-height: 44px; }
-  .quick-attendance-medication .quick-attendance-medication-dose { min-height: 44px; }
+  .quick-attendance-medication :is(input, select, [data-ui-icon-button]) { min-height: 44px; }
+  .quick-attendance-medication [data-ui-icon-button] { width: 2.75rem; }
 }

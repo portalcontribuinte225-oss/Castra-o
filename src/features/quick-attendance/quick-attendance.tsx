@@ -113,7 +113,7 @@ export function QuickAttendance({ municipalityId, requests, receiptRequests, req
       const selectedVisits = visits.filter((record) => lastBatch.entries.some(({ row, visit }) => {
         const animalId = row.animal.id || (row.animalIndex === 0 ? row.request.animal_id : "");
         return record.requestId === row.request.id && record.animalId === animalId
-          && [...visit.requestTypeIds, visit.supplementalMicrochipTypeId].every((id) => !id || record.requestTypeIds.includes(id));
+          && visit.requestTypeIds.every((id) => record.requestTypeIds.includes(id));
       }));
       return savedAttendancePrescriptions(lastBatch.entries.map(({ row }) => row.request), requestTypes, selectedVisits);
     }, true);
@@ -179,7 +179,7 @@ export function QuickAttendance({ municipalityId, requests, receiptRequests, req
   if (!options) return <p role="status">Carregando procedimentos...</p>;
 
   return (
-    <section className="data-grid-pane tw:gap-3" aria-label="Atendimento rápido">
+    <section className="data-grid-pane quick-attendance-pane tw:gap-3" aria-label="Atendimento rápido">
       <div className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2">
         <strong aria-live="polite">{rows.length} {rows.length === 1 ? "animal pronto" : "animais prontos"} para procedimento</strong>
         <div className="tw:flex tw:flex-wrap tw:gap-2">
@@ -210,9 +210,13 @@ export function QuickAttendance({ municipalityId, requests, receiptRequests, req
       {confirming && <ConfigDialogBackdrop>
         <Card className="config-modal compact config-environment-modal" role="dialog" aria-modal="true" aria-label="Confirmar atendimentos">
           <ModalHeader title="Confirmar atendimentos" onClose={() => setConfirming(false)} />
-          <p className="tw:m-0 tw:text-sm">Confirme os procedimentos realizados e as doses revisadas.</p>
+          <p className="tw:m-0 tw:text-sm">Confirme os procedimentos realizados e as doses revisadas.
+            {batch.some(({ visit }) => visit.microchip) && " Os números de microchip listados serão confirmados no cadastro."}
+          </p>
           <ul className="tw:m-0 tw:max-h-44 tw:overflow-auto tw:pl-5 tw:text-sm">
-            {batch.map(({ row }) => <li key={row.key}>{row.animal.name || `Animal ${row.animalIndex + 1}`} · #{row.request.protocol}</li>)}
+            {batch.map(({ row, visit }) => <li key={row.key}>
+              {row.animal.name || `Animal ${row.animalIndex + 1}`} · #{row.request.protocol}{visit.microchip && ` · Microchip ${visit.microchip}`}
+            </li>)}
           </ul>
           <div className="form-actions">
             <Button variant="outline" onClick={() => setConfirming(false)}>Cancelar</Button>
