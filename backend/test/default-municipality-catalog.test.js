@@ -5,7 +5,8 @@ import {
   defaultMunicipalityNeighborhoods, defaultMunicipalityDocuments, defaultMunicipalityRequestTypes, defaultMunicipalitySchedules,
   readDefaultMunicipalityData,
 } from "../src/services/default-municipality-catalog.js";
-import { allocateScheduleAvailability, scheduleDate, scheduleRuleOccurrences } from "../../shared/schedule-contract.js";
+import { scheduleDate, scheduleRuleOccurrences } from "../../shared/schedule-contract.js";
+import { allocateScheduleAvailability } from "./fixtures/schedule-availability.js";
 import { initializeDatabase } from "../src/db/startup.js";
 
 test("the municipality catalog keeps two optional documents and the four approved request types", () => {

@@ -1,8 +1,8 @@
 import bcrypt from "bcryptjs";
 import { AUDIT_ACTIONS } from "../audit.js";
 import { AuthAudience, AuthErrorCode } from "../../../../shared/auth-contract.js";
-import { pool } from "../../db/index.js";
-import { findLoginCandidates, findAuthUser, savePassword, strictAuthAudit, withAuthTransaction } from "../../repositories/auth-users.js";
+import { pool, withTransaction } from "../../db/index.js";
+import { findLoginCandidates, findAuthUser, savePassword, strictAuthAudit } from "../../repositories/auth-users.js";
 import { allowAuthAttempt } from "../../repositories/auth-limits.js";
 import { issueSession, publicAuthUser, isActiveAccount } from "./auth-session.js";
 import { authError, requireNewPassword } from "./auth-security.js";
@@ -47,7 +47,7 @@ export async function changePassword(req, res) {
   if (typeof currentPassword !== "string" || Buffer.byteLength(currentPassword, "utf8") > 72) throw authError(400, "Informe a senha atual.");
   const allowed = await allowAuthAttempt({ purpose: "change-password", audience: req.user.role, identifier: req.user.id, municipalityId: req.user.municipalityId, ip: req.ip });
   if (!allowed) throw authError(429, "Muitas tentativas. Aguarde alguns minutos.");
-  const updated = await withAuthTransaction(async (client) => {
+  const updated = await withTransaction(async (client) => {
     const user = await findAuthUser(req.user.id, client, true);
     if (!isActiveAccount(user) || user.role !== req.authUser.role || user.municipality_id !== req.authUser.municipality_id
       || user.session_version !== req.authUser.session_version || user.password !== req.authUser.password) throw authError(401, "Sessão expirada.", AuthErrorCode.SESSION_INVALID);

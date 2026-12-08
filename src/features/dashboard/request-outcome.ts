@@ -40,7 +40,7 @@ export function cancelCauseOf(request: AnyRecord): CancelCause | null {
   return CancelCause.OTHER;
 }
 
-export function isNoShowRequest(request: AnyRecord): boolean {
+function isNoShowRequest(request: AnyRecord): boolean {
   return isProcedureRequestRecord(request) && cancelCauseOf(request) === CancelCause.NO_SHOW;
 }
 
@@ -53,7 +53,7 @@ export function hasHadAppointment(request: AnyRecord): boolean {
     Array.isArray(animal?.procedures) && animal.procedures.some((procedure: AnyRecord) => scheduleDate(procedure?.schedule?.date)));
 }
 
-export function dashboardRecordDate(value: unknown): Date | null {
+function dashboardRecordDate(value: unknown): Date | null {
   const text = typeof value === "string" ? value : "";
   const localDate = text.match(/^(\d{4}-\d{2}-\d{2})[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/)?.[1];
   const day = scheduleDate(localDate || text);

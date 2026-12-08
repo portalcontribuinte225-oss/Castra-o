@@ -22,7 +22,7 @@ interface Bucket {
 }
 
 // The first day of the bucket a date falls in: the day itself, the Monday of its week or the first of its month.
-export function bucketStart(date: Date, grouping: SeriesGrouping): Date {
+function bucketStart(date: Date, grouping: SeriesGrouping): Date {
   const day = startOfDay(date);
   if (grouping === SeriesGrouping.DAY) return day;
   if (grouping === SeriesGrouping.WEEK) return addDays(day, -((day.getDay() + 6) % 7));

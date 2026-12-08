@@ -4,7 +4,8 @@ import { AuthPurpose, AUTH_CHALLENGE_SECONDS, AUTH_RETRY_SECONDS, validateNewPas
 import { NotificationChannel } from "../../../../shared/notification-contract.js";
 import { ACCESS_CODE_PATTERN, REQUEST_ACCESS_TOKEN_SECONDS } from "../../../../shared/request-access-contract.js";
 import { allowAuthAttempt, consumeAuthLimit } from "../../repositories/auth-limits.js";
-import { findAuthUser, strictAuthAudit, withAuthTransaction } from "../../repositories/auth-users.js";
+import { findAuthUser, strictAuthAudit } from "../../repositories/auth-users.js";
+import { withTransaction } from "../../db/index.js";
 import { accessRequestsByCpf, findAccessRequest, insertTutorAccount, linkAccessRequest, tutorAccountExists } from "../../repositories/request-access.js";
 import { consumeTrackingChallenge, createTrackingChallenge, findTrackingChallenge, isUuid, recordTrackingDelivery } from "../../repositories/request-tracking.js";
 import { AUDIT_ACTIONS } from "../audit.js";
@@ -82,7 +83,7 @@ export function createAccessHandlers({ deliver = deliverAuthMessage, schedule = 
       const destination = accessDestination(request, channel);
       if (!destination) continue;
       const contact = accessContactDigest(storedChannel, destination);
-      const pending = await withAuthTransaction((client) => createTrackingChallenge(client, { request, channel: storedChannel, cpf, contact }));
+      const pending = await withTransaction((client) => createTrackingChallenge(client, { request, channel: storedChannel, cpf, contact }));
       challengeId = pending.challenge.id;
       schedule(() => sendCode(pending, channel, destination));
       break;
@@ -101,7 +102,7 @@ export function createAccessHandlers({ deliver = deliverAuthMessage, schedule = 
     const candidate = await findTrackingChallenge(challengeId);
     if (!candidate) throw invalidCode();
     if (!await consumeAuthLimit(["access-confirm-request", candidate.request_id], { limit: 10, seconds: 600 })) throw invalidCode();
-    const granted = await withAuthTransaction(async (client) => {
+    const granted = await withTransaction(async (client) => {
       const challenge = await findTrackingChallenge(candidate.id, client, true);
       const request = challenge ? await findAccessRequest(challenge.request_id, challenge.municipality_id, client) : null;
       const channel = challenge?.channel;
@@ -127,7 +128,7 @@ export function createAccessHandlers({ deliver = deliverAuthMessage, schedule = 
     if (!await consumeAuthLimit(["access-password", req.access.requestId], { limit: 5, seconds: 600 })) throw limited();
     const passwordHash = await bcrypt.hash(password, 10);
     const { channel } = req.access;
-    const user = await withAuthTransaction(async (client) => {
+    const user = await withTransaction(async (client) => {
       const { anchor: request, cpf, requests } = await lockMatchingRequests(req.access, client);
       if (request.tutor_id || await tutorAccountExists(request.municipality_id, cpf, client)) {
         throw authError(409, "Este CPF já tem acesso. Entre com seu CPF e sua senha.");

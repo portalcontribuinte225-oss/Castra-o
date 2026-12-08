@@ -19,7 +19,6 @@ import { SCHEDULE_RULES_KEY } from "../../../shared/schedule-contract.js";
 import { ATTENDANCE_PERMISSION_FIELD, isAttendancePermission } from "../../../shared/whatsapp-attendance-contract.js";
 import { readSectorColor } from "../../../shared/sector-color-contract.js";
 import { lockConfigValue, readConfigValue, updateConfigValue } from "../repositories/config-values.js";
-import { isUuid } from "../repositories/request-tracking.js";
 import { httpError } from "../services/http-error.js";
 import { loadFutureRuleVisits } from "../repositories/adoption-visits.js";
 

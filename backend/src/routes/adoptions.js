@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { animalView, withoutAnimalSize } from "../services/registered-animals/animal-data.js";
-import { pool } from "../db/index.js";
+import { pool, withTransaction } from "../db/index.js";
 import { auth, optionalAuth, requireConfigItem, requireRole, requireWorkspaceMenu } from "../middleware/auth.js";
 import { requireOperationalMunicipality } from "../middleware/operational-municipality.js";
 import { WorkspaceConfig, WorkspaceMenu } from "../../../shared/config-permission-contract.js";
@@ -16,7 +16,6 @@ import { adoptionGallerySettings, adoptionVisibleInGallery, canManageAdoptions, 
 import { ACTIVE_ADOPTION_VISITS, ADOPTION_OPERATOR_ROLES, ADOPTION_SETTINGS_KEY, AdoptionProcessAction, AdoptionStatus, AdoptionVisitStatus, MAX_ADOPTION_PHOTO_BYTES } from "../../../shared/adoption-contract.js";
 import { adoptionAgeFields, adoptionProcessChange } from "../services/adoption-process.js";
 import { completeAdoptionAnimal, registerAdoptionAnimal, updateAdoptionAnimalProfile } from "../services/registered-animals/adoption-animal.js";
-import { withAuthTransaction } from "../repositories/auth-users.js";
 import { updateConfigValue } from "../repositories/config-values.js";
 import { AUDIT_ACTIONS, auditCtx } from "../services/audit.js";
 import { httpError } from "../services/http-error.js";
@@ -171,7 +170,7 @@ router.post("/", auth, requireAdoptionOperator, async (req, res) => {
 
     const safeMainPhotoIndex = Number.isInteger(main_photo_index) ? main_photo_index : 0;
     const selectedPhoto = safePhotos[safeMainPhotoIndex] || safePhotos[0] || photo_url || "";
-    const adoption = await withAuthTransaction(async (client) => {
+    const adoption = await withTransaction(async (client) => {
       const { rows } = await client.query(
         `INSERT INTO adoptions (animal_name, species, sex, age, description, health, photo_url, photos, main_photo_index, municipality_id, created_by, age_months)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,

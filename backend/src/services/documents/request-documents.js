@@ -33,7 +33,6 @@ export async function prepareRequestDocuments(client, { body, user, tutorId, mun
   const references = body.reusedDocuments === undefined ? [] : body.reusedDocuments;
   if (!Array.isArray(uploads) || !Array.isArray(references) || uploads.length + references.length > MAX_REQUEST_DOCUMENTS) throw documentError("Quantidade ou formato dos anexos inválido.");
   const internal = Boolean(user && isInternalUser(user));
-  const kind = body.request_type ?? body.requestType ?? body.requestTypeId ?? body.type;
   const definitions = definitionsForRequest(settings, body);
   const documents = [];
   const seen = new Set();
@@ -68,7 +67,7 @@ export async function prepareRequestDocuments(client, { body, user, tutorId, mun
     assertMaterializedRequestSize({ ...body, documents });
   }
   // The Documents step is fixed: a public procedure always carries the declaration and the required documents.
-  const publicProcedure = !internal && isProcedureRequest(kind);
+  const publicProcedure = !internal && isProcedureRequest(body.request_type);
   if (publicProcedure) {
     if (body.declarationAccepted !== true) throw documentError("Leia e aceite a declaração deste novo pedido.");
     for (const definition of definitions.filter((item) => item.required && item.active)) {

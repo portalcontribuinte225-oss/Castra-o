@@ -944,20 +944,6 @@ button:disabled {
 }
 
 
-.auth-modal {
-  position: relative;
-  max-height: min(92vh, 760px);
-  overflow: auto;
-  border-radius: var(--radius);
-  background: #ffffff;
-  border: 1px solid var(--line);
-  box-shadow: 0 30px 90px rgba(15, 23, 42, 0.28);
-  padding: 0 18px 18px;
-  display: grid;
-  gap: 14px;
-}
-
-
 .adoption-showcase {
   width: 100%;
   height: auto;
@@ -1812,14 +1798,6 @@ main {
 }
 
 
-.content-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.05fr) minmax(330px, 0.95fr);
-  gap: 18px;
-  align-items: start;
-}
-
-
 .tc-result-badge {
   display: inline-flex;
   align-items: center;
@@ -1994,8 +1972,7 @@ main {
 }
 
 
-.field.invalid > span,
-.compact-choice-field.invalid > span {
+.field.invalid > span {
   color: var(--red);
 }
 
@@ -2006,19 +1983,6 @@ main {
   border-color: #ef4444;
   background: #fff1f2;
   box-shadow: inset 0 0 0 1px rgba(239, 68, 68, 0.22);
-}
-
-
-.compact-choice-field.invalid button {
-  border-color: #ef4444;
-  background: #fff1f2;
-}
-
-
-/* Cor da borda de um campo obrigatório não preenchido: as regras de cada formulário (público e balcão) usam esta cor no lugar da
-   padrão, já que elas vencem as regras base de .invalid. */
-.compact-choice-field.invalid {
-  --field-invalid-border: #ef4444;
 }
 
 
@@ -2272,60 +2236,6 @@ main {
 }
 
 
-.doc-accept-check {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 12px 16px;
-  background: #fff;
-  cursor: pointer;
-  font-size: var(--type-size-body);
-  font-weight: var(--type-weight-body);
-  color: var(--ink);
-}
-
-
-.doc-accept-check input[type="checkbox"] { display: none; }
-
-
-.doc-check-box {
-  width: 18px;
-  height: 18px;
-  border: 2px solid #cbd5e1;
-  border-radius: 5px;
-  background: #f8fafc;
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  transition: background 0.15s, border-color 0.15s;
-}
-
-
-.doc-accept-check input:checked ~ .doc-check-box {
-  background: #2563eb;
-  border-color: #2563eb;
-}
-
-
-.doc-accept-check input:checked ~ .doc-check-box::after {
-  content: "";
-  width: 5px;
-  height: 9px;
-  border: 2px solid #fff;
-  border-top: none;
-  border-left: none;
-  transform: rotate(45deg) translate(-1px, -1px);
-  display: block;
-}
-
-
-.doc-accept-check.is-invalid .doc-check-box {
-  border-color: #ef4444;
-  background: #fff1f2;
-}
-
-
 .single-request-form .animal-accordion-title strong {
   color: #0f172a;
   font-size: 0.9rem;
@@ -2436,10 +2346,6 @@ main {
   border-radius: var(--radius);
   background: #f8fbfd;
   color: var(--ink);
-}
-
-
-.compact-choice-field button {
   display: grid;
   place-items: center;
   gap: 2px;
@@ -3292,11 +3198,6 @@ main {
   }
 
 
-  .content-grid {
-    grid-template-columns: 1fr;
-  }
-
-
   .adoption-animal-grid,
   .animal-photo-picker {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -3443,11 +3344,6 @@ main {
 
   .adoption-animal-grid {
     grid-template-columns: 1fr;
-  }
-
-
-  .auth-modal {
-    padding: 14px;
   }
 
 }
@@ -3810,16 +3706,6 @@ form textarea:where(:not([data-ui-input])):focus {
   border-bottom: 1px solid #eef2f6;
   cursor: pointer;
   transition: background 150ms ease;
-}
-
-
-.ag-cell.is-busy {
-  background: #ffffff;
-}
-
-
-.ag-cell.is-full {
-  background: #ffffff;
 }
 
 
@@ -4654,11 +4540,6 @@ body * {
   background: #f8fafc;
   color: #0f172a;
   font-size: 0.92rem;
-}
-
-
-.ccm-readonly-field--wide {
-  grid-column: 1 / -1;
 }
 
 
@@ -6020,11 +5901,6 @@ form textarea:where(:not([data-ui-input])):focus,
 }
 
 
-.auth-modal {
-  width: min(520px, calc(100vw - 40px));
-}
-
-
 @media (max-width: 720px) {
 
   .modal-backdrop {
@@ -6129,10 +6005,6 @@ form textarea:where(:not([data-ui-input])):focus,
 }
 
 
-/* fluxo público de solicitação: sobrepõe o azul acima (compartilhado com .nr-shell--internal, fora de escopo).
-   Mockup: dia com vaga mantém fundo branco (só a borda fica verde-clara) — o dia
-   NÃO ganha um preenchimento verde; só o texto de vagas (small) fica verde/negrito,
-   o número do dia (strong) continua na cor padrão escura. */
 .nr-shell--public .calendar-day-button {
   border-color: #dbe5f1;
 }
@@ -7467,22 +7339,6 @@ form textarea:where(:not([data-ui-input])):focus,
 
 .prm-result-group legend { padding-inline: 5px; font-weight: 650; }
 
-.prm-recipe-animal {
-  min-width: 0;
-  margin: 0 0 10px;
-  padding: 12px;
-  border: 1px solid var(--prm-line);
-  border-radius: 13px;
-}
-
-.prm-recipe-animal h4 { margin: 0 0 10px; font-size: 13px; font-weight: 650; }
-.prm-dialog .prm-recipe-animal .prm-field:last-child { margin-bottom: 0; }
-.prm-dialog .prm-recipe-animal textarea { min-height: 72px; }
-
-.prm-saved-recipes { margin-top: 12px; }
-.prm-saved-recipes ul { display: grid; gap: 6px; padding: 0; list-style: none; }
-.prm-saved-recipes li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-
 @media (max-width: 700px) {
   .prm-calendar-dialog { padding: 14px; }
   .prm-calendar-panel { padding: 8px; }
@@ -7587,9 +7443,6 @@ form textarea:where(:not([data-ui-input])):focus,
 }
 
 
-/* Mockup não coloca a declaração dentro de uma caixa própria — é texto/checkbox
-   direto no card "Documentos e termo" (que agora existe, ver App.tsx). Achata o
-   .doc-declaration (que antes era uma caixa cinza com borda própria) pra isso. */
 .nr-shell--public .doc-declaration {
   border: none;
   background: transparent;
@@ -8001,13 +7854,6 @@ form textarea:where(:not([data-ui-input])):focus,
   line-height: 1.45;
 }
 
-.nr-shell .doc-accept-check {
-  min-height: 34px;
-  padding: 0;
-  flex: 0 0 auto;
-  white-space: nowrap;
-}
-
 @container request-form (max-width: 440px) {
   .nr-shell--public .nr-topbar {
     display: grid;
@@ -8117,10 +7963,6 @@ form textarea:where(:not([data-ui-input])):focus,
   .nr-shell .doc-declaration {
     align-items: stretch;
     flex-direction: column;
-  }
-
-  .nr-shell .doc-accept-check {
-    white-space: normal;
   }
 }
 
@@ -8621,7 +8463,6 @@ main,
 .app-shell,
 .nr-body,
 .ag-root,
-.content-grid,
 .adoption-workspace {
   background: var(--ui-page) !important;
 }

@@ -5,7 +5,8 @@ import { AUTH_CHALLENGE_SECONDS, AUTH_RETRY_SECONDS, AuthAudience, AuthPurpose }
 import { NotificationChannel } from "../../../../shared/notification-contract.js";
 import { createChallenge, consumeChallenge, findChallenge, recordChallengeDelivery } from "../../repositories/auth-challenges.js";
 import { allowAuthAttempt, consumeAuthLimit } from "../../repositories/auth-limits.js";
-import { findAuthUser, savePassword, strictAuthAudit, withAuthTransaction } from "../../repositories/auth-users.js";
+import { findAuthUser, savePassword, strictAuthAudit } from "../../repositories/auth-users.js";
+import { withTransaction } from "../../db/index.js";
 import { isUuid } from "../../repositories/request-tracking.js";
 import { AUDIT_ACTIONS } from "../audit.js";
 import { normalizeAuthEmail } from "./auth-contacts.js";
@@ -37,7 +38,7 @@ export async function startAccreditedAccess(req, res) {
   const permitted = await consumeAuthLimit([purpose, municipalityId, email], { limit: 1, seconds: AUTH_RETRY_SECONDS });
   const channels = await listCodeChannels(municipalityId, deliveryPurpose, { email: true, phone: false });
   if (!channels.includes(NotificationChannel.EMAIL)) throw authError(503, "A confirmação por e-mail está indisponível neste município.");
-  const pending = permitted ? await withAuthTransaction(async (client) => {
+  const pending = permitted ? await withTransaction(async (client) => {
     const user = await pendingAccount(client, { municipalityId, email });
     if (!user) return null;
     return { user, ...await createChallenge(client, { user, purpose, destination: email }) };
@@ -61,7 +62,7 @@ export async function finishAccreditedAccess(req, res) {
   if (candidate?.purpose !== purpose || candidate.municipality_id !== municipalityId) throw invalidCode();
   if (!await consumeAuthLimit([`${purpose}:account`, candidate.user_id], { limit: 10, seconds: AUTH_CHALLENGE_SECONDS })) throw invalidCode();
 
-  const updated = await withAuthTransaction(async (client) => {
+  const updated = await withTransaction(async (client) => {
     const user = await pendingAccount(client, { municipalityId, email: candidate.destination, id: candidate.user_id });
     if (!isActiveAccount(user) || !isAccreditedRole(user?.role)) return null;
     const challenge = await findChallenge(challengeId, client, true);

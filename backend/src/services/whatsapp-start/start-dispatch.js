@@ -1,4 +1,4 @@
-import { pool } from "../../db/index.js";
+import { pool, withTransaction } from "../../db/index.js";
 import { DeliveryCode } from "../../../../shared/notification-contract.js";
 import { MessageOrigin } from "../../../../shared/whatsapp-attendance-contract.js";
 import { AttendanceMenuFixedOption as Fixed } from "../../../../shared/attendance-settings-contract.js";
@@ -26,21 +26,6 @@ const NOTICE_TEXTS = Object.freeze({
   [Notice.ATTENDANT_CONFIRMATION]: ATTENDANT_CONFIRMATION_TEXT,
   [Notice.SERVICE_UNAVAILABLE]: SERVICE_UNAVAILABLE_TEXT,
 });
-
-async function withStartTransaction(database, action) {
-  const client = await database.connect();
-  try {
-    await client.query("BEGIN");
-    const result = await action(client);
-    await client.query("COMMIT");
-    return result;
-  } catch (error) {
-    await client.query("ROLLBACK").catch(() => {});
-    throw error;
-  } finally {
-    client.release();
-  }
-}
 
 async function buildReply(client, job, start, sender, { now, env }) {
   if (job.kind === START_MENU_REPLY) {
@@ -112,7 +97,7 @@ function logDispatch(logger, job, outcome, result) {
 }
 
 async function finishDispatch(database, { job, outboundId, tokenHash }, result, outcome) {
-  const store = () => withStartTransaction(database, async (client) => {
+  const store = () => withTransaction(async (client) => {
     const message = { id: outboundId, municipalityId: job.municipality_id };
     if (outcome.state === State.SENT) await markMessageSent(client, { ...message, wamid: result.wamid });
     if (outcome.state === State.FAILED) {
@@ -120,7 +105,7 @@ async function finishDispatch(database, { job, outboundId, tokenHash }, result, 
       if (tokenHash) await deleteUnfinishedFlowSession(client, { tokenHash, municipalityId: job.municipality_id });
     }
     await recordStartReplyResult(client, job, outcome);
-  });
+  }, database);
   try {
     await store();
   } catch (error) {
@@ -134,26 +119,26 @@ async function finishDispatch(database, { job, outboundId, tokenHash }, result, 
 // queue for a person, with the choice that asked for the form and its name as the tag. A contact already in an attendance stays in it.
 async function handOverToTriage(database, job, runtime, { fetchImpl, logger }) {
   const { municipality_id: municipalityId, phone } = job;
-  const outboundId = await withStartTransaction(database, async (client) => {
+  const outboundId = await withTransaction(async (client) => {
     await lockConversation(client, municipalityId, phone);
     const procedures = (await loadAttendanceMenu(municipalityId, client)).find(({ id }) => id === Fixed.PROCEDURES);
     const inbound = { municipalityId, phone, messageId: job.source_message_id, type: "interactive", occurredAt: null };
     const attendanceId = await findOpenAttendanceId(client, municipalityId, phone) || await openAttendance(client, inbound, { tags: [procedures.name] });
     return insertPendingMessage(client, { municipalityId, phone, attendanceId, origin: MessageOrigin.SYSTEM, type: "text", text: FLOW_UNAVAILABLE_TEXT });
-  });
+  }, database);
   const result = await postWhatsappServiceMessage(runtime, phone, textMessageContent(FLOW_UNAVAILABLE_TEXT), { fetchImpl });
-  await withStartTransaction(database, async (client) => {
+  await withTransaction(async (client) => {
     const message = { id: outboundId, municipalityId };
     if (result.ok && result.wamid) await markMessageSent(client, { ...message, wamid: result.wamid });
     else await markMessageFailed(client, { ...message, code: result.transportCode || DeliveryCode.PROVIDER_REJECTED });
-  });
+  }, database);
   logger.warn("[WhatsApp START] Flow refused by Meta; contact sent to triage", { replyId: job.id, noticeSent: Boolean(result.ok && result.wamid) });
 }
 
 export async function processNextStartReply(database = pool, { fetchImpl, logger = console, env = process.env, now = () => new Date() } = {}) {
   const candidate = await findNextStartReply(database);
   if (!candidate) return false;
-  const prepared = await withStartTransaction(database, (client) => prepareReply(client, candidate, { env, now }));
+  const prepared = await withTransaction((client) => prepareReply(client, candidate, { env, now }), database);
   if (!prepared) return true;
   const { job, outcome, runtime, content } = prepared;
   if (outcome) {

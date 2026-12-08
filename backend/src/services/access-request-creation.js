@@ -6,7 +6,7 @@ import { AccessRequestStatus, AccessRequesterDetails, AccessRequesterType } from
 import { DocumentSequence } from "../../../shared/document-number-contract.js";
 import { nextDocumentNumber } from "../repositories/document-numbers.js";
 import { assertActiveMunicipality } from "../repositories/municipality-identity.js";
-import { withAuthTransaction } from "../repositories/auth-users.js";
+import { withTransaction } from "../db/index.js";
 import { httpError } from "./http-error.js";
 import { ensureAccreditationSector } from "./accreditation-membership.js";
 
@@ -37,7 +37,7 @@ export async function createAccessRequest(body) {
   if (addressIssue) invalidField(addressIssue[0] === "number" ? "address_number" : addressIssue[0], addressIssue[1]);
   const location = normalizeAccessRequestAddress(address);
 
-  return withAuthTransaction(async (client) => {
+  return withTransaction(async (client) => {
     const { id: municipalityId } = await assertActiveMunicipality(body.municipality_id, client);
     const protocol = await nextDocumentNumber(client, { municipalityId, sequence: DocumentSequence.PROTOCOL });
     const sector = await ensureAccreditationSector(client, municipalityId, type);

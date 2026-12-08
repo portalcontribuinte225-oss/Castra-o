@@ -2,7 +2,8 @@ import bcrypt from "bcryptjs";
 import { AUDIT_ACTIONS } from "../audit.js";
 import { AuthAudience, AuthErrorCode, AuthPurpose, AUTH_CHALLENGE_SECONDS, AUTH_RETRY_SECONDS } from "../../../../shared/auth-contract.js";
 import { getTutorProfile, publicTutorProfile, saveVerifiedContact, updateTutorDetails } from "../../repositories/tutor-profiles.js";
-import { findAuthUser, savePassword, strictAuthAudit, withAuthTransaction } from "../../repositories/auth-users.js";
+import { findAuthUser, savePassword, strictAuthAudit } from "../../repositories/auth-users.js";
+import { withTransaction } from "../../db/index.js";
 import { createChallenge, findChallenge, consumeChallenge, recordChallengeDelivery } from "../../repositories/auth-challenges.js";
 import { consumeAuthLimit, allowAuthAttempt } from "../../repositories/auth-limits.js";
 import { authError, requireNewPassword } from "./auth-security.js";
@@ -46,7 +47,7 @@ export async function updateProfile(req, res) {
     throw authError(429, "Muitas tentativas. Aguarde alguns minutos.");
   }
   const conflict = () => authError(409, "Seu cadastro foi atualizado. Recarregue seus dados antes de salvar.");
-  const { profile, user } = await withAuthTransaction(async (client) => {
+  const { profile, user } = await withTransaction(async (client) => {
     const account = await lockTutorSession(req, client);
     const current = await getTutorProfile(userId, municipalityId, client);
     if (!current) throw authError(404, "Perfil indisponível.");
@@ -87,7 +88,7 @@ export async function requestContactChallenge(req, res) {
   if (!await allowAuthAttempt({ purpose: "contact-password", audience: AuthAudience.TUTOR, identifier: req.user.id, municipalityId: req.user.municipalityId, ip: req.ip })) throw authError(429, "Aguarde alguns minutos.");
   const purpose = kind === "email" ? AuthPurpose.VERIFY_EMAIL : AuthPurpose.VERIFY_PHONE;
   if (!await consumeAuthLimit(["contact-send", req.user.id, purpose], { limit: 1, seconds: AUTH_RETRY_SECONDS })) throw authError(429, "Aguarde 60 segundos para solicitar outro código.");
-  const pending = await withAuthTransaction(async (client) => {
+  const pending = await withTransaction(async (client) => {
     const user = await lockTutorSession(req, client);
     if (!await bcrypt.compare(currentPassword, user.password)) throw authError(400, "Senha atual inválida.");
     return { ...await createChallenge(client, { user, purpose, destination: value }), user };
@@ -108,7 +109,7 @@ export async function confirmContactChallenge(req, res) {
   if (!candidate || candidate.user_id !== req.user.id) throw authError(400, "Código inválido ou expirado.");
   const allowed = await allowAuthAttempt({ purpose: "contact-confirm", audience: AuthAudience.TUTOR, identifier: req.user.id, municipalityId: req.user.municipalityId, ip: req.ip });
   if (!allowed) throw authError(429, "Muitas tentativas. Aguarde alguns minutos.");
-  const result = await withAuthTransaction(async (client) => {
+  const result = await withTransaction(async (client) => {
     const user = await lockTutorSession(req, client);
     const challenge = await findChallenge(candidate.id, client, true);
     const purpose = challenge?.purpose;

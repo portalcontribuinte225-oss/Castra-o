@@ -1,7 +1,7 @@
 import { ACTIVE_ADOPTION_VISITS, AdoptionProcessAction, AdoptionStatus, AdoptionVisitEvent, AdoptionVisitStatus } from "../../../shared/adoption-contract.js";
 import { ScheduleKind, matchesScheduleOccurrence, scheduleDate, scheduleLocalDate, scheduleLocationAddress, scheduleSlotTime } from "../../../shared/schedule-contract.js";
 import { findAdoptionVisit, insertAdoptionVisit, closeAdoptionVisit } from "../repositories/adoption-visits.js";
-import { withAuthTransaction } from "../repositories/auth-users.js";
+import { withTransaction } from "../db/index.js";
 import { isUuid } from "../repositories/request-tracking.js";
 import { adoptionProcessChange } from "./adoption-process.js";
 import { lockMunicipalSchedule } from "./schedule/schedule-lock.js";
@@ -23,7 +23,7 @@ export async function bookAdoptionVisit({ municipalityId, adoptionId, body, acto
     throw httpError(400, "Selecione o interessado, a data, o local e o horário da visita.");
   }
 
-  return withAuthTransaction(async (client) => {
+  return withTransaction(async (client) => {
     await lockMunicipalSchedule(client, municipalityId);
     const scope = { municipalityId, adoptionId };
     const adoption = await lockAdoption(client, scope);

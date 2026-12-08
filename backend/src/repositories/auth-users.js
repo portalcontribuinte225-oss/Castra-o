@@ -43,16 +43,3 @@ export async function strictAuthAudit(database, { actorId, userId, municipalityI
     [actorId || userId, municipalityId || null, action, entityId, JSON.stringify(changes), entityType],
   );
 }
-
-export async function withAuthTransaction(action, database = pool) {
-  const client = await database.connect();
-  try {
-    await client.query("BEGIN");
-    const result = await action(client);
-    await client.query("COMMIT");
-    return result;
-  } catch (error) {
-    await client.query("ROLLBACK").catch(() => {});
-    throw error;
-  } finally { client.release(); }
-}

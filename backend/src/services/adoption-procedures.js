@@ -3,7 +3,7 @@ import { AuthAudience } from "../../../shared/auth-contract.js";
 import { RequestKind } from "../../../shared/request-contract.js";
 import { AnimalTutorship } from "../../../shared/request-tutorship-contract.js";
 import { scheduleDate, scheduleSlotTime } from "../../../shared/schedule-contract.js";
-import { withAuthTransaction } from "../repositories/auth-users.js";
+import { withTransaction } from "../db/index.js";
 import { isUuid } from "../repositories/request-tracking.js";
 import { findOwnedAnimal } from "../repositories/registered-animals.js";
 import { lockAdoption } from "./adoption-visits.js";
@@ -19,7 +19,7 @@ export async function scheduleAdoptionProcedure({ municipalityId, adoptionId, us
     || !date || !time || time !== body.time || typeof occurrenceKey !== "string" || !occurrenceKey) {
     throw httpError(400, "Selecione o procedimento, a data, o local e o horário.");
   }
-  return withAuthTransaction(async (client) => {
+  return withTransaction(async (client) => {
     await lockMunicipalSchedule(client, municipalityId);
     const adoption = await lockAdoption(client, { municipalityId, adoptionId });
     if (adoption.status !== AdoptionStatus.ADOPTED || !adoption.animal_id) throw httpError(409, "Conclua a adoção antes de agendar.");

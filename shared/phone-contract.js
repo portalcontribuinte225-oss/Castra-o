@@ -6,6 +6,11 @@ export const MOBILE_PHONE_MESSAGE = "Informe o celular completo, com DDD e o 9: 
 
 export const onlyPhoneDigits = (value) => String(value ?? "").replace(/\D/g, "");
 
+/** @param {string} digits */
+export function hasPhoneDigitCount(digits) {
+  return digits.length === 10 || digits.length === 11;
+}
+
 export function isMobilePhone(value) {
   return MOBILE_PHONE_PATTERN.test(onlyPhoneDigits(value));
 }

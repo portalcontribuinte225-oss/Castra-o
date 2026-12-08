@@ -13,3 +13,18 @@ export const pool = new Pool({
   ssl: useSsl ? { rejectUnauthorized: false } : false,
   options: "-c client_encoding=UTF8",
 });
+
+export async function withTransaction(action, database = pool) {
+  const client = await database.connect();
+  try {
+    await client.query("BEGIN");
+    const result = await action(client);
+    await client.query("COMMIT");
+    return result;
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
+}

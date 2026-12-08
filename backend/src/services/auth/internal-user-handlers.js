@@ -3,7 +3,8 @@ import { AuthErrorCode } from "../../../../shared/auth-contract.js";
 import { AUDIT_ACTIONS } from "../audit.js";
 import { GLOBAL_ROLES, MUNICIPALITY_ADMIN_ROLE, ROLE_LEVELS, isGlobalUser, isMunicipalAdmin,
   canAssignRole, canManageUser, normalizeRole } from "../../tenant.js";
-import { findAuthUser, strictAuthAudit, withAuthTransaction } from "../../repositories/auth-users.js";
+import { findAuthUser, strictAuthAudit } from "../../repositories/auth-users.js";
+import { withTransaction } from "../../db/index.js";
 import { isUuid } from "../../repositories/request-tracking.js";
 import { authError, requireNewPassword } from "./auth-security.js";
 import { issueSession, publicAuthUser } from "./auth-session.js";
@@ -34,7 +35,7 @@ export async function upsertInternalUser(req, res) {
     throw authError(400, "Informe um CRMV válido, por exemplo CRMV-SC 12345.");
   }
   const team = readTeamDetails(req.body?.team);
-  const saved = await withAuthTransaction(async (client) => {
+  const saved = await withTransaction(async (client) => {
     const existing = editing ? await findAuthUser(userId.toLowerCase(), client, true, globalManager ? undefined : req.user.municipalityId) : null;
     if (editing && !existing) throw authError(404, "Usuário não encontrado para edição.");
     const role = writableRole(req.body?.role ?? existing?.role);

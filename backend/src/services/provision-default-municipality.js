@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { buildMunicipalityDefaultConfigs } from "../municipalityDefaults.js";
-import { withAuthTransaction } from "../repositories/auth-users.js";
+import { withTransaction } from "../db/index.js";
 import { lockConfigValue, readConfigValue, updateConfigValueInTransaction } from "../repositories/config-values.js";
 import { insertDefaultManager, insertDefaultMunicipality, isMunicipalDatabaseEmpty } from "../repositories/default-municipality.js";
 import { MUNICIPALITY_ADMIN_ROLE } from "../tenant.js";
@@ -22,7 +22,7 @@ import { saveScheduleRule } from "./schedule/schedule-rule-save.js";
 const INITIALIZATION_KEY = "castragestao:default-municipality-initialized";
 
 export async function initializeDefaultMunicipality({ password = process.env.DEFAULT_MUNICIPALITY_ADMIN_PASSWORD, database } = {}) {
-  return withAuthTransaction(async (client) => {
+  return withTransaction(async (client) => {
     await lockConfigValue(client, INITIALIZATION_KEY, null);
     if (await readConfigValue(INITIALIZATION_KEY, null, client) || !(await isMunicipalDatabaseEmpty(client))) return;
 

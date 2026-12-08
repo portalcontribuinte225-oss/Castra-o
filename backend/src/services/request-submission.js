@@ -1,3 +1,4 @@
+import { httpError } from "./http-error.js";
 import { followUpContacts, normalizeFollowUp } from "../../../shared/notification-contract.js";
 import { AuthAudience } from "../../../shared/auth-contract.js";
 import { AnimalTutorship, isAnimalTutorship, tutorshipRequiresTutor } from "../../../shared/request-tutorship-contract.js";
@@ -12,13 +13,8 @@ import { prepareAnimalNeighborhoods } from "./request-neighborhoods.js";
 import { DERIVED_WORKFLOW_KEYS, prepareRequestProcedures, withDerivedProcedures } from "./request-procedures.js";
 import { requestMicrochipDeclaration } from "./registered-animals/animal-data.js";
 
-function invalid(message) {
-  throw Object.assign(new Error(message), { status: 400 });
-}
-
 // Only the answer to "does the animal have a tutor?" may dispense the tutor's identity; origin, skipTutor and stepTutor sent by the client cannot.
 export function prepareRequestSubmission({ body, user, municipalityId, workflow, settings, env = process.env }) {
-  const requestType = body.request_type ?? body.requestType ?? body.requestTypeId ?? body.type;
   const internal = Boolean(user && isInternalUser(user));
   const suppliedCpf = body.cpf ?? body.tutor_cpf;
   const cleanCpf = normalizeCpf(suppliedCpf);
@@ -43,9 +39,9 @@ export function prepareRequestSubmission({ body, user, municipalityId, workflow,
   // only thing that dispenses the tutor, and the animals of the request have to say the same.
   function selectTutorship() {
     const answer = workflow.tutorship || AnimalTutorship.WITH_TUTOR;
-    if (!isAnimalTutorship(answer)) invalid("Resposta sobre o tutor inválida.");
+    if (!isAnimalTutorship(answer)) throw httpError(400, "Resposta sobre o tutor inválida.");
     if (Array.isArray(body.animals) && body.animals.some((animal) => animal?.tutorship && animal.tutorship !== workflow.tutorship)) {
-      invalid("A resposta sobre o tutor do animal não corresponde à solicitação.");
+      throw httpError(400, "A resposta sobre o tutor do animal não corresponde à solicitação.");
     }
     return answer;
   }
@@ -53,7 +49,7 @@ export function prepareRequestSubmission({ body, user, municipalityId, workflow,
   let tutorRequired = true;
   if (!internal) {
     if (Array.isArray(body.animals) && body.animals.some((animal) => !animal || typeof animal !== "object" || Array.isArray(animal))) {
-      invalid("Dados do animal inválidos.");
+      throw httpError(400, "Dados do animal inválidos.");
     }
     tutorRequired = tutorshipRequiresTutor(selectTutorship());
     const options = { phoneEnabled: canReachByPhone(settings, env) };
@@ -64,15 +60,15 @@ export function prepareRequestSubmission({ body, user, municipalityId, workflow,
   } else if (workflow.followUp !== undefined) {
     nextWorkflow.followUp = normalizeFollowUp(workflow.followUp, { phoneEnabled: canReachByPhone(settings, env) });
   }
-  if (!procedures) invalid("Escolha ao menos um procedimento para cada animal.");
+  if (!procedures) throw httpError(400, "Escolha ao menos um procedimento para cada animal.");
   // Staff register a tutor too, unless they answer that the animal has none; the request types never dispense it.
   if (internal) tutorRequired = tutorshipRequiresTutor(selectTutorship());
 
   if ((hasCpfInput || tutorRequired || user?.role === AuthAudience.TUTOR) && !isValidCpf(cleanCpf)) {
-    invalid("Informe um CPF válido para o tutor.");
+    throw httpError(400, "Informe um CPF válido para o tutor.");
   }
   // A signed-in tutor already has a phone in their profile.
-  if (tutorRequired && user?.role !== AuthAudience.TUTOR && !isMobilePhone(body.phone)) invalid(MOBILE_PHONE_MESSAGE);
+  if (tutorRequired && user?.role !== AuthAudience.TUTOR && !isMobilePhone(body.phone)) throw httpError(400, MOBILE_PHONE_MESSAGE);
   return {
     cpf: cleanCpf || null, workflow: nextWorkflow, requestType: procedures.fields.requestType,
     animals: located, internal, tutorRequired,

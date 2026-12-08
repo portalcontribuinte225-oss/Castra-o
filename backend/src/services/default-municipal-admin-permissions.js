@@ -1,9 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { ATTENDANCE_PERMISSION_FIELD } from "../../../shared/whatsapp-attendance-contract.js";
 import { WORKSPACE_ACTION_FIELD } from "../../../shared/config-permission-contract.js";
-import { pool } from "../db/index.js";
+import { pool, withTransaction } from "../db/index.js";
 import { DEFAULT_PERMISSION_GROUP_ID, buildDefaultPermissionGroup } from "../municipalityDefaults.js";
-import { withAuthTransaction } from "../repositories/auth-users.js";
 import { lockConfigValue, updateConfigValueInTransaction } from "../repositories/config-values.js";
 import { MUNICIPALITY_ADMIN_ROLE } from "../tenant.js";
 import { AUDIT_ACTIONS } from "./audit.js";
@@ -47,7 +46,7 @@ export function planDefaultAdminPermissions(user, { teams, groups }) {
 }
 
 export async function completeDefaultAdminPermissions(municipalityId, { apply = false, database = pool } = {}) {
-  return withAuthTransaction(async (client) => {
+  return withTransaction(async (client) => {
     const { rows } = await client.query(
       `SELECT id, name, email, active, role, municipality_id, is_default_admin FROM users
         WHERE municipality_id = $1 AND role = $2 AND is_default_admin IS TRUE${apply ? " FOR UPDATE" : ""}`,

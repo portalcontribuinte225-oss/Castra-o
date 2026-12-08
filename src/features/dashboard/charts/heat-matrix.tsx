@@ -14,7 +14,7 @@ interface HeatMatrixProps {
 const HEAT_STEPS = 5;
 
 // Which of the five steps of the blue scale a value takes against the largest value of the matrix; zero stays blank.
-export function heatStep(value: number, max: number): number {
+function heatStep(value: number, max: number): number {
   if (value <= 0 || max <= 0) return 0;
   return Math.min(HEAT_STEPS, Math.ceil((value / max) * HEAT_STEPS));
 }

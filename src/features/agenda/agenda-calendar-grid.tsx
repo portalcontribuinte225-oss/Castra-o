@@ -31,7 +31,7 @@ export function MonthCalendar({ date, today, getDay, onOpenDay, selectedDay }: C
         const level = occupancyLevel(percent);
         return <button key={key || day.toISOString()} type="button" className={[
           "ag-cell", calendarCell, !inMonth && "is-other", inMonth && weekend && "is-weekend",
-          showCapacity && level === "full" && "is-full", showCapacity && level === "high" && "is-busy", key === selectedDay && "is-selected",
+          key === selectedDay && "is-selected",
         ].filter(Boolean).join(" ")}
           aria-label={`Abrir agenda de ${displayScheduleDate(key)}${showCapacity ? `, ${occupied} de ${total} vagas ocupadas` : ""}`}
           aria-current={isToday ? "date" : undefined} aria-haspopup="dialog" disabled={!key}

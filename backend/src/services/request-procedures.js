@@ -1,10 +1,7 @@
+import { httpError } from "./http-error.js";
 import { MAX_REQUEST_TYPES_PER_ANIMAL, animalRequestTypeIds, deriveRequestTypeFields } from "../../../shared/request-types-contract.js";
 import { withoutAnimalSize } from "./registered-animals/animal-data.js";
 import { submissionRequestTypes } from "../../../shared/request-procedure-contract.js";
-
-function invalid(message) {
-  throw Object.assign(new Error(message), { status: 400 });
-}
 
 // A configuration item that belongs to the municipality of the operation and is switched on (items without an owner are shared).
 export function activeInMunicipality(item, municipalityId) {
@@ -22,14 +19,14 @@ export function prepareRequestProcedures({ animals, municipalityId, settings, in
   const candidates = submissionRequestTypes(settings?.requestTypes, municipalityId, internal);
   const chosen = [];
   const nextAnimals = list.map((animal) => {
-    if (!carries(animal)) invalid("Escolha ao menos um procedimento para cada animal.");
+    if (!carries(animal)) throw httpError(400, "Escolha ao menos um procedimento para cada animal.");
     const sent = animal.requestTypeIds;
-    if (!Array.isArray(sent) || sent.length > MAX_REQUEST_TYPES_PER_ANIMAL || sent.some((id) => typeof id !== "string")) invalid("Procedimentos do animal inválidos.");
+    if (!Array.isArray(sent) || sent.length > MAX_REQUEST_TYPES_PER_ANIMAL || sent.some((id) => typeof id !== "string")) throw httpError(400, "Procedimentos do animal inválidos.");
     const ids = animalRequestTypeIds(animal);
-    if (!ids.length) invalid("Escolha ao menos um procedimento para cada animal.");
+    if (!ids.length) throw httpError(400, "Escolha ao menos um procedimento para cada animal.");
     for (const id of ids) {
       const type = candidates.find((item) => item.id === id);
-      if (!type) invalid("Tipo de solicitação inválido para o município.");
+      if (!type) throw httpError(400, "Tipo de solicitação inválido para o município.");
       if (!chosen.includes(type)) chosen.push(type);
     }
     return { ...withoutAnimalSize(animal), requestTypeIds: ids };
@@ -57,6 +54,6 @@ const procedureSignature = (animals) => JSON.stringify((Array.isArray(animals) ?
 export function updateRequestProcedures({ previousAnimals, nextAnimals, workflow, municipalityId, settings }) {
   if (procedureSignature(previousAnimals) === procedureSignature(nextAnimals)) return null;
   const procedures = prepareRequestProcedures({ animals: nextAnimals, municipalityId, settings });
-  if (!procedures) invalid("Escolha ao menos um procedimento para cada animal.");
+  if (!procedures) throw httpError(400, "Escolha ao menos um procedimento para cada animal.");
   return { animals: procedures.animals, requestType: procedures.fields.requestType, workflow: withDerivedProcedures(workflow, procedures.fields) };
 }

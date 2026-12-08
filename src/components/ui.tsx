@@ -175,10 +175,10 @@ export function ConfigSelectField({ label, value, options, onChange, disabled = 
   );
 }
 
-export function CompactChoiceField({ label, value, options, onChange, invalid = false, required = false }: AnyRecord) {
+export function CompactChoiceField({ label, value, options, onChange }: AnyRecord) {
   return (
-    <div className={`compact-choice-field ${invalid ? "invalid" : ""}`}>
-      <span>{label}{required && <span className="required-asterisk">*</span>}</span>
+    <div className="compact-choice-field">
+      <span>{label}</span>
       <div>
         {(options || []).map((option) => {
           const item = typeof option === "string" ? { label: option, value: option } : option;

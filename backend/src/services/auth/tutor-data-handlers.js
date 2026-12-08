@@ -1,8 +1,8 @@
 import bcrypt from "bcryptjs";
 import { AUDIT_ACTIONS } from "../audit.js";
-import { pool } from "../../db/index.js";
+import { pool, withTransaction } from "../../db/index.js";
 import { isInternalUser, pickMunicipalityId } from "../../tenant.js";
-import { findAuthUser, savePassword, strictAuthAudit, withAuthTransaction } from "../../repositories/auth-users.js";
+import { findAuthUser, savePassword, strictAuthAudit } from "../../repositories/auth-users.js";
 import { tutorProfileAddress } from "../../repositories/tutor-profiles.js";
 import { consumeAuthLimit } from "../../repositories/auth-limits.js";
 import { isValidCpf, normalizeCpf } from "../../utils.js";
@@ -171,7 +171,7 @@ export async function updateRequestTutor(req, res) {
   const municipalityId = staffMunicipality(req);
   const input = readTutorInput(req.body);
   if (!await consumeAuthLimit(["tutor-data", req.user.id], { limit: 60, seconds: 600 })) throw authError(429, "Aguarde alguns minutos.");
-  const result = await withAuthTransaction(async (client) => {
+  const result = await withTransaction(async (client) => {
     const { request, tutor } = await findRequestTutor(client, { requestId: req.params.requestId, municipalityId, lock: true });
     if (tutor && tutor.active === false) throw authError(404, "O acesso deste tutor está desativado.");
     if (!tutor && input.password) throw authError(400, "Este tutor ainda não tem acesso ao sistema: não há senha para definir.");

@@ -2,7 +2,8 @@ import bcrypt from "bcryptjs";
 import { AUDIT_ACTIONS } from "../audit.js";
 import { AuthAudience, AuthErrorCode, AuthPurpose, ContactKind, AUTH_CHALLENGE_SECONDS, AUTH_RETRY_SECONDS } from "../../../../shared/auth-contract.js";
 import { NotificationChannel } from "../../../../shared/notification-contract.js";
-import { findAuthUser, findLoginCandidates, savePassword, strictAuthAudit, withAuthTransaction } from "../../repositories/auth-users.js";
+import { findAuthUser, findLoginCandidates, savePassword, strictAuthAudit } from "../../repositories/auth-users.js";
+import { withTransaction } from "../../db/index.js";
 import { allowAuthAttempt, consumeAuthLimit } from "../../repositories/auth-limits.js";
 import { createChallenge, findChallenge, consumeChallenge, recordChallengeDelivery } from "../../repositories/auth-challenges.js";
 import { saveVerifiedContact } from "../../repositories/tutor-profiles.js";
@@ -36,7 +37,7 @@ export async function forgotPassword(req, res) {
   const claims = readRecoveryToken(req.body?.recoveryToken, context);
   if (!await allowAuthAttempt({ ...context, identifier: claims.userId, purpose: AuthPurpose.PASSWORD_RESET })) throw limited();
   if (!await consumeAuthLimit(["reset-send", claims.userId], { limit: 1, seconds: AUTH_RETRY_SECONDS })) throw limited();
-  const pending = await withAuthTransaction(async (client) => {
+  const pending = await withTransaction(async (client) => {
     const user = await findAuthUser(claims.userId, client, true);
     if (!canRecover(user) || !matchesRecoveryUser(claims, user)) throw invalidRecovery();
     const options = await getRecoveryOptions(user, req.body.recoveryToken, { database: client });
@@ -65,7 +66,7 @@ export async function resetPassword(req, res) {
   if (!candidate) throw invalidCode();
   const allowed = await allowAuthAttempt({ purpose: "reset-confirm", audience, identifier: candidate.user_id, municipalityId: candidate.municipality_id, ip: req.ip });
   if (!allowed) throw invalidCode();
-  const success = await withAuthTransaction(async (client) => {
+  const success = await withTransaction(async (client) => {
     const user = await findAuthUser(candidate.user_id, client, true);
     if (!canRecover(user)) return false;
     const challenge = await findChallenge(candidate.id, client, true);

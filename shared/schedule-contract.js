@@ -304,6 +304,3 @@ export function allocateScheduleBookings(days, bookings) {
   }
   return output.map((day) => ({ ...day, remaining: day.slots.reduce((sum, slot) => sum + slot.remaining, 0) }));
 }
-export function allocateScheduleAvailability(days, requests) {
-  return allocateScheduleBookings(days, requests.flatMap((request) => requestScheduleBookings(request)));
-}

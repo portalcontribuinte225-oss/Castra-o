@@ -16,7 +16,7 @@ export interface CalendarDay {
 }
 
 // How full an agenda day got: at least 80% of its places, between half and 80%, or under half.
-export enum OccupancyBand {
+enum OccupancyBand {
   FULL = "full",
   HALF = "half",
   LOW = "low",
@@ -26,7 +26,7 @@ export enum OccupancyBand {
 const WEEKDAY_INITIALS = ["S", "T", "Q", "Q", "S", "S", "D"];
 const MONTHS_PER_PAGE = 3;
 
-export function occupancyBand(used: number, vacancies: number): OccupancyBand {
+function occupancyBand(used: number, vacancies: number): OccupancyBand {
   const share = percent(used, vacancies) ?? 0;
   if (share >= 80) return OccupancyBand.FULL;
   if (share >= 50) return OccupancyBand.HALF;

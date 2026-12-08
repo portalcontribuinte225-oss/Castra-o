@@ -8,14 +8,6 @@ import { AccessRequesterDetails } from "../shared/access-request-contract.js";
 import { SCHEDULE_RULES_KEY } from "../shared/schedule-contract.js";
 import { SPECIES_CONFIG_KEY } from "../shared/breed-options-contract.js";
 
-export const statuses = [
-  RequestStatus.NEW,
-  RequestStatus.SCHEDULED,
-  RequestStatus.COMPLETED,
-  RequestStatus.CANCELLED,
-  RequestStatus.REJECTED,
-];
-
 export const statusLabels: AnyRecord = {
   [RequestStatus.NEW]: "Nova",
   [RequestStatus.SCHEDULED]: "Agendada",
@@ -203,11 +195,8 @@ export function displayText(value = "") {
   const text = String(value || "").trim();
   const labels: AnyRecord = {
     "Animal nao informado": "Animal não informado",
-    "Comprovante de Residência": "Comprovante de Residência",
     "Endereco completo": "Endereço completo",
-    "Endereço completo": "Endereço completo",
     "Gestao Municipal": "Gestão Municipal",
-    "Médio": "Médio",
     "Nao": "Não",
     "Nao compareceu": "Não compareceu",
     "Nao informado": "Não informado",
@@ -224,13 +213,8 @@ export function requestTypeLabel(request: AnyRecord = {}) {
   const labels: AnyRecord = {
     ANIMAL_OBITO: "Óbito do animal",
     TROCA_TUTOR: "Troca de tutor",
-    animal_rua: "Animal de rua",
-    ninhada: "Ninhada",
-    Microchipagem: "Microchipagem",
     Ambos: "Castração e microchipagem",
     Castracao: "Castração",
-    castracao: "Castração",
-    "Castração": "Castração",
   };
   const type = request.type || request.request_type || request.requestTypeId || "";
   return labels[type] || displayText(type) || "Castração";

@@ -1,7 +1,8 @@
 import { randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { AccessRequestStatus, AccessRequesterDetails } from "../../../shared/access-request-contract.js";
-import { strictAuthAudit, withAuthTransaction } from "../repositories/auth-users.js";
+import { strictAuthAudit } from "../repositories/auth-users.js";
+import { withTransaction } from "../db/index.js";
 import { AUDIT_ACTIONS } from "./audit.js";
 import { normalizeAuthEmail } from "./auth/auth-contacts.js";
 import { ensureAccreditationSector, saveAccreditedMembership } from "./accreditation-membership.js";
@@ -13,7 +14,7 @@ export async function reviewAccessRequest({ actor, id, municipalityId, body }) {
     throw httpError(400, "Revise os dados da decisão.");
   }
   const reviewNote = note.trim();
-  return withAuthTransaction(async (client) => {
+  return withTransaction(async (client) => {
     const { rows: [request] } = await client.query(
       "SELECT * FROM access_requests WHERE id = $1 AND municipality_id = $2 FOR UPDATE", [id, municipalityId],
     );

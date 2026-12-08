@@ -76,9 +76,9 @@ export function RejectDialog({ title, subject, busy, onConfirm, onClose }: { tit
 }
 
 // A short note required by the current action.
-export function NoteDialog({ title, description, label, placeholder, confirmLabel, busy, maxLength, onConfirm, onClose, showCancel = true }: {
+export function NoteDialog({ title, description, label, placeholder, confirmLabel, busy, maxLength, onConfirm, onClose }: {
   title: string; description?: string; label: string; placeholder: string; confirmLabel: string; busy: boolean;
-  maxLength: number; onConfirm: (note: string) => void; onClose: () => void; showCancel?: boolean;
+  maxLength: number; onConfirm: (note: string) => void; onClose: () => void;
 }) {
   const [note, setNote] = useState("");
   return (
@@ -86,10 +86,7 @@ export function NoteDialog({ title, description, label, placeholder, confirmLabe
       title={title}
       onClose={onClose}
       busy={busy}
-      actions={<>
-        {showCancel && <Button variant="outline" disabled={busy} onClick={onClose}>Cancelar</Button>}
-        <Button disabled={busy || !note.trim()} onClick={() => onConfirm(note.trim())}>{busy ? "Salvando..." : confirmLabel}</Button>
-      </>}
+      actions={<Button disabled={busy || !note.trim()} onClick={() => onConfirm(note.trim())}>{busy ? "Salvando..." : confirmLabel}</Button>}
     >
       {description && <p className="prm-dialog-description">{description}</p>}
       <label className="prm-field">

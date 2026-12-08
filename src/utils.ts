@@ -1,3 +1,5 @@
+import { isValidCpfDigits } from "../shared/cpf-contract.js";
+import { hasPhoneDigitCount } from "../shared/phone-contract.js";
 import type { AnyRecord } from "./types";
 
 export function normalizeText(value = "") {
@@ -34,22 +36,11 @@ export function formatCpf(value = "") {
 }
 
 export function isValidCpf(value = "") {
-  const digits = onlyDigits(value);
-  if (digits.length !== 11 || /^(\d)\1{10}$/.test(digits)) return false;
-
-  const calcCheckDigit = (length: number) => {
-    let sum = 0;
-    for (let i = 0; i < length; i += 1) sum += Number(digits[i]) * (length + 1 - i);
-    const remainder = (sum * 10) % 11;
-    return remainder === 10 ? 0 : remainder;
-  };
-
-  return calcCheckDigit(9) === Number(digits[9]) && calcCheckDigit(10) === Number(digits[10]);
+  return isValidCpfDigits(onlyDigits(value));
 }
 
 export function isValidPhone(value = "") {
-  const digits = onlyDigits(value);
-  return digits.length === 10 || digits.length === 11;
+  return hasPhoneDigitCount(onlyDigits(value));
 }
 
 export function maskCpf(value = "") {

@@ -1,3 +1,4 @@
+import { httpError } from "../http-error.js";
 import { updateConfigValueInTransaction } from "../../repositories/config-values.js";
 import { readRuleScheduleDays, replaceScheduleDays } from "../../repositories/schedule-days.js";
 import { loadScheduleReservations } from "../../repositories/schedule-availability.js";
@@ -13,25 +14,24 @@ import {
 const MAX_DATES = 1000;
 const WEEKDAYS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sab"];
 const text = (value) => typeof value === "string" ? value.trim() : "";
-const invalid = (message) => { throw Object.assign(new Error(message), { status: 400 }); };
 const weekdayOf = (date) => new Date(`${scheduleDate(date)}T00:00:00Z`).getUTCDay();
 
 function parseSlots(value) {
   const slots = normalizeSlots(value);
   if (!Array.isArray(value) || !slots.length || slots.length !== value.length || slots.reduce((count, slot) => count + slot.vacancies, 0) > 2147483647) {
-    invalid("Informe horários distintos, vagas inteiras e um fim posterior ao início da faixa.");
+    throw httpError(400, "Informe horários distintos, vagas inteiras e um fim posterior ao início da faixa.");
   }
-  if (slots.some((slot, index) => slot.endTime && slots[index + 1]?.time < slot.endTime)) invalid("As faixas de horário não podem se sobrepor.");
+  if (slots.some((slot, index) => slot.endTime && slots[index + 1]?.time < slot.endTime)) throw httpError(400, "As faixas de horário não podem se sobrepor.");
   return slots;
 }
 
 function locationFields(value) {
   const cep = value.locationCep;
   if (cep !== undefined && (typeof cep !== "string" || (cep && !/^\d{5}-?\d{3}$/.test(cep)))) {
-    invalid("Informe um CEP com oito dígitos para o local de atendimento.");
+    throw httpError(400, "Informe um CEP com oito dígitos para o local de atendimento.");
   }
   const addressUrl = scheduleMapUrl(value.addressUrl);
-  if (text(value.addressUrl) && !addressUrl) invalid("Informe um link do mapa começando com https:// ou http://.");
+  if (text(value.addressUrl) && !addressUrl) throw httpError(400, "Informe um link do mapa começando com https:// ou http://.");
   return {
     locationName: text(value.locationName),
     locationAddress: text(value.locationAddress),
@@ -85,13 +85,13 @@ async function ensureAdoptionReservations(client, municipalityId, previous, next
 }
 
 function parseCampaign(value) {
-  if (!Array.isArray(value) || !value.length || value.length > MAX_DATES) invalid("Informe as datas do mutirão.");
+  if (!Array.isArray(value) || !value.length || value.length > MAX_DATES) throw httpError(400, "Informe as datas do mutirão.");
   const dates = new Set();
   return value.map((occurrence, index) => {
     const date = scheduleDate(occurrence?.date);
     const location = locationFields(occurrence || {});
-    if (!date || !location.locationName || !location.locationAddress) invalid("Informe a data, o bairro e o endereço de cada parada do Buscão.");
-    if (dates.has(date)) invalid("Cada ocorrência do mutirão precisa ter uma data diferente.");
+    if (!date || !location.locationName || !location.locationAddress) throw httpError(400, "Informe a data, o bairro e o endereço de cada parada do Buscão.");
+    if (dates.has(date)) throw httpError(400, "Cada ocorrência do mutirão precisa ter uma data diferente.");
     dates.add(date);
     return { id: text(occurrence.id) || String(index), date, ...location,
       ...(occurrence.slots !== undefined && { slots: parseSlots(occurrence.slots) }) };
@@ -100,14 +100,14 @@ function parseCampaign(value) {
 
 function validateRule(input, id, municipalityId) {
   const description = text(input?.description);
-  if (!id || !description) invalid("Informe a descrição da agenda.");
+  if (!id || !description) throw httpError(400, "Informe a descrição da agenda.");
   const { kind, period } = input;
-  if (!Object.values(ScheduleKind).includes(kind) || !Object.values(SchedulePeriod).includes(period)) invalid("Selecione o tipo e o período da agenda.");
+  if (!Object.values(ScheduleKind).includes(kind) || !Object.values(SchedulePeriod).includes(period)) throw httpError(400, "Selecione o tipo e o período da agenda.");
   const rule = { id, description, municipalityId, active: input.active !== false, kind, period };
   if (kind === ScheduleKind.CAMPAIGN) {
     const occurrences = parseCampaign(input.occurrences);
     const slots = input.slots ? parseSlots(input.slots) : undefined;
-    if (!slots && occurrences.some((day) => !day.slots)) invalid("Informe as faixas padrão do Buscão.");
+    if (!slots && occurrences.some((day) => !day.slots)) throw httpError(400, "Informe as faixas padrão do Buscão.");
     return { ...rule, period: SchedulePeriod.SINGLE_DAY, start: occurrences[0].date, end: occurrences.at(-1).date,
       publicName: text(input.publicName).slice(0, 100), hideSoldOut: input.hideSoldOut === true, ...(slots && { slots }), occurrences };
   }
@@ -115,21 +115,21 @@ function validateRule(input, id, municipalityId) {
   const start = scheduleDate(input.start);
   const isRecurring = period === SchedulePeriod.RECURRING;
   const end = isRecurring ? scheduleDate(input.end) : start;
-  if (!start || !end || end < start) invalid("Informe um período válido. A data final deve ser igual ou posterior à inicial.");
+  if (!start || !end || end < start) throw httpError(400, "Informe um período válido. A data final deve ser igual ou posterior à inicial.");
   const weekdays = isRecurring ? input.weekdays : [weekdayOf(start)];
   if (!Array.isArray(weekdays) || !weekdays.length || weekdays.some((day) => !Number.isInteger(day) || day < 0 || day > 6)) {
-    invalid("Selecione os dias de atendimento.");
+    throw httpError(400, "Selecione os dias de atendimento.");
   }
   const repeatEvery = isRecurring ? Number(input.repeatEvery) : 1;
-  if (!Number.isSafeInteger(repeatEvery) || repeatEvery < 1) invalid("Informe um intervalo inteiro de semanas.");
+  if (!Number.isSafeInteger(repeatEvery) || repeatEvery < 1) throw httpError(400, "Informe um intervalo inteiro de semanas.");
   return { ...rule, start, end, weekdays: [...new Set(weekdays)], repeatEvery, ...locationFields(input), slots: parseSlots(input.slots) };
 }
 
 export async function saveScheduleRule({ input, id, municipalityId, editing, audit, transaction }) {
   const rule = validateRule(input, id, municipalityId);
   const occurrences = scheduleRuleOccurrences(rule, { limit: MAX_DATES + 1 });
-  if (!occurrences.length) invalid("O período informado não tem datas de atendimento.");
-  if (occurrences.length > MAX_DATES) invalid("A agenda excede o limite de datas por operação.");
+  if (!occurrences.length) throw httpError(400, "O período informado não tem datas de atendimento.");
+  if (occurrences.length > MAX_DATES) throw httpError(400, "A agenda excede o limite de datas por operação.");
   const days = occurrences.map((day) => ({
     date: day.date, weekday: WEEKDAYS[weekdayOf(day.date)], slots: day.slots, vacancies: day.vacancies,
     location_name: day.locationName, location_address: day.locationAddress, address_url: day.addressUrl,

@@ -368,7 +368,7 @@ export function ProcessModal({ request, readOnly = true, canRegisterProcedure = 
         onClose={closeDialog} onConfirm={(results) => act({ action: ProcedureAction.NO_SHOW, data: { results } }, "Não comparecimento registrado")} />}
       {dialog?.kind === DialogKind.REMOVE && removal && <NoteDialog title="Remover procedimento"
         description={`${processAnimalLabel(animals[removal.animalIndex], removal.animalIndex)} · ${removal.procedure.name}. O procedimento será preservado no histórico.`}
-        label="Motivo da remoção *" placeholder="Informe o motivo" confirmLabel="Confirmar remoção" busy={pending} maxLength={1000} showCancel={false}
+        label="Motivo da remoção *" placeholder="Informe o motivo" confirmLabel="Confirmar remoção" busy={pending} maxLength={1000}
         onClose={closeDialog} onConfirm={(reason) => act({ action: ProcedureAction.REMOVE, data: { target: dialog.target, reason } }, "Procedimento removido")} />}
       {dialog?.kind === DialogKind.FINISH && <FinishAttendanceDialog animals={animals} title={anyDone ? POSITIVE_CLOSURE : CLOSED_WITHOUT_ATTENDANCE}
         busy={pending} onClose={closeDialog} onConfirm={() => act({ action: ProcedureAction.CLOSE, data: { results: [], health: [] } }, "Atendimento encerrado")} />}

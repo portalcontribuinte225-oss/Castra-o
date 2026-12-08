@@ -1,5 +1,5 @@
 import { authError } from "../auth/auth-security.js";
-import { withAuthTransaction } from "../../repositories/auth-users.js";
+import { withTransaction } from "../../db/index.js";
 import { loadRequestSettings } from "../../repositories/request-settings.js";
 import { findOwnedAnimal, listOwnedAnimals, listSourceCandidates, trustedTutorSnapshot } from "../../repositories/registered-animals.js";
 import { animalView, validUuid, requireLiveAnimal, registrationGap } from "./animal-data.js";
@@ -21,7 +21,7 @@ export async function mine(req, res) {
   const identity = requireTutor(req);
   const query = String(req.query.query || "").trim(); const cursor = String(req.query.cursor || "");
   if (query.length > 100 || (cursor && !validUuid(cursor))) throw authError(400, "Busca de animal inválida.");
-  const result = await withAuthTransaction(async (client) => {
+  const result = await withTransaction(async (client) => {
     const listing = await listOwnedAnimals(client, { ...identity, query, cursor });
     const candidates = cursor ? [] : await listSourceCandidates(client, { ...identity, query });
     return { animals: listing.rows.map((row) => animalView(row)), candidates, nextCursor: listing.nextCursor };
@@ -31,7 +31,7 @@ export async function mine(req, res) {
 
 export async function fromRequest(req, res) {
   const identity = requireTutor(req);
-  const animal = await withAuthTransaction(async (client) => {
+  const animal = await withTransaction(async (client) => {
     await lockMunicipalSchedule(client, identity.municipalityId);
     return materializeOwnRequestAnimal(client, { ...req.body, ...identity, user: req.user });
   });
@@ -40,7 +40,7 @@ export async function fromRequest(req, res) {
 
 export async function requestContext(req, res) {
   const identity = requireTutor(req);
-  const result = await withAuthTransaction(async (client) => {
+  const result = await withTransaction(async (client) => {
     const animal = await findOwnedAnimal(client, { id: req.params.id, ...identity });
     const settings = await loadRequestSettings(identity.municipalityId, client);
     const requestTypeId = String(req.query.requestTypeId || "");
@@ -61,7 +61,7 @@ export async function requestContext(req, res) {
 
 export async function documentContent(req, res) {
   const identity = requireTutor(req);
-  const content = await withAuthTransaction(async (client) => {
+  const content = await withTransaction(async (client) => {
     const animal = await findOwnedAnimal(client, { id: req.params.id, ...identity });
     requireLiveAnimal(animal);
     const settings = await loadRequestSettings(identity.municipalityId, client);
@@ -78,7 +78,7 @@ export async function confirmMicrochip(req, res) {
   if (!isInternalUser(req.user)) throw authError(403, "Conferência restrita à equipe de atendimento.");
   const municipalityId = pickMunicipalityId(req);
   if (!municipalityId) throw authError(400, "Selecione um município.");
-  const animal = await withAuthTransaction(async (client) => {
+  const animal = await withTransaction(async (client) => {
     await lockMunicipalSchedule(client, municipalityId);
     const row = await findOwnedAnimal(client, { id: req.params.id, municipalityId, internal: true, lock: true });
     return confirmAnimalMicrochip(client, { animal: row, microchip: req.body?.microchip, municipalityId, user: req.user });

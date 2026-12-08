@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ScheduleKind, scheduleDate, buildScheduleOccurrences, allocateScheduleAvailability, resizeScheduleSlots, requestAppointment } from "../../shared/schedule-contract.js";
+import { ScheduleKind, scheduleDate, buildScheduleOccurrences, resizeScheduleSlots, requestAppointment } from "../../shared/schedule-contract.js";
+import { allocateScheduleAvailability } from "./fixtures/schedule-availability.js";
 import { availabilityRange, getCampaignAvailability, reserveRequestSchedule, bookingChanged, checkProcedureSchedule } from "../src/services/schedule/schedule-booking.js";
 import { ProcedureStatus } from "../../shared/request-procedure-contract.js";
 import { lockMunicipalSchedule } from "../src/services/schedule/schedule-lock.js";

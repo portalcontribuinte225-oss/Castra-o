@@ -1,4 +1,4 @@
-import { withAuthTransaction } from "../repositories/auth-users.js";
+import { withTransaction } from "../db/index.js";
 import { loadDocumentReviewSettings } from "../repositories/request-settings.js";
 import { isUuid } from "../repositories/request-tracking.js";
 import { countUnreadStaffNotifications, listStaffNotifications, markStaffNotificationRead } from "../repositories/staff-notifications.js";
@@ -47,7 +47,7 @@ export async function openNotification(req, res) {
   const scope = await notificationScope(req);
   const id = req.params.id;
   if (!validNotificationId(id)) throw notificationUnavailable();
-  const result = await withAuthTransaction(async (client) => {
+  const result = await withTransaction(async (client) => {
     const row = await markStaffNotificationRead(client, { ...scope, id });
     if (!row) throw notificationUnavailable();
     let request = visibleRequest(row, req.user);
