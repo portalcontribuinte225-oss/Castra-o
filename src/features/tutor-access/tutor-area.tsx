@@ -52,7 +52,7 @@ export function TutorArea({ user, intent, onIntentConsumed, onSession, onLogout,
   const [profileTrigger, setProfileTrigger] = useState<HTMLButtonElement | null>(null);
   const [changePassword, setChangePassword] = useState(false);
   const state = useTutorRequests(tab === TutorAreaTab.REQUESTS);
-  const intentKey = intent ? JSON.stringify([intent.municipalityId, intent.campaignSelection, intent.requestTypeId]) : "";
+  const intentKey = intent ? JSON.stringify([intent.municipalityId, intent.scheduleSelection, intent.requestTypeId]) : "";
   useEffect(() => { if (intentKey && !accredited) setTab(TutorAreaTab.ANIMALS); }, [intentKey, accredited]);
   function openForm(id?: string) { setAnimalId(id); setTab(TutorAreaTab.FORM); }
   function openService(animal: AnimalSummary, service: AnimalService) { setServiceSelection({ animal, service }); setTab(TutorAreaTab.SERVICE); }

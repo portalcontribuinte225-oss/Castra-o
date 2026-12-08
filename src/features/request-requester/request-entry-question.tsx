@@ -16,7 +16,7 @@ interface RequestEntryQuestionProps {
   invalid?: boolean;
 }
 
-// The first question of the public form: a first request goes on in this form, a registered animal goes through the tutor's sign-in.
+// After scheduling, a first request opens the animal form and a registered animal goes through the tutor's sign-in.
 export function RequestEntryQuestion({ first, onFirst, onRegistered, invalid = false }: RequestEntryQuestionProps) {
   return <ChoiceQuestion question="Como deseja solicitar?" options={options} value={first ? RequestEntry.FIRST : ""} invalid={invalid}
     onChange={(value) => (value === RequestEntry.REGISTERED ? onRegistered() : onFirst())} />;

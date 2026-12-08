@@ -1,7 +1,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, it, vi } from "vitest";
 import { PublicSchedulePicker } from "./public-schedule-picker";
-import { CampaignAppointmentFields } from "./campaign-appointment-fields";
+import { PublicAppointmentPicker, publicDateOccurrences } from "./public-appointment-picker";
+import { ScheduleSlotDialog } from "./schedule-slot-dialog";
 import { ScheduleKind } from "../../../shared/schedule-contract.js";
 
 afterEach(() => {
@@ -61,7 +62,7 @@ it("exposes the collapsed month selector when multiple months are available", ()
   expect(html).toMatch(/<button[^>]*class="sched-month-trigger"[^>]*aria-expanded="false"/);
 });
 
-it("keeps campaign times in the standard select and disables ranges that cannot fit the group", () => {
+it("puts campaign slots in a dialog and disables ranges that cannot fit the full group", () => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date(2099, 5, 1, 12));
   const day = {
@@ -73,16 +74,45 @@ it("keeps campaign times in the standard select and disables ranges that cannot 
     ],
   };
   const calendar = renderToStaticMarkup(<PublicSchedulePicker scheduleDays={[day]} selectedDate={day.date}
-    selectedOccurrenceKey={day.occurrenceKey} onSelect={() => {}} chooseTime animalCount={2} />);
-  expect(calendar).toContain("4 vagas");
+    selectedOccurrenceKey={day.occurrenceKey} onSelect={() => {}} pickSlot groupByLocation animalCount={2} />);
+  expect(calendar).toContain("3 vagas");
   expect(calendar).not.toContain("10:00");
 
-  const fields = renderToStaticMarkup(<CampaignAppointmentFields day={day} time="" animalCount={2} onSelectTime={() => {}} />);
-  expect(fields).toContain("05/06/2099 · Centro");
+  const fields = renderToStaticMarkup(<ScheduleSlotDialog days={[day]} animalCount={2} selectedOccurrenceKey="" selectedTime=""
+    continueLabel="Continuar para dados do animal" onClose={() => {}} onContinue={() => {}} />);
+  expect(fields).toContain('role="dialog" aria-modal="true"');
+  expect(fields).toContain("05/06/2099");
+  expect(fields).toContain("Centro");
   expect(fields).toContain("Praça Central · CEP 88820-001");
   expect(fields).toContain('href="https://example.com/mapa"');
-  expect(fields).toMatch(/<select[^>]*data-ui-select/);
-  expect(fields).toContain('<option value="" selected="">Selecione a faixa</option>');
-  expect(fields).toContain('<option value="08:00" disabled="">08:00–10:00 · 1 vaga</option>');
-  expect(fields).toContain('<option value="10:00">10:00–12:00 · 3 vagas</option>');
+  expect(fields).not.toContain("<select");
+  expect(fields).toMatch(/<button[^>]*disabled=""[^>]*><span>08:00–10:00<\/span><span>1 vaga<\/span>/);
+  expect(fields).toMatch(/<button(?![^>]*disabled="")[^>]*><span>10:00–12:00<\/span><span>3 vagas<\/span>/);
+
+  const splitSlots = { ...day, slots: day.slots.map((slot) => ({ ...slot, remaining: 1 })) };
+  const unavailable = renderToStaticMarkup(<PublicSchedulePicker scheduleDays={[splitSlots]} onSelect={() => {}}
+    pickSlot groupByLocation animalCount={2} />);
+  expect(unavailable).toMatch(/<button[^>]*disabled=""[^>]*><strong>05<\/strong><small>Sem vagas suficientes/);
+});
+
+it("keeps same-day BusCão occurrences scoped to the selected stop and shows the fixed location in the regular calendar", () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date(2099, 5, 1, 12));
+  const day = { id: "centro", occurrenceKey: "centro", date: "05/06/2099", active: true, locationName: "Centro",
+    vacancies: 1, remaining: 1, slots: [{ time: "08:00", vacancies: 1, remaining: 1 }] };
+  const other = { ...day, id: "vila", occurrenceKey: "vila", locationName: "Vila Nova", date: "06/06/2099" };
+  const calendar = renderToStaticMarkup(<PublicSchedulePicker scheduleDays={[day, other]} selectedDate={day.date}
+    selectedOccurrenceKey={day.occurrenceKey} onSelect={() => {}} groupByLocation pickSlot />);
+  expect(calendar).toMatch(/Paradas do BusCão.*aria-pressed="true"[^>]*><span[^>]*>Centro.*Vila Nova.*schedule-picker-calendar/);
+  expect(calendar).toMatch(/<button[^>]*disabled=""[^>]*><strong>06<\/strong><small>Sem atendimento/);
+  const sameDate = { ...other, date: day.date };
+  const later = { ...day, id: "centro-tarde", occurrenceKey: "centro-tarde" };
+  expect(publicDateOccurrences([day, sameDate, later], day.date, day.occurrenceKey, true)).toEqual([day, later]);
+
+  const fixed = renderToStaticMarkup(<PublicAppointmentPicker days={[day]} kind={ScheduleKind.REGULAR} rangeStart=""
+    selectedDate="" selectedOccurrenceKey="" selectedTime="" animalCount={1} continueLabel="Continuar"
+    onSelect={() => {}} onContinue={() => {}} />);
+  expect(fixed).toContain("Agenda Normal · Local fixo");
+  expect(fixed).toContain("Centro");
+  expect(fixed).not.toContain("Paradas do BusCão");
 });

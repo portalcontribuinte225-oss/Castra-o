@@ -7,6 +7,7 @@ import { TutorArea } from "../tutor-access/tutor-area";
 import { bindProcedureIntent } from "./procedure-intent";
 import { animalForRequest, pickReusableDocuments } from "./registered-request-data";
 import { AnimalTutorship } from "../../../shared/request-tutorship-contract.js";
+import { ScheduleKind } from "../../../shared/schedule-contract.js";
 import { RegisteredRequestSelection } from "./registered-request-selection";
 import { ReusableDocumentChoices } from "./reusable-document-choices";
 import { documentPolicyFromForm } from "./document-policy-form";
@@ -21,8 +22,8 @@ const context: RegisteredRequestContext = { animal: { id: "animal-a", name: "Bid
 function document(overrides: Partial<ReusableDocumentCandidate> = {}): ReusableDocumentCandidate { return { attachmentId: "attachment-a", documentId: "identity", documentName: "Identidade", fileName: "identity.pdf", fileType: "application/pdf", fileSize: 100, status: DocumentReviewStatus.ATTACHED, state: DocumentReuseState.PENDING, eligible: true, receivedAt: "2026-11-01T00:00:00Z", reuseRef: { sourceRequestId: "source-a", attachmentId: "attachment-a", hash: "hash-a" }, ...overrides }; }
 
 describe("registered procedure entry", () => {
-  it("keeps municipality and mutirão through restricted login and binds the intent to one account", () => {
-    const intent = { municipalityId: "town-a", campaignSelection: { date: "30/11/2026", occurrenceKey: "rule:campaign", time: "10:00" } };
+  it.each([ScheduleKind.REGULAR, ScheduleKind.CAMPAIGN])("keeps the %s appointment through restricted login and binds it to one account", (kind) => {
+    const intent = { municipalityId: "town-a", scheduleSelection: { date: "30/11/2026", occurrenceKey: `rule:${kind}`, time: "10:00", kind } };
     const bound = bindProcedureIntent(intent, { ...user, mustChangePassword: true });
     expect(bound).toEqual({ ...intent, ownerId: user.id });
     expect(bindProcedureIntent(bound, user)).toEqual(bound);

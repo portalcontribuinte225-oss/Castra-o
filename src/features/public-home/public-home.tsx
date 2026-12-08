@@ -19,9 +19,9 @@ import type { AuthEntryContext } from "../tutor-access/auth-entry-context";
 import { SharedAdoptionState } from "../adoption-share/use-shared-adoption";
 import { MunicipalitySelectorChip } from "./public-home-controls";
 import { CampaignBanner } from "./campaign-banner";
-import { requestAppointment } from "../../../shared/schedule-contract.js";
+import { requestAppointment, ScheduleKind } from "../../../shared/schedule-contract.js";
 import { useCampaignSchedule } from "../schedule-picker/use-campaign-schedule";
-import type { ScheduleSelection } from "../process-modal/process-types";
+import type { PublicScheduleKind, PublicScheduleSelection } from "../registered-animals/procedure-intent";
 import { PublicAdoptions } from "./public-adoptions";
 import { PwaInstallPrompt } from "./pwa-install-prompt";
 import { ProcedureRequestForm } from "../procedure-request/procedure-request-form-entry";
@@ -44,8 +44,8 @@ export function PublicHome({
   const [activePublicService, setActivePublicService] = useState<string | null>(accessLink ? REQUEST_ACCESS_SERVICE : null);
   const [trackingPrefill, setTrackingPrefill] = useState<{ municipalityId: string; protocol: string } | null>(null);
   const initialProtocol = trackingPrefill?.municipalityId === selectedMunicipalityId ? trackingPrefill.protocol : "";
-  const [procedurePrefill, setProcedurePrefill] = useState<{ municipalityId: string; selection: ScheduleSelection } | null>(null);
-  const campaignSelection = procedurePrefill?.municipalityId === selectedMunicipalityId ? procedurePrefill.selection : undefined;
+  const [procedureEntry, setProcedureEntry] = useState<{ municipalityId: string; kind: PublicScheduleKind }>();
+  const initialScheduleKind = procedureEntry?.municipalityId === selectedMunicipalityId ? procedureEntry.kind : ScheduleKind.REGULAR;
   const [publicServiceDone, setPublicServiceDone] = useState<AnyRecord | null>(null);
   const { requestTypes, documentTypes, speciesOptions, breeds } =
     usePublicMunicipalityOptions(selectedMunicipalityId);
@@ -61,7 +61,7 @@ export function PublicHome({
   }, [sharedAdoptionState]);
   const publicMunicipalityRef = useRef(selectedMunicipalityId);
   publicMunicipalityRef.current = selectedMunicipalityId;
-  useEffect(() => { setPublicServiceDone(null); setProcedurePrefill(null); setAuthEntry(null); setAuthEntryError(""); }, [selectedMunicipalityId]);
+  useEffect(() => { setPublicServiceDone(null); setProcedureEntry(undefined); setAuthEntry(null); setAuthEntryError(""); }, [selectedMunicipalityId]);
   useEffect(() => {
     if (!phoneLayout) setMenuOpen(false);
   }, [phoneLayout]);
@@ -75,11 +75,11 @@ export function PublicHome({
   const activePublicServiceDetails = publicHomeServices.find((service) => service.id === activePublicService) || null;
   const campaign = useCampaignSchedule(activePublicService ? "" : selectedMunicipalityId);
 
-  function openAuthEntry(origin: AuthEntryOrigin) {
+  function openAuthEntry(origin: AuthEntryOrigin, scheduleSelection?: PublicScheduleSelection) {
     const context = createAuthEntryContext(origin, selectedMunicipalityId);
     if (!context || (origin !== AuthEntryOrigin.STAFF && (!activeMunicipality || activeMunicipality.active === false))) { setAuthEntryError("Selecione o município na página."); return; }
     setAuthEntryError("");
-    if (origin === AuthEntryOrigin.REGISTERED_ANIMAL) onProcedureIntent({ municipalityId: selectedMunicipalityId, campaignSelection });
+    if (origin === AuthEntryOrigin.REGISTERED_ANIMAL) onProcedureIntent({ municipalityId: selectedMunicipalityId, scheduleSelection });
     else onProcedureIntent(null);
     setAuthEntry(context);
   }
@@ -94,18 +94,11 @@ export function PublicHome({
     window.scrollTo({ top: 0 });
   }
 
-  function openPublicService(serviceId: string) {
+  function openPublicService(serviceId: string, kind: PublicScheduleKind = ScheduleKind.REGULAR) {
     setTrackingPrefill(null);
-    setProcedurePrefill(null);
+    setProcedureEntry(serviceId === "procedure_form" ? { municipalityId: selectedMunicipalityId, kind } : undefined);
     setPublicServiceDone(null);
     setActivePublicService(serviceId);
-    scrollPublicPageToTop();
-  }
-
-  function joinCampaign(selection: ScheduleSelection) {
-    setProcedurePrefill({ municipalityId: selectedMunicipalityId, selection });
-    setPublicServiceDone(null);
-    setActivePublicService("procedure_form");
     scrollPublicPageToTop();
   }
 
@@ -117,7 +110,7 @@ export function PublicHome({
   function closePublicService() {
     setActivePublicService(null);
     setTrackingPrefill(null);
-    setProcedurePrefill(null);
+    setProcedureEntry(undefined);
     setPublicServiceDone(null);
     scrollPublicPageToTop();
   }
@@ -221,22 +214,15 @@ export function PublicHome({
                 />
               ) : procedureService && !selectedMunicipalityId ? (
                 <p role="status">Selecione o município na página para continuar.</p>
-              ) : procedureService && !neighborhoodCatalog.ready ? (
-                neighborhoodCatalog.failed ? (
-                  <div className="tw:grid tw:justify-items-start tw:gap-2">
-                    <p className="form-error" role="alert">Não foi possível carregar os bairros do município.</p>
-                    <Button variant="outline" onClick={neighborhoodCatalog.retry}>Tentar novamente</Button>
-                  </div>
-                ) : <p role="status">Carregando os bairros do município...</p>
               ) : procedureService ? (
                 <ProcedureRequestForm
-                  key={`public-procedure-${selectedMunicipalityId}`}
+                  key={`public-procedure-${selectedMunicipalityId}-${initialScheduleKind}`}
                   createRequest={createRequest}
                   currentUser={GUEST_USER}
                   selectedMunicipalityId={selectedMunicipalityId}
                   municipality={activeMunicipality}
                   onBack={closePublicService}
-                  onRegisteredAnimal={() => openAuthEntry(AuthEntryOrigin.REGISTERED_ANIMAL)}
+                  onRegisteredAnimal={(selection) => openAuthEntry(AuthEntryOrigin.REGISTERED_ANIMAL, selection)}
                   onDone={(request) => {
                     if (selectedMunicipalityId !== publicMunicipalityRef.current) return;
                     const normalized = onRequestCreated?.(request, { openAdmin: true }) || normalizeRequest(request);
@@ -249,8 +235,8 @@ export function PublicHome({
                   aiSettings={aiSettings}
                   speciesOptions={speciesOptions}
                   breeds={breeds}
-                  neighborhoods={neighborhoodCatalog.items}
-                  campaignSelection={campaignSelection}
+                  neighborhoodCatalog={neighborhoodCatalog}
+                  initialScheduleKind={initialScheduleKind}
                 />
               ) : activePublicService === "credential" ? (
                 <PublicAccessRequestForm onSubmit={onAccessRequest} municipalityId={selectedMunicipalityId} neighborhoods={neighborhoodCatalog.items} />
@@ -274,7 +260,7 @@ export function PublicHome({
             onPublicRequest={() => openPublicService("procedure_form")}
           />
 
-          <CampaignBanner key={selectedMunicipalityId} days={campaign.days} onJoin={joinCampaign} />
+          {campaign.days.length > 0 && <CampaignBanner onJoin={() => openPublicService("procedure_form", ScheduleKind.CAMPAIGN)} />}
 
           <section className="public-adoption-section" ref={adoptionSectionRef}>
             <PublicAdoptions municipalityId={selectedMunicipalityId} sharedAdoption={sharedAdoption} />

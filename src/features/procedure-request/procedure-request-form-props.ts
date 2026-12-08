@@ -1,11 +1,12 @@
 import type { AnyRecord } from "../../types";
-import type { ScheduleSelection } from "../process-modal/process-types";
+import type { PublicScheduleKind, PublicScheduleSelection } from "../registered-animals/procedure-intent";
 import type { RegisteredRequestContext } from "../registered-animals/registered-animal-types";
+import type { useNeighborhoodCatalog } from "../neighborhoods/use-neighborhood-catalog";
 
 export interface ProcedureRequestFormProps {
   createRequest: (payload: AnyRecord) => Promise<AnyRecord>;
   currentUser: AnyRecord;
-  onRegisteredAnimal?: () => void;
+  onRegisteredAnimal?: (selection: PublicScheduleSelection) => void;
   internalSimple?: boolean;
   selectedMunicipalityId?: string;
   onBack?: () => void;
@@ -20,7 +21,9 @@ export interface ProcedureRequestFormProps {
   documentTypes?: AnyRecord[];
   breeds?: AnyRecord[];
   neighborhoods?: AnyRecord[];
-  campaignSelection?: ScheduleSelection;
+  neighborhoodCatalog?: ReturnType<typeof useNeighborhoodCatalog>;
+  initialScheduleKind?: PublicScheduleKind;
+  initialScheduleSelection?: PublicScheduleSelection;
   initialType?: string;
   initialMunicipalityId?: string;
   municipality?: AnyRecord | null;

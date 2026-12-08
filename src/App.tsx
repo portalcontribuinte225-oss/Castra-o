@@ -207,7 +207,7 @@ export default function App() {
             selectedMunicipalityId={municipalityId}
             initialMunicipalityId={municipalityId}
             municipality={input.options[MUNICIPALITY_OPTION]}
-            campaignSelection={input.intent?.campaignSelection}
+            initialScheduleSelection={input.intent?.scheduleSelection}
             initialType={input.context?.requestTypes.find((type) => type.id === input.requestTypeId)?.name || input.intent?.requestTypeId || ""}
             onBack={input.onBack}
             onDone={input.onDone}

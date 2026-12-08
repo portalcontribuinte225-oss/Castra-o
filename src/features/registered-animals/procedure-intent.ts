@@ -1,9 +1,13 @@
 import { AuthAudience } from "../../../shared/auth-contract.js";
+import type { ScheduleKind } from "../../../shared/schedule-contract.js";
 import type { SessionUser } from "../tutor-access/auth-types";
 import type { ScheduleSelection } from "../process-modal/process-types";
 
+export type PublicScheduleKind = typeof ScheduleKind[keyof typeof ScheduleKind];
+export type PublicScheduleSelection = ScheduleSelection & { kind: PublicScheduleKind };
+
 export interface ProcedureIntent {
-  campaignSelection?: ScheduleSelection;
+  scheduleSelection?: PublicScheduleSelection;
   municipalityId: string;
   requestTypeId?: string;
   ownerId?: string;

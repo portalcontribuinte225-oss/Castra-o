@@ -3,12 +3,17 @@ import { CalendarDays, ChevronDown } from "lucide-react";
 import { Button } from "../../components/button";
 import type { AnyRecord } from "../../types";
 import { isPastScheduleDay, parseScheduleDate } from "../../domain";
-import { ScheduleKind, matchesScheduleOccurrence, scheduleSlotLabel } from "../../../shared/schedule-contract.js";
+import { ScheduleKind, matchesScheduleOccurrence, scheduleLocationAddress, scheduleSlotLabel } from "../../../shared/schedule-contract.js";
 import { getAvailableScheduleSlot } from "../registered-animals/use-schedule-availability";
+import type { AvailableScheduleDay } from "../registered-animals/use-schedule-availability";
 import { buildMonthCalendarDays, buildScheduleMonths, formatMonthYear, getCurrentScheduleMonthKey, getScheduleMonthKey } from "./schedule-months";
 
-function vacancyLabel(count: number) {
+export function vacancyLabel(count: number) {
   return `${count} ${count === 1 ? "vaga" : "vagas"}`;
+}
+
+export function scheduleStopKey(day: AvailableScheduleDay) {
+  return JSON.stringify([day.locationName?.trim() || "", day.locationAddress?.trim() || "", day.locationCep || ""]);
 }
 
 function ScheduleDayButton({
@@ -47,26 +52,39 @@ export function PublicSchedulePicker({
   hint = "",
   internal = false,
   chooseTime = false,
+  pickSlot = false,
+  groupByLocation = false,
 }) {
   const [viewedMonth, setViewedMonth] = useState("");
+  const [chosenStop, setChosenStop] = useState("");
   const [monthDropdownOpen, setMonthDropdownOpen] = useState(false);
   const monthSelector = useRef<HTMLDivElement>(null);
   const requiredVacancies = Math.max(animalCount, 1);
+  const showDailyVacancies = chooseTime || pickSlot;
   const availableDays = scheduleDays.filter((day) => day.active !== false).map((day) => ({
     ...day,
     offeredSlot: getAvailableScheduleSlot(day, requiredVacancies),
+    largestSlot: pickSlot ? Math.max(...day.slots.map((slot) => slot.remaining), 0) : 0,
     isPast: isPastScheduleDay(day.date),
   }));
-  const firstMonth = getScheduleMonthKey((chooseTime && selectedDate) || rangeStart) || getCurrentScheduleMonthKey();
+  const firstMonth = getScheduleMonthKey((showDailyVacancies && selectedDate) || rangeStart) || getCurrentScheduleMonthKey();
   const scheduleMonths = buildScheduleMonths(availableDays, firstMonth);
   const activeScheduleMonth = scheduleMonths.includes(viewedMonth) ? viewedMonth : firstMonth;
   const locations = availableDays.filter((day) => day.date === selectedDate);
   const chosenDay = locations.find((day) => !selectedOccurrenceKey || matchesScheduleOccurrence(day, selectedOccurrenceKey));
   const chosenTime = scheduleSlotLabel(chosenDay?.offeredSlot);
+  const monthDays = availableDays.filter((day) => getScheduleMonthKey(day.date) === activeScheduleMonth);
+  const stops = groupByLocation ? new Map(monthDays.map((day) => [scheduleStopKey(day), day])) : new Map();
+  const selectedStop = chosenDay ? scheduleStopKey(chosenDay) : "";
+  const activeStop = stops.has(chosenStop) ? chosenStop : stops.size === 1 ? stops.keys().next().value
+    : stops.has(selectedStop) ? selectedStop : "";
   const scheduleByDate = new Map();
-  availableDays.forEach((day) => {
+  monthDays.forEach((day) => {
+    if (groupByLocation && scheduleStopKey(day) !== activeStop) return;
     const previous = scheduleByDate.get(day.date);
-    if (!previous || matchesScheduleOccurrence(day, selectedOccurrenceKey) || (!previous.offeredSlot && day.offeredSlot)) scheduleByDate.set(day.date, day);
+    if (!previous || (pickSlot
+      ? day.largestSlot > previous.largestSlot
+      : matchesScheduleOccurrence(day, selectedOccurrenceKey) || (!previous.offeredSlot && day.offeredSlot))) scheduleByDate.set(day.date, day);
   });
   const visibleScheduleDays = buildMonthCalendarDays(activeScheduleMonth).map((calendarDay) => {
     if (calendarDay.offset) return calendarDay;
@@ -94,10 +112,10 @@ export function PublicSchedulePicker({
       <div className="schedule-picker-controls">
         {title && <span className="form-sub-card-title">{title}</span>}
         {hint && <p className="form-hint">{hint}</p>}
-        <div className="sched-month-selector" ref={internal ? monthSelector : undefined} onBlur={internal ? (event) => {
+        <div className="sched-month-selector" ref={monthSelector} onBlur={(event) => {
           if (!event.currentTarget.contains(event.relatedTarget)) setMonthDropdownOpen(false);
-        } : undefined} onKeyDown={(event) => {
-          if (!internal || !hasMonthChoice || !monthDropdownOpen || event.key !== "Escape") return;
+        }} onKeyDown={(event) => {
+          if (!hasMonthChoice || !monthDropdownOpen || event.key !== "Escape") return;
           event.preventDefault();
           event.stopPropagation();
           closeMonthDropdown();
@@ -107,7 +125,7 @@ export function PublicSchedulePicker({
             variant={internal ? "custom" : undefined}
             className={internal ? "tw:border-card-border tw:bg-card-page tw:font-semibold tw:text-ui-ink tw:hover:bg-[var(--accent-blue-soft)] tw:[&>svg:first-child]:text-[color:var(--blue)]" : "sched-month-trigger"}
             aria-expanded={hasMonthChoice ? monthDropdownOpen : undefined}
-            onClick={() => setMonthDropdownOpen((open) => !open)}
+            onClick={() => { if (hasMonthChoice) setMonthDropdownOpen((open) => !open); }}
           >
             <CalendarDays size={14} />
             <span>{formatMonthYear(activeScheduleMonth)}</span>
@@ -132,6 +150,20 @@ export function PublicSchedulePicker({
             </div>
           )}
         </div>
+        {groupByLocation && stops.size > 0 && <div className="tw:grid tw:min-w-0 tw:gap-2" role="group" aria-label="Paradas do BusCão">
+          <strong className="tw:text-sm">Escolha a parada</strong>
+          <div className="tw:flex tw:flex-wrap tw:gap-2">
+            {[...stops.entries()].map(([key, day]) => <Button key={key} variant={activeStop === key ? "primary" : "outline"}
+              className="tw:max-w-full tw:whitespace-normal" aria-pressed={activeStop === key} onClick={() => setChosenStop(key)}>
+              <span className="tw:min-w-0 tw:break-words">{day.locationName || "Local de atendimento"}
+                {[...stops.values()].filter((stop) => stop.locationName === day.locationName).length > 1 && <small className="tw:block">{scheduleLocationAddress(day)}</small>}
+              </span>
+            </Button>)}
+          </div>
+        </div>}
+        {pickSlot && (!groupByLocation || activeStop || !stops.size) && ![...scheduleByDate.values()].some((day) => !day.isPast && day.offeredSlot) && (
+          <p className="form-hint" role="status">Sem horários com vagas suficientes neste mês.</p>
+        )}
       </div>
       <div className="schedule-picker-calendar">
         <div className="calendar-weekdays" aria-hidden="true">
@@ -144,18 +176,18 @@ export function PublicSchedulePicker({
               : (
                 <ScheduleDayButton
                   key={day.date}
-                  selected={selectedDate === day.date}
+                  selected={selectedDate === day.date && (!groupByLocation || (Boolean(activeStop) && activeStop === selectedStop))}
                   campaign={day.kind === ScheduleKind.CAMPAIGN}
                   hasVacancy={day.available && !day.isPast && Boolean(day.offeredSlot)}
                   disabled={!day.available || !day.offeredSlot || day.isPast}
-                  onClick={() => onSelect(day.date, day.occurrenceKey || "")}
+                  onClick={(event) => onSelect(day.date, day.occurrenceKey || "", event.currentTarget)}
                 >
                   <strong>{String(day.calendarDay || day.date.slice(0, 2)).padStart(2, "0")}</strong>
                   {/* The time and the vacancies on lines of their own: a narrow day breaks between them, never inside a word. */}
                   <small>{!day.available ? "Sem atendimento" : day.isPast ? "Já passou" : day.offeredSlot ? (
                     <>
-                      {!chooseTime && <><span className="tw:block">{scheduleSlotLabel(day.offeredSlot)}</span>{" "}</>}
-                      <span className="tw:block">{vacancyLabel(chooseTime ? day.remaining : day.offeredSlot.remaining)}</span>
+                      {!showDailyVacancies && <><span className="tw:block">{scheduleSlotLabel(day.offeredSlot)}</span>{" "}</>}
+                      <span className="tw:block">{vacancyLabel(pickSlot ? day.largestSlot : chooseTime ? day.remaining : day.offeredSlot.remaining)}</span>
                     </>
                   ) : "Sem vagas suficientes"}</small>
                   {day.kind === ScheduleKind.CAMPAIGN && <em>Mutirão</em>}
@@ -164,8 +196,8 @@ export function PublicSchedulePicker({
           )}
         </div>
       </div>
-      {!chooseTime && chosenDay && <p className="schedule-chosen" role="status">Você escolheu {new Intl.DateTimeFormat("pt-BR", { weekday: "long", day: "numeric", month: "long" }).format(new Date(parseScheduleDate(chosenDay.date)))}{chosenTime ? `, às ${chosenTime}` : ""}.</p>}
-      {locations.length > 1 && (
+      {!showDailyVacancies && chosenDay && <p className="schedule-chosen" role="status">Você escolheu {new Intl.DateTimeFormat("pt-BR", { weekday: "long", day: "numeric", month: "long" }).format(new Date(parseScheduleDate(chosenDay.date)))}{chosenTime ? `, às ${chosenTime}` : ""}.</p>}
+      {!pickSlot && locations.length > 1 && (
         <div className="schedule-occurrence-options" role="group" aria-label="Local e horário">
           <p>Escolha o local desta data:</p>
           {locations.map((day) => {

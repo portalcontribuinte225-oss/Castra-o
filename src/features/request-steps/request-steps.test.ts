@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { RequestFormLayout } from "./request-form-layout";
-import { RequestStep, requestStepLabels, requestSteps, requestStepsWithoutSchedule } from "./request-steps";
+import { RequestStep, publicRequestSteps, publicRequestStepsWithDocuments, requestStepLabels, requestSteps } from "./request-steps";
 
 describe("requestSteps", () => {
   it("lists the four default steps in order", () => {
@@ -25,16 +25,18 @@ describe("requestSteps", () => {
 });
 
 describe("RequestFormLayout", () => {
-  it("shows Documents as the third step when scheduling was completed before the form", () => {
+  it("shows Agenda first with the supplied next action and names the last step according to its requirements", () => {
     const noop = () => {};
     const html = renderToStaticMarkup(createElement(RequestFormLayout, {
-      stepIndex: 2, steps: requestStepsWithoutSchedule, stepInvalid: false, internal: false,
-      onNavigate: noop, onSubmit: noop, submitting: false, submitDisabled: false, error: "", children: "Anexos",
+      stepIndex: 0, steps: publicRequestSteps, stepInvalid: false, internal: false,
+      onNavigate: noop, onSubmit: noop, submitting: false, submitDisabled: false, error: "", children: "Vagas",
+      nextLabel: "Continuar para dados do animal", nextDisabled: true,
     }));
-    expect(html.match(/<li\b/g)).toHaveLength(3);
-    expect(html).toContain('role="region" aria-label="Documentos"');
-    expect(html).not.toContain(">Agenda<");
-    expect(html).toContain("Enviar");
+    expect(html.match(/<li\b/g)).toHaveLength(4);
+    expect(html).toContain('role="region" aria-label="Agenda"');
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Continuar para dados do animal/);
+    expect(publicRequestSteps.map(({ label }) => label)).toEqual(["Agenda", "Animais", "Tutor", "Envio"]);
+    expect(publicRequestStepsWithDocuments.map(({ label }) => label)).toEqual(["Agenda", "Animais", "Tutor", "Documentos"]);
   });
 
   it("keeps navigation and one error message outside the content region for every step", () => {

@@ -7,12 +7,9 @@ import { TutorStepFields } from "../tutor-access/tutor-step-fields";
 import type { TutorStepFieldsProps } from "../tutor-access/tutor-step-fields";
 import { FollowUpQuestion } from "./follow-up-question";
 import { ProfileContacts } from "./profile-contacts";
-import { RequestEntryQuestion } from "./request-entry-question";
 import { TutorshipQuestion } from "./tutorship-question";
 
 export interface RequesterStepProps {
-  // Only the public form asks how the person wants to make the request; the rest of the step opens once they choose a first request.
-  entry?: { first: boolean; onFirst: () => void; onRegistered: () => void };
   // The ids of AnimalTutorship, or "" while the question has no answer.
   tutorship: string;
   // The person is a tutor already (the account, or a registered animal): there is nothing to ask about the tutorship.
@@ -29,10 +26,7 @@ export interface RequesterStepProps {
   policy: { loading: boolean; error: string; phoneEnabled: boolean; retry: () => void };
 }
 
-// The first step of the request, the same for the public form and for the one the staff fills: one question after another, each shrinking
-// to a line once answered. How to request (public only), whether the animal has a tutor, and whether the person wants the notices, with
-// the tutor's data and contacts, or only a contact for the notices, between them.
-export function RequesterStep({ entry, tutorship, tutorshipFixed, tutorKnown, showErrors, onTutorshipChange, tutorFields, contacts, followUp, onFollowUpChange, policy }: RequesterStepProps) {
+export function RequesterStep({ tutorship, tutorshipFixed, tutorKnown, showErrors, onTutorshipChange, tutorFields, contacts, followUp, onFollowUpChange, policy }: RequesterStepProps) {
   const reachable = availableFollowUpContacts(contacts, policy.phoneEnabled);
   const noticeIssue = followUp.enabled ? getFollowUpIssues(followUp, contacts, policy.phoneEnabled)[0] || "" : "";
   // The contacts are known before the answer with a tutor, and asked after a yes without one (null).
@@ -41,10 +35,8 @@ export function RequesterStep({ entry, tutorship, tutorshipFixed, tutorKnown, sh
       loading={policy.loading} error={policy.error} onRetry={policy.retry} invalid={showErrors && followUp.enabled === null} />
   );
   const issue = showErrors && noticeIssue ? <p className="form-error" role="alert">{noticeIssue}</p> : null;
-  if (entry && !entry.first) return <RequestEntryQuestion first={false} onFirst={entry.onFirst} onRegistered={entry.onRegistered} invalid={showErrors} />;
   return (
     <>
-      {entry && <RequestEntryQuestion first onFirst={entry.onFirst} onRegistered={entry.onRegistered} />}
       {!tutorshipFixed && <TutorshipQuestion value={tutorship} onChange={onTutorshipChange} invalid={showErrors && !tutorship} />}
       {tutorKnown && <><ProfileContacts reachable={reachable} />{question(reachable)}{issue}</>}
       {!tutorKnown && tutorship === AnimalTutorship.WITH_TUTOR && (

@@ -62,13 +62,14 @@ interface AnimalFieldsProps {
   breedOptions: AnyRecord[];
   // The neighborhoods the municipality registered; with none the neighborhood is typed.
   neighborhoodNames?: string[];
+  neighborhoodRequired?: boolean;
   submitAttempted: boolean;
   onChange: (field: string, value: string) => void;
   onSelectSpecies: (value: string) => void;
 }
 
 // The data of one animal of the request, and its health: what is the same whoever asks and whatever is asked for it.
-export function AnimalFields({ procedures, internal = false, animal, speciesNames, breedOptions, neighborhoodNames = [], submitAttempted, onChange, onSelectSpecies }: AnimalFieldsProps) {
+export function AnimalFields({ procedures, internal = false, animal, speciesNames, breedOptions, neighborhoodNames = [], neighborhoodRequired = true, submitAttempted, onChange, onSelectSpecies }: AnimalFieldsProps) {
   return (
     <div className="animal-form-sections">
       {procedures && <Card className="form-sub-card animal-procedures-card">{procedures}</Card>}
@@ -87,8 +88,8 @@ export function AnimalFields({ procedures, internal = false, animal, speciesName
         </div>
         <div className="animal-location-row">
           <div className="animal-neighborhood">
-            <NeighborhoodField label="Em que bairro ele vive?" placeholder="Ex.: Centro" value={animal.neighborhood || ""} names={neighborhoodNames} required invalid={submitAttempted && !animal.neighborhood} onChange={(value) => onChange("neighborhood", value)} />
-            <small className="form-hint">Ajuda a organizar os atendimentos.</small>
+            <NeighborhoodField label="Em que bairro ele vive?" placeholder="Ex.: Centro" value={animal.neighborhood || ""} names={neighborhoodNames} required={neighborhoodRequired} invalid={submitAttempted && neighborhoodRequired && !animal.neighborhood} onChange={(value) => onChange("neighborhood", value)} />
+            <small className="form-hint">{neighborhoodRequired ? "Ajuda a organizar os atendimentos." : "Se deixar em branco, usaremos o bairro informado nos dados do tutor."}</small>
           </div>
           <RequestMicrochipField animal={animal} submitAttempted={submitAttempted} onChange={onChange} showDisabledInput={!internal} />
         </div>

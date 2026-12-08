@@ -16,11 +16,12 @@ import { AnimalAccordionCard } from "../request-procedures/animal-accordion-card
 import { AnimalFields } from "../request-procedures/animal-fields";
 import { RequestProcedureList } from "../request-procedures/request-procedure-list";
 import { animalHeader, needsProcedure } from "../request-procedures/request-procedures";
+import { RequestEntryQuestion } from "../request-requester/request-entry-question";
 import { RequesterStep } from "../request-requester/requester-step";
 import { RequestFormLayout } from "../request-steps/request-form-layout";
 import { RequestStep } from "../request-steps/request-steps";
 import { PublicSchedulePicker } from "../schedule-picker/public-schedule-picker";
-import { CampaignAppointmentFields } from "../schedule-picker/campaign-appointment-fields";
+import { PublicAppointmentPicker } from "../schedule-picker/public-appointment-picker";
 import { AppointmentSummary } from "../schedule-picker/appointment-summary";
 import { ScheduleKind, scheduleLocationAddress } from "../../../shared/schedule-contract.js";
 import { DocumentScannerUpload } from "./document-scanner-upload";
@@ -29,17 +30,18 @@ import { useProcedureRequestDraft } from "./use-procedure-request-draft";
 
 export function ProcedureRequestForm(props: ProcedureRequestFormProps) {
   const { onRegisteredAnimal, onBack, backLabel = "Voltar ao início", internalSimple = false, municipality,
-    registeredContext, contextLoading = false, aiSettings = initialAiSettings,
+    registeredContext, contextLoading = false, neighborhoodCatalog, aiSettings = initialAiSettings,
     speciesOptions = initialSpecies } = props;
   const {
-    steps: { steps, currentStepIndex, formStep, submitAttempted, stepInvalid, navigateToStep },
-    requester: { firstRequest, setFirstRequest, tutorship, tutorshipFixed, tutorKnown, requiresTutorIdentity,
+    steps: { steps, currentStepIndex, formStep, requiresDocuments, submitAttempted, stepInvalid, navigateToStep },
+    requester: { firstRequest, setFirstRequest, useRegisteredAnimal, tutorship, tutorshipFixed, tutorKnown, requiresTutorIdentity,
       requestData, setRequestData, updateRequestField, neighborhoodList, tutorContacts, followUp, setFollowUp, followUpPolicy,
       nameIssue, nameInvalid, cpfInvalid, cepIssue, setCepIssue },
     animalDraft: { registered, selectedRequestTypes, configuredRequestTypes, hasConfiguredTypes, breedContext, animals,
       expandedAnimal, setExpandedAnimal, addAnimal, duplicatePreviousAnimal, applyFirstProceduresToAll,
-      changeProcedures, updateAnimal, selectSpecies, selectRegisteredProcedure, removeAnimal },
-    calendar: { availability, scheduleDays, scheduleKind, chooseScheduleKind, selectSchedule, selectedDay, selectedSlot },
+      changeProcedures, updateAnimal, selectSpecies, selectRegisteredProcedure, removeAnimal, neighborhoodRequired },
+    calendar: { availability, scheduleDays, scheduleKind, chooseScheduleKind, selectSchedule, continueWithSchedule, selectedDay, selectedSlot,
+      selectedScheduleHasCapacity, animalCount, scheduleReturnStep, changeSchedule, cancelScheduleChange, canChooseScheduleKind },
     attachments: { accepted, setAccepted, animalPhotoLoading, documentUploads, reusedDocuments, selectedTypeDocuments,
       previewDocument, setPreviewDocument, declarationOpen, setDeclarationOpen, reusedPreview, setReusedPreview,
       handleDocumentFile, handleAnimalPhotoFile, removeDocumentFile, selectReusableDocument, removeReusableDocument },
@@ -58,6 +60,13 @@ export function ProcedureRequestForm(props: ProcedureRequestFormProps) {
   const animalActionStyle = `tw:min-w-0 tw:flex-1 tw:text-center ${animalActionColor}`;
   const uploadedPhoto = documentUploads.animal_photo;
   const missingAcceptance = submitAttempted && !accepted;
+  const entryPending = Boolean(onRegisteredAnimal && !firstRequest);
+  const neighborhoodsPending = Boolean(neighborhoodCatalog && !neighborhoodCatalog.ready);
+  const publicAgenda = !internalSimple && formStep === RequestStep.SCHEDULE;
+  const agendaContinueLabel = scheduleReturnStep === RequestStep.TUTOR ? "Continuar para dados do tutor"
+    : scheduleReturnStep === RequestStep.DOCUMENTS ? "Voltar à conferência" : "Continuar para dados do animal";
+  const nextLabel = internalSimple ? undefined : publicAgenda ? agendaContinueLabel : formStep === RequestStep.ANIMAL
+    ? "Continuar para dados do tutor" : requiresDocuments ? "Continuar para documentos" : "Conferir e enviar";
 
   return (
     <>
@@ -71,8 +80,13 @@ export function ProcedureRequestForm(props: ProcedureRequestFormProps) {
         onSubmit={submit}
         submitting={submitting}
         submitDisabled={submitDisabled}
-        error={submissionError}
-        actions={formStep === RequestStep.ANIMAL && !registered && (
+        nextLabel={nextLabel}
+        nextDisabled={(publicAgenda && !selectedScheduleHasCapacity) || (formStep === RequestStep.ANIMAL && !entryPending && neighborhoodsPending)}
+        secondaryAction={publicAgenda && scheduleReturnStep !== null ? {
+          label: selectedScheduleHasCapacity ? "Voltar ao cadastro" : "Rever animais", onClick: cancelScheduleChange,
+        } : undefined}
+        error={publicAgenda ? "" : submissionError}
+        actions={formStep === RequestStep.ANIMAL && !registered && !entryPending && !neighborhoodsPending && (
           <>
             <Button className={animalActionStyle} variant="outline" onClick={addAnimal}>
               <PlusCircle size={18} aria-hidden="true" />
@@ -85,12 +99,12 @@ export function ProcedureRequestForm(props: ProcedureRequestFormProps) {
           </>
         )}
       >
-          {props.campaignSelection && usingCampaign && appointment && formStep === RequestStep.TUTOR && (
-            <AppointmentSummary appointment={appointment} />
+          {!internalSimple && appointment && !publicAgenda && (
+            <AppointmentSummary appointment={appointment} onChange={() => changeSchedule(formStep)} />
           )}
           {formStep === RequestStep.TUTOR && <div className="form-section">
+            {!internalSimple && !tutorKnown && <p className="form-hint">Informe os dados da pessoa responsável pelos animais.</p>}
             <RequesterStep
-              entry={onRegisteredAnimal ? { first: firstRequest, onFirst: () => setFirstRequest(true), onRegistered: onRegisteredAnimal } : undefined}
               tutorship={tutorship}
               tutorshipFixed={tutorshipFixed}
               tutorKnown={tutorKnown}
@@ -120,9 +134,18 @@ export function ProcedureRequestForm(props: ProcedureRequestFormProps) {
           </div>}
 
           {formStep === RequestStep.ANIMAL && <div className="form-section">
-            {registeredContext ? <><RegisteredRequestSelection context={registeredContext} requestTypes={configuredRequestTypes} selectedType={selectedRequestTypes[0]?.name || ""}
+            {onRegisteredAnimal && <RequestEntryQuestion first={firstRequest} onFirst={() => setFirstRequest(true)}
+              onRegistered={useRegisteredAnimal} invalid={submitAttempted && entryPending} />}
+            {!entryPending && neighborhoodsPending && (neighborhoodCatalog?.failed ? (
+              <div className="tw:grid tw:justify-items-start tw:gap-2">
+                <p className="form-error" role="alert">Não foi possível carregar os bairros do município.</p>
+                <Button variant="outline" onClick={neighborhoodCatalog.retry}>Tentar novamente</Button>
+              </div>
+            ) : <p role="status">Carregando os bairros do município...</p>)}
+            {!entryPending && !neighborhoodsPending && (registeredContext ? <><RegisteredRequestSelection context={registeredContext} requestTypes={configuredRequestTypes} selectedType={selectedRequestTypes[0]?.name || ""}
               onSelectType={selectRegisteredProcedure} draft={animals[0]} submitAttempted={submitAttempted}
               onChipChange={(field, value) => updateAnimal(0, field, value)} />{contextLoading && <p role="status">Atualizando os requisitos do procedimento...</p>}</> : <>
+            {!internalSimple && <p className="form-hint">Preencha os dados do seu animal. Se for levar mais de um, adicione os outros aqui.</p>}
             {animals.map((animal, index) => {
               const header = animalHeader(animal, index);
               return (
@@ -149,6 +172,7 @@ export function ProcedureRequestForm(props: ProcedureRequestFormProps) {
                     speciesNames={activeSpecies}
                     breedOptions={breedOptionsForAnimal(animal, breedContext)}
                     neighborhoodNames={neighborhoodList}
+                    neighborhoodRequired={neighborhoodRequired}
                     submitAttempted={submitAttempted}
                     onChange={(field, value) => updateAnimal(index, field, value)}
                     onSelectSpecies={(value) => selectSpecies(index, value)}
@@ -168,37 +192,36 @@ export function ProcedureRequestForm(props: ProcedureRequestFormProps) {
                 </Button>
               </div>
             )}
-            </>}
+            </>)}
           </div>}
 
           {formStep === RequestStep.SCHEDULE && <div className="form-section">
-            {!internalSimple && <fieldset className="tw:m-0 tw:flex tw:flex-wrap tw:gap-2 tw:border-0 tw:p-0">
+            {publicAgenda && submissionError && <p className="form-error-msg" role="alert">{submissionError}</p>}
+            {publicAgenda && canChooseScheduleKind && <fieldset className="tw:m-0 tw:flex tw:flex-wrap tw:gap-2 tw:border-0 tw:p-0">
               <legend className="tw:mb-2 tw:text-sm tw:font-semibold">Tipo de agenda</legend>
               <Button variant={scheduleKind === ScheduleKind.REGULAR ? "primary" : "outline"} aria-pressed={scheduleKind === ScheduleKind.REGULAR} onClick={() => chooseScheduleKind(ScheduleKind.REGULAR)}>Normal</Button>
               <Button variant={usingCampaign ? "primary" : "outline"} aria-pressed={usingCampaign} onClick={() => chooseScheduleKind(ScheduleKind.CAMPAIGN)}>BusCão</Button>
             </fieldset>}
-            {(internalSimple || scheduleKind) && availability.loading && <p role="status">Carregando vagas disponíveis...</p>}
-            {(internalSimple || scheduleKind) && availability.error && <p className="form-error" role="alert">{availability.error} <Button variant="outline" onClick={availability.refresh}>Tentar novamente</Button></p>}
-            {usingCampaign && availability.ready && scheduleDays.length === 0 && <p role="status">Nenhuma parada do BusCão disponível.</p>}
-            {(internalSimple || scheduleKind) && availability.ready && (!usingCampaign || scheduleDays.length > 0) && (
+            {availability.loading && <p role="status">Carregando vagas disponíveis...</p>}
+            {availability.error && <p className="form-error" role="alert">{availability.error} <Button variant="outline" onClick={availability.refresh}>Tentar novamente</Button></p>}
+            {publicAgenda && availability.ready && <PublicAppointmentPicker key={scheduleKind}
+              days={scheduleDays} kind={scheduleKind} rangeStart={usingCampaign ? scheduleDays[0]?.date || "" : availability.from}
+              selectedDate={requestData.schedule} selectedOccurrenceKey={requestData.scheduleOccurrenceKey} selectedTime={requestData.scheduleSlotTime}
+              animalCount={animalCount} continueLabel={agendaContinueLabel} onSelect={selectSchedule} onContinue={continueWithSchedule} />}
+            {internalSimple && availability.ready && (
               <PublicSchedulePicker
-                key={scheduleKind}
-                internal={internalSimple}
-                chooseTime={usingCampaign}
+                internal
                 scheduleDays={scheduleDays}
-                rangeStart={usingCampaign ? scheduleDays[0]?.date : availability.from}
+                rangeStart={availability.from}
                 selectedDate={requestData.schedule}
                 selectedOccurrenceKey={requestData.scheduleOccurrenceKey}
                 animalCount={animals.length}
-                onSelect={(date, occurrenceKey) => selectSchedule(date, occurrenceKey,
-                  occurrenceKey === requestData.scheduleOccurrenceKey ? requestData.scheduleSlotTime : "")}
+                onSelect={(date, occurrenceKey) => selectSchedule(date, occurrenceKey)}
                 title="Escolha o melhor dia para o atendimento"
                 hint="Os dias em destaque têm vagas. Toque em um para escolher."
               />
             )}
-            {usingCampaign && selectedDay && <CampaignAppointmentFields day={selectedDay} time={selectedSlot?.time || ""}
-              animalCount={animals.length} onSelectTime={(time) => selectSchedule(selectedDay.date, selectedDay.occurrenceKey, time)} />}
-            {!internalSimple && scheduleKind === ScheduleKind.REGULAR && appointment && <AppointmentSummary appointment={appointment} />}
+            {publicAgenda && appointment && <AppointmentSummary appointment={appointment} />}
             {internalSimple && (
               <label className="tw:grid tw:min-w-0 tw:gap-1.5 tw:text-sm tw:font-medium tw:text-ui-text">
                 <span>Observações internas</span>
@@ -214,10 +237,15 @@ export function ProcedureRequestForm(props: ProcedureRequestFormProps) {
           </div>}
 
           {formStep === RequestStep.DOCUMENTS && <div className="form-section">
-            {!internalSimple && appointment && <AppointmentSummary appointment={appointment} />}
+            {!internalSimple && <Card className="form-sub-card tw:grid tw:gap-1">
+              <span className="form-sub-card-title">Animais da solicitação</span>
+              <ul className="tw:m-0 tw:grid tw:list-disc tw:gap-0.5 tw:pl-4 tw:text-sm">
+                {animals.map((animal, index) => <li key={animal.id || index}>{animal.name || `Animal ${index + 1}`}{animal.species && ` · ${animal.species}`}</li>)}
+              </ul>
+            </Card>}
             <Card className="form-sub-card documents-step-card">
               <div className="documents-step-header">
-                <span className="form-sub-card-title">{internalSimple ? "Documentos" : "Quase lá! Faltam só os documentos"}</span>
+                <span className="form-sub-card-title">{internalSimple || requiresDocuments ? "Documentos" : "Conferir e enviar"}</span>
                 {internalSimple && <small>Anexe os comprovantes do tutor. Os pendentes ficam para conferência da equipe.</small>}
               </div>
 
@@ -253,7 +281,7 @@ export function ProcedureRequestForm(props: ProcedureRequestFormProps) {
 
                 <div className="documents-main-column">
                   <div className="documents-list-card">
-                    {selectedRequestTypes.length === 0 && (
+                    {!selectedTypeDocuments.length && (
                       <div className="doc-empty-note">
                         <BadgeCheck size={16} />
                         <span>Nenhum documento obrigatório para este cadastro.</span>

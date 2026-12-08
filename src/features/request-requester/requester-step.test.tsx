@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { AnimalTutorship } from "../../../shared/request-tutorship-contract.js";
 import type { TutorStepData } from "../tutor-access/tutor-step-fields";
 import { RequesterStep } from "./requester-step";
+import { RequestEntryQuestion } from "./request-entry-question";
 import type { RequesterStepProps } from "./requester-step";
 
 const noop = vi.fn();
@@ -18,13 +19,13 @@ const typed = { email: "tutor@example.com", phone: "(48) 99999-1234" };
 const withContacts = (contacts = typed, overrides: Partial<RequesterStepProps> = {}): Partial<RequesterStepProps> => ({
   contacts, tutorFields: { ...props.tutorFields, data: { ...data, ...contacts } }, ...overrides,
 });
-const entry = (first: boolean) => ({ entry: { first, onFirst: noop, onRegistered: noop } });
+const entry = (first: boolean, invalid = false) => renderToStaticMarkup(<RequestEntryQuestion first={first} invalid={invalid} onFirst={noop} onRegistered={noop} />);
 const yesDisabled = /<button[^>]*disabled=""[^>]*><strong[^>]*>Sim, quero/;
 const chosen = /aria-pressed="true"/;
 
 describe("how the person wants to request, on the public form", () => {
-  it("is the only thing asked until a first request is chosen, with no card marked", () => {
-    const markup = html(entry(false));
+  it("offers both entry choices after scheduling, with no card marked", () => {
+    const markup = entry(false);
     expect(markup).toContain("Como deseja solicitar?");
     expect(markup).toContain("Primeira solicitação"); expect(markup).toContain("Animal já cadastrado");
     expect(markup.match(/<button[^>]*aria-pressed="false"/g)).toHaveLength(2);
@@ -34,18 +35,17 @@ describe("how the person wants to request, on the public form", () => {
   });
 
   it("is marked invalid only when the person tried to go on without choosing", () => {
-    expect(html(entry(false))).not.toContain('aria-invalid="true"');
-    expect(html({ ...entry(false), showErrors: true })).toContain('aria-label="Como deseja solicitar?" aria-invalid="true"');
+    expect(entry(false)).not.toContain('aria-invalid="true"');
+    expect(entry(false, true)).toContain('aria-label="Como deseja solicitar?" aria-invalid="true"');
   });
 
-  it("shrinks to one line with Alterar once a first request is chosen, and the question about the tutor follows", () => {
-    const markup = html(entry(true));
+  it("shrinks to one line with Alterar once a first request is chosen", () => {
+    const markup = entry(true);
     expect(markup).toContain("Como deseja solicitar? <strong>Primeira solicitação</strong>"); expect(markup).toContain("Alterar");
     expect(markup).not.toContain("Animal já cadastrado");
-    expect(markup.indexOf("Como deseja solicitar?")).toBeLessThan(markup.indexOf("Esse animal tem alguém que cuida dele?"));
   });
 
-  it("is not asked at the counter", () => {
+  it("keeps the request entry choice out of the tutor step", () => {
     expect(html()).not.toContain("Como deseja solicitar?");
     expect(html()).toContain("Esse animal tem alguém que cuida dele?");
   });
