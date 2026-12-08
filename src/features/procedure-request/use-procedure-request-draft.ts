@@ -505,7 +505,7 @@ export function useProcedureRequestDraft({
       requestData, setRequestData, updateRequestField, neighborhoodList, tutorContacts, followUp, setFollowUp, followUpPolicy, cepIssue, setCepIssue,
       nameIssue, nameInvalid: submitAttempted && requiresTutorIdentity && Boolean(nameIssue),
       cpfInvalid: submitAttempted && cpfRequired && !cpfValid },
-    animalDraft: { registered, selectedRequestTypes, configuredRequestTypes, hasConfiguredTypes, breedContext, animals,
+    animalDraft: { selectedRequestTypes, configuredRequestTypes, hasConfiguredTypes, breedContext, animals,
       expandedAnimal, setExpandedAnimal, addAnimal, duplicatePreviousAnimal, applyFirstProceduresToAll,
       changeProcedures, updateAnimal, selectSpecies, selectRegisteredProcedure, removeAnimal, neighborhoodRequired },
     calendar: { availability, scheduleDays, scheduleKind, chooseScheduleKind, selectSchedule, continueWithSchedule, selectedDay,

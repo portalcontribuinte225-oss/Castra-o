@@ -37,7 +37,7 @@ export function ProcedureRequestForm(props: ProcedureRequestFormProps) {
     requester: { firstRequest, setFirstRequest, useRegisteredAnimal, tutorship, tutorshipFixed, tutorKnown, requiresTutorIdentity,
       requestData, setRequestData, updateRequestField, neighborhoodList, tutorContacts, followUp, setFollowUp, followUpPolicy,
       nameIssue, nameInvalid, cpfInvalid, cepIssue, setCepIssue },
-    animalDraft: { registered, selectedRequestTypes, configuredRequestTypes, hasConfiguredTypes, breedContext, animals,
+    animalDraft: { selectedRequestTypes, configuredRequestTypes, hasConfiguredTypes, breedContext, animals,
       expandedAnimal, setExpandedAnimal, addAnimal, duplicatePreviousAnimal, applyFirstProceduresToAll,
       changeProcedures, updateAnimal, selectSpecies, selectRegisteredProcedure, removeAnimal, neighborhoodRequired },
     calendar: { availability, scheduleDays, scheduleKind, chooseScheduleKind, selectSchedule, continueWithSchedule, selectedDay, selectedSlot,
@@ -56,8 +56,6 @@ export function ProcedureRequestForm(props: ProcedureRequestFormProps) {
       .map((item) => item.name)
       .filter(Boolean),
   ));
-  const animalActionColor = internalSimple ? "tw:text-[color:var(--blue)]" : "tw:text-[color:var(--ui-action)]";
-  const animalActionStyle = `tw:min-w-0 tw:flex-1 tw:text-center ${animalActionColor}`;
   const uploadedPhoto = documentUploads.animal_photo;
   const missingAcceptance = submitAttempted && !accepted;
   const entryPending = Boolean(onRegisteredAnimal && !firstRequest);
@@ -65,8 +63,8 @@ export function ProcedureRequestForm(props: ProcedureRequestFormProps) {
   const publicAgenda = !internalSimple && formStep === RequestStep.SCHEDULE;
   const agendaContinueLabel = scheduleReturnStep === RequestStep.TUTOR ? "Continuar para dados do tutor"
     : scheduleReturnStep === RequestStep.DOCUMENTS ? "Voltar à conferência" : "Continuar para dados do animal";
-  const nextLabel = internalSimple ? undefined : publicAgenda ? agendaContinueLabel : formStep === RequestStep.ANIMAL
-    ? "Continuar para dados do tutor" : requiresDocuments ? "Continuar para documentos" : "Conferir e enviar";
+  const nextLabel = formStep === RequestStep.ANIMAL ? (internalSimple ? "Continuar para a agenda" : "Continuar para dados do tutor")
+    : internalSimple ? undefined : publicAgenda ? agendaContinueLabel : requiresDocuments ? "Continuar para documentos" : "Conferir e enviar";
 
   return (
     <>
@@ -86,18 +84,6 @@ export function ProcedureRequestForm(props: ProcedureRequestFormProps) {
           label: selectedScheduleHasCapacity ? "Voltar ao cadastro" : "Rever animais", onClick: cancelScheduleChange,
         } : undefined}
         error={publicAgenda ? "" : submissionError}
-        actions={formStep === RequestStep.ANIMAL && !registered && !entryPending && !neighborhoodsPending && (
-          <>
-            <Button className={animalActionStyle} variant="outline" onClick={addAnimal}>
-              <PlusCircle size={18} aria-hidden="true" />
-              Adicionar outro animal
-            </Button>
-            <Button className={animalActionStyle} variant="outline" onClick={duplicatePreviousAnimal}>
-              <RefreshCw size={18} aria-hidden="true" />
-              Repetir os dados do anterior
-            </Button>
-          </>
-        )}
       >
           {!internalSimple && appointment && !publicAgenda && (
             <AppointmentSummary appointment={appointment} onChange={() => changeSchedule(formStep)} />
@@ -159,7 +145,6 @@ export function ProcedureRequestForm(props: ProcedureRequestFormProps) {
                   onToggle={() => setExpandedAnimal(expandedAnimal === index ? -1 : index)}
                 >
                   <AnimalFields
-                    internal={internalSimple}
                     procedures={(
                       <RequestProcedureList
                         types={configuredRequestTypes}
@@ -192,6 +177,16 @@ export function ProcedureRequestForm(props: ProcedureRequestFormProps) {
                 </Button>
               </div>
             )}
+            <div className="tw:flex tw:flex-wrap tw:gap-2" role="group" aria-label="Ações das fichas dos animais">
+              <Button className="tw:max-w-full" onClick={addAnimal}>
+                <PlusCircle size={18} aria-hidden="true" />
+                Adicionar outro animal
+              </Button>
+              <Button className="tw:max-w-full" variant="outline" onClick={duplicatePreviousAnimal}>
+                <RefreshCw size={18} aria-hidden="true" />
+                Repetir os dados do anterior
+              </Button>
+            </div>
             </>)}
           </div>}
 

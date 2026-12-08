@@ -154,22 +154,23 @@ describe("AnimalFields", () => {
   const props = { animal: { ...blankAnimal(), species: "Canino", breedType: "Definida", breedDescription: "" }, speciesNames: ["Canino", "Felino"],
     breedOptions: [], submitAttempted: false, onChange: noop, onSelectSpecies: noop };
 
-  it("asks for the species, sex, breed, name, coat, age and the health of the animal", () => {
-    const html = renderToStaticMarkup(<AnimalFields {...props} />);
-    for (const label of ["Como ele é?", "Espécie", "Sexo", "Tem raça definida?", "Como ele se chama?", "Cor da pelagem", "Idade aproximada", "Em que bairro ele vive?", "Saúde e cuidados", "Já tomou vermífugo?", "As vacinas estão em dia?", "Já teve alguma doença?", "Come só ração?"]) {
+  it("shows the identification and health fields and leaves coat out of the form", () => {
+    const html = renderToStaticMarkup(<AnimalFields {...props} animal={{ ...props.animal, coat: "Caramelo" }} />);
+    for (const label of ["Identifique o animal", "Espécie", "Sexo", "Tem raça definida?", "Como ele se chama?", "Idade aproximada", "Em que bairro ele vive?", "Saúde e cuidados", "Já tomou vermífugo?", "As vacinas estão em dia?", "Já teve alguma doença?", "Come só ração?"]) {
       expect(html).toContain(label);
     }
-    expect(html).toContain("Microchipado");
-    expect(html).toMatch(/Número do microchip<\/span><input(?=[^>]*aria-label="Número do microchip")(?=[^>]*disabled="")(?![^>]*required="")/);
+    expect(html).toContain("Já tem microchip");
+    expect(html).toMatch(/<input(?=[^>]*aria-label="Número do microchip")(?=[^>]*disabled="")(?![^>]*required="")/);
+    expect(html).not.toMatch(/Como ele é\?|Cor da pelagem|Caramelo/);
     expect(html).not.toContain("Qual o porte?");
     expect(html).not.toContain("toggle-switch");
   });
 
-  it("shows seven groups of choice buttons with no answer selected initially", () => {
+  it("shows seven compact groups of choice buttons with no answer selected initially", () => {
     const blank = renderToStaticMarkup(<AnimalFields {...props} animal={blankAnimal()} />);
     expect(blank.match(/class="option-card"/g)).toHaveLength(7);
     expect(blank.match(/class="option-card-tiles\b/g)).toHaveLength(7);
-    expect(blank.match(/class="option-card-tiles option-card-tiles--stacked"/g)).toHaveLength(3);
+    expect(blank).not.toContain("option-card-tiles--stacked");
     expect(blank.match(/type="radio"/g)).toHaveLength(2 + 2 + 2 + 2 * 4);
     expect(blank).not.toContain("checked");
     const answered = renderToStaticMarkup(<AnimalFields {...props} animal={{ ...props.animal, sex: "Fêmea", dewormed: "Não", food: "Diversos" }} />);
@@ -183,6 +184,8 @@ describe("AnimalFields", () => {
     expect(defined).toContain('checked="" value="Definida"/><span>Sim</span>');
     expect(defined).toContain('value="Indefinida"/><span>Não</span>');
     expect(defined).toMatch(/<input[^>]*type="text"[^>]*aria-label="Raça"/);
+    const detailsRow = defined.split('class="text-field-row"')[1]?.split('class="animal-neighborhood"')[0];
+    expect(detailsRow).toMatch(/aria-label="Como ele se chama\?".*aria-label="Idade aproximada".*aria-label="Raça"/);
     const withOptions = renderToStaticMarkup(<AnimalFields {...props} breedOptions={[{ id: "poodle", name: "Poodle" }]} />);
     expect(withOptions).toMatch(/<select[^>]*aria-label="Raça"[^>]*data-ui-select=""/);
     expect(withOptions).toContain('<option value="Poodle">Poodle</option>');
@@ -214,14 +217,17 @@ describe("AnimalFields", () => {
     const html = renderToStaticMarkup(<><AnimalFields {...props} animal={{ ...props.animal, hasChip: MicrochipDeclaration.YES }} submitAttempted />
       <AnimalFields {...props} /></>);
     expect(html.match(/aria-label="Número do microchip"/g)).toHaveLength(2);
-    expect(html).toMatch(/Número do microchip<span class="required-asterisk">\*<\/span><\/span><input(?=[^>]*aria-label="Número do microchip")(?=[^>]*required="")(?=[^>]*aria-invalid="true")(?![^>]*disabled="")/);
+    expect(html).toMatch(/<input(?=[^>]*aria-label="Número do microchip")(?=[^>]*required="")(?=[^>]*aria-invalid="true")(?![^>]*disabled="")/);
     expect(html).toContain(MICROCHIP_FORMAT_MESSAGE);
   });
 
-  it("keeps the counter chip input conditional", () => {
-    expect(renderToStaticMarkup(<AnimalFields {...props} internal />)).not.toContain('aria-label="Número do microchip"');
-    const marked = { ...props.animal, hasChip: MicrochipDeclaration.YES };
-    expect(renderToStaticMarkup(<AnimalFields {...props} animal={marked} internal />)).toMatch(/<input(?=[^>]*aria-label="Número do microchip")(?=[^>]*required="")(?![^>]*disabled="")/);
+  it("places the procedures dropdown and disabled microchip input together above the identification", () => {
+    const procedures = <RequestProcedureList types={types} selectedIds={["castration", "vaccine"]} onChange={noop} />;
+    const html = renderToStaticMarkup(<AnimalFields {...props} neighborhoodNames={["Centro"]} procedures={procedures} />);
+    const top = html.split('class="animal-procedure-picker"')[1]?.split("Identifique o animal")[0];
+    expect(top).toContain('aria-label="Procedimentos: Castração, Vacinação antirrábica"');
+    expect(top).toMatch(/Já tem microchip<\/label><label[^>]*><input(?=[^>]*aria-label="Número do microchip")(?=[^>]*disabled="")/);
+    expect(html).not.toContain(">Número do microchip");
   });
 
 });
