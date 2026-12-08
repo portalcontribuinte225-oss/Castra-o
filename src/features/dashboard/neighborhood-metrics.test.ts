@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { RequestKind, RequestStatus } from "../../../shared/request-contract.js";
 import { ProcedureStatus } from "../../../shared/request-procedure-contract.js";
-import { DashboardPeriod, periodRange } from "./dashboard-period";
-import { TEST_NOW, testRequest } from "./dashboard-test-requests";
+import { periodRange } from "./dashboard-period";
+import { testRequest } from "./dashboard-test-requests";
 import { NeighborhoodColumn, neighborhoodAttendanceRanking, neighborhoodReport, requestNeighborhoods, sortNeighborhoodRows } from "./neighborhood-metrics";
 
-const range = periodRange(DashboardPeriod.LAST_30_DAYS, { from: "", to: "" }, TEST_NOW);
+const range = periodRange({ from: "2026-10-18", to: "2026-11-30" })!;
 const registered = [
   { id: "n1", name: "Centro", active: true },
   { id: "n2", name: "São João", active: true },
@@ -96,8 +96,23 @@ describe("dashboard neighborhoods", () => {
       report.rows.find(({ name }) => name === label)?.animalsServed === value)).toBe(true);
   });
 
+  it("counts repeat visits for the same registered animal once per neighborhood and keeps legacy records", () => {
+    const visit = { status: RequestStatus.COMPLETED, neighborhood: "Centro", preferredSchedule: "12/11/2026" };
+    const id = "11111111-1111-4111-8111-111111111111";
+    const requests = [
+      testRequest({ ...visit, animals: [{ id }] }),
+      testRequest({ ...visit, animal_id: id }),
+      testRequest({ ...visit, animals: [{}, {}] }),
+      testRequest({ ...visit, neighborhood: "Vila Nova", animals: [{ id }] }),
+    ];
+    const { rows } = neighborhoodReport(requests, registered, [], range);
+    expect(neighborhoodAttendanceRanking(rows)).toEqual([
+      { label: "Centro", value: 3 }, { label: "Vila Nova", value: 1 },
+    ]);
+  });
+
   it("keeps homonymous neighborhoods apart in the attendance ranking", () => {
-    const period = periodRange(DashboardPeriod.CUSTOM, { from: "2026-11-11", to: "2026-11-11" });
+    const period = periodRange({ from: "2026-11-11", to: "2026-11-11" })!;
     const cityNames = [{ id: "one", name: "Vila Um" }, { id: "two", name: "Vila Dois" }];
     const requests = cityNames.map(({ id }) => testRequest({
       municipalityId: id, neighborhood: "Centro",

@@ -11,7 +11,7 @@ interface ChartPanelProps {
 // A panel of the dashboard: the app's panel with a title, the question it answers right under it, and the chart.
 export function ChartPanel({ title, subtitle, wide = false, children }: ChartPanelProps) {
   return (
-    <Card as="section" className={`tw:grid tw:min-w-0 tw:content-start tw:gap-4 tw:p-4 tw:sm:p-5${wide ? " tw:col-span-full" : ""}`}>
+    <Card as="section" className={`tw:grid tw:min-w-0 tw:content-start tw:gap-3 tw:p-4 tw:sm:p-5${wide ? " tw:col-span-full" : ""}`}>
       <header className="tw:grid tw:gap-1">
         <h2 className="tw:m-0 tw:text-base tw:font-semibold tw:text-ui-ink">{title}</h2>
         {subtitle && <p className="tw:m-0 tw:text-sm tw:text-ui-muted">{subtitle}</p>}

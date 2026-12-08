@@ -1,7 +1,7 @@
 import type { AnyRecord } from "../../types";
 import { RequestStatus } from "../../../shared/request-contract.js";
 import type { ChartItem } from "./dashboard-data";
-import { isInRange, type PeriodRange, type SeriesGrouping } from "./dashboard-period";
+import { isInRange, type PeriodRange } from "./dashboard-period";
 import { average, percent } from "./metric-math";
 import {
   arrivedInRange,
@@ -9,10 +9,8 @@ import {
   closedInRange,
   createdDateOf,
   daysToCompleteOf,
-  isCancelledRequest,
   isCompletedRequest,
   isOpenRequest,
-  isRejectedRequest,
   outcomeDateOf,
   waitingDaysOf,
 } from "./request-outcome";
@@ -52,22 +50,17 @@ export function openQueueSize(requests: AnyRecord[]): number {
 }
 
 // Arrivals against completions per bucket: while arrivals run above, the queue grows.
-export function flowSeries(requests: AnyRecord[], range: PeriodRange, grouping: SeriesGrouping, now: Date): SeriesPoint[] {
+export function flowSeries(requests: AnyRecord[], range: PeriodRange, now: Date): SeriesPoint[] {
   return countSeries({
     entries: requests.map(createdDateOf),
     completed: requests.filter(isCompletedRequest).map(outcomeDateOf),
-  }, range, grouping, now);
+  }, range, now);
 }
 
-// Where the work stands: today's queue by stage, and what was completed or cancelled in the period.
-export function volumeParts(requests: AnyRecord[], range: PeriodRange): ChartItem[] {
-  const closed = closedInRange(requests, range);
+export function queueStageCounts(requests: AnyRecord[]): ChartItem[] {
   return [
     { label: "Em análise", value: requests.filter((request) => request.status === RequestStatus.NEW).length },
     { label: "Aguardando procedimento", value: requests.filter((request) => request.status === RequestStatus.SCHEDULED).length },
-    { label: "Realizadas no período", value: closed.filter(isCompletedRequest).length },
-    { label: "Canceladas no período", value: closed.filter(isCancelledRequest).length },
-    { label: "Indeferidas no período", value: closed.filter(isRejectedRequest).length },
   ];
 }
 

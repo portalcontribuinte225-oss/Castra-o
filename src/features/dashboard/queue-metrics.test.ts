@@ -3,12 +3,12 @@ import { NO_SHOW_CANCEL_REASON } from "../../../shared/notification-contract.js"
 import { LEGACY_REJECTION_CANCEL_REASON, RequestKind, RequestStatus } from "../../../shared/request-contract.js";
 import { RequestHistoryEvent } from "../../../shared/request-history-contract.js";
 import { ProcedureStatus } from "../../../shared/request-procedure-contract.js";
-import { DashboardPeriod, periodRange } from "./dashboard-period";
+import { periodRange } from "./dashboard-period";
 import { TEST_NOW, testRequest } from "./dashboard-test-requests";
-import { periodTotals, queueAlerts, volumeParts } from "./overview-metrics";
+import { periodTotals, queueAlerts, queueStageCounts } from "./overview-metrics";
 import { conversionFunnel, queueAges, queueSnapshot, unsuccessfulOutcomes } from "./queue-metrics";
 
-const range = periodRange(DashboardPeriod.LAST_30_DAYS, { from: "", to: "" }, TEST_NOW);
+const range = periodRange({ from: "2026-10-18", to: "2026-11-30" })!;
 
 const completed = (day: string) => testRequest({ status: "REALIZADA", createdAt: "2026-11-01T09:00:00", preferredSchedule: day });
 const noShow = (day: string) => testRequest({ status: "CANCELADA", preferredSchedule: day, workflow_data: { cancelReason: NO_SHOW_CANCEL_REASON } });
@@ -31,7 +31,7 @@ describe("dashboard overview numbers", () => {
   });
 
   it("uses the actual closure date and the appointment date for their respective indicators", () => {
-    const selected = periodRange(DashboardPeriod.CUSTOM, { from: "2026-11-16", to: "2026-11-16" });
+    const selected = periodRange({ from: "2026-11-16", to: "2026-11-16" })!;
     const request = testRequest({ status: RequestStatus.COMPLETED, createdAt: "2026-11-10T08:00:00",
       preferredSchedule: "15/11/2026", rawHistory: [{ event: RequestHistoryEvent.ATTENDANCE_CLOSED,
         status: RequestStatus.COMPLETED, at: "2026-11-17T01:00:00Z" }] });
@@ -57,9 +57,9 @@ describe("dashboard overview numbers", () => {
     expect(conversionFunnel([death], range)).toEqual([]);
   });
 
-  it("splits the volume into today's queue and what ended in the period", () => {
+  it("counts today's queue by stage", () => {
     const requests = [testRequest(), testRequest({ status: "AGENDADA" }), completed("05/11/2026"), rejected()];
-    expect(volumeParts(requests, range).map((part) => part.value)).toEqual([1, 1, 1, 0, 1]);
+    expect(queueStageCounts(requests).map((part) => part.value)).toEqual([1, 1]);
   });
 
   it("raises the alerts on today's queue whatever the period", () => {

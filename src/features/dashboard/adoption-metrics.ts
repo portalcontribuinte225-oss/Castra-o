@@ -1,7 +1,7 @@
 import { AdoptionVisitStatus } from "../../../shared/adoption-contract.js";
 import { adoptionVisitLabels } from "../adoption/adoption-visit-data";
 import type { DashboardAdoption } from "./dashboard-adoption-data";
-import { fromInputDate, type PeriodRange, type SeriesGrouping } from "./dashboard-period";
+import { fromInputDate, type PeriodRange } from "./dashboard-period";
 import { sum } from "./metric-math";
 import { sumSeries } from "./time-series";
 
@@ -14,8 +14,8 @@ export function adoptionTotal(adoptions: DashboardAdoption["adoptions"]) {
   return sum(adoptions.map(({ count }) => count));
 }
 
-export function adoptionTimeline(adoptions: DashboardAdoption["adoptions"], range: PeriodRange, grouping: SeriesGrouping, now: Date) {
-  return sumSeries({ adoptions: adoptions.map(({ date, count }) => ({ date: fromInputDate(date), value: count })) }, range, grouping, now);
+export function adoptionTimeline(adoptions: DashboardAdoption["adoptions"], range: PeriodRange, now: Date) {
+  return sumSeries({ adoptions: adoptions.map(({ date, count }) => ({ date: fromInputDate(date), value: count })) }, range, now);
 }
 
 export function adoptionWait(adoptions: DashboardAdoption["adoptions"]) {

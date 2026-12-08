@@ -148,8 +148,11 @@ function scopedPath(path: string, municipalityId: string) {
 }
 
 export const api = {
-  getDashboardAdoption: (query: DashboardAdoptionRequest, signal: AbortSignal): Promise<DashboardAdoption> =>
-    request("GET", `/dashboard/adoption?${new URLSearchParams({ ...query })}`, undefined, "json", { signal }),
+  getDashboardAdoption: (query: DashboardAdoptionRequest, signal: AbortSignal): Promise<DashboardAdoption> => {
+    const search = new URLSearchParams();
+    Object.entries(query).forEach(([key, value]) => { if (value) search.set(key, value); });
+    return request("GET", `/dashboard/adoption?${search}`, undefined, "json", { signal });
+  },
   async getQuickAttendanceOptions(municipalityId: string, signal: AbortSignal): Promise<QuickOptions> {
     return request("GET", `/requests/quick-attendance/options?${new URLSearchParams({ municipalityId })}`, undefined, "json", { signal });
   },

@@ -29,7 +29,8 @@ interface CategoryBarChartProps {
   emptyText?: string;
 }
 
-const COLUMNS_HEIGHT = 240;
+const COLUMNS_HEIGHT = 232;
+const SHORT_COLUMNS_HEIGHT = 176;
 const BAR_ROW_HEIGHT = 36;
 const GROUPED_ROW_HEIGHT = 56;
 const MAX_LABELLED_BARS = 12;
@@ -51,9 +52,8 @@ export function CategoryBarChart({
   const bars = layout === BarLayout.BARS;
   // While every bar carries its value at the tip, the value axis and its grid would only repeat it.
   const labelled = Boolean(barLabelKey || minColumnWidth) || (bars && showZeroValues) || (!hourly && data.length <= MAX_LABELLED_BARS);
-  // Bars never get shorter than columns, so two panels side by side keep the same height.
   const rowsHeight = data.length * (series.length > 1 ? GROUPED_ROW_HEIGHT : BAR_ROW_HEIGHT) + (labelled ? 24 : 48);
-  const height = bars ? Math.max(COLUMNS_HEIGHT, rowsHeight) : COLUMNS_HEIGHT;
+  const height = bars ? Math.max(108, rowsHeight) : !hourly && data.length <= 5 ? SHORT_COLUMNS_HEIGHT : COLUMNS_HEIGHT;
   const categoryWidth = barLabelKey ? 110 : 170;
   const longest = Math.max(...data.map((row) => shortLabel(row.label).length));
   const rightMargin = barLabelKey ? Math.max(...data.map((row) => String(row[barLabelKey]).length)) * 6 + 12 : bars ? 48 : 8;

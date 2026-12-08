@@ -121,21 +121,21 @@ export function arrivedInRange(requests: AnyRecord[], range: PeriodRange): AnyRe
   return requests.filter((request) => isInRange(createdDateOf(request), range));
 }
 
-export function servedAnimalsOf(request: AnyRecord): { animal: AnyRecord; dates: Date[] }[] {
+export function servedAnimalsOf(request: AnyRecord): { animal: AnyRecord; index: number; dates: Date[] }[] {
   if (!isProcedureRequestRecord(request) || !Array.isArray(request.animals)) return [];
   const outcome = outcomeDateOf(request);
   if (!hasStoredProcedures(request)) {
     return isCompletedRequest(request) && outcome
-      ? request.animals.map((animal) => ({ animal, dates: [outcome] }))
+      ? request.animals.map((animal, index) => ({ animal, index, dates: [outcome] }))
       : [];
   }
-  return request.animals.flatMap((animal) => {
+  return request.animals.flatMap((animal, index) => {
     const procedures = Array.isArray(animal?.procedures) ? animal.procedures : [];
     const dates = procedures
       .filter((procedure) => procedure?.status === ProcedureStatus.DONE)
       .map((procedure) => dashboardRecordDate(procedure.updatedAt) || dashboardRecordDate(procedure.schedule?.date) || outcome)
       .filter((date): date is Date => date !== null);
-    return dates.length ? [{ animal, dates }] : [];
+    return dates.length ? [{ animal, index, dates }] : [];
   });
 }
 

@@ -2,17 +2,17 @@ import { useEffect, useState } from "react";
 import { api, apiErrorMessage } from "../../api";
 import type { DashboardAdoptionRequest, DashboardAdoptionState } from "./dashboard-adoption-data";
 
-export function useDashboardAdoption({
-  municipalityId, from, to, reservationsThrough,
-}: DashboardAdoptionRequest): DashboardAdoptionState {
-  const key = JSON.stringify([municipalityId, from, to, reservationsThrough]);
+export function useDashboardAdoption(query: DashboardAdoptionRequest | null): DashboardAdoptionState {
+  const { municipalityId, from, to, reservationsFrom, reservationsThrough } = query ?? {};
+  const key = JSON.stringify([municipalityId, from, to, reservationsFrom, reservationsThrough]);
   const [result, setResult] = useState<{ key: string; state: DashboardAdoptionState }>();
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
+    if (municipalityId === undefined) return;
     const controller = new AbortController();
     setResult(undefined);
-    void api.getDashboardAdoption({ municipalityId, from, to, reservationsThrough }, controller.signal).then((data) => {
+    void api.getDashboardAdoption({ municipalityId, from, to, reservationsFrom, reservationsThrough }, controller.signal).then((data) => {
       if (!controller.signal.aborted) setResult({ key, state: { loading: false, data } });
     }).catch((error) => {
       if (!controller.signal.aborted) setResult({ key, state: {
@@ -22,7 +22,7 @@ export function useDashboardAdoption({
       } });
     });
     return () => controller.abort();
-  }, [municipalityId, from, to, reservationsThrough, key, attempt]);
+  }, [municipalityId, from, to, reservationsFrom, reservationsThrough, key, attempt]);
 
   return result?.key === key ? result.state : { loading: true };
 }

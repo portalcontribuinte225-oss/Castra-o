@@ -5,7 +5,7 @@ import { AdoptionVisitStatus } from "../../../shared/adoption-contract.js";
 import { buildScheduleOccurrences, ScheduleKind, scheduleLocalDate } from "../../../shared/schedule-contract.js";
 import type { DashboardData } from "./dashboard-data";
 import type { DashboardAdoption } from "./dashboard-adoption-data";
-import { DashboardPeriod, periodRange, previousPeriodRange, seriesGrouping } from "./dashboard-period";
+import { periodRange } from "./dashboard-period";
 import { TEST_NOW, testRequest } from "./dashboard-test-requests";
 import { DashboardView } from "./dashboard-view";
 import { dayUsages } from "./schedule-metrics";
@@ -22,7 +22,7 @@ const EMPTY_ADOPTION: DashboardAdoption = {
 };
 
 function dashboardData(fields: Partial<DashboardData> = {}): DashboardData {
-  const range = periodRange(DashboardPeriod.LAST_30_DAYS, { from: "", to: "" }, TEST_NOW);
+  const range = periodRange({ from: "", to: "" })!;
   const adoption = fields.adoption ?? { loading: false, data: EMPTY_ADOPTION };
   return {
     requests: [],
@@ -35,8 +35,6 @@ function dashboardData(fields: Partial<DashboardData> = {}): DashboardData {
     teams: { users: [], sectors: [] },
     currentUser: null,
     range,
-    previous: previousPeriodRange(range),
-    grouping: seriesGrouping(range),
     now: TEST_NOW,
     ...fields,
   };
@@ -66,9 +64,9 @@ const filled = dashboardData({
 });
 
 const TABS = [
-  { name: "overview", Tab: OverviewTab, expected: ["Entradas e realizadas", "Pede atenção hoje", "Onde está o volume", "Agenda Normal × BusCão"] },
-  { name: "queue", Tab: QueueTab, expected: ["Idade da fila", "Encerradas sem atendimento"] },
-  { name: "schedule", Tab: ScheduleTab, expected: ["Agenda Normal", "BusCão", "Ocupação de cada dia", "Quando as solicitações chegam"] },
+  { name: "overview", Tab: OverviewTab, expected: ["Entradas e realizadas", "Pede atenção hoje", "Fila atual por etapa", "Agenda Normal × BusCão"] },
+  { name: "queue", Tab: QueueTab, expected: ["Idade da fila", "Encerradas sem atendimento", "Quando as solicitações chegam"] },
+  { name: "schedule", Tab: ScheduleTab, expected: ["Agenda Normal", "BusCão", "Agenda por dia", "Vagas à frente por tipo"] },
   { name: "neighborhoods", Tab: NeighborhoodsTab, expected: ["Nunca atendido", "Animais atendidos por bairro"] },
   { name: "team", Tab: TeamTab, expected: ["Concentração da fila", "Fila por setor"] },
   { name: "animals", Tab: AnimalsTab, expected: ["Animais atendidos", "Origem das solicitações"] },
@@ -87,28 +85,30 @@ describe("dashboard tabs", () => {
     expect(html).toMatch(/Sem dados no período\.|Nenhum/);
   });
 
-  it("opens on the overview with only date inputs for the period", () => {
+  it("opens on the overview with both date fields empty", () => {
     const html = renderToStaticMarkup(<DashboardView requests={[]} />);
     expect(html).toContain("Visão geral");
     expect(html).toContain("Entradas e realizadas");
     expect(html).not.toMatch(/>(?:30 dias|90 dias|12 meses)</);
-    expect(html.match(/type="date"/g)).toHaveLength(2);
+    expect(html.match(/type="date"[^>]*value=""/g)).toHaveLength(2);
+    expect(html).not.toContain("sem base anterior");
     expect(html.match(/data-ui-input=""/g)).toHaveLength(2);
     expect([...html.matchAll(/aria-pressed="(?:true|false)"[^>]*>([^<]+)</g)].map((match) => match[1])).toEqual([
       "Visão geral", "Fila", "Agenda e horários", "Bairros", "Equipe", "Animais", "Adoção",
     ]);
   });
 
-  it("compares occupied slots in a separate pie alongside the volume chart", () => {
+  it("compares past occupancy and future bookings in the overview pie", () => {
     const usage = filled.scheduleUsages[0];
     const scheduleUsages = [
       { ...usage, kind: ScheduleKind.REGULAR, used: 3 },
-      { ...usage, kind: ScheduleKind.CAMPAIGN, used: 1 },
+      { ...filled.scheduleUsages[1], kind: ScheduleKind.CAMPAIGN, used: 1 },
     ];
     const html = renderToStaticMarkup(<OverviewTab data={dashboardData({ scheduleUsages })} />);
     expect(html).toContain('class="dash-grid dash-overview-grid"');
     expect(html.match(/tw:col-span-full/g)).toHaveLength(1);
-    expect(html.indexOf("Onde está o volume")).toBeLessThan(html.indexOf("Agenda Normal × BusCão"));
+    expect(html.indexOf("Fila atual por etapa")).toBeLessThan(html.indexOf("Agenda Normal × BusCão"));
+    expect(html.indexOf("Agenda Normal × BusCão")).toBeLessThan(html.indexOf("Pede atenção hoje"));
     expect(html).toContain("<th scope=\"row\">Agenda Normal</th><td>3</td><td>75%</td>");
     expect(html).toContain("<th scope=\"row\">BusCão</th><td>1</td><td>25%</td>");
     expect(html).toContain("background:#c2410c");
@@ -136,7 +136,7 @@ describe("dashboard tabs", () => {
     expect(renderToStaticMarkup(<AdoptionTab data={error} />)).toContain("Tentar novamente");
   });
 
-  it("shows a request source failure and keeps the overview's volume visible on an agenda-only failure", () => {
+  it("shows a request source failure and keeps the overview's queue visible on an agenda-only failure", () => {
     const view = renderToStaticMarkup(<DashboardView requestStatus={{ loading: false, error: "Falha nas solicitações" }}
       retryRequests={() => {}} />);
     expect(view).toContain("Falha nas solicitações");
@@ -145,9 +145,29 @@ describe("dashboard tabs", () => {
     const overview = renderToStaticMarkup(<OverviewTab data={dashboardData({
       scheduleNotice: { loading: false, error: "Falha na agenda" },
     })} />);
-    expect(overview).toContain("Onde está o volume");
+    expect(overview).toContain("Fila atual por etapa");
     expect(overview).toContain("Falha na agenda");
-    expect(overview).not.toContain("Vagas ocupadas por tipo de agenda</caption>");
+    expect(overview).not.toContain("Vagas ocupadas e reservadas por tipo de agenda</caption>");
+  });
+
+  it("shows future-only vacancies and the date they can be used, without historical occupancy", () => {
+    const range = periodRange({ from: "2026-11-20", to: "2026-11-20" })!;
+    const html = renderToStaticMarkup(<ScheduleTab data={dashboardData({ range, scheduleUsages: filled.scheduleUsages })} />);
+    expect(html).toContain("20/11/2026");
+    expect(html).toContain("1 reservada, 1 livre de 2 vagas");
+    expect(html).not.toContain("12/11,");
+    expect(html).not.toContain("Quando as solicitações chegam");
+  });
+
+  it("opens a long calendar near the upcoming dates and offers navigation to its earlier months", () => {
+    const days = ["2026-04-12", "2026-06-12", "2026-08-12", "2026-11-27", "2026-12-10"]
+      .map((date) => ({ id: date, date, slots: [{ time: "08:00", vacancies: 2 }] }));
+    const scheduleUsages = dayUsages(buildScheduleOccurrences(days, []), [], scheduleLocalDate(TEST_NOW));
+    const html = renderToStaticMarkup(<ScheduleTab data={dashboardData({ scheduleUsages })} />);
+    expect(html).toContain("4–5 de 5 meses");
+    expect(html).toContain('aria-label="Meses anteriores"');
+    expect(html).toContain("27/11,");
+    expect(html).toContain("10/12,");
   });
 
   it("combines the capacity of both locations in the calendar cell", () => {

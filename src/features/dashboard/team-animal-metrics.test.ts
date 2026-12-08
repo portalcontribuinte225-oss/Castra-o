@@ -3,11 +3,11 @@ import { RequestKind, RequestStatus } from "../../../shared/request-contract.js"
 import { RequestHistoryEvent } from "../../../shared/request-history-contract.js";
 import { ProcedureStatus } from "../../../shared/request-procedure-contract.js";
 import { animalCounts, animalProfile, animalWeightBands, countLabels, requestOrigins } from "./animal-metrics";
-import { DashboardPeriod, periodRange } from "./dashboard-period";
-import { TEST_NOW, testRequest } from "./dashboard-test-requests";
+import { periodRange } from "./dashboard-period";
+import { testRequest } from "./dashboard-test-requests";
 import { loadConcentration, personLoads, queueBySector, teamSummary } from "./team-metrics";
 
-const range = periodRange(DashboardPeriod.LAST_30_DAYS, { from: "", to: "" }, TEST_NOW);
+const range = periodRange({ from: "2026-10-18", to: "2026-11-30" })!;
 const teams = { users: [], sectors: [{ id: "s1", name: "Setor Teste" }] };
 
 describe("dashboard team", () => {
@@ -151,7 +151,7 @@ describe("dashboard animals", () => {
         weightMeasurements: [measurement("same", "10", "2026-11-11T13:00:00Z"), measurement("outside", "5", "2026-11-10T01:00:00Z")] }),
       testRequest({ municipality_id: "second", weightMeasurements: [measurement("same", "5", "2026-11-12T13:00:00Z")] }),
     ];
-    const selected = periodRange(DashboardPeriod.CUSTOM, { from: "2026-11-10", to: "2026-11-12" });
+    const selected = periodRange({ from: "2026-11-10", to: "2026-11-12" })!;
     expect(animalWeightBands(records, selected).map(({ value }) => value)).toEqual([0, 1, 1, 1]);
   });
 

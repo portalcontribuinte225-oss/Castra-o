@@ -18,7 +18,7 @@ interface SharePieProps {
   emptyText?: string;
 }
 
-const PLOT_HEIGHT = 240;
+const PLOT_HEIGHT = 176;
 // Below this share a slice is too thin to print its percentage, which stays in the tooltip and the table twin.
 const MIN_LABELLED_SHARE = 0.06;
 const RADIAN = Math.PI / 180;
@@ -52,21 +52,26 @@ export function SharePie({ items, caption, showCount = false, showZeroValues = f
   }));
   return (
     <figure className="dash-chart dash-pie">
-      {total ? <ResponsiveContainer width="100%" height={PLOT_HEIGHT}>
-        <PieChart>
-          <Pie
-            data={slices.filter((slice) => slice.value > 0)}
-            dataKey="value"
-            nameKey="label"
-            outerRadius="92%"
-            stroke="var(--surface)"
-            strokeWidth={2}
-            labelLine={false}
-            label={SliceLabel}
-          />
-          <Tooltip content={(props) => <ChartTooltip active={props.active} payload={props.payload} format={(value) => `${formatNumber(value)} (${formatPercent(percent(value, total))})`} />} />
-        </PieChart>
-      </ResponsiveContainer> : <ChartEmpty text={emptyText} />}
+      {total ? (
+        <div className="dash-pie-plot">
+          <ResponsiveContainer width="100%" height={PLOT_HEIGHT}>
+            <PieChart>
+              <Pie
+                data={slices.filter((slice) => slice.value > 0)}
+                dataKey="value"
+                nameKey="label"
+                outerRadius="92%"
+                stroke="var(--surface)"
+                strokeWidth={2}
+                labelLine={false}
+                label={SliceLabel}
+              />
+              <Tooltip content={(props) => <ChartTooltip active={props.active} payload={props.payload}
+                format={(value) => `${formatNumber(value)} (${formatPercent(percent(value, total))})`} />} />
+            </PieChart>
+          </ResponsiveContainer>
+        </div>
+      ) : <ChartEmpty text={emptyText} />}
       <ChartLegend stacked items={slices.map((slice) => ({
         label: slice.label, color: slice.fill, value: showCount ? formatNumber(slice.value) : undefined,
       }))} />

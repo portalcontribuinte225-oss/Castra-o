@@ -82,20 +82,23 @@ export function pastDaysInRange(usages: DayUsage[], range: PeriodRange, now: Dat
   return daysInRange(usages, range).filter((usage) => usage.date <= today);
 }
 
-// The agenda days of the period that already came and their places; from today on, the places still free and the next
-// day that has one.
-export function scheduleSummary(usages: DayUsage[], range: PeriodRange, now: Date): ScheduleSummary {
-  const inRange = pastDaysInRange(usages, range, now);
-  const vacancies = sum(inRange.map((day) => day.vacancies));
-  const used = sum(inRange.map((day) => day.used));
+export function upcomingDays(usages: DayUsage[], now: Date): DayUsage[] {
   const today = municipalDay(now);
-  const ahead = usages.filter((day) => day.date >= today);
+  return usages.filter((usage) => usage.date >= today);
+}
+
+// Capacity covers the period. Occupancy describes days up to today, and available places are bookable dates from today on.
+export function scheduleSummary(usages: DayUsage[], range: PeriodRange, now: Date): ScheduleSummary {
+  const inRange = daysInRange(usages, range);
+  const history = pastDaysInRange(inRange, range, now);
+  const used = sum(history.map((day) => day.used));
+  const ahead = upcomingDays(inRange, now);
   const next = ahead.find((day) => day.vacancies > day.used);
   return {
     days: new Set(inRange.map((day) => day.dateText)).size,
-    vacancies,
+    vacancies: sum(inRange.map((day) => day.vacancies)),
     used,
-    occupancy: percent(used, vacancies),
+    occupancy: percent(used, sum(history.map((day) => day.vacancies))),
     freeAhead: sum(ahead.map((day) => day.vacancies - day.used)),
     nextOpenDay: next ? {
       dateText: next.dateText,

@@ -2,9 +2,10 @@ import type { AdoptionVisitStatus } from "../../../shared/adoption-contract.js";
 
 export interface DashboardAdoptionRequest {
   municipalityId: string;
-  from: string;
-  to: string;
-  reservationsThrough: string;
+  from?: string;
+  to?: string;
+  reservationsFrom?: string;
+  reservationsThrough?: string;
 }
 
 export interface DashboardVisitReservation {

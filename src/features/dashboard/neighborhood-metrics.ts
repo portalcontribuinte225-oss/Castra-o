@@ -64,7 +64,7 @@ export function requestNeighborhoods(request: AnyRecord): { key: string; name: s
 }
 
 function scopedNeighborhoodKey(municipalityId: string, key: string): string {
-  return key && municipalityId ? `${municipalityId}:${key}` : key;
+  return municipalityId ? `${municipalityId}:${key}` : key;
 }
 
 function emptyRow(key: string, municipalityId: string, name: string, registered: boolean): NeighborhoodRow {
@@ -85,7 +85,8 @@ export function neighborhoodReport(requests: AnyRecord[], registered: AnyRecord[
     const key = scopedNeighborhoodKey(municipalityId, neighborhoodKey(name));
     if (!rows.has(key)) rows.set(key, emptyRow(key, municipalityId, name, true));
   }
-  requests.forEach((request) => {
+  const countedAnimals = new Set<string>();
+  requests.forEach((request, requestIndex) => {
     const municipalityId = getItemMunicipalityId(request);
     const arrived = isInRange(createdDateOf(request), range);
     const open = isOpenRequest(request);
@@ -103,11 +104,17 @@ export function neighborhoodReport(requests: AnyRecord[], registered: AnyRecord[
       if (closedInPeriod && isCompletedRequest(request)) row.completed += 1;
       if (closedInPeriod && isCancelledRequest(request)) row.cancelled += 1;
     });
-    servedAnimalsOf(request).forEach(({ animal, dates }) => {
+    servedAnimalsOf(request).forEach(({ animal, index, dates }) => {
       const key = scopedNeighborhoodKey(municipalityId, neighborhoodKey(animalNeighborhood(request, animal)));
       const row = rows.get(key);
       if (!row) return;
-      if (dates.some((date) => isInRange(date, range))) row.animalsServed += 1;
+      const animalId = animal.id || (index === 0 ? request.animal_id || request.animalId : "");
+      const identity = animalId ? [key, "animal", animalId] : [key, "request", request.id || requestIndex, index];
+      const countKey = JSON.stringify(identity);
+      if (!countedAnimals.has(countKey) && dates.some((date) => isInRange(date, range))) {
+        countedAnimals.add(countKey);
+        row.animalsServed += 1;
+      }
       for (const date of dates) if (!row.lastServedAt || date > row.lastServedAt) row.lastServedAt = date;
     });
   });

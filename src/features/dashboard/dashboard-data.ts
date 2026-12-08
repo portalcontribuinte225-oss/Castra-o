@@ -1,5 +1,5 @@
 import type { AnyRecord } from "../../types";
-import type { PeriodRange, SeriesGrouping } from "./dashboard-period";
+import type { PeriodRange } from "./dashboard-period";
 import type { DashboardAdoptionState } from "./dashboard-adoption-data";
 import type { DayUsage } from "./schedule-metrics";
 
@@ -31,7 +31,5 @@ export interface DashboardData {
   teams: AnyRecord;
   currentUser: AnyRecord | null;
   range: PeriodRange;
-  previous: PeriodRange;
-  grouping: SeriesGrouping;
   now: Date;
 }

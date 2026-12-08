@@ -12,7 +12,7 @@ const OTHER_CITY = "22222222-2222-4222-8222-222222222222";
 const USER = "33333333-3333-4333-8333-333333333333";
 const FROM = "2026-11-01";
 const TO = "2026-11-30";
-const THROUGH = "2026-12-20";
+const THROUGH = "2026-11-26";
 
 async function fixture(t, allowedMenuItems = [WorkspaceMenu.DASHBOARD]) {
   const originalQuery = pool.query;
@@ -32,11 +32,14 @@ async function fixture(t, allowedMenuItems = [WorkspaceMenu.DASHBOARD]) {
     }
     assert.equal([...sql.matchAll(/municipality_id = \$1/g)].length, 5);
     queries.push({ sql, values });
-    assert.deepEqual(values.slice(1, 4), [FROM, TO, THROUGH]);
-    assert.deepEqual(values.slice(5), [AdoptionStatus.AVAILABLE, AdoptionStatus.IN_PROGRESS,
+    assert.deepEqual(values.slice(5, 10), [AdoptionStatus.AVAILABLE, AdoptionStatus.IN_PROGRESS,
       AdoptionStatus.ADOPTED, ACTIVE_ADOPTION_VISITS, AdoptionVisitStatus.CANCELLED]);
     assert.match(sql, /visit_at >= NOW\(\)/);
-    assert.match(sql, /adopted_at >= /);
+    assert.match(sql, /\$2::date IS NULL OR adopted_at >=/);
+    assert.match(sql, /LEAST\(\$3::date, \$5::date\)/);
+    assert.match(sql, /visit_date <= \$4::date/);
+    assert.match(sql, /\$11::date IS NULL OR visit_date >= \$11::date/);
+    assert.match(sql, /\$3::date IS NULL OR visit_date <= \$3::date/);
     assert.doesNotMatch(sql, /updated_at/);
     assert.match(sql, /GROUP BY status/);
     assert.match(sql, /GROUP BY municipality_id, visit_date, occurrence_key, visit_time/);
@@ -60,7 +63,11 @@ async function fixture(t, allowedMenuItems = [WorkspaceMenu.DASHBOARD]) {
     else process.env.JWT_SECRET = originalSecret;
   });
   async function read({ role = "analista", ...parameters } = {}) {
-    const query = new URLSearchParams({ from: FROM, to: TO, reservationsThrough: THROUGH, ...parameters });
+    const query = new URLSearchParams({ from: FROM, to: TO, reservationsThrough: THROUGH });
+    for (const [key, value] of Object.entries(parameters)) {
+      if (value === undefined) query.delete(key);
+      else query.set(key, value);
+    }
     const token = role && registerTestSession(users, { id: USER, role, municipalityId: CITY });
     const res = await fetch(`http://127.0.0.1:${server.address().port}/dashboard/adoption?${query}`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
@@ -82,6 +89,7 @@ test("reads only the authorized municipality and returns aggregated data to a us
     },
   });
   assert.equal(queries.length, 1);
+  assert.deepEqual(queries[0].values.slice(1, 4), [FROM, TO, THROUGH]);
   assert.ok(queries.every(({ values }) => values[0] === CITY));
 });
 
@@ -94,7 +102,23 @@ test("allows authorized global aggregation and selection, and validates dates an
   assert.equal((await read({ role: "master", municipalityId: "invalid" })).status, 400);
   assert.equal((await read({ from: "2026-02-30" })).status, 400);
   assert.equal((await read({ from: "2026-12-01" })).status, 400);
+  assert.equal((await read({ from: "" })).status, 400);
+  assert.equal((await read({ reservationsFrom: "2026-11-27" })).status, 400);
   assert.equal(queries.length, 2);
+});
+
+test("accepts open and one-sided periods independently of the window for slot reservations", async (t) => {
+  const { read, queries } = await fixture(t);
+  assert.equal((await read({ from: undefined, to: undefined, reservationsThrough: undefined })).status, 200);
+  assert.equal((await read({ from: undefined, to: undefined, reservationsFrom: FROM })).status, 200);
+  assert.equal((await read({ from: undefined, reservationsThrough: undefined })).status, 200);
+  assert.equal((await read({ to: undefined, from: "2027-01-01", reservationsFrom: "2027-01-05", reservationsThrough: "2027-02-10" })).status, 200);
+  assert.deepEqual(queries.map(({ values }) => [values[1], values[2], values[3], values[10]]), [
+    [null, null, null, null],
+    [null, null, THROUGH, FROM],
+    [null, TO, null, null],
+    ["2027-01-01", null, "2027-02-10", "2027-01-05"],
+  ]);
 });
 
 test("requires authentication and the Dashboard menu permission before loading any metrics", async (t) => {

@@ -7,11 +7,11 @@ import { AdoptionVisitStatus } from "../../../shared/adoption-contract.js";
 import { agendaDayCapacity } from "../agenda/agenda-data";
 import type { AnyRecord } from "../../types";
 import type { DashboardVisitReservation } from "./dashboard-adoption-data";
-import { DashboardPeriod, periodRange } from "./dashboard-period";
+import { periodRange } from "./dashboard-period";
 import { TEST_NOW, testRequest } from "./dashboard-test-requests";
 import { dayUsages, entryMatrix, noShowsByTime, occupancyByLocation, occupancyByTime, occupancyByWeekday, scheduleCapacityByKind, scheduleSummary } from "./schedule-metrics";
 
-const range = periodRange(DashboardPeriod.LAST_30_DAYS, { from: "", to: "" }, TEST_NOW);
+const range = periodRange({ from: "2026-10-18", to: "2026-11-30" })!;
 
 const agendaDay = (date: string, slots: { time: string; vacancies: number }[], locationName = "Clínica Teste") =>
   ({ id: `${date}:${locationName}`, date, slots, locationName, active: true });
@@ -63,8 +63,16 @@ describe("dashboard agenda", () => {
       testRequest({ status: "AGENDADA", preferredSchedule: "20/11/2026" }),
     ];
     const summary = scheduleSummary(usageFor(days, requests), range, TEST_NOW);
-    expect(summary).toMatchObject({ days: 1, vacancies: 2, used: 1, occupancy: 50, freeAhead: 3 });
+    expect(summary).toMatchObject({ days: 3, vacancies: 6, used: 1, occupancy: 50, freeAhead: 3 });
     expect(summary.nextOpenDay).toEqual({ dateText: "25/11/2026", remaining: 3 });
+    const futureOnly = periodRange({ from: "2026-11-20", to: "2026-11-20" })!;
+    expect(scheduleSummary(usageFor(days, requests), futureOnly, TEST_NOW)).toMatchObject({
+      days: 1, vacancies: 1, used: 0, occupancy: null, freeAhead: 0, nextOpenDay: null,
+    });
+    const pastOnly = periodRange({ from: "", to: "2026-11-17" })!;
+    expect(scheduleSummary(usageFor(days, requests), pastOnly, TEST_NOW)).toMatchObject({
+      days: 1, vacancies: 2, freeAhead: 0, nextOpenDay: null,
+    });
   });
 
   it("keeps both locations and sums their places while counting each calendar day once", () => {
@@ -79,7 +87,7 @@ describe("dashboard agenda", () => {
     const usages = usageFor([...past, ...future], []);
     expect(usages).toHaveLength(4);
     expect(scheduleSummary(usages, range, TEST_NOW)).toMatchObject({
-      days: 1, vacancies: 11, nextOpenDay: { dateText: "25/11/2026", remaining: 5 },
+      days: 2, vacancies: 16, nextOpenDay: { dateText: "25/11/2026", remaining: 5 },
     });
   });
 

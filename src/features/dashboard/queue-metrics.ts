@@ -1,7 +1,7 @@
 import type { AnyRecord } from "../../types";
 import { RequestStatus } from "../../../shared/request-contract.js";
 import type { ChartItem } from "./dashboard-data";
-import type { PeriodRange, SeriesGrouping } from "./dashboard-period";
+import type { PeriodRange } from "./dashboard-period";
 import { pluralize } from "./dashboard-format";
 import { average, percent } from "./metric-math";
 import {
@@ -86,10 +86,10 @@ export function unsuccessfulOutcomes(requests: AnyRecord[], range: PeriodRange):
 }
 
 // The mean days from arrival to visit, by the day of the visit.
-export function completionTimeSeries(requests: AnyRecord[], range: PeriodRange, grouping: SeriesGrouping, now: Date): SeriesPoint[] {
+export function completionTimeSeries(requests: AnyRecord[], range: PeriodRange, now: Date): SeriesPoint[] {
   const completed = requests
     .filter(isCompletedRequest)
     .map((request) => ({ date: outcomeDateOf(request), value: daysToCompleteOf(request) }))
     .filter((item): item is { date: Date | null; value: number } => item.value !== null);
-  return averageSeries({ days: completed }, range, grouping, now);
+  return averageSeries({ days: completed }, range, now);
 }
