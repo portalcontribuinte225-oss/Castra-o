@@ -1,3 +1,4 @@
+import { httpError } from "./http-error.js";
 import { DeliveryCode } from "../../../shared/notification-contract.js";
 import {
   WHATSAPP_ACTIVE_TEMPLATES_CONFIG_KEY, WHATSAPP_APPROVED_STATUS, WHATSAPP_TEMPLATE_LINKS_CONFIG_KEY, activateTemplate, activeUseKeys,
@@ -9,9 +10,6 @@ import { AUDIT_ACTIONS } from "./audit.js";
 import { previewFieldValues } from "./notifications/whatsapp-template-parameters.js";
 import { findCatalogTemplate, loadWhatsappCatalog } from "./whatsapp-catalog.js";
 
-function badRequest(message) {
-  return Object.assign(new Error(message), { status: 400 });
-}
 
 const sameTemplate = (item, name, language) => item.name === name && item.language === language;
 
@@ -86,16 +84,16 @@ export async function listWhatsappTemplates(municipalityId, database) {
 // Turning a template on needs it recognized (by its link or its name) and approved; turning it off only removes it from the active list.
 export async function setWhatsappTemplateActive({ municipalityId, name, language, active: turnOn, audit, database }) {
   const identity = cleanTemplateIdentity(name, language);
-  if (!identity || typeof turnOn !== "boolean") throw badRequest("Informe o template, o idioma e se ele deve ficar ativo.");
+  if (!identity || typeof turnOn !== "boolean") throw httpError(400, "Informe o template, o idioma e se ele deve ficar ativo.");
   let entry = null;
   let link = null;
   if (turnOn) {
     entry = findCatalogTemplate(await loadWhatsappCatalog(municipalityId, database), identity.name, identity.language);
-    if (!entry) throw badRequest("Template não encontrado no catálogo. Sincronize os templates e tente novamente.");
+    if (!entry) throw httpError(400, "Template não encontrado no catálogo. Sincronize os templates e tente novamente.");
     link = findTemplateLink(await loadTemplateLinks(municipalityId, database), identity.name, identity.language);
     const { uses, reason } = recognizeWhatsappTemplate(entry, link);
-    if (!uses.length) throw badRequest(reason);
-    if (entry.status !== WHATSAPP_APPROVED_STATUS) throw badRequest("Só é possível ligar templates aprovados pela Meta.");
+    if (!uses.length) throw httpError(400, reason);
+    if (entry.status !== WHATSAPP_APPROVED_STATUS) throw httpError(400, "Só é possível ligar templates aprovados pela Meta.");
   }
   await updateWhatsappConfigValue(
     WHATSAPP_ACTIVE_TEMPLATES_CONFIG_KEY, municipalityId,
@@ -118,13 +116,13 @@ export async function setWhatsappTemplateActive({ municipalityId, name, language
 // The template stays on only for the notices it still sends: a new notice turns it off, new fields alone keep it on.
 export async function setWhatsappTemplateLink({ municipalityId, name, language, use, fields, audit, database }) {
   const identity = cleanTemplateIdentity(name, language);
-  if (!identity || typeof use !== "string") throw badRequest("Informe o template, o idioma e o aviso.");
+  if (!identity || typeof use !== "string") throw httpError(400, "Informe o template, o idioma e o aviso.");
   const entry = findCatalogTemplate(await loadWhatsappCatalog(municipalityId, database), identity.name, identity.language);
-  if (!entry) throw badRequest("Template não encontrado no catálogo. Sincronize os templates e tente novamente.");
+  if (!entry) throw httpError(400, "Template não encontrado no catálogo. Sincronize os templates e tente novamente.");
   const link = use === "" ? null : { ...identity, use, fields };
   if (link) {
     const issue = templateLinkIssue(entry, use, fields);
-    if (issue) throw badRequest(issue);
+    if (issue) throw httpError(400, issue);
   }
   await updateWhatsappConfigValue(
     WHATSAPP_TEMPLATE_LINKS_CONFIG_KEY, municipalityId,

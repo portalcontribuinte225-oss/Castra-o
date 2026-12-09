@@ -1,3 +1,4 @@
+import { REQUEST_TYPES_CONFIG_KEY } from "../../shared/config-keys.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
@@ -10,7 +11,6 @@ import { adoptionInvitationDetails } from "../src/services/adoption-invitations.
 import { scheduleReservationBookings } from "../src/services/schedule/schedule-booking.js";
 import { completeAdoptionAnimal } from "../src/services/registered-animals/adoption-animal.js";
 import { scheduleAdoptionProcedure } from "../src/services/adoption-procedures.js";
-import { REQUEST_TYPES_CONFIG_KEY } from "../src/services/request-type-defaults.js";
 import { registerTestSession, resolveTestSession } from "./fixtures/session-user.js";
 
 const date = "2099-07-01";

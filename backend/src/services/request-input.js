@@ -1,3 +1,4 @@
+import { httpError } from "./http-error.js";
 import { RequestStatus, RequestTag } from "../../../shared/request-contract.js";
 import { withoutAnimalSize } from "./registered-animals/animal-data.js";
 
@@ -67,16 +68,13 @@ export function mergeRequestTags(previous, next) {
   return [...new Set([...parseTags(previous), ...parseTags(next)].filter(Boolean))];
 }
 
-function invalidRequestUpdate(message) {
-  return Object.assign(new Error(message), { status: 400 });
-}
 
 export function parseRequestUpdate(patch) {
   if (patch.status !== undefined && !requestStatuses.has(patch.status)) {
-    throw invalidRequestUpdate("Status invalido para solicitacao.");
+    throw httpError(400, "Status invalido para solicitacao.");
   }
   if (patch.tags !== undefined && !parseTags(patch.tags).every((tag) => requestTags.has(tag))) {
-    throw invalidRequestUpdate("Tag invalida para solicitacao.");
+    throw httpError(400, "Tag invalida para solicitacao.");
   }
 
   const workflowPatch = {};
@@ -93,7 +91,7 @@ export function parseRequestUpdate(patch) {
   const historyNote = patch.history_note || patch.historyNote || "";
   const changesDocuments = patch.documents !== undefined || patch.documentReviews !== undefined || patch.documentEvidence !== undefined;
   if (!columns.size && !Object.keys(workflowPatch).length && !historyNote && !changesDocuments) {
-    throw invalidRequestUpdate("Nenhum campo válido.");
+    throw httpError(400, "Nenhum campo válido.");
   }
   return { columns, workflowPatch, historyNote, changesDocuments };
 }

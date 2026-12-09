@@ -1,3 +1,4 @@
+import { DOCUMENT_TYPES_CONFIG_KEY, PERMISSION_GROUPS_CONFIG_KEY, REQUEST_TYPES_CONFIG_KEY } from "../../../shared/config-keys.js";
 import { randomBytes, randomUUID } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { buildMunicipalityDefaultConfigs } from "../municipalityDefaults.js";
@@ -7,14 +8,10 @@ import { insertDefaultManager, insertDefaultMunicipality, isMunicipalDatabaseEmp
 import { MUNICIPALITY_ADMIN_ROLE } from "../tenant.js";
 import { SPECIES_CONFIG_KEY } from "../../../shared/breed-options-contract.js";
 import { ConcentrationUnit, MEDICATION_SETTINGS_CONFIG_KEY } from "../../../shared/medication-settings-contract.js";
-import {
-  defaultMunicipalityNeighborhoods, defaultMunicipalityDocuments, defaultMunicipalityRequestTypes, defaultMunicipalitySchedules, readDefaultMunicipalityData,
-  DEFAULT_MANAGER_EMAIL, DEFAULT_MEDICATION_NAMES, DEFAULT_MUNICIPALITY_CEP, DEFAULT_MUNICIPALITY_SLUG, DOCUMENT_TYPES_KEY,
-} from "./default-municipality-catalog.js";
+import { defaultMunicipalityNeighborhoods, defaultMunicipalityDocuments, defaultMunicipalityRequestTypes, defaultMunicipalitySchedules, readDefaultMunicipalityData, DEFAULT_MANAGER_EMAIL, DEFAULT_MEDICATION_NAMES, DEFAULT_MUNICIPALITY_CEP, DEFAULT_MUNICIPALITY_SLUG } from "./default-municipality-catalog.js";
 import { BREEDS_CONFIG_KEY } from "./breed-defaults.js";
-import { PERMISSION_GROUPS_CONFIG_KEY, TEAMS_CONFIG_KEY } from "./config-permission.js";
+import { TEAMS_CONFIG_KEY } from "./config-permission.js";
 import { NEIGHBORHOODS_CONFIG_KEY } from "./neighborhood-defaults.js";
-import { REQUEST_TYPES_CONFIG_KEY } from "./request-type-defaults.js";
 import { requireNewPassword } from "./auth/auth-security.js";
 import { lockMunicipalSchedule } from "./schedule/schedule-lock.js";
 import { saveScheduleRule } from "./schedule/schedule-rule-save.js";
@@ -45,7 +42,7 @@ export async function initializeDefaultMunicipality({ password = process.env.DEF
       [NEIGHBORHOODS_CONFIG_KEY]: neighborhoods,
       [SPECIES_CONFIG_KEY]: configs[SPECIES_CONFIG_KEY],
       [BREEDS_CONFIG_KEY]: configs[BREEDS_CONFIG_KEY],
-      [DOCUMENT_TYPES_KEY]: documents,
+      [DOCUMENT_TYPES_CONFIG_KEY]: documents,
       [REQUEST_TYPES_CONFIG_KEY]: requestTypes,
       [MEDICATION_SETTINGS_CONFIG_KEY]: DEFAULT_MEDICATION_NAMES.map((name) => ({
         id: randomUUID(), name, version: 1, concentration: "", concentrationUnit: ConcentrationUnit.MASS, procedureIds: [], rules: [],

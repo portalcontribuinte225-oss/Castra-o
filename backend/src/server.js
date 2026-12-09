@@ -90,7 +90,7 @@ const PORT = process.env.PORT || 3002;
 
 initializeDatabase()
   .then(() => app.listen(PORT, () => {
-    console.log(`App rodando em http://localhost:${PORT}`);
+    console.info(`App rodando em http://localhost:${PORT}`);
     startProcedureReminders();
     startWhatsappWebhookWorker();
   }))

@@ -1,7 +1,7 @@
+import { DOCUMENT_TYPES_CONFIG_KEY, REQUEST_TYPES_CONFIG_KEY } from "../../../shared/config-keys.js";
 import { pool } from "../db/index.js";
 import { MESSAGE_QUOTA_KEYS } from "../../../shared/message-quota-contract.js";
 import { NotificationChannel } from "../../../shared/notification-contract.js";
-import { REQUEST_TYPES_CONFIG_KEY } from "../services/request-type-defaults.js";
 import { NEIGHBORHOODS_CONFIG_KEY } from "../services/neighborhood-defaults.js";
 
 // This adapter extends the existing pg/config storage: no Drizzle runtime exists in this application.
@@ -9,7 +9,7 @@ import { NEIGHBORHOODS_CONFIG_KEY } from "../services/neighborhood-defaults.js";
 // whether they reach a phone also depends on the server's variables, which a service judges.
 const SMS_QUOTA_KEY = MESSAGE_QUOTA_KEYS[NotificationChannel.SMS];
 export async function loadRequestSettings(municipalityId, database = pool) {
-  const keys = [REQUEST_TYPES_CONFIG_KEY, "whatsapp", SMS_QUOTA_KEY, "castragestao:document-types", NEIGHBORHOODS_CONFIG_KEY];
+  const keys = [REQUEST_TYPES_CONFIG_KEY, "whatsapp", SMS_QUOTA_KEY, DOCUMENT_TYPES_CONFIG_KEY, NEIGHBORHOODS_CONFIG_KEY];
   const { rows } = await database.query(
     `SELECT m.id AS municipality_id, c.key, c.value
      FROM municipalities m LEFT JOIN config c ON c.municipality_id = m.id AND c.key = ANY($2::text[])
@@ -22,7 +22,7 @@ export async function loadRequestSettings(municipalityId, database = pool) {
     requestTypes: Array.isArray(values[REQUEST_TYPES_CONFIG_KEY]) ? values[REQUEST_TYPES_CONFIG_KEY] : [],
     whatsapp: values.whatsapp || {},
     smsQuota: values[SMS_QUOTA_KEY] || null,
-    documentTypes: Array.isArray(values["castragestao:document-types"]) ? values["castragestao:document-types"] : [],
+    documentTypes: Array.isArray(values[DOCUMENT_TYPES_CONFIG_KEY]) ? values[DOCUMENT_TYPES_CONFIG_KEY] : [],
     neighborhoods: Array.isArray(values[NEIGHBORHOODS_CONFIG_KEY]) ? values[NEIGHBORHOODS_CONFIG_KEY] : [],
   };
 }
@@ -34,7 +34,7 @@ export async function loadDocumentReviewSettings(municipalityIds, database = poo
   if (!ids.length) return result;
   const { rows } = await database.query(
     "SELECT municipality_id, key, value FROM config WHERE municipality_id = ANY($1::uuid[]) AND key = ANY($2::text[])",
-    [ids, [REQUEST_TYPES_CONFIG_KEY, "castragestao:document-types"]],
+    [ids, [REQUEST_TYPES_CONFIG_KEY, DOCUMENT_TYPES_CONFIG_KEY]],
   );
   for (const row of rows) {
     const settings = result.get(row.municipality_id);

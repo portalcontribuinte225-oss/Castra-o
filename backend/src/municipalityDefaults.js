@@ -1,6 +1,7 @@
+import { DOCUMENT_TYPES_CONFIG_KEY, PERMISSION_GROUPS_CONFIG_KEY, REQUEST_TYPES_CONFIG_KEY } from "../../shared/config-keys.js";
 import { DEFAULT_MINIMUM_CONFIDENCE } from "./services/documents/ai-document-providers.js";
 import { BREEDS_CONFIG_KEY, buildDefaultBreeds } from "./services/breed-defaults.js";
-import { REQUEST_TYPES_CONFIG_KEY, buildDefaultRequestTypes } from "./services/request-type-defaults.js";
+import { buildDefaultRequestTypes } from "./services/request-type-defaults.js";
 import { WORKSPACE_ACTION_FIELD, WorkspaceAction, WorkspaceConfig, WorkspaceMenu } from "../../shared/config-permission-contract.js";
 import { SPECIES_CONFIG_KEY } from "../../shared/breed-options-contract.js";
 import { ATTENDANCE_PERMISSIONS, ATTENDANCE_PERMISSION_FIELD } from "../../shared/whatsapp-attendance-contract.js";
@@ -80,7 +81,7 @@ export function buildMunicipalityDefaultConfigs(municipality = {}, defaultUser =
   const breedIds = breeds.map(({ id }) => id);
 
   return {
-    "castragestao:document-types": [
+    [DOCUMENT_TYPES_CONFIG_KEY]: [
       {
         id: "comprovante_residencia",
         name: "Comprovante de Residência",
@@ -107,7 +108,7 @@ export function buildMunicipalityDefaultConfigs(municipality = {}, defaultUser =
       sectors: [defaultSector],
       users: [defaultTeamUser],
     },
-    "permission_groups": [defaultPermissionGroup, operationalGroup],
+    [PERMISSION_GROUPS_CONFIG_KEY]: [defaultPermissionGroup, operationalGroup],
     "castragestao:schedule-rules": [
       {
         id: `agenda_padrao_${municipalityId || Date.now()}`,
@@ -136,7 +137,7 @@ export function buildMunicipalityDefaultConfigs(municipality = {}, defaultUser =
 }
 
 // Reusing a municipal slug preserves custom breeds, permission groups and existing team memberships.
-const INSERT_ONLY_KEYS = new Set([BREEDS_CONFIG_KEY, "permission_groups", "castragestao:teams"]);
+const INSERT_ONLY_KEYS = new Set([BREEDS_CONFIG_KEY, PERMISSION_GROUPS_CONFIG_KEY, "castragestao:teams"]);
 
 export async function upsertMunicipalityDefaultConfigs(client, municipality = {}, defaultUser = {}) {
   const configs = buildMunicipalityDefaultConfigs(municipality, defaultUser);

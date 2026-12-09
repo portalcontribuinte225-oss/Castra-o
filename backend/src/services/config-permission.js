@@ -1,11 +1,10 @@
+import { PERMISSION_GROUPS_CONFIG_KEY } from "../../../shared/config-keys.js";
 import { pool } from "../db/index.js";
 import { readConfigValue } from "../repositories/config-values.js";
 import { isGlobalUser, isInternalUser, isMasterUser, isMunicipalAdmin } from "../tenant.js";
 import { hasWorkspaceAction, hasWorkspaceConfig, hasWorkspaceMenu, WorkspaceAction, WorkspaceMenu } from "../../../shared/config-permission-contract.js";
 
 export const TEAMS_CONFIG_KEY = "castragestao:teams";
-export const PERMISSION_GROUPS_CONFIG_KEY = "permission_groups";
-
 export async function readMunicipalityPermissions(municipalityId, database = pool) {
   const [teams, groups] = await Promise.all([
     readConfigValue(TEAMS_CONFIG_KEY, municipalityId, database),

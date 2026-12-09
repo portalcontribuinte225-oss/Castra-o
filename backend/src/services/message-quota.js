@@ -1,3 +1,4 @@
+import { httpError } from "./http-error.js";
 import { pool } from "../db/index.js";
 import { ContractState, MESSAGE_CHANNEL_LABELS, contractState, isMessageChannel, messageQuotaDates, messageQuotaKey, normalizeMessageQuotaInput } from "../../../shared/message-quota-contract.js";
 import { readConfigValue, updateConfigValue } from "../repositories/config-values.js";
@@ -5,13 +6,10 @@ import { AUDIT_ACTIONS } from "./audit.js";
 
 const asObject = (value) => (value && typeof value === "object" && !Array.isArray(value) ? value : null);
 
-function invalid(message) {
-  return Object.assign(new Error(message), { status: 400 });
-}
 
 function keyOf(channel) {
   const key = messageQuotaKey(channel);
-  if (!key) throw invalid("Canal de mensagens inválido.");
+  if (!key) throw httpError(400, "Canal de mensagens inválido.");
   return key;
 }
 
@@ -71,7 +69,7 @@ export async function getQuotaStatus(channel, municipalityId, { database = pool,
 export async function saveQuota({ channel, municipalityId, input, audit, database = pool }) {
   const key = keyOf(channel);
   const { value, error } = normalizeMessageQuotaInput(input);
-  if (error) throw invalid(error);
+  if (error) throw httpError(400, error);
   await updateConfigValue(key, municipalityId, (current) => {
     const stored = asObject(current) || {};
     return { ...value, currentPeriodStart: stored.currentPeriodStart || "", currentPeriodUsed: stored.currentPeriodUsed || 0 };

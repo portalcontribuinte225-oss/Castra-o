@@ -4,7 +4,8 @@ import express from "express";
 import animalRoutes from "../src/routes/animals.js";
 import { pool } from "../src/db/index.js";
 import { DocumentSequence } from "../../shared/document-number-contract.js";
-import { LEGACY_REJECTION_CANCEL_REASON, RequestStatus } from "../../shared/request-contract.js";
+import { LEGACY_REJECTION_CANCEL_REASON, RequestKind, RequestStatus } from "../../shared/request-contract.js";
+import { AnimalRecordType } from "../../shared/animal-history-contract.js";
 import { StaffNotificationType } from "../../shared/staff-notifications-contract.js";
 import { registerTestSession, resolveTestSession } from "./fixtures/session-user.js";
 import { assertInsertShape } from "./fixtures/insert-shape.js";
@@ -159,6 +160,22 @@ test("owner death and transfer requests are attributed to the authenticated owne
     assert.equal(values[0], OWNER_ID);
     assert.equal(values[4], CPF);
   }
+  const [deathInsert, transferInsert] = inserts.map(({ sql, values }) => {
+    const columns = sql.match(/INSERT INTO requests \(([^)]*)\)/)[1].split(",").map((name) => name.trim());
+    return Object.fromEntries(columns.map((column, index) => [column, values[index]]));
+  });
+  assert.equal(deathInsert.request_type, RequestKind.DEATH);
+  assert.equal(deathInsert.death_date, "2026-11-13");
+  assert.equal(deathInsert.death_cause, "Illness");
+  assert.deepEqual(JSON.parse(deathInsert.workflow_data), {
+    animal_request_type: "death", death_date: "2026-11-13", death_cause: "Illness",
+  });
+  assert.equal(transferInsert.request_type, RequestKind.TRANSFER);
+  assert.equal(transferInsert.target_tutor_name, "New Tutor");
+  assert.equal(transferInsert.target_tutor_cpf, TARGET_CPF);
+  assert.equal(JSON.parse(transferInsert.workflow_data).target_tutor.cpf, TARGET_CPF);
+  const records = calls.filter(({ sql }) => sql.includes("INSERT INTO animal_records"));
+  assert.deepEqual(records.map(({ values }) => values[3]), [AnimalRecordType.DEATH_REQUEST, AnimalRecordType.TRANSFER_REQUEST]);
   const events = calls.filter(({ sql }) => sql.includes("INSERT INTO staff_notifications"));
   assert.deepEqual(events.map(({ values }) => values), [death.body, transfer.body]
     .map((request) => [MUNICIPALITY, request.id, StaffNotificationType.REQUEST_CREATED]));

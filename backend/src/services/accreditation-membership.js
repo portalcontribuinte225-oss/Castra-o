@@ -1,8 +1,9 @@
+import { PERMISSION_GROUPS_CONFIG_KEY } from "../../../shared/config-keys.js";
 import { AccessRequesterDetails } from "../../../shared/access-request-contract.js";
 import { WORKSPACE_ACTION_FIELD } from "../../../shared/config-permission-contract.js";
 import { ATTENDANCE_PERMISSION_FIELD } from "../../../shared/whatsapp-attendance-contract.js";
 import { updateConfigValueInTransaction } from "../repositories/config-values.js";
-import { PERMISSION_GROUPS_CONFIG_KEY, TEAMS_CONFIG_KEY } from "./config-permission.js";
+import { TEAMS_CONFIG_KEY } from "./config-permission.js";
 import { saveTeamUser } from "./auth/internal-user-team.js";
 import { httpError } from "./http-error.js";
 

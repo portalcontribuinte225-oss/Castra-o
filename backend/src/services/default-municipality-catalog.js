@@ -1,8 +1,8 @@
+import { DOCUMENT_TYPES_CONFIG_KEY, REQUEST_TYPES_CONFIG_KEY } from "../../../shared/config-keys.js";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { MICROCHIP_PROCEDURE_ID } from "../../../shared/request-procedure-contract.js";
 import { ScheduleKind, SchedulePeriod, scheduleRuleOccurrences } from "../../../shared/schedule-contract.js";
-import { REQUEST_TYPES_CONFIG_KEY } from "./request-type-defaults.js";
 import { activeNeighborhoods, normalizeNeighborhoodName } from "./neighborhood-defaults.js";
 
 export const DEFAULT_MUNICIPALITY_SLUG = "padrao";
@@ -11,8 +11,6 @@ export const DEFAULT_MANAGER_EMAIL = "rodrigo@portalcontribuinte.com";
 export const DEFAULT_MEDICATION_NAMES = Object.freeze([
   "Xilazina", "Cetamina", "Fentanil", "Midazolam", "Penicilina", "Dipirona", "Maxican", "Enrofloxacina",
 ]);
-export const DOCUMENT_TYPES_KEY = "castragestao:document-types";
-
 export async function readDefaultMunicipalityData() {
   const folder = new URL("../data/default-municipality/", import.meta.url);
   const [names, crest, logo] = await Promise.all([
@@ -29,7 +27,7 @@ export function defaultMunicipalityNeighborhoods(names, municipalityId) {
 }
 
 export function defaultMunicipalityDocuments(configs) {
-  const residence = configs[DOCUMENT_TYPES_KEY][0];
+  const residence = configs[DOCUMENT_TYPES_CONFIG_KEY][0];
   return [
     { id: "documento_identificacao_foto", name: "Documento de identificação pessoal com foto", required: false, active: true,
       accept: residence.accept, maxSizeMb: residence.maxSizeMb },

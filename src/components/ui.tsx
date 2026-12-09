@@ -8,12 +8,11 @@ import { Button } from "./button";
 import { CloseButton } from "./close-button";
 import { Input, fieldControlStyle } from "./input";
 
-export function EmptyState({ title, text, action, onAction }: AnyRecord) {
+export function EmptyState({ title, text }: { title: ReactNode; text: ReactNode }) {
   return (
     <div className="empty-state">
       <strong>{title}</strong>
       <p>{text}</p>
-      {action && <button className="secondary-action" type="button" onClick={onAction}>{action}</button>}
     </div>
   );
 }
@@ -109,13 +108,11 @@ export function Metric({ title, value, icon: Icon, trend }: MetricProps) {
   );
 }
 
-// The aside (a status, for example) sits beside the title; the action goes to the end of the line.
-export function PanelHeader({ title, action, onAction, aside, actionClassName = "ghost-button" }: AnyRecord) {
+export function PanelHeader({ title, aside }: { title: ReactNode; aside?: ReactNode }) {
   const heading = <h2>{title}</h2>;
   return (
     <div className="panel-header">
       {aside ? <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-3">{heading}{aside}</div> : heading}
-      {action && <button className={actionClassName} type="button" onClick={onAction}>{action}</button>}
     </div>
   );
 }

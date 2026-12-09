@@ -1,3 +1,4 @@
+import { httpError } from "../services/http-error.js";
 import { Router } from "express";
 import { sendFailure } from "./route-failure.js";
 import { auth, requireConfigItem } from "../middleware/auth.js";
@@ -12,15 +13,12 @@ const router = Router();
 router.use(auth);
 const requireEmailItem = requireConfigItem(IntegrationConfigItem.EMAIL);
 
-function badRequest(message) {
-  return Object.assign(new Error(message), { status: 400 });
-}
 
 // Non-global users are held to their own municipality by pickMunicipalityId; a global one may choose any valid id.
 function municipalityOf(req, { required }) {
   const municipalityId = pickMunicipalityId(req) || null;
-  if (municipalityId && !isUuid(municipalityId)) throw badRequest("Município inválido.");
-  if (required && !municipalityId) throw badRequest("Município não identificado.");
+  if (municipalityId && !isUuid(municipalityId)) throw httpError(400, "Município inválido.");
+  if (required && !municipalityId) throw httpError(400, "Município não identificado.");
   return municipalityId;
 }
 

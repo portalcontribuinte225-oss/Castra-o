@@ -1,3 +1,4 @@
+import { PERMISSION_GROUPS_CONFIG_KEY } from "../shared/config-keys.js";
 import { AuthAudience, AuthErrorCode } from "../shared/auth-contract.js";
 import { readSubmittedRequest } from "./features/tutor-access/submission-envelope";
 import type { AuthChallenge, AuthRequestOptions, RecoveryContext, SessionUser, TutorProfile, TutorProfileChanges } from "./features/tutor-access/auth-types";
@@ -370,7 +371,7 @@ export const api = {
     { item, editing },
   ),
   savePermissionGroup: (municipalityId: string, id: string, group: AnyRecord, create: boolean): Promise<{ value: AnyRecord[] }> => request(
-    "PATCH", `/config/permission_groups/${encodeURIComponent(id)}?municipalityId=${encodeURIComponent(municipalityId)}`, { group, create },
+    "PATCH", `/config/${PERMISSION_GROUPS_CONFIG_KEY}/${encodeURIComponent(id)}?municipalityId=${encodeURIComponent(municipalityId)}`, { group, create },
   ),
 
   getMunicipalities: (signal?: AbortSignal) => request("GET", "/municipalities", undefined, "json", { signal }),

@@ -1,3 +1,4 @@
+import { DOCUMENT_TYPES_CONFIG_KEY, PERMISSION_GROUPS_CONFIG_KEY, REQUEST_TYPES_CONFIG_KEY } from "../../../shared/config-keys.js";
 import { pool } from "../db/index.js";
 import { lockConfigValue, readConfigValue, writeConfigValue } from "../repositories/config-values.js";
 import { loadFutureRuleVisits } from "../repositories/adoption-visits.js";
@@ -6,24 +7,23 @@ import { SCHEDULE_RULES_KEY } from "../../../shared/schedule-contract.js";
 import { workspaceConfigSelection } from "../../../shared/config-permission-contract.js";
 import { readSectorColor } from "../../../shared/sector-color-contract.js";
 import { logAudit, AUDIT_ACTIONS } from "./audit.js";
-import { DOCUMENT_TYPES_KEY, normalizeDocumentPolicies } from "./config-document-policies.js";
+import { normalizeDocumentPolicies } from "./config-document-policies.js";
 import { decryptSecret, encryptSecret, encryptSecretStrict, isEncryptedSecret } from "./config-secret-cipher.js";
-import { PERMISSION_GROUPS_CONFIG_KEY as PERMISSION_GROUPS_KEY, TEAMS_CONFIG_KEY } from "./config-permission.js";
+import { TEAMS_CONFIG_KEY } from "./config-permission.js";
 import { testProviderKey } from "./documents/ai-document-validation.js";
 import { httpError } from "./http-error.js";
-import { REQUEST_TYPES_CONFIG_KEY } from "./request-type-defaults.js";
 import { lockMunicipalSchedule } from "./schedule/schedule-lock.js";
 import { assertWhatsappNumberFree, prepareWhatsappCredentials } from "./whatsapp-credentials.js";
 import { verifyStartFlowBinding } from "./whatsapp-start/flow-binding.js";
 
-const RESERVATION_CONFIG_KEYS = new Set([SCHEDULE_RULES_KEY, REQUEST_TYPES_CONFIG_KEY, DOCUMENT_TYPES_KEY]);
+const RESERVATION_CONFIG_KEYS = new Set([SCHEDULE_RULES_KEY, REQUEST_TYPES_CONFIG_KEY, DOCUMENT_TYPES_CONFIG_KEY]);
 
 export async function saveConfig({ key, input, municipalityId, audit }) {
   let client;
   let writeTransaction = false;
   try {
     client = await pool.connect();
-    const locksConfigRow = [PERMISSION_GROUPS_KEY, TEAMS_CONFIG_KEY, SPECIES_CONFIG_KEY].includes(key);
+    const locksConfigRow = [PERMISSION_GROUPS_CONFIG_KEY, TEAMS_CONFIG_KEY, SPECIES_CONFIG_KEY].includes(key);
     if (RESERVATION_CONFIG_KEYS.has(key) || locksConfigRow) {
       await client.query("BEGIN");
       writeTransaction = true;
@@ -124,8 +124,8 @@ async function mergeTeamSectors(value, municipalityId, client) {
 }
 
 async function prepareConfigValue(key, value = {}, municipalityId = null, client) {
-  if (key === PERMISSION_GROUPS_KEY) return value.map((group) => ({ ...group, allowedConfigItems: workspaceConfigSelection(group.allowedConfigItems) }));
-  if ([DOCUMENT_TYPES_KEY, REQUEST_TYPES_CONFIG_KEY].includes(key)) return normalizeDocumentPolicies(key, value);
+  if (key === PERMISSION_GROUPS_CONFIG_KEY) return value.map((group) => ({ ...group, allowedConfigItems: workspaceConfigSelection(group.allowedConfigItems) }));
+  if ([DOCUMENT_TYPES_CONFIG_KEY, REQUEST_TYPES_CONFIG_KEY].includes(key)) return normalizeDocumentPolicies(key, value);
   if (key === TEAMS_CONFIG_KEY) return mergeTeamSectors(value, municipalityId, client);
   if (!["ai", "whatsapp"].includes(key) || !value || typeof value !== "object") return value;
   const stored = await readConfigValue(key, municipalityId, client);

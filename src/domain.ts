@@ -1,3 +1,4 @@
+import { DOCUMENT_TYPES_CONFIG_KEY, PERMISSION_GROUPS_CONFIG_KEY, REQUEST_TYPES_CONFIG_KEY } from "../shared/config-keys.js";
 import type { AnyRecord } from "./types";
 import { normalizeDocumentReusePolicy, RequestDocumentStageLabel } from "../shared/document-reuse-contract.js";
 import { RequestKind, RequestOrigin, RequestStatus, RequestTag, requestStatusOf } from "../shared/request-contract.js";
@@ -83,14 +84,14 @@ export const initialWhatsappSettings: AnyRecord = {
 };
 
 export const CONFIG_KEYS = {
-  requestTypes: "castragestao:request-types",
-  documentTypes: "castragestao:document-types",
+  requestTypes: REQUEST_TYPES_CONFIG_KEY,
+  documentTypes: DOCUMENT_TYPES_CONFIG_KEY,
   species: SPECIES_CONFIG_KEY,
   breeds: "castragestao:breeds",
   neighborhoods: "castragestao:neighborhoods",
   teams: "castragestao:teams",
   scheduleRules: SCHEDULE_RULES_KEY,
-  permissionGroups: "permission_groups",
+  permissionGroups: PERMISSION_GROUPS_CONFIG_KEY,
   whatsapp: "whatsapp",
 };
 

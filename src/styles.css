@@ -106,7 +106,6 @@ h4,
 h5,
 h6 {
   margin-top: 0;
-  color: #0a0a0a;
   font-family: var(--font-display);
   font-weight: 760;
   line-height: 1.08;
@@ -1218,7 +1217,6 @@ button:disabled {
 .nr-topbar {
   flex-shrink: 0;
   position: relative;
-  padding: 0 20px;
   height: 64px;
 }
 
@@ -1880,14 +1878,6 @@ main {
 
 
 .panel {
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 14px 34px rgba(15, 23, 42, 0.05);
-}
-
-
-.panel {
   min-width: 0;
 }
 
@@ -1922,26 +1912,20 @@ main {
 }
 
 
-.panel-header > button,
-.panel-header > .secondary-action,
-.panel-header > .ghost-button {
+.panel-header > button {
   margin-left: auto;
   flex: 0 0 auto;
 }
 
 
-.primary-action,
-.secondary-action,
-.ghost-button {
+.primary-action {
   border: 1px solid transparent;
-  min-height: 42px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
   padding: 0 14px;
   border-radius: var(--radius);
-  font-weight: 600;
   white-space: nowrap;
   transition:
     background 150ms ease,
@@ -1996,12 +1980,7 @@ main {
 .field input:where(:not([type="checkbox"])),
 .field select,
 .field textarea {
-  min-height: 44px;
-  border: 1px solid #e5e7eb;
-  border-radius: var(--radius);
   padding: 0 12px;
-  color: var(--ink);
-  background: #f8fbfd;
   width: 100%;
 }
 
@@ -3388,9 +3367,7 @@ main {
   }
 
 
-  .primary-action,
-  .secondary-action,
-  .ghost-button {
+  .primary-action {
     min-height: 38px;
   }
 
@@ -3528,21 +3505,6 @@ main {
 }
 
 
-.panel,
-.workflow-modal {
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
-  border: 1px solid #e5e7eb;
-  background: #ffffff;
-}
-
-
-.modal-backdrop > .workflow-modal,
-.modal-backdrop > form,
-.modal-backdrop > div {
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
-}
-
-
 .field input:where(:not([type="checkbox"])),
 .field select,
 .field textarea,
@@ -3563,8 +3525,6 @@ form textarea:where(:not([data-ui-input])) {
 form input:where(:not([data-ui-input], [type="checkbox"])):focus,
 form select:focus,
 form textarea:where(:not([data-ui-input])):focus {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
   outline: none;
 }
 
@@ -4464,9 +4424,7 @@ body * {
 }
 
 
-.primary-action,
-.secondary-action,
-.ghost-button {
+.primary-action {
   font-weight: 720;
 }
 
@@ -4822,16 +4780,12 @@ body * {
 
 
 .primary-action,
-.secondary-action,
-.ghost-button,
 .municipality-chip-btn {
   touch-action: manipulation;
 }
 
 
-.primary-action,
-.secondary-action,
-.ghost-button {
+.primary-action {
   min-height: 44px;
 }
 
@@ -5093,19 +5047,6 @@ body * {
 /* Fiscal-style operational UI pass: cards, lists and actions */
 
 
-body,
-main {
-  background: var(--ui-page);
-}
-
-
-.brand,
-.topbar-municipality-filter {
-  border-color: var(--ui-border);
-  box-shadow: var(--ui-shadow-line);
-}
-
-
 .brand,
 .topbar-municipality-filter,
 .brand-mark {
@@ -5113,77 +5054,8 @@ main {
 }
 
 
-.panel,
-.workflow-modal,
-.empty-state {
-  border: 1px solid var(--ui-border);
-  border-radius: 18px;
-  background: var(--ui-card);
-  box-shadow: var(--ui-shadow-line);
-}
-
-
 .panel {
   padding: 22px;
-}
-
-
-.panel:hover {
-  border-color: var(--ui-border-strong);
-  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.055);
-}
-
-
-.primary-action,
-.panel-header > .primary-action {
-  min-height: 40px;
-  border: 1px solid var(--ui-action);
-  border-radius: 11px;
-  background: var(--ui-action);
-  color: #ffffff;
-  box-shadow: 0 8px 18px rgba(37, 99, 235, 0.18);
-}
-
-
-.secondary-action,
-.ghost-button {
-  min-height: 38px;
-  border-radius: 11px;
-  box-shadow: none;
-}
-
-
-.secondary-action:hover:not(:disabled),
-.ghost-button:hover:not(:disabled) {
-  border-color: var(--ui-border-strong);
-  background: #f8fbff;
-}
-
-
-form input:where(:not([data-ui-input], [type="checkbox"])),
-form input:where(:not([data-ui-input])):is([type="text"], [type="search"], [type="password"], [type="number"], [type="date"]),
-form select,
-form textarea:where(:not([data-ui-input])),
-.field input:where(:not([type="checkbox"])),
-.field select,
-.field textarea,
-.ag-select,
-.topbar-municipality-filter select {
-  border-color: var(--ui-border);
-  border-radius: 11px;
-  background: #ffffff;
-}
-
-
-form input:where(:not([data-ui-input], [type="checkbox"])):focus,
-form select:focus,
-form textarea:where(:not([data-ui-input])):focus,
-.field input:where(:not([type="checkbox"])):focus,
-.field select:focus,
-.field textarea:focus,
-.ag-select:focus {
-  border-color: #93c5fd;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
 }
 
 
@@ -5248,8 +5120,6 @@ form textarea:where(:not([data-ui-input])):focus,
 .status-badge,
 .adoption-card-status,
 .animal-status-chip {
-  border-radius: 999px;
-  border: 1px solid transparent;
   padding-inline: 10px;
 }
 
@@ -5373,8 +5243,6 @@ form textarea:where(:not([data-ui-input])):focus,
 .nr-shell .doc-declaration,
 .nr-shell .doc-empty-note {
   border: 1px solid #dbe4ef;
-  border-radius: 14px;
-  background: #f8fbff;
 }
 
 
@@ -5500,7 +5368,6 @@ form textarea:where(:not([data-ui-input])):focus,
 
 /* Shared clean modal model */
 .modal-backdrop {
-  background: rgba(15, 23, 42, 0.42);
   padding: 24px;
   align-items: center;
 }
@@ -6182,10 +6049,6 @@ form textarea:where(:not([data-ui-input])):focus,
 
 
 /* Public-office clean shell polish */
-body,
-main {
-  background: #f6f8fb;
-}
 
 .sidebar-footer {
   gap: 8px;
@@ -6968,12 +6831,6 @@ main {
   --ui-radius-md: 14px;
 }
 
-body,
-main {
-  background: var(--ui-page);
-  color: var(--ui-ink);
-}
-
 .brand strong,
 .sidebar-user-info strong,
 .panel-header h2,
@@ -7031,36 +6888,9 @@ main {
   box-shadow: var(--ui-shadow-line);
 }
 
-.panel:hover {
-  border-color: var(--ui-border-strong);
-  box-shadow: 0 12px 28px -26px rgba(15, 23, 42, 0.45);
-}
-
 .primary-action,
 .panel-header > .primary-action {
-  min-height: 42px;
-  border: 1px solid var(--ui-action);
-  border-radius: 16px;
-  background: var(--ui-action);
-  color: #ffffff;
   font-size: 0.88rem;
-  font-weight: 650;
-  box-shadow: none;
-}
-
-.secondary-action,
-.ghost-button {
-  min-height: 40px;
-  border-radius: 16px;
-  font-weight: 650;
-  box-shadow: none;
-}
-
-.secondary-action,
-.ghost-button {
-  border: 1px solid var(--ui-border);
-  background: #ffffff;
-  color: var(--ui-ink-soft);
 }
 
 form input:where(:not([data-ui-input], [type="checkbox"])),
@@ -7073,32 +6903,8 @@ form textarea:where(:not([data-ui-input])),
 .ag-select,
 .topbar-municipality-filter select {
   min-height: 44px;
-  border-color: var(--ui-border);
   border-radius: 16px;
-  background: #ffffff;
-  color: var(--ui-ink-soft);
   font-size: 0.9rem;
-  box-shadow: none;
-}
-
-form input:where(:not([data-ui-input], [type="checkbox"])):focus,
-form select:focus,
-form textarea:where(:not([data-ui-input])):focus,
-.field input:where(:not([type="checkbox"])):focus,
-.field select:focus,
-.field textarea:focus,
-.ag-select:focus {
-  border-color: #a5b4fc;
-  box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.12);
-}
-/* UI action color tokens */
-
-.primary-action,
-.panel-header > .primary-action {
-  border-color: #020817 !important;
-  background: #020817 !important;
-  color: #ffffff !important;
-  box-shadow: none !important;
 }
 
 /* Modal de credenciamento (público): sobrepõe a correção neutra acima para usar o verde já adotado nas telas públicas */
@@ -7905,7 +7711,6 @@ form textarea:where(:not([data-ui-input])):focus,
 
 .adoption-workspace {
   border-radius: 0;
-  gap: 0;
   color: var(--ink-800, #1e293b);
 }
 
@@ -7913,7 +7718,6 @@ form textarea:where(:not([data-ui-input])):focus,
 .adoption-drawer-photo {
   position: relative;
   overflow: hidden;
-  background: #f5f1e9;
   transition: transform 0.18s ease, box-shadow 0.18s ease;
 }
 
@@ -8164,10 +7968,6 @@ body:has(.adoption-workspace) {
   padding: 0;
 }
 
-.ag-header-row {
-  justify-content: space-between;
-}
-
 @media (max-width: 980px) {
   .page-toolbar {
     align-items: stretch;
@@ -8241,7 +8041,6 @@ body,
 main,
 .app-shell {
   color: var(--ink-700);
-  background: var(--ui-page) !important;
 }
 
 h1,
@@ -8263,8 +8062,6 @@ h6,
 
 .sidebar,
 .topbar {
-  border-color: var(--ui-border) !important;
-  background: var(--surface) !important;
   box-shadow: var(--ui-shadow-line) !important;
 }
 
@@ -8288,26 +8085,6 @@ h6,
   background: var(--ui-action) !important;
   color: var(--ink-25) !important;
   box-shadow: none !important;
-}
-
-.primary-action:hover:not(:disabled),
-.panel-header > .primary-action:hover:not(:disabled) {
-  border-color: var(--ui-action-hover) !important;
-  background: var(--ui-action-hover) !important;
-}
-
-.secondary-action,
-.ghost-button {
-  border-color: var(--ui-border) !important;
-  background: var(--surface) !important;
-  color: var(--ink-700) !important;
-  box-shadow: none !important;
-}
-
-.secondary-action:hover:not(:disabled),
-.ghost-button:hover:not(:disabled) {
-  border-color: var(--ui-border-strong) !important;
-  background: var(--ink-25) !important;
 }
 
 form input:where(:not([data-ui-input], [type="checkbox"])),
@@ -8337,11 +8114,6 @@ form textarea:where(:not([data-ui-input])):focus,
   box-shadow: 0 0 0 2px rgba(15, 23, 42, 0.14) !important;
 }
 
-input::placeholder,
-textarea::placeholder {
-  color: var(--ink-400) !important;
-}
-
 .status-badge,
 .tc-result-badge,
 .prm-reschedule-badge,
@@ -8354,7 +8126,6 @@ textarea::placeholder {
   background: var(--status-neutral-bg) !important;
   color: var(--status-neutral-ink) !important;
   font-size: 0.75rem !important;
-  font-weight: 650 !important;
   box-shadow: none !important;
 }
 
@@ -8403,11 +8174,6 @@ main,
 .ag-root,
 .adoption-workspace {
   background: var(--ui-page) !important;
-}
-
-.topbar,
-.sidebar {
-  background: var(--surface) !important;
 }
 /* Neutral public/background lock: remove remaining cream page surfaces */
 .nr-shell--public .sched-month-tab {
@@ -8488,14 +8254,6 @@ main,
   --selected-bg: #e2e8f0;
   --selected-ink: #111827;
   --selected-marker: #111827;
-}
-
-.primary-action:hover:not(:disabled),
-.panel-header > .primary-action:hover:not(:disabled) {
-  border-color: #156b48 !important;
-  background: #156b48 !important;
-  box-shadow: 0 10px 22px rgba(31, 138, 95, 0.20) !important;
-  transform: translateY(-1px) !important;
 }
 /* Adoção: remove remaining beige and soften automatic highlight banner */
 .adoption-drawer-interest {
@@ -8602,31 +8360,6 @@ textarea::placeholder,
   text-transform: none !important;
 }
 
-.primary-action,
-.panel-header > .primary-action {
-  min-height: 40px !important;
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  gap: 8px !important;
-  padding: 0 16px !important;
-  border: 1px solid #17744f !important;
-  border-radius: 999px !important;
-  background: #1f8a5f !important;
-  color: #ffffff !important;
-  box-shadow: 0 8px 18px rgba(31, 138, 95, 0.16) !important;
-  font-weight: var(--type-weight-button, 600) !important;
-  letter-spacing: 0 !important;
-  line-height: 1 !important;
-  white-space: nowrap !important;
-}
-
-.secondary-action,
-.ghost-button {
-  font-weight: var(--type-weight-control) !important;
-  letter-spacing: 0 !important;
-}
-
 .compact-choice-field button,
 .calendar-day-button {
   font-weight: var(--type-weight-control) !important;
@@ -8721,34 +8454,6 @@ small,
 .panel-header > .primary-action:focus-visible {
   outline: none !important;
   box-shadow: 0 0 0 3px var(--action-primary-focus) !important;
-}
-
-.secondary-action,
-.ghost-button {
-  min-height: 40px !important;
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  gap: 8px !important;
-  padding: 0 14px !important;
-  border-radius: 999px !important;
-  box-shadow: none !important;
-  line-height: 1 !important;
-  white-space: nowrap !important;
-}
-
-.secondary-action,
-.ghost-button {
-  border-color: var(--ui-border, #dbe5f1) !important;
-  background: #ffffff !important;
-  color: var(--ink-700, #334155) !important;
-}
-
-.secondary-action:hover:not(:disabled),
-.ghost-button:hover:not(:disabled) {
-  border-color: #cbd5e1 !important;
-  background: #f8fafc !important;
-  color: var(--ink-900, #111827) !important;
 }
 
 .form-actions {

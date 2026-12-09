@@ -1,3 +1,4 @@
+import { DOCUMENT_TYPES_CONFIG_KEY, PERMISSION_GROUPS_CONFIG_KEY, REQUEST_TYPES_CONFIG_KEY } from "../../../shared/config-keys.js";
 import { Router } from "express";
 import { auth, optionalAuth, requireConfigItem, requireRole } from "../middleware/auth.js";
 import { isGlobalUser, isMasterUser, isMunicipalAdmin, isInternalUser, MUNICIPALITY_ADMIN_ROLE, pickMunicipalityId } from "../tenant.js";
@@ -17,13 +18,10 @@ import { httpError } from "../services/http-error.js";
 
 import { isUuid } from "../repositories/request-tracking.js";
 import { CONFIG_CATALOG_PERMISSIONS, saveConfigCatalogItem } from "../services/config-catalog.js";
-import { DOCUMENT_TYPES_KEY, normalizeDocumentPolicies, validateDocumentPolicies } from "../services/config-document-policies.js";
+import { normalizeDocumentPolicies, validateDocumentPolicies } from "../services/config-document-policies.js";
 import { saveConfig } from "../services/config-write.js";
-import { REQUEST_TYPES_CONFIG_KEY } from "../services/request-type-defaults.js";
 
 const router = Router();
-const PERMISSION_GROUPS_KEY = "permission_groups";
-
 
 // Keys that fall back to factory defaults when the municipality has no row yet. WhatsApp starts empty, so the master can still
 // see which token variables the server holds before saving anything.
@@ -37,7 +35,7 @@ const DEFAULT_CONFIG_VALUE_BUILDERS = {
 // e que portanto exigem autenticação para leitura
 const SENSITIVE_CONFIG_KEYS = new Set([
   TEAMS_CONFIG_KEY,
-  PERMISSION_GROUPS_KEY,
+  PERMISSION_GROUPS_CONFIG_KEY,
 ]);
 
 // Keys de configuração restritas a usuários globais (configurações de plataforma)
@@ -52,13 +50,13 @@ const MUNICIPAL_ADMIN_WRITE_CONFIG_KEYS = new Set([
   "ai",
   REQUEST_TYPES_CONFIG_KEY,
   "whatsapp",
-  DOCUMENT_TYPES_KEY,
+  DOCUMENT_TYPES_CONFIG_KEY,
   SPECIES_CONFIG_KEY,
   BREEDS_CONFIG_KEY,
   NEIGHBORHOODS_CONFIG_KEY,
   TEAMS_CONFIG_KEY,
   SCHEDULE_RULES_KEY,
-  PERMISSION_GROUPS_KEY,
+  PERMISSION_GROUPS_CONFIG_KEY,
 ]);
 
 const MUNICIPAL_ONLY_CONFIG_KEYS = new Set(MUNICIPAL_ADMIN_WRITE_CONFIG_KEYS);
@@ -70,7 +68,7 @@ const CONFIG_WRITE_ITEMS = new Map([
   ["ai", WorkspaceConfig.AI],
   ["whatsapp", WorkspaceConfig.WHATSAPP],
   [TEAMS_CONFIG_KEY, WorkspaceConfig.SECTORS],
-  [PERMISSION_GROUPS_KEY, WorkspaceConfig.PERMISSIONS],
+  [PERMISSION_GROUPS_CONFIG_KEY, WorkspaceConfig.PERMISSIONS],
   ...CONFIG_CATALOG_PERMISSIONS,
   [BREEDS_CONFIG_KEY, WorkspaceConfig.ANIMAL_CLASSIFICATION],
   [NEIGHBORHOODS_CONFIG_KEY, WorkspaceConfig.NEIGHBORHOODS],
@@ -189,7 +187,7 @@ router.get("/:key", optionalAuth, async (req, res) => {
   }
 });
 
-router.patch(`/${PERMISSION_GROUPS_KEY}/:id`, auth, requireRole(MUNICIPALITY_ADMIN_ROLE), requireConfigItem(WorkspaceConfig.PERMISSIONS), async (req, res) => {
+router.patch(`/${PERMISSION_GROUPS_CONFIG_KEY}/:id`, auth, requireRole(MUNICIPALITY_ADMIN_ROLE), requireConfigItem(WorkspaceConfig.PERMISSIONS), async (req, res) => {
   const municipalityId = pickMunicipalityId(req);
   if (!municipalityId) return res.status(400).json({ error: "Selecione um município para salvar o grupo." });
   const { id } = req.params;
@@ -204,7 +202,7 @@ router.patch(`/${PERMISSION_GROUPS_KEY}/:id`, auth, requireRole(MUNICIPALITY_ADM
   if (validationError) return res.status(400).json({ error: validationError });
   next.allowedConfigItems = workspaceConfigSelection(allowedConfigItems).filter((item) => item !== ClinicalRecordPermission.WRITE);
   try {
-    const value = await updateConfigValue(PERMISSION_GROUPS_KEY, municipalityId, (current = []) => {
+    const value = await updateConfigValue(PERMISSION_GROUPS_CONFIG_KEY, municipalityId, (current = []) => {
       if (!Array.isArray(current)) throw httpError(409, "Não foi possível carregar os grupos atuais do município.");
       const existing = current.find((item) => item?.id === id);
       if (create) {
@@ -213,8 +211,8 @@ router.patch(`/${PERMISSION_GROUPS_KEY}/:id`, auth, requireRole(MUNICIPALITY_ADM
       }
       if (!existing) throw httpError(404, "O grupo não está mais disponível neste município.");
       return current.map((item) => item?.id === id ? { ...item, ...next } : item);
-    }, { audit: { ...auditCtx(req), action: AUDIT_ACTIONS.CONFIG_UPDATE, entityType: "config", entityId: PERMISSION_GROUPS_KEY,
-      changes: { key: PERMISSION_GROUPS_KEY, municipalityId, groupId: id } } });
+    }, { audit: { ...auditCtx(req), action: AUDIT_ACTIONS.CONFIG_UPDATE, entityType: "config", entityId: PERMISSION_GROUPS_CONFIG_KEY,
+      changes: { key: PERMISSION_GROUPS_CONFIG_KEY, municipalityId, groupId: id } } });
     res.json({ value });
   } catch (error) {
     res.status(error.status || 500).json({ error: error.status ? error.message : "Não foi possível salvar o grupo de permissão." });
@@ -269,7 +267,7 @@ router.put("/:key", auth, async (req, res) => {
   if (documentPolicyError) return res.status(400).json({ error: documentPolicyError });
 
   // Valida estrutura para chaves críticas de permissão
-  if (key === PERMISSION_GROUPS_KEY) {
+  if (key === PERMISSION_GROUPS_CONFIG_KEY) {
     const validationError = validatePermissionGroups(req.body);
     if (validationError) return res.status(400).json({ error: validationError });
   }
@@ -297,7 +295,7 @@ router.put("/:key", auth, async (req, res) => {
 // ── Helpers ───────────────────────────────────────────────────────────────
 
 function publicConfigValue(key, value = {}, viewer = null) {
-  if ([DOCUMENT_TYPES_KEY, REQUEST_TYPES_CONFIG_KEY].includes(key)) return normalizeDocumentPolicies(key, value);
+  if ([DOCUMENT_TYPES_CONFIG_KEY, REQUEST_TYPES_CONFIG_KEY].includes(key)) return normalizeDocumentPolicies(key, value);
   if (key === "whatsapp") {
     return publicWhatsappConfig(value, { internal: Boolean(viewer) && isInternalUser(viewer), master: Boolean(viewer) && isMasterUser(viewer) });
   }

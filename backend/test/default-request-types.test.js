@@ -1,6 +1,7 @@
+import { REQUEST_TYPES_CONFIG_KEY } from "../../shared/config-keys.js";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildDefaultRequestTypes, REQUEST_TYPES_CONFIG_KEY } from "../src/services/request-type-defaults.js";
+import { buildDefaultRequestTypes } from "../src/services/request-type-defaults.js";
 import { buildDefaultBreeds } from "../src/services/breed-defaults.js";
 import { buildMunicipalityDefaultConfigs } from "../src/municipalityDefaults.js";
 

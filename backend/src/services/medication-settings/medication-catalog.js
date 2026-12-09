@@ -1,7 +1,7 @@
+import { REQUEST_TYPES_CONFIG_KEY } from "../../../../shared/config-keys.js";
 import { pool } from "../../db/index.js";
 import { isUuid } from "../../repositories/request-tracking.js";
 import { readConfigValue, updateConfigValue } from "../../repositories/config-values.js";
-import { REQUEST_TYPES_CONFIG_KEY } from "../request-type-defaults.js";
 import { AUDIT_ACTIONS } from "../audit.js";
 import { userHasWorkspaceAction } from "../config-permission.js";
 import { WorkspaceAction } from "../../../../shared/config-permission-contract.js";

@@ -1,3 +1,4 @@
+import { PERMISSION_GROUPS_CONFIG_KEY } from "../../../shared/config-keys.js";
 import { randomUUID } from "node:crypto";
 import { ATTENDANCE_PERMISSION_FIELD } from "../../../shared/whatsapp-attendance-contract.js";
 import { WORKSPACE_ACTION_FIELD } from "../../../shared/config-permission-contract.js";
@@ -6,7 +7,7 @@ import { DEFAULT_PERMISSION_GROUP_ID, buildDefaultPermissionGroup } from "../mun
 import { lockConfigValue, updateConfigValueInTransaction } from "../repositories/config-values.js";
 import { MUNICIPALITY_ADMIN_ROLE } from "../tenant.js";
 import { AUDIT_ACTIONS } from "./audit.js";
-import { PERMISSION_GROUPS_CONFIG_KEY, TEAMS_CONFIG_KEY, readMunicipalityPermissions } from "./config-permission.js";
+import { TEAMS_CONFIG_KEY, readMunicipalityPermissions } from "./config-permission.js";
 
 const permissionFields = ["allowedMenuItems", "allowedConfigItems", WORKSPACE_ACTION_FIELD, ATTENDANCE_PERMISSION_FIELD];
 

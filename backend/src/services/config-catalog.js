@@ -1,16 +1,16 @@
+import { DOCUMENT_TYPES_CONFIG_KEY, REQUEST_TYPES_CONFIG_KEY } from "../../../shared/config-keys.js";
 import { SPECIES_CONFIG_KEY } from "../../../shared/breed-options-contract.js";
 import { WorkspaceConfig } from "../../../shared/config-permission-contract.js";
 import { withTransaction } from "../db/index.js";
 import { updateConfigValueInTransaction } from "../repositories/config-values.js";
 import { AUDIT_ACTIONS } from "./audit.js";
-import { DOCUMENT_TYPES_KEY, normalizeDocumentPolicies, validateDocumentPolicies } from "./config-document-policies.js";
+import { normalizeDocumentPolicies, validateDocumentPolicies } from "./config-document-policies.js";
 import { httpError } from "./http-error.js";
-import { REQUEST_TYPES_CONFIG_KEY } from "./request-type-defaults.js";
 import { lockMunicipalSchedule } from "./schedule/schedule-lock.js";
 
 export const CONFIG_CATALOG_PERMISSIONS = new Map([
   [REQUEST_TYPES_CONFIG_KEY, WorkspaceConfig.REQUEST_SETTINGS],
-  [DOCUMENT_TYPES_KEY, WorkspaceConfig.REQUEST_SETTINGS],
+  [DOCUMENT_TYPES_CONFIG_KEY, WorkspaceConfig.REQUEST_SETTINGS],
   [SPECIES_CONFIG_KEY, WorkspaceConfig.ANIMAL_CLASSIFICATION],
 ]);
 
@@ -42,7 +42,7 @@ export async function saveConfigCatalogItem({ key, id, municipalityId, input, au
         ...previous, ...item, id, name: item.name.trim(), municipalityId,
         ...(item.analysisRules && { analysisRules: { ...previous?.analysisRules, ...item.analysisRules } }),
       };
-      if (key === DOCUMENT_TYPES_KEY && updated.analysisRules) {
+      if (key === DOCUMENT_TYPES_CONFIG_KEY && updated.analysisRules) {
         delete updated.analysisRules.manualReviewCriteria;
         delete updated.analysisRules.allowAutomaticApproval;
         delete updated.analysisRules.allowAutomaticRejection;
@@ -50,7 +50,7 @@ export async function saveConfigCatalogItem({ key, id, municipalityId, input, au
       const error = validateDocumentPolicies(key, [updated]);
       if (error) throw httpError(400, error);
       const [normalized] = normalizeDocumentPolicies(key, [updated]);
-      if (key === DOCUMENT_TYPES_KEY && editing) savedDocument = normalized;
+      if (key === DOCUMENT_TYPES_CONFIG_KEY && editing) savedDocument = normalized;
       return previous ? current.map((entry) => entry?.id === id ? normalized : entry) : [...current, normalized];
     }, auditFor(key));
 

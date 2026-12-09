@@ -1,3 +1,4 @@
+import { REQUEST_TYPES_CONFIG_KEY } from "../../shared/config-keys.js";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
@@ -8,7 +9,6 @@ import { SPECIES_CONFIG_KEY } from "../../shared/breed-options-contract.js";
 import { MEDICATION_SETTINGS_CONFIG_ITEM, WORKSPACE_ACTION_FIELD, WorkspaceAction, WorkspaceMenu } from "../../shared/config-permission-contract.js";
 import { ConcentrationUnit, DosePerKgUnit, DoseUnit, DosageMethod, MEDICATION_SETTINGS_CONFIG_KEY } from "../../shared/medication-settings-contract.js";
 import { suggestAttendanceDose } from "../../shared/quick-attendance-contract.js";
-import { REQUEST_TYPES_CONFIG_KEY } from "../src/services/request-type-defaults.js";
 import { pool } from "../src/db/index.js";
 import configRouter from "../src/routes/config.js";
 import medicationRouter from "../src/routes/medication-settings.js";
