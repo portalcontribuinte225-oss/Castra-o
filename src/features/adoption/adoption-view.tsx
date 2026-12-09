@@ -211,10 +211,10 @@ export function AdoptionView({
     setSchedule(null);
   }
 
-  async function saveSchedule(selection: AdoptionScheduleSelection, procedureId: string) {
+  async function saveSchedule(selection: AdoptionScheduleSelection, requestTypeIds: string[]) {
     if (!schedule) return;
     const { animal } = schedule;
-    const request = await api.scheduleAdoptionProcedure(animal.id, { ...selection, procedureId }, selectedMunicipalityId);
+    const request = await api.scheduleAdoptionProcedure(animal.id, { ...selection, requestTypeIds }, selectedMunicipalityId);
     setProcedureReceipt({ animalId: animal.id, protocol: request.protocol });
     showToast?.({ title: `Procedimento agendado · Solicitação #${request.protocol}`, tone: "success" });
     closeSchedule();
@@ -442,8 +442,7 @@ export function AdoptionView({
       )}
       {schedule && <AdoptionScheduleDialog
         detail={[schedule.animal.name, schedule.animal.adoption_tutor?.tutor].filter(Boolean).join(" · ")}
-        procedures={submissionRequestTypes(requestTypes, selectedMunicipalityId, true)
-          .map(({ id, name }) => ({ value: id, label: name }))}
+        procedures={submissionRequestTypes(requestTypes, selectedMunicipalityId, true)}
         municipalityId={selectedMunicipalityId}
         returnFocus={schedule.trigger}
         onClose={closeSchedule}

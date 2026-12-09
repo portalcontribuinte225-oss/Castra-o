@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { CalendarDays, ChevronDown } from "lucide-react";
 import { Button } from "../../components/button";
 import type { AnyRecord } from "../../types";
@@ -21,6 +21,7 @@ function ScheduleDayButton({
   selected,
   campaign = false,
   disabled,
+  description,
   onClick,
   children,
 }: AnyRecord) {
@@ -34,6 +35,8 @@ function ScheduleDayButton({
       ].filter(Boolean).join(" ")}
       type="button"
       disabled={disabled}
+      aria-label={description}
+      title={description}
       aria-pressed={selected}
       onClick={onClick}
     >
@@ -55,6 +58,9 @@ export function PublicSchedulePicker({
   chooseTime = false,
   pickSlot = false,
   groupByLocation = false,
+  compact = false,
+  slotControl = null as ReactNode,
+  onMonthChange = undefined as ((month: string) => void) | undefined,
 }) {
   const [viewedMonth, setViewedMonth] = useState("");
   const [chosenStop, setChosenStop] = useState("");
@@ -118,7 +124,7 @@ export function PublicSchedulePicker({
   }
 
   return (
-    <section className="panel public-schedule-picker">
+    <section className={`panel public-schedule-picker${compact ? " is-compact" : ""}`}>
       <div className="schedule-picker-controls">
         {title && <span className="form-sub-card-title">{title}</span>}
         {hint && <p className="form-hint">{hint}</p>}
@@ -152,7 +158,11 @@ export function PublicSchedulePicker({
                     ? "tw:w-full tw:border-card-border tw:bg-card-surface tw:px-2 tw:font-medium tw:text-ui-text tw:hover:bg-[var(--accent-blue-soft)] tw:aria-pressed:border-[color:var(--blue)] tw:aria-pressed:bg-[var(--accent-blue-soft)] tw:aria-pressed:text-[color:var(--blue)]"
                     : `sched-month-tab${month === activeScheduleMonth ? " is-active" : ""}`}
                   aria-pressed={month === activeScheduleMonth}
-                  onClick={() => { setViewedMonth(month); closeMonthDropdown(); }}
+                  onClick={() => {
+                    setViewedMonth(month);
+                    if (month !== activeScheduleMonth) onMonthChange?.(month);
+                    closeMonthDropdown();
+                  }}
                 >
                   {formatMonthYear(month)}
                 </MonthButton>
@@ -160,6 +170,7 @@ export function PublicSchedulePicker({
             </div>
           )}
         </div>
+        {slotControl}
         {groupByLocation && stops.size > 0 && <div className="tw:grid tw:min-w-0 tw:gap-2" role="group" aria-label="Paradas do BusCão">
           <strong className="tw:text-sm">Escolha a parada</strong>
           <div className="tw:grid tw:min-w-0 tw:auto-rows-fr tw:grid-cols-1 tw:gap-2">
@@ -177,35 +188,36 @@ export function PublicSchedulePicker({
           {["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"].map((weekday) => <span key={weekday}>{weekday}</span>)}
         </div>
         <div className="calendar-availability">
-          {visibleScheduleDays.map((day, index) =>
-            day.offset
-              ? <div key={`offset-${index}`} aria-hidden="true" />
-              : (
-                <ScheduleDayButton
-                  key={day.date}
-                  selected={selectedDate === day.date && (!pickSlot || selectedSlotIsAvailable)
-                    && (!groupByLocation || (Boolean(activeStop) && activeStop === selectedStop))}
-                  campaign={day.kind === ScheduleKind.CAMPAIGN}
-                  hasVacancy={day.available && !day.isPast && Boolean(day.offeredSlot)}
-                  disabled={!day.available || !day.offeredSlot || day.isPast}
-                  onClick={(event) => onSelect(day.date, day.occurrenceKey || "", event.currentTarget)}
-                >
-                  <strong>{String(day.calendarDay || day.date.slice(0, 2)).padStart(2, "0")}</strong>
-                  {/* The time and the vacancies on lines of their own: a narrow day breaks between them, never inside a word. */}
-                  <small>{!day.available ? "Sem atendimento" : day.isPast ? "Já passou" : day.offeredSlot ? (
-                    <>
-                      {!showDailyVacancies && <><span className="tw:block">{scheduleSlotLabel(day.offeredSlot)}</span>{" "}</>}
-                      <span className="tw:block">{vacancyLabel(pickSlot ? day.largestSlot : chooseTime ? day.remaining : day.offeredSlot.remaining)}</span>
-                    </>
-                  ) : "Sem vagas suficientes"}</small>
-                  {day.kind === ScheduleKind.CAMPAIGN && <em>Mutirão</em>}
-                </ScheduleDayButton>
-              )
-          )}
+          {visibleScheduleDays.map((day, index) => {
+            if (day.offset) return <div key={`offset-${index}`} aria-hidden="true" />;
+            const reason = !day.available ? "Sem atendimento" : day.isPast ? "Já passou" : !day.offeredSlot ? "Sem vagas suficientes" : "";
+            return (
+              <ScheduleDayButton
+                key={day.date}
+                selected={selectedDate === day.date && (!pickSlot || selectedSlotIsAvailable)
+                  && (!groupByLocation || (Boolean(activeStop) && activeStop === selectedStop))}
+                campaign={day.kind === ScheduleKind.CAMPAIGN}
+                hasVacancy={!reason}
+                disabled={Boolean(reason)}
+                description={compact && reason ? `${day.date} · ${reason}` : undefined}
+                onClick={(event) => onSelect(day.date, day.occurrenceKey || "", event.currentTarget)}
+              >
+                <strong>{String(day.calendarDay || day.date.slice(0, 2)).padStart(2, "0")}</strong>
+                {/* The time and the vacancies on lines of their own: a narrow day breaks between them, never inside a word. */}
+                <small>{reason ? (compact ? "—" : reason) : (
+                  <>
+                    {!showDailyVacancies && <><span className="tw:block">{scheduleSlotLabel(day.offeredSlot)}</span>{" "}</>}
+                    <span className="tw:block">{vacancyLabel(pickSlot ? day.largestSlot : chooseTime ? day.remaining : day.offeredSlot.remaining)}</span>
+                  </>
+                )}</small>
+                {day.kind === ScheduleKind.CAMPAIGN && <em>Mutirão</em>}
+              </ScheduleDayButton>
+            );
+          })}
         </div>
       </div>
       {!showDailyVacancies && chosenDay && <p className="schedule-chosen" role="status">Você escolheu {new Intl.DateTimeFormat("pt-BR", { weekday: "long", day: "numeric", month: "long" }).format(new Date(parseScheduleDate(chosenDay.date)))}{chosenTime ? `, às ${chosenTime}` : ""}.</p>}
-      {!pickSlot && locations.length > 1 && (
+      {!pickSlot && !slotControl && locations.length > 1 && (
         <div className="schedule-occurrence-options" role="group" aria-label="Local e horário">
           <p>Escolha o local desta data:</p>
           {locations.map((day) => {

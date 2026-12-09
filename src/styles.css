@@ -1659,6 +1659,58 @@ button:disabled {
   display: contents;
 }
 
+.public-schedule-picker.is-compact {
+  gap: 6px;
+  padding: 8px;
+}
+
+.public-schedule-picker.is-compact .schedule-picker-controls {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: end;
+  gap: 8px;
+}
+
+.public-schedule-picker.is-compact .sched-month-selector {
+  margin-bottom: 0;
+}
+
+.public-schedule-picker.is-compact .sched-month-dropdown {
+  width: min(18rem, calc(100vw - 5rem));
+  min-width: 0;
+}
+
+.public-schedule-picker.is-compact :is(.calendar-availability, .calendar-weekdays) {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 3px;
+}
+
+.public-schedule-picker.is-compact .calendar-day-button {
+  min-height: 44px;
+  padding: 3px 1px;
+  border-radius: 8px;
+  gap: 1px;
+  line-height: 1.15;
+}
+
+.public-schedule-picker.is-compact .calendar-day-button strong {
+  font-size: 0.875rem;
+}
+
+.public-schedule-picker.is-compact :is(.calendar-day-button small, .calendar-day-button small span, .calendar-weekdays span) {
+  font-size: 0.625rem;
+}
+
+.public-schedule-picker.is-compact .calendar-day-button small {
+  min-width: 0;
+}
+
+.public-schedule-picker.is-compact .calendar-day-button small span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 
 .helper-text {
   margin: 0;
@@ -7130,6 +7182,10 @@ form textarea:where(:not([data-ui-input])):focus,
 .prm-calendar-dialog { width: min(850px, 100%); padding: 22px; }
 .prm-calendar-dialog > .prm-field { margin: 13px 0 0; }
 .prm-calendar-dialog .prm-dialog-actions { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--prm-line); }
+
+.prm-calendar-dialog.adoption-procedure-dialog { padding: 8px 10px; }
+.adoption-procedure-dialog .prm-dialog-head > h3 { min-width: 0; }
+.adoption-procedure-dialog .prm-dialog-actions { margin-top: 6px; padding-top: 6px; }
 
 .prm-calendar-meta,
 .prm-calendar-toolbar,

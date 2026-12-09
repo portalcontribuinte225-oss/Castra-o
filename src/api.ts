@@ -318,7 +318,7 @@ export const api = {
     request("POST", "/adoptions/visit-invitation/read", { token }, "json", { signal }),
   confirmAdoptionInvitation: (token: string): Promise<PublicAdoptionVisit> =>
     request("POST", "/adoptions/visit-invitation/confirm", { token }),
-  scheduleAdoptionProcedure: (id: string, body: AdoptionScheduleSelection & { procedureId: string }, municipalityId: string): Promise<{ protocol: string }> =>
+  scheduleAdoptionProcedure: (id: string, body: AdoptionScheduleSelection & { requestTypeIds: string[] }, municipalityId: string): Promise<{ protocol: string }> =>
     request("POST", scopedPath(`/adoptions/${id}/procedure`, municipalityId), body),
 
   getAccessRequests: (municipalityId: string, signal: AbortSignal) => request("GET",

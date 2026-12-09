@@ -10,6 +10,7 @@ import { adoptionInvitationDetails } from "../src/services/adoption-invitations.
 import { scheduleReservationBookings } from "../src/services/schedule/schedule-booking.js";
 import { completeAdoptionAnimal } from "../src/services/registered-animals/adoption-animal.js";
 import { scheduleAdoptionProcedure } from "../src/services/adoption-procedures.js";
+import { REQUEST_TYPES_CONFIG_KEY } from "../src/services/request-type-defaults.js";
 import { registerTestSession, resolveTestSession } from "./fixtures/session-user.js";
 
 const date = "2099-07-01";
@@ -154,4 +155,43 @@ test("an identical procedure booking returns the existing protocol before reserv
     body: { ...selection, procedureId: "catalog-procedure" } }, database);
   assert.deepEqual(result, { request, created: false });
   assert.ok(trace.every((sql) => !sql.includes("INSERT INTO requests")));
+});
+
+test("adoption books one vacancy and protocol for several procedures of the same animal", async () => {
+  const animal = { id: randomUUID(), name: "Mel", species: "Canino", sex: "Fêmea", status: "ATIVO",
+    metadata: { registration: { neighborhood: "Centro" } } };
+  const tutor = { account_id: randomUUID(), tutor_name: "Maria", cpf: "52998224725", phone: "48999999999", neighborhood: "Centro" };
+  const procedures = [{ id: "castration", name: "Castração" }, { id: "vaccine", name: "Vacinação" }];
+  const requestTypeIds = procedures.map(({ id }) => id);
+  const writes = [];
+  const database = { connect: async () => ({ release() {}, async query(sql, values) {
+    if (sql.startsWith("SELECT * FROM adoptions")) return { rows: [{ id: adoptionId, status: AdoptionStatus.ADOPTED, animal_id: animal.id }] };
+    if (sql.includes("FROM animal_tutors t") && sql.includes("LEFT JOIN users")) return { rows: [tutor] };
+    if (sql.includes("FROM animals a")) return { rows: [animal] };
+    if (sql.includes("FROM municipalities m LEFT JOIN config")) return { rows: [{ key: REQUEST_TYPES_CONFIG_KEY, value: procedures }] };
+    if (sql.includes("FROM schedule_days")) return { rows: [day] };
+    if (sql.includes("FROM requests") || sql.includes("FROM config")) return { rows: [] };
+    if (sql.includes("INSERT INTO document_counters")) {
+      writes.push({ sequence: values[1] });
+      return { rows: [{ seq: 1 }] };
+    }
+    if (sql.includes("INSERT INTO requests")) {
+      const row = { id: values.at(-1), municipality_id: municipalityId, protocol: values[1], status: "NOVA",
+        animals: JSON.parse(values[15]), request_type: values[16], schedule_date: values[20], workflow_data: JSON.parse(values[30]) };
+      writes.push(row);
+      return { rows: [row] };
+    }
+    return { rows: [] };
+  } }) };
+  const user = { ...actor, role: "admin_municipal", municipality_id: municipalityId };
+  const args = { municipalityId, adoptionId, user };
+  await assert.rejects(scheduleAdoptionProcedure({ ...args, body: { ...selection, requestTypeIds: [] } }, database), { status: 400 });
+  const { request } = await scheduleAdoptionProcedure({ ...args, body: { ...selection, requestTypeIds } }, database);
+  assert.equal(writes.length, 2);
+  assert.ok(writes[0].sequence);
+  assert.equal(request.protocol, writes[1].protocol);
+  assert.equal(writes[1].request_type, "Castração, Vacinação");
+  assert.equal(writes[1].animals.length, 1);
+  assert.deepEqual(writes[1].animals[0].requestTypeIds, requestTypeIds);
+  assert.equal(writes[1].workflow_data.scheduleSlotTime, selection.time);
 });

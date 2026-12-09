@@ -5,6 +5,7 @@ import { DEFINED_BREED_TYPE } from "../../../shared/breed-options-contract.js";
 import { AdoptionAnimalEditor } from "./adoption-animal-editor";
 import { AdoptionConfirmation } from "./adoption-confirmation";
 import { AdoptionDetailsDrawer } from "./adoption-details-drawer";
+import { AdoptionScheduleDialog } from "./adoption-schedule-dialog";
 
 it("collects the existing procedure animal fields at publication without asking its neighborhood", () => {
   const html = renderToStaticMarkup(<AdoptionAnimalEditor animal={null} speciesOptions={[]} breeds={[]} municipalityId="town"
@@ -56,4 +57,13 @@ it("concludes through the tutor form and exposes the optional procedure booking 
   expect(html).toContain("Nome completo");
   expect(html).not.toContain("role=\"tablist\"");
   expect(html).not.toContain("Microchip");
+});
+
+it("uses the request procedure multiselect and puts the hour control beside the calendar month", () => {
+  const html = renderToStaticMarkup(<AdoptionScheduleDialog detail="Mel" municipalityId="town"
+    procedures={[{ id: "castration", name: "Castração" }, { id: "vaccine", name: "Vacinação" }]}
+    onClose={vi.fn()} onSave={vi.fn()} />);
+  expect(html).toContain('aria-label="Procedimentos: Selecione os procedimentos"');
+  expect(html).toContain("public-schedule-picker is-compact");
+  expect(html).toMatch(/sched-month-selector.*aria-label="Horário".*calendar-availability/);
 });

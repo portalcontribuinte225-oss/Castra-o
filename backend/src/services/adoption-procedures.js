@@ -3,6 +3,7 @@ import { AuthAudience } from "../../../shared/auth-contract.js";
 import { RequestKind } from "../../../shared/request-contract.js";
 import { AnimalTutorship } from "../../../shared/request-tutorship-contract.js";
 import { ScheduleKind, scheduleDate, scheduleSlotTime } from "../../../shared/schedule-contract.js";
+import { MAX_REQUEST_TYPES_PER_ANIMAL } from "../../../shared/request-types-contract.js";
 import { withTransaction } from "../db/index.js";
 import { isUuid } from "../repositories/request-tracking.js";
 import { findOwnedAnimal } from "../repositories/registered-animals.js";
@@ -12,12 +13,16 @@ import { lockMunicipalSchedule } from "./schedule/schedule-lock.js";
 import { httpError } from "./http-error.js";
 
 export async function scheduleAdoptionProcedure({ municipalityId, adoptionId, user, body }, database) {
-  const { operationId, procedureId, occurrenceKey } = body;
+  const { operationId, occurrenceKey } = body;
+  const requestTypeIds = Object.hasOwn(body, "requestTypeIds") ? body.requestTypeIds : [body.procedureId];
   const date = scheduleDate(body.date);
   const time = scheduleSlotTime(body.time);
-  if (!isUuid(operationId) || typeof procedureId !== "string" || !procedureId.trim()
-    || !date || !time || time !== body.time || typeof occurrenceKey !== "string" || !occurrenceKey) {
-    throw httpError(400, "Selecione o procedimento, a data, o local e o horário.");
+  if (!Array.isArray(requestTypeIds) || !requestTypeIds.length || requestTypeIds.length > MAX_REQUEST_TYPES_PER_ANIMAL
+    || requestTypeIds.some((id) => typeof id !== "string" || !id.trim())) {
+    throw httpError(400, "Selecione os procedimentos do animal.");
+  }
+  if (!isUuid(operationId) || !date || !time || time !== body.time || typeof occurrenceKey !== "string" || !occurrenceKey) {
+    throw httpError(400, "Selecione a data, o local e o horário.");
   }
   return withTransaction(async (client) => {
     await lockMunicipalSchedule(client, municipalityId);
@@ -39,7 +44,7 @@ export async function scheduleAdoptionProcedure({ municipalityId, adoptionId, us
       request_type: RequestKind.PROCEDURE,
       tutor_name: tutor.tutor_name, tutor_email: tutor.tutor_email, cpf: tutor.cpf, phone: tutor.phone,
       address: tutor.address, neighborhood: tutor.neighborhood, city: tutor.city, state: tutor.state, cep: tutor.cep,
-      animals: [{ id: adoption.animal_id, requestTypeIds: [procedureId] }], schedule_date: date,
+      animals: [{ id: adoption.animal_id, requestTypeIds }], schedule_date: date,
       workflow_data: { tutorship: AnimalTutorship.WITH_TUTOR, scheduleOccurrenceKey: occurrenceKey, scheduleSlotTime: time },
     } });
     await client.query("UPDATE requests SET adoption_id=$3, adoption_booking_id=$4 WHERE id=$1 AND municipality_id=$2",

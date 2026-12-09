@@ -2,12 +2,12 @@ import { ChevronDown } from "lucide-react";
 import type { ComponentPropsWithoutRef } from "react";
 import { fieldControlStyle } from "../../components/input";
 
-type RequestSelectFieldProps = ComponentPropsWithoutRef<"select"> & { label: string };
+type RequestSelectFieldProps = ComponentPropsWithoutRef<"select"> & { label: string; hideLabel?: boolean };
 
-export function RequestSelectField({ label, className = "", children, "aria-label": accessibleLabel = label, ...props }: RequestSelectFieldProps) {
+export function RequestSelectField({ label, hideLabel = false, className = "", children, "aria-label": accessibleLabel = label, ...props }: RequestSelectFieldProps) {
   return (
     <label className={`tw:grid tw:min-w-0 tw:content-start tw:gap-1 ${className}`.trim()}>
-      <span className="tw:text-[0.8125rem] tw:font-medium tw:text-ui-text">{label}{props.required && <span className="required-asterisk">*</span>}</span>
+      {!hideLabel && <span className="tw:text-[0.8125rem] tw:font-medium tw:text-ui-text">{label}{props.required && <span className="required-asterisk">*</span>}</span>}
       <span className="tw:relative tw:block tw:min-w-0">
         <select
           aria-label={accessibleLabel}
