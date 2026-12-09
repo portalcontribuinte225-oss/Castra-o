@@ -2,7 +2,7 @@ import { RequestStatus } from "../../../shared/request-contract.js";
 import type { AgendaVisit } from "./agenda-data";
 import { summarizeLabels } from "../request-filters/request-filters";
 import type { ActiveFilterPill, RequestFilterOption } from "../request-filters/request-filters";
-import { toggleValue } from "../request-filters/use-request-filters";
+import { toggleSelection } from "../../utils";
 
 export enum AgendaFilterDimension {
   TYPES = "types",
@@ -66,7 +66,7 @@ export function buildAgendaFacetCounts(visits: FilterableVisit[], filters: Agend
 }
 
 export function toggleAgendaFilter(filters: AgendaFilters, dimension: AgendaFilterDimension, value: string): AgendaFilters {
-  return { ...filters, [dimension]: toggleValue(filters[dimension], value) };
+  return { ...filters, [dimension]: toggleSelection(filters[dimension], value) };
 }
 
 export function clearAgendaFilter(filters: AgendaFilters, dimension: AgendaFilterDimension): AgendaFilters {

@@ -12,7 +12,7 @@ import { useModalFocus } from "../../components/modal-focus";
 import { EmptyState } from "../../components/ui";
 import { initialSpecies } from "../../domain";
 import type { AnyRecord } from "../../types";
-import { isGlobalRole, normalizeText } from "../../utils";
+import { isGlobalRole, normalizeText, toggleSelection } from "../../utils";
 import { AdoptionAnimalCard } from "./adoption-animal-card";
 import { AdoptionAnimalEditor } from "./adoption-animal-editor";
 import { AdoptionConfirmation } from "./adoption-confirmation";
@@ -79,7 +79,7 @@ export function AdoptionView({
     return total + (values.length === defaults.length && values.every((value) => defaults.includes(value)) ? 0 : Math.max(1, values.length));
   }, 0);
   function toggleFilter(key: AdoptionFilterGroup, value: string) {
-    setAdoptionFilters((current) => ({ ...current, [key]: current[key].includes(value) ? current[key].filter((item) => item !== value) : [...current[key], value] }));
+    setAdoptionFilters((current) => ({ ...current, [key]: toggleSelection(current[key], value) }));
   }
 
   function restoreAvailableAdoptionFocus(trigger: HTMLButtonElement | null) {

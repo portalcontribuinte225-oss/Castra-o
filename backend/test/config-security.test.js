@@ -19,7 +19,9 @@ const OTHER_MUNICIPALITY_ID = "22222222-2222-4222-8222-222222222222";
 const ADMIN = { id: "33333333-3333-4333-8333-333333333333", role: "admin_municipal", municipalityId: MUNICIPALITY_ID };
 const MASTER = { id: "66666666-6666-4666-8666-666666666666", role: "master" };
 const ALLOWED_LOCKS = [`schedule:${MUNICIPALITY_ID}`, `config-values:permission_groups:${MUNICIPALITY_ID}`,
-  `config-values:castragestao:teams:${MUNICIPALITY_ID}`];
+  `config-values:castragestao:teams:${MUNICIPALITY_ID}`, `config-values:castragestao:species:${MUNICIPALITY_ID}`,
+  `config-values:castragestao:species:${OTHER_MUNICIPALITY_ID}`, `config-values:castragestao:document-types:${MUNICIPALITY_ID}`,
+  `config-values:castragestao:request-types:${MUNICIPALITY_ID}`];
 const TEST_SECRET = "notification-route-tests-only";
 const clientFetch = globalThis.fetch;
 
@@ -194,6 +196,39 @@ test("global administrators must select a municipality for restricted configurat
   });
   assert.equal(response.status, 200);
   assert.equal(response.body.municipality_id, OTHER_MUNICIPALITY_ID);
+});
+
+test("a catalog save updates one document and its procedure links in the same municipal transaction", async (t) => {
+  const { request, store, calls } = await fixture(t);
+  const documentKey = `castragestao:document-types:${MUNICIPALITY_ID}`;
+  const requestKey = `castragestao:request-types:${MUNICIPALITY_ID}`;
+  const document = { id: "proof", name: "Comprovante", analysisRules: { matchRules: ["saved criterion"] } };
+  const unrelated = { id: "other", name: "Outro documento" };
+  store.set(documentKey, [document, unrelated]);
+  store.set(requestKey, [{ id: "first", documents: [document] }, { id: "second", documents: [unrelated] }]);
+  const response = await request(`/config/castragestao:document-types/items/proof?municipalityId=${MUNICIPALITY_ID}`, {
+    method: "PUT", user: ADMIN,
+    body: { editing: true, item: { name: "Novo comprovante", analysisRules: { useAi: false } } },
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(store.get(documentKey)[1], unrelated);
+  assert.deepEqual(store.get(documentKey)[0].analysisRules, { matchRules: ["saved criterion"], useAi: false });
+  assert.deepEqual(store.get(requestKey)[0].documents, [store.get(documentKey)[0]]);
+  assert.deepEqual(store.get(requestKey)[1].documents, [unrelated]);
+  assert.deepEqual(calls.map(({ sql }) => sql).filter((sql) => ["BEGIN", "COMMIT"].includes(sql)), ["BEGIN", "COMMIT"]);
+});
+
+test("retrying a catalog creation keeps the saved item and subsequent edits", async (t) => {
+  const { request, store } = await fixture(t);
+  const key = `castragestao:species:${MUNICIPALITY_ID}`;
+  const path = `/config/castragestao:species/items/draft?municipalityId=${MUNICIPALITY_ID}`;
+  const save = (editing, name) => request(path, {
+    user: ADMIN, method: "PUT", body: { editing, item: { name } },
+  });
+  assert.equal((await save(false, "Canino")).status, 200);
+  assert.equal((await save(true, "Cão")).status, 200);
+  assert.equal((await save(false, "Canino")).status, 200);
+  assert.deepEqual(store.get(key).map(({ name }) => name), ["Cão"]);
 });
 
 test("AI saves preserve the encrypted key when secure storage is temporarily unavailable", async (t) => {

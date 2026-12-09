@@ -1,55 +1,70 @@
-import { pool } from "../../db/index.js";
+import { DocumentReviewStatus } from "../../../../shared/document-reuse-contract.js";
+import { MAX_REQUEST_ANIMALS, MAX_REQUEST_TYPES_PER_ANIMAL } from "../../../../shared/request-types-contract.js";
+import { incrementAiUsage, readConfigValue } from "../../repositories/config-values.js";
+import { loadRequestSettings } from "../../repositories/request-settings.js";
 import { decryptSecret } from "../config-secret-cipher.js";
-import { normalizeDocumentPayload, safeErrorMessage, validateWithProvider } from "./ai-document-providers.js";
+import { httpError } from "../http-error.js";
+import { normalizeDocumentPayload, validateWithProvider } from "./ai-document-providers.js";
+import { decodeDocumentContent } from "./document-content.js";
+import { requestDocumentDefinitions } from "./document-policy.js";
 
-const fail = (message) => Object.assign(new Error(message), { status: 400 });
+const AI_TIMEOUT_MS = 15_000;
+const AI_UNAVAILABLE = "Não foi possível validar o documento com IA.";
 
-// Analyses one document with the municipality's own AI key: the public form asks it file by file, the WhatsApp Flow with a deadline
-// (`signal`). The usage is counted only after an answer.
-export async function validateDocumentWithAi({ document = {}, file = {}, aiSettings = {}, municipalityId, signal }) {
-  const { provider, apiKey, model } = await resolveAiSettings(aiSettings, municipalityId);
-  if (!apiKey) throw fail(`Informe a chave API para ${provider}.`);
-  if (!model) throw fail(`Informe o modelo para ${provider}.`);
-  if (!file.dataUrl || !file.type) throw fail("Arquivo invalido para analise.");
-  const result = await validateWithProvider(provider, { apiKey, model, document: normalizeDocumentPayload(document), file, signal });
+export async function validateRequestDocumentWithAi({ documentId, requestTypeIds, file, municipalityId }) {
+  if (typeof documentId !== "string" || !documentId || !Array.isArray(requestTypeIds)
+    || !requestTypeIds.length || requestTypeIds.length > MAX_REQUEST_ANIMALS * MAX_REQUEST_TYPES_PER_ANIMAL
+    || requestTypeIds.some((id) => typeof id !== "string" || !id)) {
+    throw httpError(400, "Informe o documento e os procedimentos da solicitação.");
+  }
+  const settings = await loadRequestSettings(municipalityId);
+  const requestTypes = settings.requestTypes.filter((type) => type && type.active !== false);
+  const document = requestDocumentDefinitions({ ...settings, requestTypes }, { animals: [{ requestTypeIds }] })
+    .find((definition) => definition.id === documentId);
+  if (!document) throw httpError(400, "Documento indisponível para os procedimentos informados.");
+  return validateDocumentWithAi({ document, file, municipalityId });
+}
+
+export async function validateDocumentWithAi({ document, file, municipalityId, signal }) {
+  const settings = document.analysisRules?.useAi === false ? null : await resolveAiSettings(municipalityId);
+  if (!settings?.active) {
+    return { status: DocumentReviewStatus.ATTACHED, message: "Arquivo anexado para conferência manual conforme critérios configurados.", confidence: 0 };
+  }
+  const { provider, apiKey, model } = settings;
+  if (!apiKey || !model) throw httpError(503, AI_UNAVAILABLE);
+  const content = decodeDocumentContent(file, document);
+  let result;
+  try {
+    result = await validateWithProvider(provider, {
+      apiKey, model, document: normalizeDocumentPayload(document),
+      file: { name: typeof file.name === "string" ? file.name : "documento", type: content.contentType, dataUrl: content.dataUrl },
+      signal: signal ?? AbortSignal.timeout(AI_TIMEOUT_MS),
+    });
+  } catch {
+    console.warn("[ai] Falha na análise documental.", { provider });
+    throw httpError(502, AI_UNAVAILABLE);
+  }
   await recordAiUsage(municipalityId);
   return { ...result, model };
 }
 
-// Cada município é um cliente isolado: nunca existe chave de plataforma
-// compartilhada. Cada município só pode usar a chave que ele mesmo salvou.
-export async function resolveAiSettings(requestSettings = {}, municipalityId) {
-  const { rows } = await pool.query(
-    "SELECT value FROM config WHERE key=$1 AND municipality_id=$2",
-    ["ai", municipalityId],
-  );
-  const savedSettings = rows[0]?.value && typeof rows[0].value === "object" ? rows[0].value : {};
-  const savedApiKey = decryptSecret(savedSettings.apiKey || "");
-  const merged = { ...savedSettings, ...requestSettings };
-  const provider = ["OpenAI", "Anthropic", "Gemini"].includes(merged.provider) ? merged.provider : "OpenAI";
+async function resolveAiSettings(municipalityId) {
+  const stored = await readConfigValue("ai", municipalityId);
+  const savedSettings = stored && typeof stored === "object" ? stored : {};
+  const provider = ["OpenAI", "Anthropic", "Gemini"].includes(savedSettings.provider) ? savedSettings.provider : "OpenAI";
   return {
     active: savedSettings.active === true,
     provider,
-    apiKey: String(requestSettings.apiKey || savedApiKey || "").trim(),
-    model: String(merged.model || "").trim(),
+    apiKey: savedSettings.active === true ? decryptSecret(savedSettings.apiKey).trim() : "",
+    model: String(savedSettings.model || "").trim(),
   };
 }
 
-/** Incrementa o contador de uso da IA do município via UPDATE atômico (sem round-trip leitura+escrita). */
 async function recordAiUsage(municipalityId) {
   try {
-    await pool.query(
-      `UPDATE config
-         SET value = jsonb_set(
-               jsonb_set(value, '{callCount}', to_jsonb(COALESCE((value->>'callCount')::int, 0) + 1)),
-               '{lastUsedAt}', to_jsonb(NOW()::text)
-             ),
-             updated_at = NOW()
-       WHERE key = 'ai' AND municipality_id = $1`,
-      [municipalityId],
-    );
-  } catch (err) {
-    console.warn("[ai] Falha ao registrar uso:", err.message);
+    await incrementAiUsage(municipalityId);
+  } catch {
+    console.warn("[ai] Falha ao registrar uso.", { municipalityId });
   }
 }
 
@@ -76,6 +91,9 @@ export async function testProviderKey(provider, { apiKey, model }) {
     await validateWithProvider(provider, { apiKey, model, document: testDocument, file: testFile });
     return { valid: true };
   } catch (err) {
-    return { valid: false, error: safeErrorMessage(err) || "Nao foi possivel validar a chave." };
+    const error = [401, 403].includes(err?.status)
+      ? "O provedor recusou a chave informada."
+      : "Não foi possível validar a chave com o provedor selecionado.";
+    return { valid: false, error };
   }
 }

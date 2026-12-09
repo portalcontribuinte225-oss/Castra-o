@@ -2,7 +2,8 @@ import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { ChevronDown } from "lucide-react";
 import { positionFloatingFieldPanel } from "./floating-field-panel";
 import { topModalLayer } from "./modal-focus";
-import { CHECKLIST_SEARCH_THRESHOLD, filterChecklistGroups, toggleSelection } from "./scroll-checklist";
+import { toggleSelection } from "../utils";
+import { CHECKLIST_SEARCH_THRESHOLD, filterChecklistGroups } from "./scroll-checklist";
 import type { ChecklistItem } from "./scroll-checklist";
 
 interface MultiSelectDropdownProps {

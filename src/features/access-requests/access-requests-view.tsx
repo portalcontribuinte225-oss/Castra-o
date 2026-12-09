@@ -7,7 +7,7 @@ import {
   XCircle,
 } from "lucide-react";
 import type { AnyRecord } from "../../types";
-import { formatCpf, formatDateTime } from "../../utils";
+import { formatCpf, formatDateTime, toggleSelection } from "../../utils";
 import { api, ApiError, apiErrorMessage } from "../../api";
 import { Button } from "../../components/button";
 import { Card } from "../../components/card";
@@ -16,7 +16,6 @@ import { FiltersToolbar } from "../../components/filters-toolbar";
 import { FilterGroup, FiltersDrawer } from "../../components/filters-drawer";
 import { GridPagination } from "../../components/grid-pagination";
 import { useGridPagination } from "../../components/use-grid-pagination";
-import { toggleSelection } from "../../components/scroll-checklist";
 import { accessFilterGroups, type AccessFilters } from "./access-request-filters";
 import { CloseButton } from "../../components/close-button";
 import { useModalFocus } from "../../components/modal-focus";

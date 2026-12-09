@@ -1,5 +1,6 @@
 import { useMemo, useReducer } from "react";
 import type { AnyRecord } from "../../types";
+import { toggleSelection } from "../../utils";
 import type { RequestStage } from "./request-stage";
 import {
   RequestFilterDimension,
@@ -39,10 +40,6 @@ export type RequestFiltersAction =
   | { type: RequestFiltersActionType.CLEAR_DIMENSION; dimension: RequestFilterDimension }
   | { type: RequestFiltersActionType.CLEAR_ALL };
 
-export function toggleValue<T>(values: T[], value: T): T[] {
-  return values.includes(value) ? values.filter((current) => current !== value) : [...values, value];
-}
-
 function clearDimension(filters: RequestListFilters, dimension: RequestFilterDimension): RequestListFilters {
   switch (dimension) {
     case RequestFilterDimension.STAGES:
@@ -68,13 +65,13 @@ export function requestFiltersReducer(filters: RequestListFilters, action: Reque
     case RequestFiltersActionType.TOGGLE_ARRIVAL:
       return { ...filters, arrivalPending: !filters.arrivalPending };
     case RequestFiltersActionType.TOGGLE_STAGE:
-      return { ...filters, stages: toggleValue(filters.stages, action.stage) };
+      return { ...filters, stages: toggleSelection(filters.stages, action.stage) };
     case RequestFiltersActionType.TOGGLE_TYPE:
-      return { ...filters, types: toggleValue(filters.types, action.value) };
+      return { ...filters, types: toggleSelection(filters.types, action.value) };
     case RequestFiltersActionType.TOGGLE_ASSIGNEE:
-      return { ...filters, assignees: toggleValue(filters.assignees, action.value) };
+      return { ...filters, assignees: toggleSelection(filters.assignees, action.value) };
     case RequestFiltersActionType.TOGGLE_SCHEDULE:
-      return { ...filters, [action.dimension]: toggleValue(filters[action.dimension] || [], action.value) };
+      return { ...filters, [action.dimension]: toggleSelection(filters[action.dimension] || [], action.value) };
     case RequestFiltersActionType.CLEAR_DIMENSION:
       return clearDimension(filters, action.dimension);
     case RequestFiltersActionType.CLEAR_ALL:

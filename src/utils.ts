@@ -2,6 +2,10 @@ import { isValidCpfDigits } from "../shared/cpf-contract.js";
 import { hasPhoneDigitCount } from "../shared/phone-contract.js";
 import type { AnyRecord } from "./types";
 
+export function toggleSelection<T>(values: readonly T[], value: T): T[] {
+  return values.includes(value) ? values.filter((current) => current !== value) : [...values, value];
+}
+
 export function normalizeText(value = "") {
   return value
     .normalize("NFD")

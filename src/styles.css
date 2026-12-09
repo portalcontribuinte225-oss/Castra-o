@@ -187,14 +187,8 @@ button:disabled {
   border-inline-end: 3px solid transparent;
 }
 
-.sidebar.collapsed .sidebar-nav-button > span {
-  display: none;
-}
-
-.sidebar.collapsed .sidebar-chevron {
-  display: none;
-}
-
+.sidebar.collapsed .sidebar-nav-button > span,
+.sidebar.collapsed .sidebar-chevron,
 .sidebar.collapsed .sidebar-subnav {
   display: none;
 }
@@ -205,14 +199,8 @@ button:disabled {
   gap: 0;
 }
 
-.sidebar.collapsed .sidebar-user-info {
-  display: none;
-}
-
-.sidebar.collapsed .sidebar-user-card > .sidebar-chevron {
-  display: none;
-}
-
+.sidebar.collapsed .sidebar-user-info,
+.sidebar.collapsed .sidebar-user-card > .sidebar-chevron,
 .sidebar.collapsed .sidebar-action-item > span {
   display: none;
 }
@@ -1523,12 +1511,7 @@ button:disabled {
 }
 
 
-.calendar-day-button.mutirao-day {
-  border-color: #fed7aa;
-  background: #fff7ed;
-}
-
-
+.calendar-day-button.mutirao-day,
 .calendar-day-button.mutirao-day.has-vacancy {
   border-color: #fed7aa;
   background: #fff7ed;
@@ -3827,8 +3810,7 @@ form textarea:where(:not([data-ui-input])):focus {
 
 .ag-cell-occ.is-high,
 .ag-week-occ.is-high,
-.ag-occ-tag.is-high { background: #fff1f2; color: #be123c; }
-
+.ag-occ-tag.is-high,
 .ag-cell-occ.is-full,
 .ag-week-occ.is-full,
 .ag-occ-tag.is-full { background: #fff1f2; color: #be123c; }
@@ -4827,11 +4809,7 @@ body * {
 }
 
 
-.login-page {
-  min-width: 0;
-}
-
-
+.login-page,
 .public-topbar,
 .public-topbar-brand,
 .public-topbar-nav,
@@ -5124,11 +5102,12 @@ main {
 .brand,
 .topbar-municipality-filter {
   border-color: var(--ui-border);
-  border-radius: 16px;
   box-shadow: var(--ui-shadow-line);
 }
 
 
+.brand,
+.topbar-municipality-filter,
 .brand-mark {
   border-radius: 16px;
 }
@@ -7509,10 +7488,7 @@ form textarea:where(:not([data-ui-input])):focus,
   color: #64748b;
 }
 
-.nr-shell--public .sms-status.confirmed {
-  color: #1f8a5f;
-}
-
+.nr-shell--public .sms-status.confirmed,
 .nr-shell--public .cep-status {
   color: #1f8a5f;
 }
@@ -8827,10 +8803,7 @@ small,
   background: #ffffff !important;
 }
 
-.ag-cell:hover {
-  background: #f8fafc !important;
-}
-
+.ag-cell:hover,
 .ag-cell.is-weekend {
   background: #f8fafc !important;
 }
@@ -10558,8 +10531,7 @@ main:has(> .attendance-desk) {
 }
 
 .attendance-status--waiting { color: #915c22; }
-.attendance-status--in_progress { color: var(--ui-action-hover); }
-
+.attendance-status--in_progress,
 .attendance-card-actions [data-action="assign"]:not([aria-disabled="true"]) { color: var(--ui-action-hover); }
 .attendance-card-actions [data-action="close"]:not([aria-disabled="true"]):hover { background: var(--accent-rose-soft); color: #a32440; }
 

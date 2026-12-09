@@ -47,12 +47,30 @@ export async function updateConfigValueInTransaction(client, key, municipalityId
   const current = rows[0]?.value;
   const next = update(current);
   if (next === undefined) return current;
-  await client.query(
-    `INSERT INTO config (key, municipality_id, value, updated_at) VALUES ($1, $2, $3, NOW())
-     ON CONFLICT (key, (COALESCE(municipality_id, '00000000-0000-0000-0000-000000000000'::uuid)))
-     DO UPDATE SET value=$3, updated_at=NOW()`,
-    [key, municipalityId, JSON.stringify(next)],
-  );
+  await writeConfigValue(client, key, municipalityId, next);
   if (audit) await logAudit(client, { ...audit, municipalityId });
   return next;
+}
+
+export async function writeConfigValue(client, key, municipalityId, value) {
+  const { rows } = await client.query(
+    `INSERT INTO config (key, municipality_id, value, updated_at) VALUES ($1, $2, $3, NOW())
+     ON CONFLICT (key, (COALESCE(municipality_id, '00000000-0000-0000-0000-000000000000'::uuid)))
+     DO UPDATE SET value=$3, updated_at=NOW() RETURNING *`,
+    [key, municipalityId, JSON.stringify(value)],
+  );
+  return rows[0];
+}
+
+export async function incrementAiUsage(municipalityId, database = pool) {
+  await database.query(
+    `UPDATE config
+       SET value = jsonb_set(
+             jsonb_set(value, '{callCount}', to_jsonb(COALESCE((value->>'callCount')::int, 0) + 1)),
+             '{lastUsedAt}', to_jsonb(NOW()::text)
+           ),
+           updated_at = NOW()
+     WHERE key = 'ai' AND municipality_id = $1`,
+    [municipalityId],
+  );
 }

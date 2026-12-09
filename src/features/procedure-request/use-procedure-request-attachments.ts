@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../../api";
-import { getItemMunicipalityId, initialAiSettings, normalizeDocumentType } from "../../domain";
+import { getItemMunicipalityId, normalizeDocumentType } from "../../domain";
 import type { AnyRecord } from "../../types";
 import { getDataUrlMimeType, readFileAsDataUrl } from "../../utils";
 import { DocumentReviewStatus } from "../../../shared/document-reuse-contract.js";
@@ -91,7 +91,10 @@ export function useProcedureRequestAttachments({
         status: "checking",
         message: shouldAnalyzeWithAi ? "Analisando documento e critérios cadastrados..." : "Arquivo anexado...",
       });
-      const result = await validateDocumentWithAI(normalizedDocument, file, aiSettings, dataUrl, municipalityId);
+      const localResult = validateDocumentLocally(normalizedDocument, file);
+      const result = shouldAnalyzeWithAi && localResult.status !== DocumentReviewStatus.REJECTED
+        ? await checkDocumentWithAi(documentId, requestTypes.map(({ id }) => id), file, dataUrl, municipalityId)
+        : localResult;
       if (isCurrentUpload()) saveUpload(documentId, { ...upload, dataUrl, ...result });
     } catch {
       if (!isCurrentUpload()) return;
@@ -174,37 +177,17 @@ function resolveConfiguredDocument(document: AnyRecord = {}, documentTypes: AnyR
   return configured ? { ...document, ...configured } : document;
 }
 
-async function validateDocumentWithAI(document: AnyRecord, file: File, aiSettings: AnyRecord = initialAiSettings, dataUrl = "", municipalityId = ""): Promise<AnyRecord> {
-  const localResult = validateDocumentLocally(document, file);
-  if (localResult.status === DocumentReviewStatus.REJECTED || !aiSettings?.active || document.analysisRules?.useAi === false) return localResult;
-
+async function checkDocumentWithAi(documentId: string, requestTypeIds: string[], file: File, dataUrl: string, municipalityId: string): Promise<AnyRecord> {
   try {
     return await api.validateDocument({
-      document: {
-        id: document.id,
-        name: document.name,
-        analysisRules: document.analysisRules,
-      },
-      file: {
-        name: file.name,
-        type: file.type,
-        size: file.size,
-        dataUrl,
-      },
-      aiSettings: {
-        active: Boolean(aiSettings.active),
-        provider: aiSettings.provider,
-        model: aiSettings.model,
-      },
-      municipalityId,
+      documentId, requestTypeIds, municipalityId,
+      file: { name: file.name, dataUrl },
     });
-  } catch (err) {
-    console.error("Erro ao validar documento com IA externa:", err);
+  } catch {
     return {
-      status: "attached",
+      status: DocumentReviewStatus.ATTACHED,
       message: "Arquivo anexado para conferência manual.",
       confidence: null,
-      provider: aiSettings.provider || "IA externa",
       error: true,
     };
   }

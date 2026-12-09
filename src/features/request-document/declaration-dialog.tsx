@@ -1,30 +1,22 @@
-import { useEffect, useId, useRef } from "react";
+import { useId } from "react";
 import { CloseButton } from "../../components/close-button";
+import { ConfigDialogBackdrop } from "../../components/config-dialog";
 import { declarationIntro, renderDeclaration } from "../../../shared/request-declaration-contract.js";
 
 // The declaration the tutor accepts on the web, as text on the screen: the same words the requirement prints.
 export function DeclarationDialog({ municipalityName = "", tutorName = "", onClose }: { municipalityName?: string; tutorName?: string; onClose: () => void }) {
-  const dialogRef = useRef<HTMLElement>(null);
   const titleId = useId();
   const { groups, recommendations } = renderDeclaration({ municipalityName });
   let clause = 0;
   const numberedGroups = groups.map((group) => ({ ...group, items: group.items.map((text) => ({ text, number: String(++clause).padStart(2, "0") })) }));
 
-  useEffect(() => {
-    const trigger = document.activeElement;
-    dialogRef.current?.querySelector("button")?.focus();
-    return () => { if (trigger instanceof HTMLElement) trigger.focus(); };
-  }, []);
-
   return (
-    <div className="modal-backdrop">
+    <ConfigDialogBackdrop>
       <section
-        ref={dialogRef}
         className="document-preview-modal tw:max-w-[720px]"
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); onClose(); } }}
       >
         <header className="tw:flex tw:items-start tw:justify-between tw:gap-3 tw:pt-3">
           <h2 id={titleId} className="tw:m-0 tw:min-w-0 tw:break-words tw:text-lg tw:font-semibold tw:text-ui-ink">Declaração de ciência e responsabilidades</h2>
@@ -53,6 +45,6 @@ export function DeclarationDialog({ municipalityName = "", tutorName = "", onClo
           )}
         </div>
       </section>
-    </div>
+    </ConfigDialogBackdrop>
   );
 }

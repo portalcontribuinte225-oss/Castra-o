@@ -12,11 +12,11 @@ export function normalizeDocumentPayload(document = {}) {
   return {
     id: String(document.id || "").trim(),
     name: String(document.name || "Documento").trim() || "Documento",
-    analysisRules: normalizeAnalysisRules(document.analysisRules, document),
+    analysisRules: normalizeAnalysisRules(document.analysisRules),
   };
 }
 
-function normalizeAnalysisRules(rules = {}, document = {}) {
+function normalizeAnalysisRules(rules = {}) {
   const minimumConfidence = Number(rules.minimumConfidence);
   return {
     expectedDocument: String(rules.expectedDocument || "").trim().toUpperCase(),
@@ -210,14 +210,11 @@ async function validateWithAnthropic({ apiKey, model, document, file, signal }) 
 }
 
 async function readProviderResponse(response) {
-  const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const message = data.error?.message || data.message || `Erro HTTP ${response.status}`;
-    const err = new Error(message);
-    err.status = response.status;
-    throw err;
+    await response.body?.cancel().catch(() => {});
+    throw Object.assign(new Error("O provedor recusou a análise."), { status: response.status });
   }
-  return data;
+  return response.json();
 }
 
 function normalizeAiResult(text, provider, rules = {}) {
@@ -259,21 +256,21 @@ function normalizeAiResult(text, provider, rules = {}) {
   return {
     status: "attached",
     aiVerdict: normalizedStatus,
-    message: manualReviewMessage(message, provider, normalizedStatus, confidence, minimumConfidence),
+    message: manualReviewMessage(message, provider, confidence, minimumConfidence),
     confidence,
     provider,
     criteriaResults,
     rejectionReasons,
-    manualReviewReasons: manualReviewReasons.length ? manualReviewReasons : defaultManualReviewReasons(normalizedStatus, confidence, minimumConfidence),
+    manualReviewReasons: manualReviewReasons.length ? manualReviewReasons : defaultManualReviewReasons(confidence, minimumConfidence),
   };
 }
 
-function manualReviewMessage(message, provider, status, confidence, minimumConfidence) {
+function manualReviewMessage(message, provider, confidence, minimumConfidence) {
   if (confidence < minimumConfidence) return `O ${provider} nao confirmou todos os criterios com seguranca. Documento encaminhado para conferencia manual.`;
   return message || `O ${provider} recomendou conferencia manual do documento.`;
 }
 
-function defaultManualReviewReasons(status, confidence, minimumConfidence) {
+function defaultManualReviewReasons(confidence, minimumConfidence) {
   if (confidence < minimumConfidence) return ["Confianca abaixo do minimo configurado."];
   return ["Analise automatica inconclusiva."];
 }
@@ -298,10 +295,6 @@ function sanitizeText(value = "") {
     .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[email]")
     .replace(/\+?\d[\d\s().-]{8,}\d/g, "[numero]")
     .slice(0, 260);
-}
-
-export function safeErrorMessage(err = {}) {
-  return sanitizeText(err.message || "Erro desconhecido");
 }
 
 function normalizeStatus(status = "") {

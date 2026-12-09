@@ -7,7 +7,7 @@ import { Card } from "../../components/card";
 import { ConfigDialogBackdrop } from "../../components/config-dialog";
 import { ConfigActiveToggle, ConfigField, ModalHeader } from "../../components/ui";
 import type { AnyRecord } from "../../types";
-import { formatCep } from "../../utils";
+import { formatCep, toggleSelection } from "../../utils";
 import { ScheduleKind, SchedulePeriod, displayScheduleDate, normalizeSlots, scheduleDate } from "../../../shared/schedule-contract.js";
 import { neighborhoodNames } from "../neighborhoods/neighborhoods";
 import { campaignRecurrenceDates, parseCampaignItinerary } from "./campaign-itinerary";
@@ -280,7 +280,7 @@ export function ScheduleRuleDialog({ rule, municipalities, fixedMunicipalityId, 
                 {weekdays.map((label, day) => {
                   const selected = draft.weekdays.includes(day);
                   return <Button key={label} variant={selected ? "primary" : "outline"} aria-label={label} aria-pressed={selected} title={label} className="tw:min-w-0"
-                    onClick={() => change({ weekdays: selected ? draft.weekdays.filter((value) => value !== day) : [...draft.weekdays, day] })}>{weekdayLabels[day]}</Button>;
+                    onClick={() => change({ weekdays: toggleSelection(draft.weekdays, day) })}>{weekdayLabels[day]}</Button>;
                 })}
               </div>
             </div>}

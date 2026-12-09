@@ -41,7 +41,7 @@ function setup() {
     return refs[index];
   });
   const options = {
-    requestTypes: [{ documents: [proof, identity] }],
+    requestTypes: [{ id: "request-type", documents: [proof, identity] }],
     documentTypes: [],
     contextLoading: false,
     municipalityId: "municipality",
@@ -74,6 +74,12 @@ it("keeps the latest file when analyses finish out of order and preserves other 
   validate.mockReturnValueOnce(first.promise).mockReturnValueOnce(other.promise);
   const firstUpload = render().handleDocumentFile(proof, pdf("first.pdf"));
   await vi.waitFor(() => expect(validate).toHaveBeenCalledTimes(1));
+  expect(validate).toHaveBeenCalledWith({
+    municipalityId: "municipality",
+    documentId: "proof",
+    requestTypeIds: ["request-type"],
+    file: { name: "first.pdf", dataUrl },
+  });
   const otherUpload = render().handleDocumentFile(identity, pdf("identity.pdf"));
   await vi.waitFor(() => expect(validate).toHaveBeenCalledTimes(2));
 

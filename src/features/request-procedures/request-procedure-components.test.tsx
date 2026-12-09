@@ -1,7 +1,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { MicrochipDeclaration, MICROCHIP_FORMAT_MESSAGE } from "../../../shared/animal-contract.js";
-import { CHECKLIST_SEARCH_THRESHOLD, ScrollChecklist, filterChecklistGroups, toggleSelection } from "../../components/scroll-checklist";
+import { toggleSelection } from "../../utils";
+import { CHECKLIST_SEARCH_THRESHOLD, ScrollChecklist, filterChecklistGroups } from "../../components/scroll-checklist";
 import { BreedChecklist } from "../breeds/breed-checklist";
 import { AnimalAccordionCard } from "./animal-accordion-card";
 import { AnimalFields } from "./animal-fields";

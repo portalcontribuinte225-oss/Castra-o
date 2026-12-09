@@ -34,7 +34,7 @@ import { createRequestDocumentDataUrl } from "./features/municipal-documents/req
 import { downloadAnimalHistoryPdf } from "./features/municipal-documents/animal-history-pdf";
 import { ClinicalRecordPermission } from "../shared/animal-history-contract.js";
 import { loadMunicipalityRecord } from "./features/municipal-documents/document-municipality";
-import { formatDateTime, formatPhone, isGlobalRole, isMasterRole, maskCpf, normalizeSearchKey, normalizeText } from "./utils";
+import { formatDateTime, formatPhone, isGlobalRole, isMasterRole, maskCpf, normalizeSearchKey, normalizeText, toggleSelection } from "./utils";
 import { AccessRequestsView, useAccreditationReview } from "./features/access-requests/access-requests-view";
 import { matchesAccessRequestSearch } from "./features/access-requests/access-request-filters";
 import { AgendaView } from "./features/agenda/agenda-view";
@@ -82,8 +82,8 @@ import { useSession } from "./features/tutor-access/use-session";
 import { readWorkspaceLocation, resolveSettingsLocation, resolveWorkspaceView, saveWorkspaceLocation, selectedClinicalAnimal, visibleSettingsSections } from "./features/workspace/workspace-navigation";
 import { SmsSettings } from "./features/sms/sms-settings";
 import { EmailIntegrationTab } from "./features/email/email-integration-tab";
-import { hasWorkspaceAction, hasWorkspaceConfig, hasWorkspaceMenu, IntegrationConfigItem, SettingsScreen,
-  WORKSPACE_ACTION_FIELD, WorkspaceAction, WorkspaceConfig, WorkspaceMenu, workspaceActionSelection, workspaceConfigSelection } from "../shared/config-permission-contract.js";
+import { hasWorkspaceAction, hasWorkspaceMenu, IntegrationConfigItem, SettingsScreen,
+  WORKSPACE_ACTION_FIELD, WorkspaceAction, WorkspaceMenu, workspaceActionSelection, workspaceConfigSelection } from "../shared/config-permission-contract.js";
 import { canUseIntegration } from "./features/integrations/integration-access";
 import { PasswordChangeForm } from "./features/tutor-access/password-change-form";
 import { TutorArea } from "./features/tutor-access/tutor-area";
@@ -95,8 +95,11 @@ import { useSharedAdoption } from "./features/adoption-share/use-shared-adoption
 import { bindProcedureIntent } from "./features/registered-animals/procedure-intent";
 import type { ProcedureIntent } from "./features/registered-animals/procedure-intent";
 import { buildRequestPayload } from "./features/registered-animals/request-payload";
-import { DocumentReuseScope, normalizeDocumentReusePolicy } from "../shared/document-reuse-contract.js";
+import { DocumentReuseScope } from "../shared/document-reuse-contract.js";
 import { documentPolicyFromForm } from "./features/registered-animals/document-policy-form";
+import { dedupeMunicipalityItems, getMunicipalityLabel, mergeScopedConfigItems, scopeConfigItems, scopeScheduleRules, scopeTenantConfigValue } from "./features/config-catalog/municipality-config";
+import { documentCatalogItem, requestTypeCatalogItem, saveCatalogItem } from "./features/config-catalog/catalog-items";
+import { useWorkspaceConfiguration } from "./features/config-catalog/use-workspace-configuration";
 import { useWorkspaceRequests } from "./features/workspace/use-workspace-requests";
 import { PublicHome } from "./features/public-home/public-home";
 import { usePublicMunicipality } from "./features/public-home/use-public-municipality";
@@ -128,62 +131,6 @@ const mobileWorkspaceQuery = "(max-width: 1120px)";
 const settingsNavLabelClassName = "tw:min-w-0 tw:flex-1 tw:leading-snug tw:[overflow-wrap:anywhere]";
 // The WhatsApp service desk has its own entry above the account card, outside the main menu.
 const ATTENDANCE_DESK_VIEW = "whatsapp";
-
-function scopeConfigItems(items = [], municipality: AnyRecord = {}) {
-  if (!Array.isArray(items)) return [];
-  const municipalityId = municipality.id || "";
-  const municipalityName = getMunicipalityLabel(municipalityId, [municipality]);
-  return items.map((item) => ({
-    ...item,
-    municipalityId: getItemMunicipalityId(item) || municipalityId,
-    municipalityName: item.municipalityName || municipalityName,
-    documents: Array.isArray(item.documents)
-      ? item.documents.map((document) => ({
-        ...document,
-        municipalityId: getItemMunicipalityId(document) || municipalityId,
-        municipalityName: document.municipalityName || municipalityName,
-      }))
-      : item.documents,
-  }));
-}
-
-function mergeScopedConfigItems(current = [], nextItems = [], municipalityId = "") {
-  const retained = Array.isArray(current)
-    ? current.filter((item) => getItemMunicipalityId(item) !== municipalityId)
-    : [];
-  return [...retained, ...(Array.isArray(nextItems) ? nextItems : [])];
-}
-
-function scopeScheduleRules(value: unknown, municipalityId: string) {
-  return (Array.isArray(value) ? value : []).filter((rule) => rule?.id).map((rule) => normalizeScheduleRule(rule, municipalityId));
-}
-
-function scopeTenantConfigValue(value, municipalityId = "") {
-  if (!municipalityId || value === undefined || value === null) return value;
-  if (Array.isArray(value)) {
-    return value.map((item) => ({ ...item, municipalityId: getItemMunicipalityId(item) || municipalityId }));
-  }
-  if (value && typeof value === "object" && Array.isArray(value.sectors) && Array.isArray(value.users)) {
-    return {
-      ...value,
-      sectors: value.sectors.map((sector) => ({ ...sector, municipalityId: getItemMunicipalityId(sector) || municipalityId })),
-      users: value.users.map((user) => ({ ...user, municipalityId: getItemMunicipalityId(user) || municipalityId })),
-    };
-  }
-  return value;
-}
-
-function dedupeMunicipalityItems(items = []) {
-  const seen = new Set();
-  return (Array.isArray(items) ? items : []).filter((item) => {
-    const municipalityId = getItemMunicipalityId(item);
-    const identity = item.id || item.email || item.name || "";
-    const key = `${municipalityId}:${identity}`;
-    if (!identity || seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-}
 
 export default function App() {
   const session = useSession();
@@ -230,26 +177,11 @@ export default function App() {
 function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }: AnyRecord) {
   const userId: string | undefined = currentUser?.id;
   const [location, setLocation] = useState(() => readWorkspaceLocation(userId));
-  const [requestTypes, setRequestTypes] = useState([]);
-  const [documentTypes, setDocumentTypes] = useState([]);
-  const [speciesOptions, setSpeciesOptions] = useState([]);
-  const [breeds, setBreeds] = useState([]);
-  const [neighborhoods, setNeighborhoods] = useState([]);
-  const [municipalities, setMunicipalities] = useState(initialMunicipalities);
   const [aiConfig, setAiConfig] = useState<{ scope: string; settings: AnyRecord | null } | null>(null);
   const [aiConfigAttempt, setAiConfigAttempt] = useState(0);
   const [scheduleDays, setScheduleDays] = useState<AnyRecord[]>([]);
   const [loadedSchedule, setLoadedSchedule] = useState<{ scope: string; error: string }>();
   const [scheduleRevision, setScheduleRevision] = useState(0);
-  const [scheduleRules, setScheduleRules] = useState([]);
-  const [permissionGroups, setPermissionGroups] = useState([]);
-  const [{ teams, persistTeams }, setTeamState] = useState(() => ({ teams: normalizeTeams(initialTeams), persistTeams: false }));
-  const setTeams = useCallback((update: React.SetStateAction<typeof teams>, persist = true) => {
-    setTeamState((current) => ({
-      teams: typeof update === "function" ? update(current.teams) : update,
-      persistTeams: persist,
-    }));
-  }, []);
   const [accessAttempt, setAccessAttempt] = useState(0);
   const [accreditedUserId, setAccreditedUserId] = useState("");
   const clearAccreditedUser = useCallback(() => setAccreditedUserId(""), []);
@@ -269,8 +201,6 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
   const [globalSearch, setGlobalSearch] = useState("");
   const [configMenuOpen, setConfigMenuOpen] = useState(() => location.view === "config");
   const [expandedConfigItem, setExpandedConfigItem] = useState<string>();
-  const [tenantConfigReady, setTenantConfigReady] = useState(false);
-  const [loadedConfigKeys, setLoadedConfigKeys] = useState({});
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => localStorage.getItem("sidebar-collapsed") === "true");
   const [sidebarResetOpen, setSidebarResetOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
@@ -298,80 +228,29 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
     if (accessLink) window.history.replaceState(window.history.state, "", window.location.pathname);
   }, [accessLink]);
 
-  useEffect(() => {
-    if (!currentUser) return;
-    setTenantConfigReady(false);
-    setLoadedConfigKeys({});
-    if (isGlobalRole(currentUser.role)) {
-      let cancelled = false;
-      const loadGlobalMunicipalityConfigs = async () => {
-        try {
-          const municipalityList = await api.getMunicipalitiesAdmin();
-          if (cancelled || !Array.isArray(municipalityList)) return;
-          setMunicipalities(municipalityList);
-          const savedMunicipalityId = localStorage.getItem(GLOBAL_MUNICIPALITY_FILTER_KEY);
-          if (savedMunicipalityId && !municipalityList.some(({ id }) => id === savedMunicipalityId)) {
-            handleGlobalMunicipalityFilter("");
-          }
-          const configEntries = await Promise.all(municipalityList.map(async (municipality) => {
-            const values = await Promise.all(CONFIG_KEYS_LIST.map((key) =>
-              api.getConfig(key, municipality.id).then((value) => [key, value]).catch(() => [key, null]),
-            ));
-            return { municipality, values: Object.fromEntries(values) };
-          }));
-          if (cancelled) return;
-          setRequestTypes(configEntries.flatMap(({ municipality, values }) => scopeConfigItems(values[CONFIG_KEYS.requestTypes], municipality)));
-          setDocumentTypes(configEntries.flatMap(({ municipality, values }) => scopeConfigItems(values[CONFIG_KEYS.documentTypes], municipality)));
-          setSpeciesOptions(configEntries.flatMap(({ municipality, values }) => scopeConfigItems(values[CONFIG_KEYS.species], municipality)));
-          setBreeds(configEntries.flatMap(({ municipality, values }) => scopeConfigItems(values[CONFIG_KEYS.breeds], municipality)));
-          setNeighborhoods(configEntries.flatMap(({ municipality, values }) => scopeConfigItems(values[CONFIG_KEYS.neighborhoods], municipality)));
-          setTeams({
-            sectors: dedupeMunicipalityItems(configEntries.flatMap(({ municipality, values }) => scopeConfigItems(values[CONFIG_KEYS.teams]?.sectors, municipality))),
-            users: dedupeMunicipalityItems(configEntries.flatMap(({ municipality, values }) => scopeConfigItems(values[CONFIG_KEYS.teams]?.users, municipality))),
-          }, false);
-          setScheduleRules(configEntries.flatMap(({ municipality, values }) => scopeScheduleRules(values[CONFIG_KEYS.scheduleRules], municipality.id)));
-          setPermissionGroups(configEntries.flatMap(({ municipality, values }) => scopeConfigItems(values[CONFIG_KEYS.permissionGroups], municipality)));
-        } finally {
-          if (!cancelled) setTenantConfigReady(true);
-        }
-      };
-      loadGlobalMunicipalityConfigs().catch(console.error);
-      return () => { cancelled = true; };
+  const handleGlobalMunicipalityFilter = useCallback((id: string) => {
+    setGlobalMunicipalityFilterId(id);
+    setNotificationRequest(null);
+    setGlobalSearch("");
+    setLocation((current) => current.clinicalRecord && current.clinicalRecord.municipalityId !== id
+      ? { ...current, clinicalRecord: undefined } : current);
+    if (id) {
+      localStorage.setItem(GLOBAL_MUNICIPALITY_FILTER_KEY, id);
+    } else {
+      localStorage.removeItem(GLOBAL_MUNICIPALITY_FILTER_KEY);
     }
-    const configLoaders: Array<[string, (value: any) => void]> = [
-      [CONFIG_KEYS.requestTypes, setRequestTypes],
-      [CONFIG_KEYS.documentTypes, setDocumentTypes],
-      [CONFIG_KEYS.species, setSpeciesOptions],
-      [CONFIG_KEYS.breeds, setBreeds],
-      [CONFIG_KEYS.neighborhoods, setNeighborhoods],
-      [CONFIG_KEYS.teams, (value) => setTeams(value, false)],
-      [CONFIG_KEYS.permissionGroups, setPermissionGroups],
-      [CONFIG_KEYS.scheduleRules, (rules) => setScheduleRules(scopeScheduleRules(rules, currentUser?.municipalityId || ""))],
-    ];
-    Promise.allSettled(configLoaders.map(([key, setter]) =>
-      api.getConfig(key).then((value) => {
-        if (value !== undefined && value !== null) {
-          setter(scopeTenantConfigValue(value, currentUser?.municipalityId || ""));
-          setLoadedConfigKeys((current) => ({ ...current, [key]: true }));
-        }
-      }),
-    )).finally(() => setTenantConfigReady(true));
-  }, [currentUser?.id, currentUser?.municipalityId]);
+  }, []);
+
+  const {
+    requestTypes, setRequestTypes, documentTypes, setDocumentTypes, speciesOptions, setSpeciesOptions,
+    breeds, setBreeds, neighborhoods, setNeighborhoods, municipalities, setMunicipalities,
+    scheduleRules, setScheduleRules, permissionGroups, setPermissionGroups, teams, setTeams, tenantConfigReady,
+  } = useWorkspaceConfiguration(currentUser, handleGlobalMunicipalityFilter);
 
   const currentTeamUser = (teams.users || []).find((user) => userId && user.id === userId);
   const currentPermissionGroup = permissionGroups.find((group) => group.id === currentTeamUser?.permissionGroupId && group.active !== false);
   const isWorkspaceAdministrator = canManageAiSettings(currentUser?.role);
   const canUsePermissions = Boolean(currentPermissionGroup && !isWorkspaceAdministrator);
-  const canPersistTenantConfig = currentUser && tenantConfigReady && !isGlobalRole(currentUser.role);
-  const canPersistRequestSettings = canPersistTenantConfig && isWorkspaceAdministrator
-    && (!canUsePermissions || hasWorkspaceConfig(currentPermissionGroup, WorkspaceConfig.REQUEST_SETTINGS));
-  const canPersistAnimalClassification = canPersistTenantConfig && isWorkspaceAdministrator
-    && (!canUsePermissions || hasWorkspaceConfig(currentPermissionGroup, WorkspaceConfig.ANIMAL_CLASSIFICATION));
-  useEffect(() => { if (canPersistRequestSettings && loadedConfigKeys[CONFIG_KEYS.requestTypes]) api.setConfig(CONFIG_KEYS.requestTypes, requestTypes).catch(() => {}); }, [canPersistRequestSettings, loadedConfigKeys, requestTypes]);
-  useEffect(() => { if (canPersistRequestSettings && loadedConfigKeys[CONFIG_KEYS.documentTypes]) api.setConfig(CONFIG_KEYS.documentTypes, documentTypes).catch(() => {}); }, [canPersistRequestSettings, loadedConfigKeys, documentTypes]);
-  useEffect(() => { if (canPersistAnimalClassification && loadedConfigKeys[CONFIG_KEYS.species]) api.setConfig(CONFIG_KEYS.species, speciesOptions).catch(() => {}); }, [canPersistAnimalClassification, loadedConfigKeys, speciesOptions]);
-  useEffect(() => { if (persistTeams && canPersistTenantConfig && loadedConfigKeys[CONFIG_KEYS.teams]) api.setConfig(CONFIG_KEYS.teams, teams).catch(() => {}); }, [persistTeams, canPersistTenantConfig, loadedConfigKeys, teams]);
-
   const aiConfigMunicipalityId = currentUser
     ? (isGlobalRole(currentUser.role) ? globalMunicipalityFilterId : currentUser.municipalityId || "")
     : selectedMunicipalityId;
@@ -484,7 +363,7 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
     setTeams((current) => ({
       sectors: [...current.sectors.filter((item) => getItemMunicipalityId(item) !== municipalityId), ...scopeConfigItems(team?.sectors, municipality)],
       users: [...current.users.filter((item) => getItemMunicipalityId(item) !== municipalityId), ...scopeConfigItems(team?.users, municipality)],
-    }), false);
+    }));
     setPermissionGroups((current) => [...current.filter((item) => getItemMunicipalityId(item) !== municipalityId), ...scopeConfigItems(groups, municipality)]);
     return team;
   }
@@ -525,19 +404,6 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
     if (!activeMunicipalityId && isGlobalRole(currentUser?.role)) handleGlobalMunicipalityFilter(municipalityId);
     setNotificationRequest(recordWorkspaceRequest(request));
     navigateWorkspace(REQUESTS_MENU_ITEM);
-  }
-
-  function handleGlobalMunicipalityFilter(id) {
-    setGlobalMunicipalityFilterId(id);
-    setNotificationRequest(null);
-    setGlobalSearch("");
-    setLocation((current) => current.clinicalRecord && current.clinicalRecord.municipalityId !== id
-      ? { ...current, clinicalRecord: undefined } : current);
-    if (id) {
-      localStorage.setItem(GLOBAL_MUNICIPALITY_FILTER_KEY, id);
-    } else {
-      localStorage.removeItem(GLOBAL_MUNICIPALITY_FILTER_KEY);
-    }
   }
 
   const canReadClinicalRecord = canEditRequests(currentUser?.role) && (isGlobalRole(currentUser?.role)
@@ -968,20 +834,6 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />
     </div>
   );
-}
-
-function normalizeTeams(value = initialTeams) {
-  const sectors = Array.isArray(value.sectors) ? value.sectors : [];
-  const users = Array.isArray(value.users) ? value.users.map((user) => {
-    const sectorIds = getUserSectorIds(user);
-    return { ...user, sectorIds, sectorId: user.sectorId || sectorIds[0] || "", municipalityId: user.municipalityId || user.municipality_id || "" };
-  }) : [];
-  return { sectors, users };
-}
-
-function getMunicipalityLabel(municipalityId = "", municipalities = []) {
-  const municipality = municipalities.find((item) => item.id === municipalityId);
-  return municipality ? [municipality.name, municipality.state].filter(Boolean).join("/") : "Sem município";
 }
 
 function defaultMunicipalityUserToTeamUser(user: AnyRecord = {}, municipalityId = "") {
@@ -1588,8 +1440,9 @@ function ConfigView({
   const [editingDocumentId, setEditingDocumentId] = useState(null);
   const [newRequestType, setNewRequestType] = useState<AnyRecord>(emptyRequestType);
   const [editingRequestTypeId, setEditingRequestTypeId] = useState(null);
-  const [requestTypeSaving, setRequestTypeSaving] = useState(false);
-  const [requestTypeSaveError, setRequestTypeSaveError] = useState("");
+  const catalogDraftId = useRef("");
+  const [catalogSaving, setCatalogSaving] = useState(false);
+  const [catalogSaveError, setCatalogSaveError] = useState("");
   const [newSpecies, setNewSpecies] = useState({ name: "", active: true });
   const emptyDocumentForm = {
     name: "",
@@ -1602,7 +1455,6 @@ function ConfigView({
     reuseValidityDays: "",
   };
   const [newDocument, setNewDocument] = useState(emptyDocumentForm);
-  const [documentPolicyError, setDocumentPolicyError] = useState("");
   const [newRequiredCriterion, setNewRequiredCriterion] = useState("");
   const [newRejectionCriterion, setNewRejectionCriterion] = useState("");
   const [newSectorName, setNewSectorName] = useState("");
@@ -1690,11 +1542,6 @@ function ConfigView({
     }
   }
 
-  function matchesScopedConfigItem(item: AnyRecord = {}, itemId = "") {
-    if (item.id !== itemId) return false;
-    if (!configMunicipalityScopeId) return true;
-    return getItemMunicipalityId(item) === configMunicipalityScopeId;
-  }
 
   const configStatusFilter = configStatusFilters[configTab] || "active";
   const filterByConfigStatus = (items = []) =>
@@ -1722,128 +1569,71 @@ function ConfigView({
     setItems((items) => mergeScopedConfigItems(items, scopeConfigItems(saved.value, municipality), municipalityId));
   }
 
-  function buildRequestType(payload: AnyRecord, municipalityId: string) {
-    const billingAmount = payload.billingAmount || payload.fee || "";
-    const selectedDocuments = payload.documents?.length
-      ? payload.documents
-      : filterByMunicipalityScope(documentTypes, municipalityId).filter((document) => document.active !== false);
-    return {
-      id: `tipo_${Date.now()}`,
-      name: payload.name || "",
-      fee: payload.charged ? billingAmount : "Gratuito",
-      charged: Boolean(payload.charged),
-      billingDescription: payload.charged ? payload.billingDescription || "" : "",
-      billingAmount: payload.charged ? billingAmount : "",
-      billingDueDate: payload.charged ? payload.billingDueDate || "" : "",
-      active: payload.active !== false,
-      overrideDailyLimit: Boolean(payload.overrideDailyLimit),
-      municipalityId,
-      documents: selectedDocuments,
-      breedIds: Array.isArray(payload.breedIds) ? payload.breedIds : [],
-    };
+  function newCatalogDraft() {
+    catalogDraftId.current = crypto.randomUUID();
+    setCatalogSaveError("");
   }
 
-  function closeRequestTypeEditor() {
-    setNewRequestType(emptyRequestType);
-    setEditingRequestTypeId(null);
-    setRequestTypeSaveError("");
+  function openRequestTypeEditor(type?: AnyRecord) {
+    newCatalogDraft();
+    setEditingRequestTypeId(type?.id ?? null);
+    setNewRequestType({ ...emptyRequestType, ...type });
+    setConfigModal("requestType");
+  }
+
+  function closeCatalogEditor() {
+    setCatalogSaveError("");
     setConfigModal(null);
   }
 
-  async function saveRequestType(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (requestTypeSaving) return;
-    const municipalityId = newRequestType.municipalityId || configMunicipalityScopeId;
-    const update = (current: AnyRecord[]) => editingRequestTypeId
-      ? current.map((type) => (
-        type.id === editingRequestTypeId && getItemMunicipalityId(type) === municipalityId
-          ? { ...type, ...newRequestType }
-          : type
-      ))
-      : [...current, buildRequestType(newRequestType, municipalityId)];
-    setRequestTypeSaving(true);
-    setRequestTypeSaveError("");
+  async function submitCatalogItem(
+    key: string, id: string | null, municipalityId: string, item: AnyRecord,
+    setItems: React.Dispatch<React.SetStateAction<AnyRecord[]>>,
+  ) {
+    if (catalogSaving) return;
+    setCatalogSaving(true);
+    setCatalogSaveError("");
     try {
-      if (isGlobalRole(currentUser?.role)) {
-        await saveScopedConfigCatalog(CONFIG_KEYS.requestTypes, municipalityId, update, setRequestTypes);
-      } else {
-        setRequestTypes?.(update);
-      }
-      closeRequestTypeEditor();
+      const municipality = municipalities.find((entry) => entry.id === municipalityId) || { id: municipalityId };
+      const { value, requestTypes: savedTypes } = await saveCatalogItem(key, id ?? catalogDraftId.current, municipality, item, Boolean(id));
+      setItems((current) => mergeScopedConfigItems(current, value, municipalityId));
+      if (savedTypes) setRequestTypes((current) => mergeScopedConfigItems(current, savedTypes, municipalityId));
+      closeCatalogEditor();
     } catch (error) {
-      setRequestTypeSaveError(error instanceof Error ? error.message : "Não foi possível salvar o tipo de solicitação.");
+      setCatalogSaveError(apiErrorMessage(error, "Não foi possível salvar a configuração."));
     } finally {
-      setRequestTypeSaving(false);
+      setCatalogSaving(false);
     }
   }
 
-
-  function buildDocumentPayload(payload: AnyRecord = {}, existing: AnyRecord = {}) {
-    const minimumConfidencePercent = Number.isFinite(Number(payload.minimumConfidence))
-      ? Number(payload.minimumConfidence)
-      : Math.round(DEFAULT_DOCUMENT_MINIMUM_CONFIDENCE * 100);
-    const existingAnalysisRules = { ...(existing.analysisRules || {}) };
-    delete existingAnalysisRules.manualReviewCriteria;
-    delete existingAnalysisRules.allowAutomaticApproval;
-    delete existingAnalysisRules.allowAutomaticRejection;
-    return {
-      ...existing,
-      id: existing.id || `doc_${Date.now()}`,
-      name: payload.name || "",
-      required: payload.required !== false,
-      active: payload.active !== false,
-      accept: existing.accept || ["image/jpeg", "image/png", "application/pdf"],
-      maxSizeMb: existing.maxSizeMb || 5,
-      ...normalizeDocumentReusePolicy(payload),
-      analysisRules: {
-        ...existingAnalysisRules,
-        expectedDocument: String(payload.expectedDocument || "").trim().toUpperCase(),
-        requiredCriteria: Array.isArray(payload.requiredCriteria) ? payload.requiredCriteria : [],
-        rejectionCriteria: Array.isArray(payload.rejectionCriteria) ? payload.rejectionCriteria : [],
-        minimumConfidence: Math.max(0, Math.min(1, minimumConfidencePercent / 100)),
-        useAi: payload.useAi !== false,
-      },
-      municipalityId: payload.municipalityId || existing.municipalityId || configMunicipalityScopeId,
-    };
+  function saveRequestType(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const municipalityId = newRequestType.municipalityId || configMunicipalityScopeId;
+    const defaultDocuments = filterByMunicipalityScope(documentTypes, municipalityId).filter((document) => document.active !== false);
+    const item = requestTypeCatalogItem(newRequestType, editingRequestTypeId ? [] : defaultDocuments);
+    return submitCatalogItem(CONFIG_KEYS.requestTypes, editingRequestTypeId, municipalityId, item, setRequestTypes);
   }
 
-  function createDocumentType(payload: AnyRecord = {}) {
-    if (editingDocumentId) {
-      setDocumentTypes?.((current) =>
-        current.map((document) => {
-          if (!matchesScopedConfigItem(document, editingDocumentId)) return document;
-          return normalizeDocumentType(buildDocumentPayload(payload, document));
-        }),
-      );
-      setRequestTypes?.((current) =>
-        current.map((type) => ({
-          ...type,
-          documents: (type.documents || []).map((document) =>
-            matchesScopedConfigItem(document, editingDocumentId)
-              ? normalizeDocumentType(buildDocumentPayload(payload, document))
-              : document,
-          ),
-        })),
-      );
-      return;
-    }
-    setDocumentTypes?.((current) => [...current, normalizeDocumentType(buildDocumentPayload({ ...payload, createdAt: new Date().toISOString() }))]);
+  function saveDocument(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (catalogSaving) return;
+    const { policy, error } = documentPolicyFromForm(newDocument.reuseScope, newDocument.reuseValidityDays);
+    if (error) { setCatalogSaveError(error); return; }
+    const item = documentCatalogItem({
+      ...newDocument, ...policy,
+      requiredCriteria: textToCriteriaList(newRequiredCriterion),
+      rejectionCriteria: textToCriteriaList(newRejectionCriterion),
+    }, Boolean(editingDocumentId));
+    return submitCatalogItem(CONFIG_KEYS.documentTypes, editingDocumentId, configMunicipalityScopeId, item, setDocumentTypes);
   }
 
-
-  function createSpecies(payload: AnyRecord = {}) {
-    const nextSpecies = {
-      id: `especie_${Date.now()}`,
-      name: payload.name || "",
-      active: payload.active !== false,
-      municipalityId: payload.municipalityId || configMunicipalityScopeId,
-    };
-    setSpeciesOptions?.((current) => editingSpeciesId
-      ? current.map((species) => (matchesScopedConfigItem(species, editingSpeciesId) ? { ...species, ...nextSpecies, id: species.id } : species))
-      : [...current, nextSpecies]);
+  function saveSpecies(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    return submitCatalogItem(CONFIG_KEYS.species, editingSpeciesId, configMunicipalityScopeId, newSpecies, setSpeciesOptions);
   }
 
   function openSpeciesModal(species = null) {
+    newCatalogDraft();
     if (species) {
       setEditingSpeciesId(species.id);
       setNewSpecies({ name: species.name || "", active: species.active !== false });
@@ -1855,7 +1645,7 @@ function ConfigView({
   }
 
   function openDocumentModal(document = null) {
-    setDocumentPolicyError("");
+    newCatalogDraft();
     if (document) {
       const normalized = normalizeDocumentType(document);
       const rules = normalized.analysisRules || {};
@@ -2041,7 +1831,7 @@ function ConfigView({
         ...teams,
         sectors: mergeScopedConfigItems(teams.sectors, filterByMunicipalityScope(savedTeams.sectors, municipalityId), municipalityId),
         users: mergeScopedConfigItems(teams.users, filterByMunicipalityScope(savedTeams.users, municipalityId), municipalityId),
-      }), false);
+      }));
       closeSectorModal();
     } catch (error) {
       setSectorSaveError(error instanceof Error ? error.message : "Não foi possível salvar o setor.");
@@ -2111,7 +1901,7 @@ function ConfigView({
       if (key === ATTENDANCE_PERMISSION_FIELD) return { ...current, [key]: toggleAttendancePermission(list, value) };
       return {
         ...current,
-        [key]: list.includes(value) ? list.filter((item) => item !== value) : [...list, value],
+        [key]: toggleSelection(list, value),
       };
     });
   }
@@ -2147,7 +1937,7 @@ function ConfigView({
               ? users.map((user) => user.id === editingTeamUserId ? savedUser : user)
               : [...users, savedUser],
           };
-        }, false);
+        });
       }
       if (saved.session) onUserSession?.(saved.session.user);
       setEditingTeamUserId(null);
@@ -2384,7 +2174,7 @@ function ConfigView({
 
       {configTab === SettingsScreen.REQUEST_TYPES && (
         <Card className="config-panel wide">
-          <ConfigSectionHeader title="Tipos de solicitação" createLabel="Criar tipo" onCreate={() => setConfigModal("requestType")}>
+          <ConfigSectionHeader title="Tipos de solicitação" createLabel="Criar tipo" onCreate={() => openRequestTypeEditor()}>
             <ConfigStatusFilter
               value={configStatusFilter}
               onChange={setConfigStatusFilter}
@@ -2397,7 +2187,7 @@ function ConfigView({
               <EmptyState title="Nenhum tipo configurado" text="Crie os tipos de solicitação que o tutor poderá escolher. Cada tipo define taxa e documentos exigidos." />
             )}
             {filteredRequestTypes.map((type, index) => (
-              <ConfigRow key={type.id} onClick={() => { setEditingRequestTypeId(type.id); setNewRequestType({ ...emptyRequestType, ...type }); setConfigModal("requestType"); }}>
+              <ConfigRow key={type.id} onClick={() => openRequestTypeEditor(type)}>
                 <span className="config-list-index">{index + 1}</span>
                 <span className="config-list-main">
                   <strong>{type.name}</strong>
@@ -2854,7 +2644,7 @@ function ConfigView({
           >
             <ModalHeader
               title={editingRequestTypeId ? "Editar tipo de solicitação" : "Criar tipo de solicitação"}
-              onClose={() => { if (!requestTypeSaving) closeRequestTypeEditor(); }}
+              onClose={catalogSaving ? undefined : closeCatalogEditor}
             />
             <div className="config-modal-options">
               <ConfigActiveToggle
@@ -2900,9 +2690,9 @@ function ConfigView({
               selectedIds={newRequestType.breedIds || []}
               onChange={(breedIds) => setNewRequestType((current) => ({ ...current, breedIds }))}
             />
-            {requestTypeSaveError && <p className="form-error" role="alert">{requestTypeSaveError}</p>}
+            {catalogSaveError && <p className="form-error" role="alert">{catalogSaveError}</p>}
             <div className="form-actions">
-              <Button type="submit" disabled={requestTypeSaving}>{requestTypeSaving ? "Salvando..." : "Salvar"}</Button>
+              <Button type="submit" disabled={catalogSaving}>{catalogSaving ? "Salvando..." : "Salvar"}</Button>
             </div>
           </form>
         </ConfigDialogBackdrop>
@@ -2910,10 +2700,10 @@ function ConfigView({
 
       {configModal === "species" && (
         <ConfigDialogBackdrop>
-          <form className="config-modal compact config-environment-modal" role="dialog" aria-modal="true" aria-label={editingSpeciesId ? "Editar espécie" : "Criar espécie"} onSubmit={(event) => { event.preventDefault(); createSpecies(newSpecies); setNewSpecies({ name: "", active: true }); setEditingSpeciesId(null); setConfigModal(null); }}>
+          <form className="config-modal compact config-environment-modal" role="dialog" aria-modal="true" aria-label={editingSpeciesId ? "Editar espécie" : "Criar espécie"} onSubmit={saveSpecies}>
             <ModalHeader
               title={editingSpeciesId ? "Editar espécie" : "Criar espécie"}
-              onClose={() => { setConfigModal(null); setEditingSpeciesId(null); setNewSpecies({ name: "", active: true }); }}
+              onClose={catalogSaving ? undefined : closeCatalogEditor}
             />
             <div className="config-modal-options">
               <ConfigActiveToggle
@@ -2923,7 +2713,8 @@ function ConfigView({
             </div>
             <ConfigField label="Nome" value={newSpecies.name} onChange={(value) => setNewSpecies((current) => ({ ...current, name: value }))} />
             <div className="form-actions">
-              <Button type="submit">Salvar</Button>
+              {catalogSaveError && <p className="form-error" role="alert">{catalogSaveError}</p>}
+              <Button type="submit" disabled={catalogSaving}>{catalogSaving ? "Salvando..." : "Salvar"}</Button>
             </div>
           </form>
         </ConfigDialogBackdrop>
@@ -2936,26 +2727,11 @@ function ConfigView({
             role="dialog"
             aria-modal="true"
             aria-label={editingDocumentId ? "Editar documento" : "Criar documento"}
-            onSubmit={(event) => {
-              event.preventDefault();
-              const { policy, error } = documentPolicyFromForm(newDocument.reuseScope, newDocument.reuseValidityDays);
-              if (error) { setDocumentPolicyError(error); return; }
-              createDocumentType({
-                ...newDocument,
-                ...policy,
-                requiredCriteria: textToCriteriaList(newRequiredCriterion),
-                rejectionCriteria: textToCriteriaList(newRejectionCriterion),
-              });
-              setNewDocument(emptyDocumentForm);
-              setNewRequiredCriterion("");
-              setNewRejectionCriterion("");
-              setEditingDocumentId(null);
-              setConfigModal(null);
-            }}
+            onSubmit={saveDocument}
           >
             <ModalHeader
               title={editingDocumentId ? "Editar documento" : "Criar documento"}
-              onClose={() => { setConfigModal(null); setEditingDocumentId(null); setNewDocument(emptyDocumentForm); setNewRequiredCriterion(""); setNewRejectionCriterion(""); }}
+              onClose={catalogSaving ? undefined : closeCatalogEditor}
             />
 
             <div className="config-modal-options">
@@ -2977,7 +2753,7 @@ function ConfigView({
               />
             </div>
             <div className="document-modal-body">
-              {documentPolicyError && <p className="form-error" role="alert">{documentPolicyError}</p>}
+              {catalogSaveError && <p className="form-error" role="alert">{catalogSaveError}</p>}
               <Card as="section" className="document-modal-panel">
                 <label className="field"><span>Abrangência para reaproveitamento</span><select value={newDocument.reuseScope} onChange={(event) => setNewDocument((current) => ({ ...current, reuseScope: event.target.value }))}><option value={DocumentReuseScope.REQUEST}>Somente esta solicitação</option><option value={DocumentReuseScope.TUTOR}>Tutor, entre seus pedidos</option><option value={DocumentReuseScope.ANIMAL}>Este animal, entre seus pedidos</option></select></label>
                 <ConfigField
@@ -3034,7 +2810,7 @@ function ConfigView({
             </div>
 
             <div className="form-actions document-modal-actions">
-              <Button type="submit">Salvar</Button>
+              <Button type="submit" disabled={catalogSaving}>{catalogSaving ? "Salvando..." : "Salvar"}</Button>
             </div>
           </form>
         </ConfigDialogBackdrop>

@@ -365,6 +365,10 @@ export const api = {
     municipalityId ? `/config/${key}?municipalityId=${encodeURIComponent(municipalityId)}` : `/config/${key}`,
     value,
   ),
+  saveConfigCatalogItem: (key: string, id: string, municipalityId: string, item: AnyRecord, editing: boolean) => request(
+    "PUT", `/config/${encodeURIComponent(key)}/items/${encodeURIComponent(id)}?municipalityId=${encodeURIComponent(municipalityId)}`,
+    { item, editing },
+  ),
   savePermissionGroup: (municipalityId: string, id: string, group: AnyRecord, create: boolean): Promise<{ value: AnyRecord[] }> => request(
     "PATCH", `/config/permission_groups/${encodeURIComponent(id)}?municipalityId=${encodeURIComponent(municipalityId)}`, { group, create },
   ),
@@ -376,7 +380,8 @@ export const api = {
   createMunicipality: (body) => request("POST", "/municipalities", body),
   updateMunicipality: (id, body) => request("PATCH", `/municipalities/${id}`, body),
 
-  validateDocument: (body) => request("POST", "/ai/validate", body),
+  validateDocument: (body: { documentId: string; requestTypeIds: string[]; municipalityId: string; file: { name: string; dataUrl: string } }) =>
+    request("POST", "/ai/validate", body),
 
   getMessageQuota: (channel: string, municipalityId: string): Promise<MessageQuotaStatus | null> => request("GET", `/message-quota/${channel}?municipalityId=${encodeURIComponent(municipalityId)}`),
   saveMessageQuota: (channel: string, municipalityId: string, body: MessageQuotaInput): Promise<MessageQuotaStatus | null> => request("PUT", `/message-quota/${channel}?municipalityId=${encodeURIComponent(municipalityId)}`, body),

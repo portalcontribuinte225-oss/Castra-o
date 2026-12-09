@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { normalizeText } from "../utils";
+import { normalizeText, toggleSelection } from "../utils";
 import { Input } from "./input";
 
 export interface ChecklistItem {
@@ -18,11 +18,6 @@ export interface ChecklistGroup {
 
 // Above this many items the list gets a search field.
 export const CHECKLIST_SEARCH_THRESHOLD = 8;
-
-// The ids with `id` added at the end, or removed when it was already there: the order is the order they were chosen.
-export function toggleSelection(selectedIds: string[], id: string): string[] {
-  return selectedIds.includes(id) ? selectedIds.filter((selected) => selected !== id) : [...selectedIds, id];
-}
 
 // The groups with only the items whose label contains the search (ignoring case and accents); groups left empty are dropped.
 export function filterChecklistGroups(groups: ChecklistGroup[], query: string): ChecklistGroup[] {

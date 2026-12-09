@@ -13,6 +13,10 @@ Master e gestor têm acesso às operações municipais. A gestão de credenciais
 
 Esses acessos exigem o menu **Configurações** e um papel administrativo. Os grupos que já têm **Ambiente** recebem os quatro acessos equivalentes. Ao salvar o grupo, o sistema grava a seleção de cada acesso. A permissão do menu **Agenda** governa o uso do calendário operacional.
 
+Tipos de solicitação, tipos de documentos e espécies são gravados ao confirmar **Salvar** no editor. Ao editar um tipo de documento, o mesmo salvamento atualiza os procedimentos que usam aquele documento.
+
+A análise documental usa o provedor, o modelo e os critérios cadastrados para o município. Quando a IA municipal ou a análise daquele tipo de documento estiver desativada, o arquivo segue para conferência manual.
+
 Em **Regras de agenda**, informe o CEP de oito dígitos no local de atendimento quando disponível. Nos mutirões, cada data tem seu próprio CEP. Em **Município → Bairros**, cadastre os nomes dos bairros.
 
 ## Cadastro fictício Padrão

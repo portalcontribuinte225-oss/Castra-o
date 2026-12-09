@@ -3,6 +3,7 @@ import { Button } from "../../components/button";
 import { DataGrid } from "../../components/data-grid";
 import { fieldControlStyle } from "../../components/input";
 import type { AnyRecord } from "../../types";
+import { toggleSelection } from "../../utils";
 import { ProcedureAction } from "../../../shared/request-procedure-contract.js";
 import { ScheduleKind, scheduleDate, scheduleLocationAddress, scheduleSlotLabel } from "../../../shared/schedule-contract.js";
 import type { buildScheduleOccurrences } from "../../../shared/schedule-contract.js";
@@ -64,7 +65,7 @@ export function CampaignDayView({ today, days, rules, occurrences, requests, req
   }
 
   function toggle(row: CampaignDayRow) {
-    setSelected((current) => current.includes(row.key) ? current.filter((key) => key !== row.key) : [...current, row.key]);
+    setSelected((current) => toggleSelection(current, row.key));
   }
 
   return <section className="tw:grid tw:min-w-0 tw:gap-3" aria-label="Dia do Buscão">

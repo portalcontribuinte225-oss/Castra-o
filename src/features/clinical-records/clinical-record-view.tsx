@@ -5,11 +5,11 @@ import { FilterGroup, FiltersDrawer } from "../../components/filters-drawer";
 import { FiltersToolbar } from "../../components/filters-toolbar";
 import { GridPagination } from "../../components/grid-pagination";
 import { useGridPagination } from "../../components/use-grid-pagination";
-import { toggleSelection } from "../../components/scroll-checklist";
 import { EmptyState } from "../../components/ui";
 import { MicrochipStatus } from "../../../shared/animal-contract.js";
 import { AnimalTutorship } from "../../../shared/request-tutorship-contract.js";
 import type { AnyRecord } from "../../types";
+import { toggleSelection } from "../../utils";
 import type { ClinicalAnimalFilters, ClinicalAnimalList } from "../animal-services/animal-service-types";
 import { ClinicalRecordDetail } from "./clinical-record-detail";
 
