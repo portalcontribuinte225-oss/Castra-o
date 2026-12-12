@@ -550,7 +550,16 @@ button:disabled {
 .public-topbar-brand {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.public-topbar-identity {
+  display: flex;
+  align-items: center;
   gap: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 
@@ -588,33 +597,6 @@ button:disabled {
   justify-content: flex-end;
 }
 
-
-.public-topbar-brand .municipality-chip-btn {
-  border: none;
-  background: transparent;
-  color: var(--muted);
-  font-size: 0.74rem;
-  padding: 0;
-  border-radius: 0;
-  font-weight: 500;
-  gap: 4px;
-  /* A 32px touch area that keeps the 18px line of the link. */
-  min-height: 32px;
-  margin-block: -7px;
-}
-
-
-.public-topbar-brand .municipality-chip-btn:hover,
-.public-topbar-brand .municipality-chip-btn.selected {
-  background: transparent;
-  color: var(--teal-dark);
-}
-
-
-.public-topbar-brand .municipality-popover {
-  left: 0;
-  right: auto;
-}
 
 .modal-backdrop > :is(.config-sector-modal, .config-permission-modal, .config-user-modal) {
   width: min(680px, calc(100vw - 32px));
@@ -3382,14 +3364,15 @@ main {
 .municipality-chip-btn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  border: 1px solid rgba(255,255,255,0.3);
-  background: rgba(255,255,255,0.1);
-  color: #fff;
-  border-radius: 20px;
-  padding: 6px 12px;
+  gap: 8px;
+  min-height: 44px;
+  border: 1px solid #8cdac1;
+  background: #c7f2e4;
+  color: #065543;
+  border-radius: 999px;
+  padding: 8px 14px;
   font-size: 0.85rem;
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
   transition: background 0.15s;
   white-space: nowrap;
@@ -3397,8 +3380,13 @@ main {
 
 
 .municipality-chip-btn:hover,
-.municipality-chip-btn.selected {
-  background: rgba(255,255,255,0.2);
+.municipality-chip-btn[aria-expanded="true"] {
+  background: #afe9d6;
+}
+
+.municipality-chip-btn:focus-visible {
+  outline: 2px solid #065543;
+  outline-offset: 2px;
 }
 
 
@@ -3412,12 +3400,12 @@ main {
 .municipality-popover {
   position: absolute;
   top: calc(100% + 6px);
-  right: 0;
+  left: 0;
   background: #fff;
   border-radius: 14px;
   padding: 6px;
   width: 240px;
-  max-width: 94vw;
+  max-width: calc(100vw - 24px);
   box-shadow: 0 4px 8px rgba(0,0,0,0.06), 0 16px 40px rgba(0,0,0,0.13);
   border: 1px solid rgba(0,0,0,0.07);
   z-index: 201;

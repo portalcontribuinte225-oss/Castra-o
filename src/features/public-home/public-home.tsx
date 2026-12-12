@@ -153,27 +153,28 @@ export function PublicHome({
     <main className={`login-page${requestFormOpen ? " login-page--request" : ""}`}>
       <div className="public-topbar">
         <div className="public-topbar-brand">
-          {activeMunicipality?.brasao ? (
-            <img src={activeMunicipality.brasao} alt={`Brasão ${activeMunicipality.name}`} className="brand-brasao" />
-          ) : (
-            <div className="brand-mark"><PawPrint size={20} /></div>
-          )}
-          <div className="tw:min-w-0">
-            <strong>{activeMunicipality ? `Prefeitura de ${activeMunicipality.name}` : "Sistema municipal"}</strong>
-            {activeMunicipality?.department_name && (
-              <span className="public-topbar-department">{activeMunicipality.department_name}</span>
+          <div className="public-topbar-identity">
+            {activeMunicipality?.brasao ? (
+              <img src={activeMunicipality.brasao} alt={`Brasão ${activeMunicipality.name}`} className="brand-brasao" />
+            ) : (
+              <div className="brand-mark"><PawPrint size={20} /></div>
             )}
-            {municipalities.length > 0 && (
-              <MunicipalitySelectorChip
-                municipalities={municipalities}
-                selectedMunicipalityId={selectedMunicipalityId}
-                onSelect={onMunicipalitySelect}
-                compact={!!selectedMunicipalityId}
-              />
+            <div className="tw:min-w-0">
+              <strong>{activeMunicipality ? `Prefeitura de ${activeMunicipality.name}` : "Sistema municipal"}</strong>
+              {activeMunicipality?.department_name && (
+                <span className="public-topbar-department">{activeMunicipality.department_name}</span>
+              )}
+            </div>
+            {activeMunicipality?.department_logo && (
+              <img src={activeMunicipality.department_logo} alt="Logo do órgão" className="public-topbar-logo" />
             )}
           </div>
-          {activeMunicipality?.department_logo && (
-            <img src={activeMunicipality.department_logo} alt="Logo do órgão" className="public-topbar-logo" />
+          {municipalities.length > 0 && (
+            <MunicipalitySelectorChip
+              municipalities={municipalities}
+              selectedMunicipalityId={selectedMunicipalityId}
+              onSelect={onMunicipalitySelect}
+            />
           )}
         </div>
         {phoneLayout ? (

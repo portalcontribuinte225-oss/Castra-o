@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { ChevronDown, MapPin, Search } from "lucide-react";
 import type { AnyRecord } from "../../types";
 
-export function MunicipalitySelectorChip({ municipalities, selectedMunicipalityId, onSelect, compact = false }: AnyRecord) {
+export function MunicipalitySelectorChip({ municipalities, selectedMunicipalityId, onSelect }: AnyRecord) {
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [search, setSearch] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
@@ -12,7 +12,6 @@ export function MunicipalitySelectorChip({ municipalities, selectedMunicipalityI
     if (popoverOpen) searchRef.current?.focus();
   }, [popoverOpen]);
 
-  const selected = municipalities.find((m) => m.id === selectedMunicipalityId);
   const multiState = new Set(municipalities.map((m) => m.state).filter(Boolean)).size > 1;
   const q = search.trim().toLowerCase();
   const filtered = q
@@ -47,17 +46,14 @@ export function MunicipalitySelectorChip({ municipalities, selectedMunicipalityI
       <button
         ref={triggerRef}
         type="button"
-        className={`municipality-chip-btn${selected ? " selected" : ""}${compact ? " compact" : ""}`}
-        aria-label={compact && selected ? "Trocar município" : undefined}
+        className="municipality-chip-btn"
         aria-expanded={popoverOpen}
         aria-controls={popoverOpen ? popoverId : undefined}
         onClick={popoverOpen ? close : open}
       >
-        {compact && selected ? (
-          <><ChevronDown size={13} />trocar</>
-        ) : (
-          <><MapPin size={14} />{selected ? selected.name : "Município"}<ChevronDown size={13} /></>
-        )}
+        <MapPin size={16} aria-hidden="true" />
+        Onde ser atendido
+        <ChevronDown size={14} aria-hidden="true" />
       </button>
       {popoverOpen && (
         <>
@@ -69,7 +65,7 @@ export function MunicipalitySelectorChip({ municipalities, selectedMunicipalityI
                 ref={searchRef}
                 type="text"
                 aria-label="Buscar município"
-                placeholder="Buscar município..."
+                placeholder="Buscar município"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
