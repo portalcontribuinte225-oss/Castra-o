@@ -1,17 +1,26 @@
 import { pool } from "../db/index.js";
 import { ADOPTION_SETTINGS_KEY, AdoptionStatus } from "../../../shared/adoption-contract.js";
 
-// The columns of an animal that the public adoption page already shows; the interests come only to be counted.
+// The interests are used only to compute the public count.
 const PUBLIC_COLUMNS = `a.id, a.animal_name, a.species, a.sex, a.age, a.age_months, a.description, a.health, a.photo_url, a.photos,
   a.main_photo_index, a.status, a.municipality_id, a.adopted_at, a.created_at, a.interests`;
+const PUBLIC_PROFILE_COLUMNS = `
+  COALESCE(NULLIF(BTRIM(an.breed), ''), an.metadata->'registration'->>'breedDescription') AS public_breed,
+  an.metadata->'registration'->>'breedType' AS public_breed_type,
+  an.metadata->'registration'->>'vaccinated' AS public_vaccinated,
+  an.metadata->'registration'->>'dewormed' AS public_dewormed`;
+const PUBLIC_PROFILE_JOIN = `LEFT JOIN animals an ON an.id = a.animal_id AND EXISTS (
+  SELECT 1 FROM animal_records ar WHERE ar.animal_id = an.id AND ar.municipality_id = a.municipality_id
+)`;
 
 // An animal for adoption of an active municipality, by id; null when there is none.
 export async function loadPublicAdoption(id, database = pool) {
   const { rows } = await database.query(
-    `SELECT ${PUBLIC_COLUMNS}
+    `SELECT ${PUBLIC_COLUMNS}, ${PUBLIC_PROFILE_COLUMNS}
        FROM adoptions a
        JOIN municipalities m ON m.id = a.municipality_id AND m.active = TRUE
        LEFT JOIN config c ON c.municipality_id = a.municipality_id AND c.key = $2
+       ${PUBLIC_PROFILE_JOIN}
       WHERE a.id = $1 AND (a.status IS DISTINCT FROM $3 OR c.value->'showInProgress' IS DISTINCT FROM 'false'::jsonb)`,
     [id, ADOPTION_SETTINGS_KEY, AdoptionStatus.IN_PROGRESS],
   );
@@ -35,7 +44,9 @@ export async function pagePublicAdoptions({ municipalityId, species, sex, age, p
     ), page_ids AS (
       SELECT id FROM filtered ORDER BY created_at ASC NULLS LAST, id DESC LIMIT $8 OFFSET $9
     ), items AS (
-      SELECT ${PUBLIC_COLUMNS} FROM adoptions a JOIN page_ids p ON p.id = a.id
+      SELECT ${PUBLIC_COLUMNS}, ${PUBLIC_PROFILE_COLUMNS}
+      FROM adoptions a JOIN page_ids p ON p.id = a.id
+      ${PUBLIC_PROFILE_JOIN}
     )
     SELECT (SELECT count(*)::int FROM filtered) AS total,
       coalesce((SELECT jsonb_agg(items ORDER BY created_at ASC NULLS LAST, id DESC) FROM items), '[]') AS items`,

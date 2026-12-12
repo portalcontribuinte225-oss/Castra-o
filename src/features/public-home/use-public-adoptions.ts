@@ -49,7 +49,7 @@ export function usePublicAdoptions(municipalityId: string, species = "") {
       if (!current || current.key !== key) return current;
       return {
         ...current,
-        animals: current.animals.map((animal) => animal.id === updated.id ? normalizeAdoptionAnimal(updated) : animal),
+        animals: current.animals.map((animal) => animal.id === updated.id ? normalizeAdoptionAnimal({ ...animal, ...updated }) : animal),
       };
     });
   }

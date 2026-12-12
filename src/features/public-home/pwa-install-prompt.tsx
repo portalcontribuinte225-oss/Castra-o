@@ -1,83 +1,103 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { X } from "lucide-react";
 import { Button } from "../../components/button";
+import { useMediaQuery } from "../../components/use-media-query";
 
-// The notice to install the app, on the home page only: with a service open it would cover the buttons of its form. It stays
-// mounted while hidden, so the browser's install offer of this visit is not lost.
+const DISMISS_KEY = "castragestao:pwa-dismissed";
+
+interface InstallPromptEvent extends Event {
+  prompt(): Promise<unknown>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
+}
+
+function dismissedBefore() {
+  try {
+    return window.localStorage.getItem(DISMISS_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+// Keep the browser's one-use install offer while a public service is open.
 export function PwaInstallPrompt({ visible }: { visible: boolean }) {
-  const [installEvent, setInstallEvent] = useState<any>(null);
-  const [dismissed, setDismissed] = useState(() => localStorage.getItem("castragestao:pwa-dismissed") === "1");
+  const [installEvent, setInstallEvent] = useState<InstallPromptEvent | null>(null);
+  const [dismissed, setDismissed] = useState(dismissedBefore);
   const [installed, setInstalled] = useState(false);
+  const [instructionsOpen, setInstructionsOpen] = useState(false);
+  const instructionsId = useId();
 
-  const userAgent = typeof navigator !== "undefined" ? navigator.userAgent : "";
-  const isAndroid = /Android/i.test(userAgent);
-  const isIos = /iPhone|iPad|iPod/i.test(userAgent);
-  const isSafari = isIos && /Safari/i.test(userAgent) && !/CriOS|FxiOS|EdgiOS/i.test(userAgent);
-  const isStandalone = typeof window !== "undefined" && (
-    window.matchMedia?.("(display-mode: standalone)")?.matches ||
-    (navigator as any).standalone === true
-  );
+  const { userAgent, platform, maxTouchPoints, standalone } = navigator as Navigator & { standalone?: boolean };
+  const isIos = /iPhone|iPad|iPod/i.test(userAgent) || (platform === "MacIntel" && maxTouchPoints > 1);
+  const isSafari = isIos && /Version\/[^ ]+.*Safari\//i.test(userAgent) && !/CriOS|FxiOS|EdgiOS/i.test(userAgent);
+  const standaloneDisplay = useMediaQuery("(display-mode: standalone), (display-mode: minimal-ui)");
+  const isStandalone = standaloneDisplay || standalone === true;
 
   useEffect(() => {
-    if (isStandalone) {
-      setInstalled(true);
-      return;
-    }
+    if (isStandalone) return;
 
     function handleBeforeInstallPrompt(event: Event) {
       event.preventDefault();
-      setInstallEvent(event);
+      setInstallEvent(event as InstallPromptEvent);
     }
 
     function handleInstalled() {
       setInstalled(true);
       setInstallEvent(null);
-      localStorage.removeItem("castragestao:pwa-dismissed");
     }
 
-    window.addEventListener("beforeinstallprompt", handleBeforeInstallPrompt as EventListener);
+    window.addEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
     window.addEventListener("appinstalled", handleInstalled);
 
     return () => {
-      window.removeEventListener("beforeinstallprompt", handleBeforeInstallPrompt as EventListener);
+      window.removeEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
       window.removeEventListener("appinstalled", handleInstalled);
     };
   }, [isStandalone]);
 
   async function install() {
     if (!installEvent) return;
-    await installEvent.prompt();
-    const choice = await installEvent.userChoice.catch(() => null);
-    if (choice?.outcome === "accepted") {
-      setInstallEvent(null);
+    setInstallEvent(null);
+    try {
+      await installEvent.prompt();
+      const choice = await installEvent.userChoice;
+      if (choice.outcome === "accepted") setInstalled(true);
+    } catch {
+      // An expired browser offer can only be replaced by a fresh event.
     }
   }
 
   function dismiss() {
-    localStorage.setItem("castragestao:pwa-dismissed", "1");
     setDismissed(true);
+    try {
+      window.localStorage.setItem(DISMISS_KEY, "1");
+    } catch {
+      // The banner can still be closed for this visit when storage is unavailable.
+    }
   }
 
   if (!visible || dismissed || installed || isStandalone) return null;
   if (!installEvent && !isSafari) return null;
 
   return (
-    <aside className="pwa-install-banner" role="dialog" aria-label="Instalar aplicativo">
-      <Button variant="iconDanger" className="pwa-dismiss-button" type="button" onClick={dismiss} aria-label="Fechar aviso de instalação">
-        <X size={16} />
+    <aside className="pwa-install-banner" aria-label="Instalar aplicativo">
+      <img className="pwa-install-icon" src="/apple-touch-icon.png" alt="" width={40} height={40} />
+      <strong className="pwa-install-name">CastraGestão</strong>
+      {installEvent ? (
+        <Button onClick={install}>Instalar app</Button>
+      ) : (
+        <Button variant="outline" aria-expanded={instructionsOpen} aria-controls={instructionsId}
+          onClick={() => setInstructionsOpen((open) => !open)}>
+          Como instalar
+        </Button>
+      )}
+      <Button variant="icon" onClick={dismiss} aria-label="Fechar aviso de instalação">
+        <X size={17} aria-hidden="true" />
       </Button>
-      <div className="pwa-install-copy">
-        <strong>{isAndroid ? "Instale o aplicativo" : "Adicione à tela inicial"}</strong>
-        {installEvent ? (
-          <span>Tenha acesso rápido e uma experiência melhor no celular.</span>
-        ) : (
-          <span>Para instalar no iPhone, toque em Compartilhar e depois em Adicionar à Tela Inicial.</span>
-        )}
-      </div>
-      {installEvent && (
-        <button className="primary-action pwa-install-action" type="button" onClick={install}>
-          Instalar aplicativo
-        </button>
+      {!installEvent && (
+        <p id={instructionsId} className="pwa-install-instructions" hidden={!instructionsOpen}>
+          No Safari, abra <strong>Compartilhar</strong> e toque em <strong>Adicionar à Tela de Início</strong>.
+          Se a opção <strong>Abrir como App da Web</strong> aparecer, ative-a e toque em <strong>Adicionar</strong>.
+        </p>
       )}
     </aside>
   );

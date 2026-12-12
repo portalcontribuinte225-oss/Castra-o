@@ -88,6 +88,18 @@ it("loads the next page, avoids duplicate cards, and starts from page one for a 
   expect(render("city", "felino").animals).toMatchObject([{ id: "b" }]);
 });
 
+it("keeps the published facts when an interest response updates the count", async () => {
+  const adoption = { id: "a", breed: "Poodle", vaccinated: false, dewormed: true, interestCount: 0 };
+  vi.mocked(api.getPublicAdoptions).mockResolvedValueOnce(pageOf([adoption]));
+  render("city");
+  runEffect();
+  await Promise.resolve();
+
+  render("city").updateAnimal({ id: "a", interestCount: 1 });
+
+  expect(render("city").animals).toMatchObject([{ ...adoption, interestCount: 1 }]);
+});
+
 it("discards a pending page from the previous species and retries the selected catalog", async () => {
   const getAdoptions = vi.mocked(api.getPublicAdoptions);
   let resolveDogs!: (response: ReturnType<typeof pageOf>) => void;

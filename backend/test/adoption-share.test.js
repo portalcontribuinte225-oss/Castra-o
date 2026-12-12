@@ -4,6 +4,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import express from "express";
+import adoptionRoutes from "../src/routes/adoptions.js";
 import { createAdoptionShareRouter } from "../src/routes/adoption-share.js";
 import { pool } from "../src/db/index.js";
 import { adoptionSharePath, readAdoptionShareId } from "../../shared/adoption-contract.js";
@@ -46,6 +47,10 @@ async function fixture(t, adoptions = {}) {
   const previous = pool.query;
   pool.query = async (sql, values = []) => {
     calls.push({ sql, values });
+    if (sql.includes("WITH filtered AS")) {
+      const items = Object.values(adoptions).filter((row) => row.municipality_id === values[0] && row.municipalityActive !== false);
+      return { rows: [{ items: structuredClone(items), total: items.length }] };
+    }
     if (sql.includes("FROM adoptions a")) {
       const row = adoptions[values[0]];
       return { rows: row && row.municipalityActive !== false ? [structuredClone(row)] : [] };
@@ -54,6 +59,7 @@ async function fixture(t, adoptions = {}) {
   };
   const app = express();
   app.use(createAdoptionShareRouter({ indexHtmlPath }));
+  app.use("/api/adoptions", adoptionRoutes);
   const server = await new Promise((resolve) => { const listener = app.listen(0, "127.0.0.1", () => resolve(listener)); });
   t.after(async () => {
     server.closeAllConnections();
@@ -117,6 +123,9 @@ test("the public data of a shared animal carries only what the public list shows
   assert.equal(body.animal_name, "Luna");
   assert.equal(body.municipality_id, MUNICIPALITY);
   assert.equal(body.interestCount, 2);
+  assert.equal("breed" in body, false);
+  assert.equal("vaccinated" in body, false);
+  assert.equal("dewormed" in body, false);
   assert.equal(JSON.stringify(body).includes("PRIVATE"), false);
   assert.equal("interests" in body, false);
   for (const route of ["/api/adoptions/44444444-4444-4444-8444-444444444444/public", "/api/adoptions/nao-e-um-id/public"]) {
@@ -124,6 +133,44 @@ test("the public data of a shared animal carries only what the public list shows
     assert.equal(missing.status, 404, route);
     assert.deepEqual(await missing.json(), { error: "Animal indisponível." }, route);
   }
+});
+
+test("the gallery and shared profile publish only the permitted details scoped to the adoption municipality", async (t) => {
+  const otherMunicipality = "22222222-2222-4222-8222-222222222222";
+  const { get, calls } = await fixture(t, {
+    [ID]: animal({
+      public_breed: "  Poodle  ", public_vaccinated: " Não ", public_dewormed: "Sim",
+      metadata: { illnessHistory: "PRIVATE_HISTORY" }, microchip: "PRIVATE_CHIP", animal_id: "PRIVATE_ANIMAL_ID",
+    }),
+    other: animal({ municipality_id: otherMunicipality, public_breed: "PRIVATE_OTHER_BREED" }),
+  });
+  const profileResponse = await get(`/api/adoptions/${ID}/public`);
+  const galleryResponse = await get(`/api/adoptions/gallery?municipalityId=${MUNICIPALITY}`);
+  const profile = await profileResponse.json();
+  const gallery = await galleryResponse.json();
+  assert.equal(profileResponse.status, 200);
+  assert.equal(galleryResponse.status, 200);
+  assert.deepEqual(gallery.items, [profile]);
+  assert.equal(profile.breed, "Poodle");
+  assert.equal(profile.vaccinated, false);
+  assert.equal(profile.dewormed, true);
+  assert.doesNotMatch(JSON.stringify(profile), /PRIVATE|public_vaccinated|public_breed/);
+  assert.equal(calls.length, 2);
+  for (const { sql } of calls) {
+    assert.match(sql, /LEFT JOIN animals an ON an.id = a.animal_id AND EXISTS/);
+    assert.match(sql, /ar.animal_id = an.id AND ar.municipality_id = a.municipality_id/);
+  }
+  assert.equal(calls[1].values[0], MUNICIPALITY);
+});
+
+test("an empty or unrecognized answer stays absent while a recorded undefined breed is shown", async (t) => {
+  const { get } = await fixture(t, { [ID]: animal({
+    public_breed_type: "Indefinida", public_breed: "stale breed", public_vaccinated: "  ", public_dewormed: "unknown",
+  }) });
+  const profile = await (await get(`/api/adoptions/${ID}/public`)).json();
+  assert.equal(profile.breed, "Sem raça definida");
+  assert.equal("vaccinated" in profile, false);
+  assert.equal("dewormed" in profile, false);
 });
 
 test("the main photo is served without a session as a cached raster image", async (t) => {

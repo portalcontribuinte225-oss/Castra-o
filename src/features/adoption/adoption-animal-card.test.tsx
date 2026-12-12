@@ -11,7 +11,7 @@ const animal = (fields = {}) => ({
 describe("adoption animal card", () => {
   it("on the public home shows who is interested, the share link and the action, without the name over the photo", () => {
     const html = renderToStaticMarkup(
-      <AdoptionAnimalCard animal={animal()} shareable onPhotoClick={noop}>
+      <AdoptionAnimalCard animal={animal()} showNameInFooter shareable onPhotoClick={noop}>
         <button type="button">Quero adotar</button>
       </AdoptionAnimalCard>,
     );
@@ -19,6 +19,7 @@ describe("adoption animal card", () => {
     expect(html).toMatch(/<span class="adoption-interest-count has-interest">.*2 interessados<\/span>/);
     expect(html).toContain("Compartilhar");
     expect(html).toContain("Quero adotar");
+    expect(html).toContain('<h3 class="public-adoption-card-name">Mel</h3>');
     expect(html).not.toMatch(/tw:truncate[^"]*">Mel</);
   });
 

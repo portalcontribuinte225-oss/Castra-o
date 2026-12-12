@@ -9,8 +9,9 @@ import { AdoptionPhotoCarousel } from "./adoption-photo-carousel";
 
 interface AdoptionAnimalCardProps {
   animal: AnyRecord;
-  // The team reads the name on the photo; the public sees it when the animal opens.
+  // The panel places the name on the photo. The public gallery places it in the footer.
   showName?: boolean;
+  showNameInFooter?: boolean;
   shareable?: boolean;
   onPhotoClick: (index: number, trigger: HTMLButtonElement) => void;
   onPhotoIndexChange?: (index: number) => void;
@@ -23,7 +24,7 @@ interface AdoptionAnimalCardProps {
 // One animal for adoption, the same card on the public home and in the adoption panel: the photos on top, who is interested and
 // the share link, then the action of each screen.
 export function AdoptionAnimalCard({
-  animal, showName = false, shareable = false, onPhotoClick, onPhotoIndexChange, onInterestsClick, children,
+  animal, showName = false, showNameInFooter = false, shareable = false, onPhotoClick, onPhotoIndexChange, onInterestsClick, children,
 }: AdoptionAnimalCardProps) {
   const name = String(animal.name || animal.animal_name || "Animal").trim();
   const interestCount = getAdoptionInterestCount(animal);
@@ -52,6 +53,7 @@ export function AdoptionAnimalCard({
         )}
       </div>
       <div className="adoption-animal-footer">
+        {showNameInFooter && <h3 className="public-adoption-card-name">{name}</h3>}
         <div className="tw:flex tw:items-center tw:justify-between tw:gap-2">
           {onInterestsClick ? (
             <button

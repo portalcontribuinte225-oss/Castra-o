@@ -151,6 +151,7 @@ export function PublicHome({
   const requestFormOpen = procedureService && selectedMunicipalityId && !publicServiceDone;
   return (
     <main className={`login-page${requestFormOpen ? " login-page--request" : ""}`}>
+      <PwaInstallPrompt visible={!activePublicService} />
       <div className="public-topbar">
         <div className="public-topbar-brand">
           <div className="public-topbar-identity">
@@ -307,7 +308,6 @@ export function PublicHome({
           onClose={() => setMenuOpen(false)}
         />
       )}
-      <PwaInstallPrompt visible={!activePublicService} />
       {authEntry && <AuthEntry key={authEntryKey(authEntry)} audience={authEntry.audience} municipalityId={authEntry.municipalityId}
         initialCpf={authEntry.initialCpf} allowFirstAccess={authEntry.origin === AuthEntryOrigin.REQUEST_ACCESS} onLogin={onLogin} onClose={closeAuthEntry} />}
     </main>

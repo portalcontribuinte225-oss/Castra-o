@@ -8,6 +8,7 @@ import { Button } from "../../components/button";
 import { Card } from "../../components/card";
 import { CloseButton } from "../../components/close-button";
 import { Input } from "../../components/input";
+import { useModalFocus } from "../../components/modal-focus";
 import { formatPhone } from "../../utils";
 import { isMobilePhone, MOBILE_PHONE_MESSAGE } from "../../../shared/phone-contract.js";
 import { AdoptionAnimalCard } from "../adoption/adoption-animal-card";
@@ -44,7 +45,7 @@ export function PublicAdoptions({ municipalityId, sharedAdoption = null }: Publi
     observer.observe(galleryEnd.current);
     return () => observer.disconnect();
   }, [failed, hasMore, loadMore, loading]);
-  const [selectedAnimal, setSelectedAnimal] = useState(null);
+  const [selectedAnimal, setSelectedAnimal] = useState<AnyRecord | null>(null);
   const [photoIndex, setPhotoIndex] = useState(0);
   // The photo each card is showing, so the window opens on it.
   const cardPhotoIndex = useRef(new Map<string, number>());
@@ -55,8 +56,8 @@ export function PublicAdoptions({ municipalityId, sharedAdoption = null }: Publi
   const [interestSaving, setInterestSaving] = useState(false);
   const interestRequest = useRef<symbol | null>(null);
   const adoptionTitleId = useId();
+  const adoptionLayerRef = useRef<HTMLDivElement>(null);
   const adoptionCloseRef = useRef<HTMLButtonElement>(null);
-  const interestNameRef = useRef<HTMLInputElement>(null);
   const [interestAttempted, setInterestAttempted] = useState(false);
   // The name and the WhatsApp are required: the field that is missing turns red once the visitor tries to send.
   const interestIssues = {
@@ -74,20 +75,28 @@ export function PublicAdoptions({ municipalityId, sharedAdoption = null }: Publi
   useEffect(() => {
     if (sharedAnimalId) openAnimalModal(normalizeAdoptionAnimal(sharedAdoption.animal));
   }, [sharedAnimalId]);
+  useModalFocus(adoptionLayerRef, adoptionOpen);
   useEffect(() => {
-    if (!adoptionOpen) return;
-    const previous = document.activeElement;
-    adoptionCloseRef.current?.focus();
+    const layer = adoptionLayerRef.current;
+    const viewport = window.visualViewport;
+    if (!adoptionOpen || !layer || !viewport) return;
+
+    const fitVisibleViewport = () => {
+      layer.style.setProperty("--adoption-viewport-height", `${viewport.height}px`);
+      layer.style.setProperty("--adoption-viewport-top", `${viewport.offsetTop}px`);
+    };
+
+    fitVisibleViewport();
+    viewport.addEventListener("resize", fitVisibleViewport);
+    viewport.addEventListener("scroll", fitVisibleViewport);
     return () => {
-      if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
+      viewport.removeEventListener("resize", fitVisibleViewport);
+      viewport.removeEventListener("scroll", fitVisibleViewport);
     };
   }, [adoptionOpen]);
   useEffect(() => {
-    if (interestSent) adoptionCloseRef.current?.focus();
-  }, [interestSent]);
-  useEffect(() => {
-    if (showInterestForm) interestNameRef.current?.focus();
-  }, [showInterestForm]);
+    if (showInterestForm || interestSent) adoptionCloseRef.current?.focus({ preventScroll: true });
+  }, [showInterestForm, interestSent]);
   // The phone's back closes the animal's window instead of leaving the page.
   useBackLayer(adoptionOpen, closeAnimalModal);
 
@@ -162,7 +171,7 @@ export function PublicAdoptions({ municipalityId, sharedAdoption = null }: Publi
 
       {sharedAdoption && <SharedAdoptionNotice shared={sharedAdoption} />}
 
-      <div className="adoption-animal-grid">
+      <div className="public-adoption-grid">
         {animals.length === 0 && (
           <div className="adoption-filter-empty" role="status">
             {loading ? "Carregando animais para adoção..." : failed ? "Não foi possível carregar os animais para adoção." :
@@ -175,6 +184,7 @@ export function PublicAdoptions({ municipalityId, sharedAdoption = null }: Publi
             <AdoptionAnimalCard
               key={cardKey}
               animal={animal}
+              showNameInFooter
               shareable
               onPhotoIndexChange={(index) => cardPhotoIndex.current.set(cardKey, index)}
               onPhotoClick={(index) => openAnimalModal(animal, false, index)}
@@ -195,97 +205,110 @@ export function PublicAdoptions({ municipalityId, sharedAdoption = null }: Publi
     </section>
 
     {selectedAnimal && (
-      <div className="modal-backdrop">
-        <Card as="section" className={`animal-detail-modal adoption-profile-modal${compactProfile ? " adoption-profile-modal--compact" : ""}`} role="dialog" aria-modal="true" aria-labelledby={adoptionTitleId}
-          onKeyDown={(event) => {
-            if (event.key === "Escape") {
-              event.preventDefault();
-              closeAnimalModal();
-            }
-            if (event.key !== "Tab") return;
-            const controls = event.currentTarget.querySelectorAll<HTMLElement>("button:not(:disabled), input:not(:disabled), a[href]");
-            const first = controls[0];
-            const last = controls[controls.length - 1];
-            if (!first || !last) return;
-            if (event.shiftKey ? document.activeElement === first : document.activeElement === last) {
-              event.preventDefault();
-              (event.shiftKey ? last : first).focus();
-            }
-          }}
-        >
-          <div className="tw:absolute tw:end-3 tw:top-3 tw:z-20">
+      <div className="modal-backdrop adoption-profile-backdrop" ref={adoptionLayerRef} data-managed-dialog="">
+        <Card as="section" className={`adoption-profile-modal${compactProfile ? " adoption-profile-modal--compact" : ""}`} role="dialog" aria-modal="true" aria-labelledby={adoptionTitleId}>
+          <div className="adoption-profile-close">
             <CloseButton aria-label="Fechar detalhes do animal" ref={adoptionCloseRef} onClick={closeAnimalModal} />
           </div>
-          {!compactProfile && (
-            <div className="adoption-profile-media">
-              <AdoptionPhotoCarousel
-                key={selectedAnimal.id || adoptionName}
-                photos={adoptionPhotos}
-                startIndex={photoIndex}
-                name={adoptionName}
-                fallbackClassName={getAnimalGradient(selectedAnimal)}
-                onIndexChange={setPhotoIndex}
-              />
-            </div>
-          )}
-          <div className="adoption-profile-info">
-            <div className="adoption-profile-identity">
-              <div className={compactProfile ? "tw:flex tw:min-w-0 tw:items-center tw:gap-3" : "tw:contents"}>
-                {compactProfile && (
-                  <AdoptionPhotoThumb
-                    photo={adoptionPhotos[carouselStartIndex(photoIndex, adoptionPhotos.length)] || ""}
-                    fallbackClassName={getAnimalGradient(selectedAnimal)}
-                  />
+          <div className="adoption-profile-body">
+            {!compactProfile && (
+              <div className="adoption-profile-media">
+                <AdoptionPhotoCarousel
+                  key={selectedAnimal.id || adoptionName}
+                  photos={adoptionPhotos}
+                  startIndex={photoIndex}
+                  name={adoptionName}
+                  fallbackClassName={getAnimalGradient(selectedAnimal)}
+                  onIndexChange={setPhotoIndex}
+                />
+              </div>
+            )}
+            <div className="adoption-profile-info">
+              <div className="adoption-profile-identity">
+                <div className={compactProfile ? "tw:flex tw:min-w-0 tw:items-center tw:gap-3" : "tw:contents"}>
+                  {compactProfile && (
+                    <AdoptionPhotoThumb
+                      photo={adoptionPhotos[carouselStartIndex(photoIndex, adoptionPhotos.length)] || ""}
+                      fallbackClassName={getAnimalGradient(selectedAnimal)}
+                    />
+                  )}
+                  <h2 id={adoptionTitleId}>{adoptionName}</h2>
+                </div>
+                <div className="adoption-profile-tags">
+                  {selectedAnimal.species && <Chip>{selectedAnimal.species}</Chip>}
+                  {selectedAnimal.sex && <Chip>{selectedAnimal.sex}</Chip>}
+                  {selectedAnimal.age && <Chip>{selectedAnimal.age}</Chip>}
+                  {selectedAnimal.status === AdoptionStatus.IN_PROGRESS && <Chip>Em processo de adoção</Chip>}
+                </div>
+                {(selectedAnimal.tone || selectedAnimal.description) && (
+                  <p>{selectedAnimal.tone || selectedAnimal.description}</p>
                 )}
-                <h2 id={adoptionTitleId}>{adoptionName}</h2>
+                <PublicAdoptionFacts breed={selectedAnimal.breed} vaccinated={selectedAnimal.vaccinated} dewormed={selectedAnimal.dewormed} />
               </div>
-              <div className="adoption-profile-tags">
-                {selectedAnimal.species && <Chip>{selectedAnimal.species}</Chip>}
-                {selectedAnimal.sex && <Chip>{selectedAnimal.sex}</Chip>}
-                {selectedAnimal.age && <Chip>{selectedAnimal.age}</Chip>}
-                {selectedAnimal.status === AdoptionStatus.IN_PROGRESS && <Chip>Em processo de adoção</Chip>}
-              </div>
-              {(selectedAnimal.tone || selectedAnimal.description) && (
-                <p>{selectedAnimal.tone || selectedAnimal.description}</p>
+
+              {!showInterestForm && !interestSent && acceptsInterest(selectedAnimal) && (
+                <Button className="tw:w-full" onClick={() => setShowInterestForm(true)}>
+                  <HeartHandshake size={18} />
+                  Quero adotar
+                </Button>
+              )}
+
+              {showInterestForm && !interestSent && (
+                <form className="adoption-interest-form" aria-label="Registrar interesse" noValidate onSubmit={submitInterest}>
+                  <RequestTextField label="Nome completo" required value={interestForm.name} error={(interestAttempted && interestIssues.name) || undefined} onChange={(e) => setInterestForm((f) => ({ ...f, name: e.target.value }))} autoComplete="name" />
+                  <RequestTextField label="WhatsApp" required type="tel" value={interestForm.phone} error={(interestAttempted && interestIssues.phone) || undefined} onChange={(e) => setInterestForm((f) => ({ ...f, phone: formatPhone(e.target.value) }))} placeholder="(00) 00000-0000" autoComplete="tel" />
+                  <label className="tw:grid tw:gap-1.5 tw:text-sm tw:font-medium">Data da visita
+                    <Input type="date" value={interestForm.visit_date} onChange={(e) => setInterestForm((f) => ({ ...f, visit_date: e.target.value }))} />
+                  </label>
+                  {interestError && <p className="form-error" role="alert">{interestError}</p>}
+                  <div className="form-actions">
+                    <Button type="submit" className="tw:ml-auto" disabled={interestSaving}>
+                      <HeartHandshake size={15} />
+                      {interestSaving ? "Enviando..." : "Enviar interesse"}
+                    </Button>
+                  </div>
+                </form>
+              )}
+
+              {interestSent && (
+                <div className="adoption-interest-success" role="status">
+                  <CheckCircle2 size={40} />
+                  <strong>Interesse registrado!</strong>
+                  <p>Em breve entraremos em contato pelo WhatsApp informado.</p>
+                </div>
               )}
             </div>
-
-            {!showInterestForm && !interestSent && acceptsInterest(selectedAnimal) && (
-              <Button className="tw:w-full" onClick={() => setShowInterestForm(true)}>
-                <HeartHandshake size={18} />
-                Quero adotar
-              </Button>
-            )}
-
-            {showInterestForm && !interestSent && (
-              <form className="adoption-interest-form" aria-label="Registrar interesse" noValidate onSubmit={submitInterest}>
-                <RequestTextField ref={interestNameRef} label="Nome completo" required value={interestForm.name} error={(interestAttempted && interestIssues.name) || undefined} onChange={(e) => setInterestForm((f) => ({ ...f, name: e.target.value }))} autoComplete="name" />
-                <RequestTextField label="WhatsApp" required type="tel" value={interestForm.phone} error={(interestAttempted && interestIssues.phone) || undefined} onChange={(e) => setInterestForm((f) => ({ ...f, phone: formatPhone(e.target.value) }))} placeholder="(00) 00000-0000" autoComplete="tel" />
-                <label className="tw:grid tw:gap-1.5 tw:text-sm tw:font-medium">Data da visita
-                  <Input type="date" value={interestForm.visit_date} onChange={(e) => setInterestForm((f) => ({ ...f, visit_date: e.target.value }))} />
-                </label>
-                {interestError && <p className="form-error" role="alert">{interestError}</p>}
-                <div className="form-actions">
-                  <Button type="submit" className="tw:ml-auto" disabled={interestSaving}>
-                    <HeartHandshake size={15} />
-                    {interestSaving ? "Enviando..." : "Enviar interesse"}
-                  </Button>
-                </div>
-              </form>
-            )}
-
-            {interestSent && (
-              <div className="adoption-interest-success" role="status">
-                <CheckCircle2 size={40} />
-                <strong>Interesse registrado!</strong>
-                <p>Em breve entraremos em contato pelo WhatsApp informado.</p>
-              </div>
-            )}
           </div>
         </Card>
       </div>
     )}
     </>
+  );
+}
+
+interface PublicAdoptionFactsProps {
+  breed?: string;
+  vaccinated?: boolean;
+  dewormed?: boolean;
+}
+
+export function PublicAdoptionFacts({ breed, vaccinated, dewormed }: PublicAdoptionFactsProps) {
+  const facts = [
+    { label: "Raça", value: breed },
+    { label: "Vacinas em dia", value: vaccinated },
+    { label: "Já tomou vermífugo", value: dewormed },
+  ].filter(({ value }) => typeof value === "boolean" || (typeof value === "string" && value.trim()));
+  if (!facts.length) return null;
+
+  return (
+    <dl className="adoption-profile-facts">
+      {facts.map(({ label, value }) => (
+        <div key={label}>
+          <dt>{label}</dt>
+          <dd>{typeof value === "boolean" ? (value ? "Sim" : "Não") : value}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
