@@ -47,7 +47,9 @@ async function answerChoice(client, inbound, scope, choice, chat) {
 export async function routeWhatsappInboundMessage(client, inbound, { start, active, slug, wabaId, phoneNumberId, message, flowReply, now }) {
   const { municipalityId, phone, type } = inbound;
   if (!phone) return null;
-  await lockConversation(client, municipalityId, phone);
+  const settings = readStartSettings(start);
+  const registrationEnabled = chatEnabled({ slug, wabaId, phone, start: settings });
+  await lockConversation(client, municipalityId, phone, { allowReferences: registrationEnabled });
   const attendanceId = await findOpenAttendanceId(client, municipalityId, phone);
   if (attendanceId) await attachInboundToAttendance(client, { ...inbound, attendanceId });
   if (flowReply || PASSIVE_MESSAGE_TYPES.has(type)) return null;
@@ -56,7 +58,6 @@ export async function routeWhatsappInboundMessage(client, inbound, { start, acti
   if (attendanceId) return null;
 
   const listReply = type === "interactive" && message.interactive?.type === "list_reply";
-  const settings = readStartSettings(start);
   if (!settings) {
     if (!listReply) await openAttendance(client, inbound);
     return null;
@@ -64,7 +65,6 @@ export async function routeWhatsappInboundMessage(client, inbound, { start, acti
   if (!isWhatsappRecipient(phone)) return null;
   // A form being prepared answers in a moment; an unfinished form sent earlier does not stop the menu, so the person can still ask
   // for a new form or for an attendant.
-  const registrationEnabled = chatEnabled({ slug, wabaId, phone, start: settings });
   // A phone can return the new button before the sending worker stores Meta's acknowledgement.
   const buttonId = message.interactive?.button_reply?.id || message.interactive?.list_reply?.id;
   const chatChoice = registrationEnabled && type === "interactive" && typeof buttonId === "string" && buttonId.startsWith("pa_");
@@ -83,8 +83,9 @@ export async function routeWhatsappInboundMessage(client, inbound, { start, acti
   }
   const menu = await findCurrentStartMenu(client, scope);
 
-  if (listReply) {
-    const choice = message.interactive.list_reply?.id;
+  const buttonReply = registrationEnabled && type === "interactive" && message.interactive?.type === "button_reply";
+  if (listReply || buttonReply) {
+    const choice = listReply ? message.interactive.list_reply?.id : message.interactive.button_reply?.id;
     const contextId = message.context?.id;
     if (typeof choice !== "string" || !choice || typeof contextId !== "string" || !contextId) return null;
     // Meta can deliver the selection before the send acknowledgement has been written to the menu row.

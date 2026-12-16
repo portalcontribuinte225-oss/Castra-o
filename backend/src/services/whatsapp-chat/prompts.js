@@ -4,6 +4,12 @@ const PAGE_SIZE = 8;
 const clip = (value, max) => value.length > max ? value.slice(0, max - 1) + "…" : value;
 export const choice = (value, title, description = "") => ({ value, title, description });
 
+// Keep long titles and per-option details visible by using a list when buttons would lose information.
+export function replyButtons(rows) {
+  if (!rows.length || rows.length > 3 || rows.some(row => row.title.length > 20 || row.description)) return null;
+  return rows.map(({ id, title }) => ({ type: "reply", reply: { id, title } }));
+}
+
 export function prompt(chat, step, body, options = [], page = 0) {
   chat.step = step;
   chat.body = body;
@@ -21,7 +27,6 @@ export function display(chat, page = chat.page, warning = "") {
   if (offset + PAGE_SIZE < options.length) visible.push({ page: page + 1, title: "Mais opções →" });
   chat.answers = {};
   if (!visible.length) return { content: { type: "text", text: { body: text, preview_url: false } }, text };
-  const buttons = visible.length <= 3 && visible.every(item => item.title.length <= 20 && !item.description);
   const rows = visible.map(item => {
     const id = "pa_" + randomUUID();
     chat.answers[id] = item;
@@ -29,7 +34,8 @@ export function display(chat, page = chat.page, warning = "") {
     const description = clip([title !== item.title ? item.title : "", item.description].filter(Boolean).join(" · "), 72);
     return { id, title, ...(description ? { description } : {}) };
   });
-  const action = buttons ? { buttons: rows.map(reply => ({ type: "reply", reply })) }
+  const buttons = replyButtons(rows);
+  const action = buttons ? { buttons }
     : { button: "Ver opções", sections: [{ rows }] };
   const interactive = { type: buttons ? "button" : "list", body: { text }, action, footer: { text: "MENU para voltar ao início" } };
   return { content: { type: "interactive", interactive }, text };

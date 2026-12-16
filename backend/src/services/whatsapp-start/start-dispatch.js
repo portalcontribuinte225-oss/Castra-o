@@ -34,8 +34,7 @@ async function buildReply(client, job, start, sender, { now, env, runtime }) {
   if (job.kind === START_MENU_REPLY) {
     const chat = chatEnabled({ slug: sender.slug, wabaId: runtime.wabaId, phone: job.phone, start });
     const menu = await startOptions(job.municipality_id, client, chat);
-    const content = startMenuContent(sender.name, menu);
-    if (chat) content.interactive.body.text = "Olá! Aqui é a Proteção Animal da FUNDAI. Toque em *Ver serviços* para começar.\n\nNão envie CPF ou documentos. Apresente na recepção no dia do atendimento.";
+    const content = startMenuContent(sender.name, menu, { chat });
     return { content, text: content.interactive.body.text };
   }
   if (job.kind === Fixed.PROCEDURES && chatEnabled({ slug: sender.slug, wabaId: runtime.wabaId, phone: job.phone, start })) {

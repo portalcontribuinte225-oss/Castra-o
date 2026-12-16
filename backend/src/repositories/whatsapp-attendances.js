@@ -7,10 +7,13 @@ const ATTENDANCE_FROM = `whatsapp_attendances a
   LEFT JOIN users u ON u.id = a.assignee_id`;
 
 // Every change to the attendances of a contact goes through this lock, so two messages can never open two attendances.
-export async function lockConversation(client, municipalityId, phone) {
-  const { rows } = await client.query(
-    "SELECT last_inbound_at FROM whatsapp_conversations WHERE municipality_id = $1 AND phone = $2 FOR UPDATE", [municipalityId, phone],
-  );
+export async function lockConversation(client, municipalityId, phone, { allowReferences = false } = {}) {
+  // Concurrent taps already hold foreign-key references to this row. Serialize changes
+  // without waiting for those references when the conversation key cannot change.
+  const sql = allowReferences
+    ? "SELECT last_inbound_at FROM whatsapp_conversations WHERE municipality_id = $1 AND phone = $2 FOR NO KEY UPDATE"
+    : "SELECT last_inbound_at FROM whatsapp_conversations WHERE municipality_id = $1 AND phone = $2 FOR UPDATE";
+  const { rows } = await client.query(sql, [municipalityId, phone]);
   return rows[0] ?? null;
 }
 

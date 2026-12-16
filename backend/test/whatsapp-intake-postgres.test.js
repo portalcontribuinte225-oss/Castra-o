@@ -48,19 +48,27 @@ test("FUNDAI signed webhook through registration, schedule confirmation and rece
 
   const url = await serveWebhook(t, db, logger);
   let reply;
+  let caller;
   let sequence = 0;
-  async function speak(type, fields) {
+  async function enqueueInbound(type, fields) {
     const id = ++sequence;
-    const input = message("pilot-" + id, Math.floor(Date.now() / 1000), type, fields);
+    const input = message("pilot-" + id, Math.floor(Date.now() / 1000), type, fields, caller);
     const payload = Buffer.from(JSON.stringify({ object: "whatsapp_business_account", entry: [{ id: wabaId, changes: [messageChange({ messages: [input] })] }] }));
     const wake = Promise.withResolvers();
     listenForMessages(wake.resolve);
     const result = await postWebhook(url, payload);
     assert.equal(result.status, 200);
     await wake.promise;
-    let scheduled = false;
-    await processNextWhatsappEvent(db, logger, () => { scheduled = true; });
-    assert.ok(scheduled);
+  }
+  async function speak(type, fields, doubleTap = false) {
+    await enqueueInbound(type, fields);
+    if (doubleTap) await enqueueInbound(type, fields);
+    const id = sequence;
+    let scheduled = 0;
+    const processEvent = () => processNextWhatsappEvent(db, logger, () => { scheduled++; });
+    if (doubleTap) await Promise.all([processEvent(), processEvent()]);
+    else await processEvent();
+    assert.equal(scheduled, 1);
     reply = null;
     await processNextStartReply(db, { logger, fetchImpl: async (_, options) => {
       reply = JSON.parse(options.body);
@@ -69,15 +77,17 @@ test("FUNDAI signed webhook through registration, schedule confirmation and rece
     assert.ok(reply);
   }
   const say = body => speak("text", { text: { body } });
-  const pick = title => {
+  const pick = (title, doubleTap = false) => {
     const { interactive } = reply;
     const choices = interactive?.action.buttons?.map(button => button.reply) || interactive?.action.sections?.[0]?.rows || [];
     const selected = choices.find(item => item.title === title);
     assert.ok(selected, title + " missing in " + JSON.stringify(reply));
     const type = interactive.type === "button" ? "button_reply" : "list_reply";
-    return speak("interactive", { context: { id: "wamid.answer-" + sequence }, interactive: { type, [type]: selected } });
+    return speak("interactive", { context: { id: "wamid.answer-" + sequence }, interactive: { type, [type]: selected } }, doubleTap);
   };
   await say("MENU");
+  assert.equal(reply.interactive.type, "button");
+  assert.deepEqual(reply.interactive.action.buttons.map(item => item.reply.title), ["Castração", "Adoção", "Falar com atendente"]);
   for (const title of ["Castração", date, "08:00", "Cão", "Fêmea", "Sem raça definida"]) await pick(title);
   await say("Luna");
   await pick("Centro");
@@ -100,6 +110,24 @@ test("FUNDAI signed webhook through registration, schedule confirmation and rece
   assert.deepEqual(saved.documents, []);
   assert.equal(receptionIntake(saved).needsCpf, true);
   assert.equal(await processNextStartReply(db, { logger, fetchImpl: assert.fail }), false);
+  for (const [phone, option] of [["5511999990001", "Adoção"], ["5511999990002", "Falar com atendente"]]) {
+    caller = phone;
+    await say("Olá");
+    assert.equal(reply.interactive.type, "button");
+    await pick(option, option === "Falar com atendente");
+    const { rows: tickets } = await db.query("SELECT tags FROM whatsapp_attendances WHERE municipality_id=$1 AND phone=$2", [city.id, caller]);
+    assert.deepEqual(tickets.map(row => row.tags), [[option]]);
+  }
+  menu.splice(2, 0, { id: "vaccine", name: "Vacinação", sectorId: null });
+  await db.query("UPDATE config SET value=$2 WHERE municipality_id=$1 AND key='attendance_settings'", [city.id, JSON.stringify({ menu })]);
+  caller = "5511999990003";
+  await say("Olá");
+  assert.equal(reply.interactive.type, "list");
+  assert.equal(reply.interactive.action.button, "Ver serviços");
+  await pick("Castração");
+  // The first citizen already reserved the only slot.
+  assert.match(reply.interactive.body.text, /Sem vagas neste período/);
+  assert.equal((await read()).length, 1);
   const user = { role: "master", id: randomUUID() };
   const assignment = { assignedSectorId: randomUUID(), assignedUserId: user.id };
   await db.query("UPDATE requests SET workflow_data = workflow_data || $1::jsonb WHERE municipality_id=$2 AND id=$3",

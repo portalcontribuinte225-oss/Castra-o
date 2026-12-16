@@ -1,3 +1,5 @@
+import { replyButtons } from "../whatsapp-chat/prompts.js";
+
 const MENU_BUTTON = "Ver serviços";
 
 export const ATTENDANT_CONFIRMATION_TEXT = "Pronto! Encaminhamos sua conversa para a nossa equipe, que vai responder por aqui.";
@@ -9,14 +11,22 @@ export function startMenuText(municipalityName) {
   return `Olá! Aqui é a Proteção Animal de ${municipalityName}. Como podemos ajudar? Escolha uma opção em ${MENU_BUTTON}.`;
 }
 
-// The list of the START with the options of the municipality, in their order.
-export function startMenuContent(municipalityName, menu) {
+// Build from the visible municipal menu, keeping each option's routing id and order.
+export function startMenuContent(municipalityName, menu, { chat = false } = {}) {
+  const rows = menu.map(({ id, name }) => ({ id, title: name }));
+  const buttons = chat ? replyButtons(rows) : null;
+  const greeting = "Olá! Como podemos ajudar?";
+  const text = chat ? (buttons ? greeting : greeting + "\nToque em *" + MENU_BUTTON + "*.") : startMenuText(municipalityName);
   return {
     type: "interactive",
     interactive: {
-      type: "list",
-      body: { text: startMenuText(municipalityName) },
-      action: { button: MENU_BUTTON, sections: [{ title: "Serviços", rows: menu.map(({ id, name }) => ({ id, title: name })) }] },
+      type: buttons ? "button" : "list",
+      ...(chat ? {
+        header: { type: "text", text: "Proteção Animal • FUNDAI" },
+        footer: { text: "CPF e documentos só na recepção. Não envie por aqui." },
+      } : {}),
+      body: { text },
+      action: buttons ? { buttons } : { button: MENU_BUTTON, sections: [{ title: "Serviços", rows }] },
     },
   };
 }

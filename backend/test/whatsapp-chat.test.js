@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { advance, begin } from "../src/services/whatsapp-chat/registration.js";
 import { chatEnabled, chatInput, chatPhone } from "../src/services/whatsapp-chat/scope.js";
 import { prompt, readAnswer } from "../src/services/whatsapp-chat/prompts.js";
+import { startMenuContent } from "../src/services/whatsapp-start/start-message.js";
 import { agendaDay, flowCatalog, SESSION_PHONE, VALID_CPF } from "./fixtures/whatsapp-flow.js";
 
 function harness() {
@@ -56,6 +57,32 @@ test("only the FUNDAI sender without a native flow can use chat", () => {
   }
   assert.equal(chatPhone("551198765432"), "11998765432");
   assert.equal(chatInput({ interactive: { button_reply: { id: "abc" } } }).id, "abc");
+});
+
+test("the pilot greeting uses short reply buttons or a list without changing destinations", () => {
+  const options = DEFAULT_ATTENDANCE_MENU.slice(1);
+  const greeting = menu => startMenuContent("Padrão", menu, { chat: true }).interactive;
+  for (const size of [1, 2, 3]) {
+    const menu = options.slice(-size);
+    const message = greeting(menu);
+    assert.equal(message.type, "button");
+    assert.equal(message.body.text, "Olá! Como podemos ajudar?");
+    assert.match(message.footer.text, /CPF e documentos só na recepção/);
+    assert.ok(message.footer.text.length <= 60);
+    assert.deepEqual(message.action.buttons.map(item => item.reply), menu.map(({ id, name }) => ({ id, title: name })));
+  }
+  assert.equal(greeting([{ id: "one", name: "a".repeat(20) }]).type, "button");
+  for (const menu of [[{ id: "long", name: "a".repeat(21) }], [{ id: "other", name: "Vacinação" }, ...options]]) {
+    const message = greeting(menu);
+    assert.equal(message.type, "list");
+    assert.equal(message.action.button, "Ver serviços");
+    assert.match(message.body.text, /Ver serviços/);
+    assert.deepEqual(message.action.sections[0].rows, menu.map(({ id, name }) => ({ id, title: name })));
+  }
+  const ordinary = startMenuContent("Outro", options).interactive;
+  assert.equal(ordinary.type, "list");
+  assert.match(ordinary.body.text, /Outro/);
+  assert.equal(ordinary.header, undefined);
 });
 
 test("lists fit WhatsApp and stale buttons cannot inject a choice", () => {
