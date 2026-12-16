@@ -31,6 +31,7 @@ import messageQuotaRoutes from "./routes/message-quota.js";
 import municipalityImageRoutes from "./routes/municipality-images.js";
 import requestAccessRoutes from "./routes/request-access.js";
 import { createAdoptionShareRouter } from "./routes/adoption-share.js";
+import { startWaitWorker } from "./services/whatsapp-attendance/attendance-wait.js";
 import { startProcedureReminders } from "./services/notifications/procedure-reminders.js";
 
 const app = express();
@@ -92,6 +93,7 @@ initializeDatabase()
   .then(() => app.listen(PORT, () => {
     console.info(`App rodando em http://localhost:${PORT}`);
     startProcedureReminders();
+    startWaitWorker();
     startWhatsappWebhookWorker();
   }))
   .catch((err) => { console.error("Erro ao iniciar:", err); process.exit(1); });

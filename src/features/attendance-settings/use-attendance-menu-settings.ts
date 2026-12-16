@@ -1,7 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { ATTENDANCE_MENU_MAX_OPTIONS, isFixedMenuOption, validateAttendanceMenu } from "../../../shared/attendance-settings-contract.js";
-import { api } from "../../api";
-import type { AttendanceMenuOption, AttendanceSettingsSector, MenuProcedure } from "./attendance-settings-types";
+import type { AttendanceMenuData, AttendanceMenuOption } from "./attendance-settings-types";
 
 // The row being written: an option of the menu (its position) or a new one (null), which goes right before the way to a person.
 export interface MenuDraft {
@@ -14,8 +13,6 @@ export interface MenuDraft {
 
 // Only for the check on the screen: the server gives the id of a new option.
 const NEW_OPTION_ID = "new-option";
-
-const failure = (error: unknown, fallback: string) => (error instanceof Error && error.message ? error.message : fallback);
 
 // The menu with the draft in place: an option keeps its position, a new one goes right before "Falar com atendente".
 export function menuWithDraft(menu: AttendanceMenuOption[], draft: MenuDraft): AttendanceMenuOption[] {
@@ -33,71 +30,17 @@ export function menuWithDraft(menu: AttendanceMenuOption[], draft: MenuDraft): A
 
 // The START menu of the municipality on the settings screen. Every change (an option written, moved or removed) is saved at once,
 // and the screen shows the menu the server kept.
-export function useAttendanceMenuSettings(municipalityId: string) {
-  const [menu, setMenu] = useState<AttendanceMenuOption[]>([]);
-  const [procedures, setProcedures] = useState<MenuProcedure[]>();
-  const [sectors, setSectors] = useState<AttendanceSettingsSector[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState("");
-  const [saving, setSaving] = useState(false);
+export function useAttendanceMenuSettings(
+  { menu, sectors, procedures }: AttendanceMenuData, busy: boolean, save: (next: AttendanceMenuOption[], done: string) => Promise<boolean>,
+) {
   const [error, setError] = useState("");
-  const [status, setStatus] = useState("");
   const [draft, setDraft] = useState<MenuDraft | null>(null);
-  const scope = useRef(municipalityId);
-  scope.current = municipalityId;
-
-  const load = useCallback(async () => {
-    const captured = municipalityId;
-    setLoading(true);
-    setLoadError("");
-    try {
-      const settings = await api.getAttendanceSettings(municipalityId);
-      if (scope.current !== captured) return;
-      setProcedures(settings.procedures);
-      setMenu(settings.menu);
-      setSectors(settings.sectors);
-    } catch (reason) {
-      if (scope.current === captured) setLoadError(failure(reason, "Não foi possível carregar o menu."));
-    } finally {
-      if (scope.current === captured) setLoading(false);
-    }
-  }, [municipalityId]);
-
-  useEffect(() => {
-    setDraft(null);
-    setError("");
-    setStatus("");
-    void load();
-  }, [load]);
-
-  async function save(next: AttendanceMenuOption[], done: string) {
-    const captured = municipalityId;
-    setSaving(true);
-    setError("");
-    setStatus("");
-    try {
-      const settings = await api.saveAttendanceMenu(municipalityId, next);
-      if (scope.current !== captured) return false;
-      setMenu(settings.menu);
-      setSectors(settings.sectors);
-      setProcedures(settings.procedures);
-      setStatus(done);
-      return true;
-    } catch (reason) {
-      if (scope.current === captured) setError(failure(reason, "Não foi possível salvar o menu."));
-      return false;
-    } finally {
-      if (scope.current === captured) setSaving(false);
-    }
-  }
 
   const full = menu.length >= ATTENDANCE_MENU_MAX_OPTIONS;
-  const busy = saving || loading;
 
   function startNew() {
     if (full || busy || draft) return;
     setError("");
-    setStatus("");
     setDraft({ index: null, name: "", sectorId: null });
   }
 
@@ -107,7 +50,6 @@ export function useAttendanceMenuSettings(municipalityId: string) {
     const option = menu[index];
     const sectorId = option.sectorId && sectors.some(({ id }) => id === option.sectorId) ? option.sectorId : null;
     setError("");
-    setStatus("");
     setDraft({ index, name: option.name, sectorId, active: option.active, procedureId: option.procedureId });
   }
 
@@ -148,7 +90,7 @@ export function useAttendanceMenuSettings(municipalityId: string) {
   }
 
   return {
-    menu, sectors, procedures, loading, loadError, saving, error, status, draft, full, busy,
-    setDraft, startNew, startEdit, cancel, saveDraft, canMove, move, remove, reload: load,
+    menu, sectors, procedures, error, draft, full, busy,
+    setDraft, startNew, startEdit, cancel, saveDraft, canMove, move, remove,
   };
 }

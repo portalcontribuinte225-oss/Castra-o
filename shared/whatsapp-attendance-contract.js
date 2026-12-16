@@ -79,7 +79,7 @@ export function toggleAttendancePermission(items, permission) {
   return ATTENDANCE_PERMISSIONS.filter((item) => selected.has(item));
 }
 
-export const AttendanceStatus = Object.freeze({ WAITING: "waiting", IN_PROGRESS: "in_progress", CLOSED: "closed" });
+export const AttendanceStatus = Object.freeze({ WAITING: "waiting", IN_PROGRESS: "in_progress", AWAITING: "awaiting_citizen", CLOSED: "closed" });
 
 export const ATTENDANCE_STATUSES = Object.freeze(Object.values(AttendanceStatus));
 
@@ -91,6 +91,9 @@ export const AttendanceEventAction = Object.freeze({
   CLOSED: "closed",
   REOPENED: "reopened",
 });
+
+// These events neither renew the service window nor end a wait for the citizen.
+export const PASSIVE_MESSAGE_TYPES = Object.freeze(["reaction", "system"]);
 
 // Who a message came from: the citizen, a person of the team, an automatic notice, or the system (sends kept without their text).
 export const MessageOrigin = Object.freeze({ CITIZEN: "citizen", AGENT: "agent", NOTIFICATION: "notification", SYSTEM: "system" });
@@ -119,6 +122,7 @@ export const ATTENDANCE_CLOSE_NOTICE_TEMPLATE_USE = "attendance_close_notice";
 
 export const AttendanceCloseNoticeStatus = Object.freeze({ SENT: "sent", NOT_SENT: "not_sent", FAILED: "failed" });
 export const AttendanceCloseNoticeReason = Object.freeze({
+  DISABLED: "disabled",
   WHATSAPP_UNAVAILABLE: "whatsapp_unavailable",
   WINDOW_CLOSED_NO_TEMPLATE: "window_closed_no_template",
   QUOTA_UNAVAILABLE: "quota_unavailable",

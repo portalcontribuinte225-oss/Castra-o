@@ -1,3 +1,4 @@
+import { WaitAction } from "../../../shared/attendance-automation-contract.js";
 import { Router } from "express";
 import { sendFailure } from "./route-failure.js";
 import { auth, requireInternalUser } from "../middleware/auth.js";
@@ -6,7 +7,7 @@ import { isUuid } from "../repositories/request-tracking.js";
 import { canUseDesk, loadAttendanceActor } from "../services/whatsapp-attendance/attendance-access.js";
 import { getAttendanceCard, getAttendanceDetails, listAttendanceMessages, listDesk } from "../services/whatsapp-attendance/attendance-queries.js";
 import {
-  assignAttendance, closeAttendance, markAttendanceRead, reopenAttendance, tagAttendance, transferAttendance,
+  waitAttendance, assignAttendance, closeAttendance, markAttendanceRead, reopenAttendance, tagAttendance, transferAttendance,
 } from "../services/whatsapp-attendance/attendance-actions.js";
 import {
   retryAttendanceMessage, sendAttendanceAttachment, sendAttendanceText, sendResumeTemplate,
@@ -77,6 +78,9 @@ async function cardAfterAction(actor, id) {
 
 // Each action answers the card as it is now, so the queue shows the new sector, person and situation at once.
 const ACTIONS = Object.freeze({
+  ...Object.fromEntries(Object.values(WaitAction).map((action) => [
+    action, (actor, id, options, body) => waitAttendance(actor, id, action, body.cycleId, options),
+  ])),
   read: markAttendanceRead,
   assign: assignAttendance,
   close: closeAttendance,

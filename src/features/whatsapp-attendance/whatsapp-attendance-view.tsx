@@ -65,6 +65,8 @@ function AttendanceDesk({ municipalityId, userId, showToast, openRequest }: Desk
       if (action === "close") {
         if (result.closeNotice?.status === AttendanceCloseNoticeStatus.SENT) {
           showToast({ title: "Atendimento encerrado.", detail: "Aviso enviado ao cidadão pelo WhatsApp.", tone: "success" });
+        } else if (result.closeNotice?.reason === AttendanceCloseNoticeReason.DISABLED) {
+          showToast({ title: "Atendimento encerrado.", detail: "Aviso desativado ou sem autorização de envio.", tone: "success" });
         } else if (result.closeNotice?.status === AttendanceCloseNoticeStatus.NOT_SENT) {
           const detail = result.closeNotice.reason === AttendanceCloseNoticeReason.WINDOW_CLOSED_NO_TEMPLATE
             ? "A janela de 24 horas fechou. Ative um modelo aprovado de aviso de encerramento nas configurações do WhatsApp."

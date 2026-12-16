@@ -43,7 +43,7 @@ export async function keepSent(database, { id, municipalityId, wamid, attendance
     try {
       await client.query("BEGIN");
       await markMessageSent(client, { id, municipalityId, wamid });
-      await registerAttendanceMessage(client, { attendanceId, occurredAt: null, unread: false });
+      if (attendanceId) await registerAttendanceMessage(client, { municipalityId, attendanceId, occurredAt: null, unread: false });
       await client.query("COMMIT");
       return;
     } catch (error) {

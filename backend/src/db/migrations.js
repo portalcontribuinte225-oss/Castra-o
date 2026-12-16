@@ -434,6 +434,7 @@ export async function runMigrations(pool = migrationPool) {
   await pool.query(await readFile(new URL("./sql/2026-11-30-whatsapp-start.sql", import.meta.url), "utf8"));
   await pool.query(await readFile(new URL("./sql/2026-11-30-whatsapp-start-replies-kinds.sql", import.meta.url), "utf8"));
   await pool.query(await readFile(new URL("./sql/2026-11-30-attendance-settings.sql", import.meta.url), "utf8"));
+  await pool.query(await readFile(new URL("./sql/2026-12-16-attendance-automation.sql", import.meta.url), "utf8"));
   await pool.query(await readFile(new URL("./sql/2026-12-01-remove-complaints.sql", import.meta.url), "utf8"));
   await pool.query(await readFile(new URL("./sql/2026-12-07-adoption-process.sql", import.meta.url), "utf8"));
   // The manual size cleanup requires this backfill to have completed first.

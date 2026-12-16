@@ -101,7 +101,7 @@ export const WORKSPACE_SETTINGS_SECTIONS = Object.freeze([
     setting(SettingsScreen.SMS, "SMS", WorkspaceConfig.SMS),
     setting(SettingsScreen.AI, "IA para documentos", WorkspaceConfig.AI, true),
   ]),
-  directSection(setting(SettingsScreen.ATTENDANCE, "Menu da Central")),
+  directSection(setting(SettingsScreen.ATTENDANCE, "Central de Atendimento")),
 ]);
 
 export const WorkspaceAction = Object.freeze({

@@ -26,7 +26,7 @@ import { MunicipalityImageField } from "../municipality-form/municipality-image-
 import { emptyMunicipalityForm, formFromMunicipality, municipalityContactIssue } from "../municipality-form/municipality-address";
 import type { MunicipalityForm } from "../municipality-form/municipality-address";
 import { WhatsappIntegrationTab } from "../whatsapp-integration/whatsapp-integration-tab";
-import { AttendanceMenuSettings } from "../attendance-settings/attendance-menu-settings";
+import { AttendanceSettingsView } from "../attendance-settings/attendance-settings-view";
 import { MedicationSettings } from "../medication-settings/medication-settings";
 import { SmsSettings } from "../sms/sms-settings";
 import { EmailIntegrationTab } from "../email/email-integration-tab";
@@ -1025,7 +1025,7 @@ export function WorkspaceSettings({
 
       {configTab === SettingsScreen.ATTENDANCE && (
         configMunicipalityScopeId
-          ? <AttendanceMenuSettings key={configMunicipalityScopeId} municipalityId={configMunicipalityScopeId} />
+          ? <AttendanceSettingsView key={configMunicipalityScopeId} municipalityId={configMunicipalityScopeId} />
           : (
             <Card className="config-panel wide">
               <EmptyState title="Selecione um município" text="Escolha o município no topo da página para configurar a central de atendimento." />

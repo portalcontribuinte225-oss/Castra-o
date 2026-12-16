@@ -2,12 +2,14 @@ import { currentChat } from "../../repositories/whatsapp-chat.js";
 import { deleteUnfinishedFlowSession } from "../../repositories/whatsapp-flow-sessions.js";
 import { chatEnabled, chatPhone } from "../whatsapp-chat/scope.js";
 import { AttendanceMenuFixedOption } from "../../../../shared/attendance-settings-contract.js";
+import { setNoticeConsent } from "../../repositories/attendance-automation.js";
 import { START_MENU_REPLY, WhatsappStartNotice, WhatsappStartReplyState } from "../../../../shared/whatsapp-start-contract.js";
 import { findOpenAttendanceId, lockConversation } from "../../repositories/whatsapp-attendances.js";
 import {
   consumeStartMenus, enqueueStartReply, findCurrentStartMenu, hasPendingProcedureReply, hasRecentStartReply,
 } from "../../repositories/whatsapp-start-replies.js";
-import { attachInboundToAttendance, openAttendance, PASSIVE_MESSAGE_TYPES } from "../whatsapp-attendance/attendance-inbound.js";
+import { PASSIVE_MESSAGE_TYPES } from "../../../../shared/whatsapp-attendance-contract.js";
+import { attachInboundToAttendance, openAttendance } from "../whatsapp-attendance/attendance-inbound.js";
 import { startOptions, menuOptionDestination } from "../attendance-settings/attendance-menu.js";
 import { isWhatsappRecipient } from "../whatsapp-cloud-messages.js";
 import { readStartSettings } from "./start-settings.js";
@@ -38,7 +40,8 @@ async function answerChoice(client, inbound, scope, choice, chat) {
     return AttendanceMenuFixedOption.PROCEDURES;
   }
   const sectorId = await menuOptionDestination(client, inbound.municipalityId, option);
-  await openAttendance(client, inbound, { sectorId, tags: [option.name] });
+  const { confirm } = await openAttendance(client, inbound, { sectorId, tags: [option.name], now: scope.now });
+  if (!confirm) return null;
   await enqueueStartReply(client, { ...scope, kind: WhatsappStartNotice.ATTENDANT_CONFIRMATION });
   return WhatsappStartNotice.ATTENDANT_CONFIRMATION;
 }
@@ -52,14 +55,22 @@ export async function routeWhatsappInboundMessage(client, inbound, { start, acti
   await lockConversation(client, municipalityId, phone, { allowReferences: registrationEnabled });
   const attendanceId = await findOpenAttendanceId(client, municipalityId, phone);
   if (attendanceId) await attachInboundToAttendance(client, { ...inbound, attendanceId });
-  if (flowReply || PASSIVE_MESSAGE_TYPES.has(type)) return null;
+  if (flowReply || PASSIVE_MESSAGE_TYPES.includes(type)) return null;
+  const command = type === "text" && typeof message.text?.body === "string" ? message.text.body.trim().toUpperCase() : "";
   const scope = { ...inbound, phoneNumberId, now };
+  // In an active FUNDAI intake, SAIR exits the form and returns to its menu.
+  const exitChat = command === "SAIR" && registrationEnabled && active && !attendanceId
+    && await currentChat(client, { ...scope, localPhone: chatPhone(phone) });
+  if (!exitChat && ["SAIR", "PARAR", "STOP", "CANCELAR AVISOS", "RECEBER AVISOS"].includes(command)) {
+    await setNoticeConsent(client, inbound, command === "RECEBER AVISOS");
+    return null;
+  }
   if (!active) return noticeUnavailableService(client, scope);
   if (attendanceId) return null;
 
   const listReply = type === "interactive" && message.interactive?.type === "list_reply";
   if (!settings) {
-    if (!listReply) await openAttendance(client, inbound);
+    if (!listReply) await openAttendance(client, inbound, { now, direct: true });
     return null;
   }
   if (!isWhatsappRecipient(phone)) return null;
@@ -70,9 +81,8 @@ export async function routeWhatsappInboundMessage(client, inbound, { start, acti
   const chatChoice = registrationEnabled && type === "interactive" && typeof buttonId === "string" && buttonId.startsWith("pa_");
   if (await hasPendingProcedureReply(client, scope, { includeSending: !chatChoice })) return null;
   if (registrationEnabled) {
-    const chat = await currentChat(client, { ...scope, localPhone: chatPhone(phone) });
+    const chat = exitChat || await currentChat(client, { ...scope, localPhone: chatPhone(phone) });
     if (chat) {
-      const command = type === "text" ? String(message.text?.body || "").trim().toUpperCase() : "";
       if (["MENU", "CANCELAR", "SAIR"].includes(command)) {
         await deleteUnfinishedFlowSession(client, { municipalityId, tokenHash: chat.token_hash });
       } else {

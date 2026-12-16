@@ -1,7 +1,7 @@
 import { AttendanceStatus } from "../../../shared/whatsapp-attendance-contract.js";
 
 const ATTENDANCE_COLUMNS = `a.id, a.municipality_id, a.phone, a.protocol, a.status, a.sector_id, a.assignee_id, a.unread_count, a.tags,
-  a.last_message_at, a.opened_at, a.closed_at, c.profile_name, c.last_inbound_at, u.name AS assignee_name`;
+  a.wait_cycle, a.last_message_at, a.opened_at, a.closed_at, c.profile_name, c.last_inbound_at, u.name AS assignee_name`;
 const ATTENDANCE_FROM = `whatsapp_attendances a
   JOIN whatsapp_conversations c ON c.municipality_id = a.municipality_id AND c.phone = a.phone
   LEFT JOIN users u ON u.id = a.assignee_id`;
@@ -11,8 +11,8 @@ export async function lockConversation(client, municipalityId, phone, { allowRef
   // Concurrent taps already hold foreign-key references to this row. Serialize changes
   // without waiting for those references when the conversation key cannot change.
   const sql = allowReferences
-    ? "SELECT last_inbound_at FROM whatsapp_conversations WHERE municipality_id = $1 AND phone = $2 FOR NO KEY UPDATE"
-    : "SELECT last_inbound_at FROM whatsapp_conversations WHERE municipality_id = $1 AND phone = $2 FOR UPDATE";
+    ? "SELECT last_inbound_at, profile_name, notice_consent FROM whatsapp_conversations WHERE municipality_id = $1 AND phone = $2 FOR NO KEY UPDATE"
+    : "SELECT last_inbound_at, profile_name, notice_consent FROM whatsapp_conversations WHERE municipality_id = $1 AND phone = $2 FOR UPDATE";
   const { rows } = await client.query(sql, [municipalityId, phone]);
   return rows[0] ?? null;
 }
@@ -36,12 +36,15 @@ export async function createAttendance(client, { municipalityId, phone, protocol
 }
 
 // A message joined the attendance: it moves up the queue, and a received one counts as unread.
-export async function registerAttendanceMessage(database, { attendanceId, occurredAt, unread }) {
+export async function registerAttendanceMessage(database, { municipalityId, attendanceId, occurredAt, unread }) {
   await database.query(
     `UPDATE whatsapp_attendances
-        SET last_message_at = GREATEST(last_message_at, COALESCE($2, NOW())), unread_count = unread_count + $3
-      WHERE id = $1`,
-    [attendanceId, occurredAt, unread ? 1 : 0],
+        SET last_message_at = GREATEST(last_message_at, COALESCE($2, NOW())), unread_count = unread_count + $3,
+            status = CASE WHEN $3 > 0 AND status = $5 THEN $6 ELSE status END,
+            wait_cycle = CASE WHEN $3 > 0 THEN NULL ELSE wait_cycle END,
+            next_wait_check = CASE WHEN $3 > 0 THEN NULL ELSE next_wait_check END
+      WHERE id = $1 AND municipality_id = $4`,
+    [attendanceId, occurredAt, unread ? 1 : 0, municipalityId, AttendanceStatus.AWAITING, AttendanceStatus.IN_PROGRESS],
   );
 }
 
@@ -59,7 +62,7 @@ export async function findAttendance(database, { municipalityId, id, forUpdate =
 export async function updateAttendance(client, { id, municipalityId, status, sectorId, assigneeId, unreadCount, closedAt }) {
   await client.query(
     `UPDATE whatsapp_attendances
-        SET status = $3, sector_id = $4, assignee_id = $5, unread_count = $6, closed_at = $7, updated_at = NOW()
+        SET status = $3, sector_id = $4, assignee_id = $5, unread_count = $6, closed_at = $7, wait_cycle = NULL, next_wait_check = NULL, updated_at = NOW()
       WHERE id = $1 AND municipality_id = $2`,
     [id, municipalityId, status, sectorId, assigneeId, unreadCount, closedAt],
   );

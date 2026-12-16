@@ -1,3 +1,39 @@
+import type { AttendanceNotice } from "../../../shared/attendance-automation-contract.js";
+
+export type NoticeKey = (typeof AttendanceNotice)[keyof typeof AttendanceNotice];
+export interface NoticeValue { enabled: boolean; text: string; template: string }
+export interface DayHours { open: boolean; start: string; end: string; breakStart: string; breakEnd: string }
+export interface Hours {
+  enabled: boolean;
+  timeZone: string;
+  allowQueueOutsideHours: boolean;
+  weekdays: DayHours[];
+  holidays: { start: string; end: string }[];
+}
+export interface Inactivity {
+  enabled: boolean;
+  minutes: number;
+  warningMinutes: number;
+  businessOnly: boolean;
+  skipHolidays: boolean;
+  allowPause: boolean;
+}
+export interface AutomationSettings {
+  hours: Hours;
+  inactivity: Inactivity;
+  messages: Record<NoticeKey, NoticeValue>;
+}
+export type SectionChange =
+  | { section: "hours"; data: Hours }
+  | { section: "inactivity"; data: Inactivity & { warn: boolean; notify: boolean } }
+  | { section: "messages"; data: NoticeValue & { key: NoticeKey } };
+
+export interface SectionProps {
+  settings: AttendanceSettings;
+  busy: boolean;
+  save: (change: SectionChange) => Promise<boolean>;
+}
+
 // One option of the START menu. A new option has no id until the server saves it; null sector is the triage queue.
 export interface AttendanceMenuOption {
   id: string;
@@ -20,8 +56,11 @@ export interface MenuProcedure {
   name: string;
 }
 
-export interface AttendanceSettings {
+export interface AttendanceMenuData {
   procedures?: MenuProcedure[];
   menu: AttendanceMenuOption[];
   sectors: AttendanceSettingsSector[];
+}
+export interface AttendanceSettings extends AutomationSettings, AttendanceMenuData {
+  templates: { use: string; name: string; language: string }[];
 }

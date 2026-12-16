@@ -6,7 +6,8 @@ import { AttendanceStatus } from "../../shared/whatsapp-attendance-contract.js";
 import { START_MENU_REPLY, WhatsappStartNotice as Notice, WhatsappStartReplyState as State } from "../../shared/whatsapp-start-contract.js";
 import { enqueueWhatsappEvent } from "../src/repositories/whatsapp-events.js";
 import { processNextStartReply, recoverInterruptedStartReplies } from "../src/services/whatsapp-start/start-dispatch.js";
-import { ATTENDANT_CONFIRMATION_TEXT, FLOW_UNAVAILABLE_TEXT, SERVICE_UNAVAILABLE_TEXT } from "../src/services/whatsapp-start/start-message.js";
+import { AttendanceNotice as N, noticeCatalog } from "../../shared/attendance-automation-contract.js";
+import { FLOW_UNAVAILABLE_TEXT } from "../src/services/whatsapp-start/start-message.js";
 import { flowSessionPhone, hashFlowToken } from "../src/services/whatsapp-flow/flow-session.js";
 import { processNextWhatsappEvent } from "../src/services/whatsapp-webhook/worker.js";
 import { whatsappTestDatabase } from "./fixtures/whatsapp-postgres.js";
@@ -101,9 +102,9 @@ test("only a current selection opens one triage ticket, confirmed inside it, and
   assert.ok(ticket.protocol);
   assert.deepEqual((await replies()).map(({ kind }) => kind), [START_MENU_REPLY, Notice.ATTENDANT_CONFIRMATION]);
   await send();
-  assert.equal(sent.at(-1).payload.text.body, ATTENDANT_CONFIRMATION_TEXT);
+  assert.equal(sent.at(-1).payload.text.body, noticeCatalog[N.QUEUE].text);
   const { rows: [confirmation] } = await db.query(
-    "SELECT origin, status, attendance_id FROM whatsapp_messages WHERE text_body = $1", [ATTENDANT_CONFIRMATION_TEXT],
+    "SELECT origin, status, attendance_id FROM whatsapp_messages WHERE text_body = $1", [noticeCatalog[N.QUEUE].text],
   );
   assert.deepEqual(confirmation, { origin: "system", status: "sent", attendance_id: ticket.id });
   assert.equal(await send(), false);
@@ -131,7 +132,7 @@ test("writing instead of choosing gets the menu again, and only the newest menu 
   assert.equal(await send(), false);
   await receive([choose("new-choice", sent[1].id, "castration")]);
   await send();
-  assert.equal(sent.at(-1).payload.text.body, ATTENDANT_CONFIRMATION_TEXT);
+  assert.equal(sent.at(-1).payload.text.body, noticeCatalog[N.QUEUE].text);
   assert.deepEqual((await replies()).map(({ kind, consumed_at: consumed }) => [kind, Boolean(consumed)]), [
     [START_MENU_REPLY, true], [START_MENU_REPLY, true], [Notice.ATTENDANT_CONFIRMATION, false],
   ]);
@@ -156,7 +157,7 @@ test("an inactive municipality only tells the contact, at most once a day, that 
   await receive([greeting("inactive-one"), greeting("inactive-two")]);
   assert.deepEqual((await replies()).map(({ kind }) => kind), [Notice.SERVICE_UNAVAILABLE]);
   await send();
-  assert.equal(sent[0].payload.text.body, SERVICE_UNAVAILABLE_TEXT);
+  assert.equal(sent[0].payload.text.body, noticeCatalog[N.UNAVAILABLE].text);
   await receive([greeting("same-day")]);
   assert.equal(await send(), false);
   assert.deepEqual(await attendances(), []);
@@ -242,7 +243,7 @@ test("each option of the municipality's menu opens the attendance in its sector,
   ]);
   await receive([choose("clinic", sent.at(-1).id, "clinic")]);
   await send();
-  assert.equal(sent.at(-1).payload.text.body, ATTENDANT_CONFIRMATION_TEXT);
+  assert.equal(sent.at(-1).payload.text.body, noticeCatalog[N.QUEUE].text);
   const [clinic] = await attendances();
   assert.deepEqual([clinic.sector_id, clinic.tags], ["desk", ["Clínica"]]);
   const { rows: [opened] } = await db.query("SELECT action, to_sector_id FROM whatsapp_attendance_events WHERE attendance_id = $1", [clinic.id]);

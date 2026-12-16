@@ -1,3 +1,4 @@
+import type { WaitAction } from "../../../shared/attendance-automation-contract.js";
 import { AttendanceCloseNoticeReason, AttendanceCloseNoticeStatus } from "../../../shared/whatsapp-attendance-contract.js";
 
 export interface AttendanceSector {
@@ -113,6 +114,7 @@ interface LinkedRequest {
 
 export interface AttendanceDetails extends AttendanceCard {
   window: ServiceWindow;
+  wait?: { enabled: boolean; paused: boolean; allowPause: boolean; cycleId: string | null };
   openedAt: string | null;
   closedAt: string | null;
   otherOpenAttendance: boolean;
@@ -154,4 +156,5 @@ export interface AttendanceAttachment {
   data: string;
 }
 
-export type AttendanceAction = "read" | "assign" | "transfer" | "close" | "reopen" | "tags";
+export type WaitCommand = (typeof WaitAction)[keyof typeof WaitAction];
+export type AttendanceAction = WaitCommand | "read" | "assign" | "transfer" | "close" | "reopen" | "tags";

@@ -3,6 +3,8 @@ import test from "node:test";
 import { DeliveryCode, DeliveryStatus } from "../../shared/notification-contract.js";
 import { DocumentSequence } from "../../shared/document-number-contract.js";
 import { AttendanceCloseNoticeStatus, AttendancePermission as P, AttendanceStatus } from "../../shared/whatsapp-attendance-contract.js";
+import { WaitAction, defaultInactivity } from "../../shared/attendance-automation-contract.js";
+import { waitAttendance } from "../src/services/whatsapp-attendance/attendance-actions.js";
 import { runMigrations } from "../src/db/migrations.js";
 import { grantDefaultGroupAttendancePermissions } from "../src/db/default-group-attendance-permissions.js";
 import { nextDocumentNumber } from "../src/repositories/document-numbers.js";
@@ -107,6 +109,27 @@ test("closing keeps the attendance; the next message opens a new one, and an old
     assert.deepEqual(history.items.map(({ text, attendance }) => [text, attendance.protocol]), [["Oi", old.protocol], ["Voltei", fresh.protocol]]);
   });
 
+test("an inbound reply atomically ends only its own wait cycle and keeps the protocol", { skip: !connectionString }, async (t) => {
+  const { db, first, actor, receive, attendances, quiet } = await fixture(t);
+  await db.query("INSERT INTO config (key, municipality_id, value) VALUES ('attendance_settings', $1, $2)",
+    [first, { inactivity: { ...defaultInactivity, enabled: true } }]);
+  await receive([message("begin", now(), "text", { text: { body: "Oi" } })]);
+  const [ticket] = await attendances();
+  const me = await actor(ME);
+  await assignAttendance(me, ticket.id, quiet);
+  await waitAttendance(me, ticket.id, WaitAction.START, null, quiet);
+  const [waiting] = await attendances();
+  assert.equal(waiting.status, AttendanceStatus.AWAITING);
+  await waitAttendance(me, ticket.id, WaitAction.PAUSE, waiting.wait_cycle.id, quiet);
+  await receive([message("reply", now(), "text", { text: { body: "Voltei" } })]);
+  const [current] = await attendances();
+  assert.equal(current.status, AttendanceStatus.IN_PROGRESS);
+  assert.equal(current.wait_cycle, null);
+  assert.equal(current.assignee_id, ME);
+  assert.equal(current.protocol, ticket.protocol);
+  await assert.rejects(waitAttendance(me, ticket.id, WaitAction.RESUME, waiting.wait_cycle.id, quiet), { status: 409 });
+});
+
 test("two people taking the same attendance at once: one takes it, the other is told somebody else did", { skip: !connectionString }, async (t) => {
   const { db, actor, receive, attendances, quiet } = await fixture(t);
   await receive([message("race", now(), "text", { text: { body: "Oi" } })]);
@@ -193,7 +216,7 @@ test("the queue, the details and the files stay in the municipality of the opera
   await assert.rejects(assignAttendance(neighbor, attendance.id, quiet), { status: 404 });
   const desk = await listDesk(await actor(ME), { q: "ana" }, { database: db });
   assert.deepEqual(desk.items.map(({ id, contact, can }) => [id, contact.name, can.assign]), [[attendance.id, "Ana", true]]);
-  assert.deepEqual(desk.counts.status, { waiting: 1, in_progress: 0, closed: 0 });
+  assert.deepEqual(desk.counts.status, { waiting: 1, in_progress: 0, awaiting_citizen: 0, closed: 0 });
   assert.equal(desk.whatsappReady, true);
 });
 

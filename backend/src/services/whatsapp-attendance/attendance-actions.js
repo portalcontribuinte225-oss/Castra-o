@@ -1,3 +1,8 @@
+import { AttendanceNotice as N } from "../../../../shared/attendance-automation-contract.js";
+import { enqueueNotice } from "../../repositories/attendance-automation.js";
+import { loadSettings } from "../attendance-settings/attendance-settings.js";
+import { changeWait } from "./attendance-wait.js";
+import { finishAttendance } from "./attendance-finish.js";
 import { pool } from "../../db/index.js";
 import { ATTENDANCE_MENU_NAME_MAX_LENGTH, ATTENDANCE_TAGS_MAX, menuNameKey } from "../../../../shared/attendance-settings-contract.js";
 import {
@@ -59,6 +64,17 @@ const current = (attendance) => ({
   assigneeId: attendance.assignee_id, unreadCount: attendance.unread_count, closedAt: attendance.closed_at,
 });
 
+export async function waitAttendance(actor, id, action, cycleId, { database = pool } = {}) {
+  return withLockedAttendance(actor, id, (client, row, can) => changeWait(client, row, can, action, cycleId), database, { lockContact: true });
+}
+
+async function queueTransition(client, attendance, occurrence, kind) {
+  const municipalityId = attendance.municipality_id;
+  const { messages } = await loadSettings(municipalityId, client);
+  if (!messages[kind].enabled || (kind === N.QUEUE && !messages[kind].configured)) return;
+  await enqueueNotice(client, { municipalityId, phone: attendance.phone, attendanceId: attendance.id, kind, occurrence: `event:${occurrence}` });
+}
+
 // The triage queue is the way in, not a sector: taking an attendance from it brings it to the first active sector of the person, in
 // the order of the team registry. Without one it stays with no sector; an attendance already in a sector keeps it.
 function sectorOnAssign(actor, attendance) {
@@ -75,10 +91,11 @@ export async function assignAttendance(actor, id, { database = pool, confirm = c
     await updateAttendance(client, {
       ...current(attendance), status: AttendanceStatus.IN_PROGRESS, sectorId, assigneeId: actor.userId, unreadCount: 0,
     });
-    await insertAttendanceEvent(client, {
+    const occurrence = await insertAttendanceEvent(client, {
       attendanceId: attendance.id, municipalityId: actor.municipalityId, action: AttendanceEventAction.ASSIGNED, actorId: actor.userId,
       fromSectorId: attendance.sector_id, toSectorId: sectorId, fromAssigneeId: attendance.assignee_id, toAssigneeId: actor.userId,
     });
+    await queueTransition(client, attendance, occurrence, N.ASSIGNED);
   }, database);
   void confirm({ municipalityId: actor.municipalityId, attendanceId: id }, { database });
 }
@@ -109,11 +126,13 @@ export async function transferAttendance(actor, id, body, { database = pool } = 
     }
     const status = target.assigneeId ? AttendanceStatus.IN_PROGRESS : AttendanceStatus.WAITING;
     await updateAttendance(client, { ...current(attendance), status, sectorId: target.sectorId, assigneeId: target.assigneeId });
-    await insertAttendanceEvent(client, {
+    const occurrence = await insertAttendanceEvent(client, {
       attendanceId: attendance.id, municipalityId: actor.municipalityId, action: AttendanceEventAction.TRANSFERRED, actorId: actor.userId,
       fromSectorId: attendance.sector_id, toSectorId: target.sectorId, fromAssigneeId: attendance.assignee_id, toAssigneeId: target.assigneeId,
       reason: request.reason || null,
     });
+    if (attendance.sector_id !== target.sectorId) await queueTransition(client, attendance, occurrence, N.TRANSFER);
+    if (!target.assigneeId) await queueTransition(client, attendance, occurrence, N.QUEUE);
   }, database);
 }
 
@@ -121,11 +140,8 @@ export async function transferAttendance(actor, id, body, { database = pool } = 
 export async function closeAttendance(actor, id, { database = pool, notify = sendAttendanceCloseNotice } = {}) {
   const closed = await withLockedAttendance(actor, id, async (client, attendance, can, contact) => {
     if (!can.close) throw refuse(actor, AttendancePermission.CLOSE_REOPEN, "Este atendimento não pode ser encerrado agora.");
-    await updateAttendance(client, { ...current(attendance), status: AttendanceStatus.CLOSED, unreadCount: 0, closedAt: new Date() });
-    await insertAttendanceEvent(client, {
-      attendanceId: attendance.id, municipalityId: actor.municipalityId, action: AttendanceEventAction.CLOSED, actorId: actor.userId,
-    });
-    return { attendance, lastInboundAt: contact?.last_inbound_at ?? null };
+    await finishAttendance(client, attendance, { actorId: actor.userId });
+    return { attendance: { ...attendance, profile_name: contact?.profile_name, notice_consent: contact?.notice_consent }, lastInboundAt: contact?.last_inbound_at ?? null };
   }, database, { lockContact: true });
   return notify({ municipalityId: actor.municipalityId, ...closed }, { database });
 }
@@ -136,10 +152,11 @@ export async function reopenAttendance(actor, id, { database = pool } = {}) {
     if (!can.reopen) throw refuse(actor, AttendancePermission.CLOSE_REOPEN, "Este atendimento não pode ser reaberto agora.");
     await updateAttendance(client, { ...current(attendance), status: AttendanceStatus.WAITING, assigneeId: null, unreadCount: 0, closedAt: null });
     await consumeStartMenus(client, { municipalityId: actor.municipalityId, phone: attendance.phone });
-    await insertAttendanceEvent(client, {
+    const occurrence = await insertAttendanceEvent(client, {
       attendanceId: attendance.id, municipalityId: actor.municipalityId, action: AttendanceEventAction.REOPENED, actorId: actor.userId,
       fromAssigneeId: attendance.assignee_id,
     });
+    await queueTransition(client, attendance, occurrence, N.QUEUE);
   }, database, { lockContact: true });
 }
 

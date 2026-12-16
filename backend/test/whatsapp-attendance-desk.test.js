@@ -127,11 +127,11 @@ test("each option counts attendances with the other filters applied: options of 
   ];
   const none = readDeskFilters(actorWith([P.ACCESS, P.VIEW_OTHERS]), {});
   assert.deepEqual(countDeskOptions(groups, none), {
-    status: { waiting: 4, in_progress: 6, closed: 5 }, unread: 5, assignee: { mine: 7, none: 4, people: { [ME]: 7, [COLLEAGUE]: 4 } }, tag: {},
+    status: { waiting: 4, in_progress: 6, awaiting_citizen: 0, closed: 5 }, unread: 5, assignee: { mine: 7, none: 4, people: { [ME]: 7, [COLLEAGUE]: 4 } }, tag: {},
   });
   const filtered = readDeskFilters(actorWith([P.ACCESS, P.VIEW_OTHERS]), { status: "in_progress", assignee: "mine", unread: "1" });
   assert.deepEqual(countDeskOptions(groups, filtered), {
-    status: { waiting: 0, in_progress: 2, closed: 0 }, unread: 2, assignee: { mine: 2, none: 0, people: { [ME]: 2 } }, tag: {},
+    status: { waiting: 0, in_progress: 2, awaiting_citizen: 0, closed: 0 }, unread: 2, assignee: { mine: 2, none: 0, people: { [ME]: 2 } }, tag: {},
   });
 });
 
@@ -145,7 +145,7 @@ test("each tag counts the attendances that carry it, and the tag filter narrows 
   assert.deepEqual(countDeskOptions(groups, none).tag, { Castração: 4, Adoção: 1 });
   const adoption = readDeskFilters(actorWith([P.ACCESS, P.VIEW_OTHERS]), { tags: JSON.stringify(["Adoção"]) });
   const counts = countDeskOptions(groups, adoption);
-  assert.deepEqual(counts.status, { waiting: 1, in_progress: 0, closed: 0 });
+  assert.deepEqual(counts.status, { waiting: 1, in_progress: 0, awaiting_citizen: 0, closed: 0 });
   assert.deepEqual(counts.tag, { Castração: 4, Adoção: 1 }, "the tags themselves add up, like the options of one filter");
   assert.equal(counts.unread, 0);
 });

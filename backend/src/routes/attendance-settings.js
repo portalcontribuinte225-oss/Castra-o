@@ -5,7 +5,8 @@ import { auth, requireConfigItem } from "../middleware/auth.js";
 import { pickMunicipalityId } from "../tenant.js";
 import { isUuid } from "../repositories/request-tracking.js";
 import { auditCtx } from "../services/audit.js";
-import { loadAttendanceMenu, saveAttendanceMenu } from "../services/attendance-settings/attendance-menu.js";
+import { availableTemplates, loadSettings, saveSection } from "../services/attendance-settings/attendance-settings.js";
+import { saveAttendanceMenu } from "../services/attendance-settings/attendance-menu.js";
 import { loadAttendanceSectors } from "../services/whatsapp-attendance/attendance-access.js";
 import { ATTENDANCE_SETTINGS_CONFIG_ITEM } from "../../../shared/config-permission-contract.js";
 
@@ -24,10 +25,11 @@ router.use((req, res, next) => {
 // The START menu with the active sectors an option may go to, each with how many people attend it.
 router.get("/", async (req, res) => {
   try {
-    const [menu, sectors, procedures] = await Promise.all([
-      loadAttendanceMenu(req.settingsMunicipalityId), loadAttendanceSectors(req.settingsMunicipalityId), menuProcedures(req.settingsMunicipalityId),
+    const [settings, sectors, templates, procedures] = await Promise.all([
+      loadSettings(req.settingsMunicipalityId), loadAttendanceSectors(req.settingsMunicipalityId), availableTemplates(req.settingsMunicipalityId),
+      menuProcedures(req.settingsMunicipalityId),
     ]);
-    res.json({ menu, sectors, ...(procedures && { procedures }) });
+    res.json({ ...settings, sectors, templates, ...(procedures && { procedures }) });
   } catch (error) {
     sendFailure(res, error, "Não foi possível carregar as configurações da central de atendimento.");
   }
@@ -44,5 +46,15 @@ router.put("/menu", async (req, res) => {
     sendFailure(res, error, "Não foi possível salvar o menu.");
   }
 });
+
+for (const section of ["hours", "messages", "inactivity"]) {
+  router.put(`/${section}`, async (req, res) => {
+    try {
+      res.json(await saveSection(req.settingsMunicipalityId, section, req.body, { audit: auditCtx(req) }));
+    } catch (error) {
+      sendFailure(res, error, "Não foi possível salvar as configurações da central.");
+    }
+  });
+}
 
 export default router;

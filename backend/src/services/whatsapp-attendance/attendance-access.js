@@ -87,7 +87,7 @@ export function attendanceAbilities(actor, attendance) {
   const nobody = !attendance.assignee_id;
   const reachable = mine || nobody || has(AttendancePermission.MANAGE_OTHERS);
   const open = attendance.status !== AttendanceStatus.CLOSED;
-  const inProgressMine = mine && attendance.status === AttendanceStatus.IN_PROGRESS;
+  const inProgressMine = mine && [AttendanceStatus.IN_PROGRESS, AttendanceStatus.AWAITING].includes(attendance.status);
   return {
     assign: has(AttendancePermission.ASSIGN) && open && !mine && (nobody || has(AttendancePermission.MANAGE_OTHERS)),
     transfer: has(AttendancePermission.TRANSFER) && open && reachable,

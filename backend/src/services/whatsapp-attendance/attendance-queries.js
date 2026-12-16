@@ -13,6 +13,7 @@ import { listContactMessages } from "../../repositories/whatsapp-messages.js";
 import { getMunicipalityWhatsappConfig, getRuntimeConfig } from "../whatsapp.js";
 import { isWhatsappReady } from "../whatsapp-credentials.js";
 import { resolveActiveTemplate } from "../whatsapp-active-templates.js";
+import { loadSettings } from "../attendance-settings/attendance-settings.js";
 import { loadAttendanceMenu } from "../attendance-settings/attendance-menu.js";
 import { visibilityScope } from "./attendance-access.js";
 import { cardView, decodeCursor, encodeCursor, eventView, messageView, requestView, serviceWindow } from "./attendance-views.js";
@@ -132,22 +133,28 @@ export async function getAttendanceCard(actor, id, { database = pool } = {}) {
 export async function getAttendanceDetails(actor, id, { database = pool } = {}) {
   const row = await loadVisibleAttendance(actor, id, database);
   const card = cardView(actor, row);
-  const [events, requests, openId, template, menu] = await Promise.all([
+  const [events, requests, openId, template, settings] = await Promise.all([
     listAttendanceEvents(database, { attendanceId: row.id, municipalityId: actor.municipalityId }),
     card.can.viewRequests ? listLinkedRequests(database, { municipalityId: actor.municipalityId, phone: row.phone }) : [],
     findOpenAttendanceId(database, actor.municipalityId, row.phone),
     card.can.sendTemplate ? resolveActiveTemplate(actor.municipalityId, ATTENDANCE_RESUME_TEMPLATE_USE, database) : { ok: false },
-    loadAttendanceMenu(actor.municipalityId, database),
+    loadSettings(actor.municipalityId, database),
   ]);
   return {
     ...card,
+    wait: {
+      enabled: settings.inactivity.enabled,
+      paused: Boolean(row.wait_cycle?.paused),
+      allowPause: settings.inactivity.allowPause,
+      cycleId: row.wait_cycle?.id ?? null,
+    },
     window: serviceWindow(row.last_inbound_at),
     openedAt: row.opened_at ? new Date(row.opened_at).toISOString() : null,
     closedAt: row.closed_at ? new Date(row.closed_at).toISOString() : null,
     otherOpenAttendance: Boolean(openId && openId !== row.id),
     resumeTemplateReady: Boolean(template.ok),
     // The tags the team may add: the names of the current START options.
-    tagOptions: menu.map(({ name }) => name),
+    tagOptions: settings.menu.map(({ name }) => name),
     events: events.map((event) => eventView(actor, event)),
     requests: card.can.viewRequests ? requests.map(requestView) : null,
   };

@@ -1,3 +1,4 @@
+import { WARNING_TEMPLATE_USE } from "../../shared/attendance-automation-contract.js";
 import { ATTENDANCE_CLOSE_NOTICE_TEMPLATE_USE, ATTENDANCE_RESUME_TEMPLATE_USE } from "../../shared/whatsapp-attendance-contract.js";
 import { ADOPTION_VISIT_TEMPLATE_USE } from "../../shared/adoption-contract.js";
 import test from "node:test";
@@ -409,7 +410,7 @@ test("the picker offers every compatible purpose and an authentication link cann
   assert.deepEqual(whatsappUsesForCategory("AUTHENTICATION").map(({ key }) => key), authUses);
   assert.deepEqual(whatsappUsesForCategory("UTILITY").map(({ key }) => key),
     [...Object.values(NotificationEvent), AuthPurpose.CONTACT_CHANGED, AuthPurpose.TUTOR_DATA_UPDATED,
-      ATTENDANCE_RESUME_TEMPLATE_USE, ATTENDANCE_CLOSE_NOTICE_TEMPLATE_USE, ADOPTION_VISIT_TEMPLATE_USE]);
+      ATTENDANCE_RESUME_TEMPLATE_USE, WARNING_TEMPLATE_USE, ATTENDANCE_CLOSE_NOTICE_TEMPLATE_USE, ADOPTION_VISIT_TEMPLATE_USE]);
   const entry = authentication({ name: "meu_codigo_de_acesso" });
   const identity = { name: entry.name, language: entry.language };
   const municipalityId = "municipality-a";

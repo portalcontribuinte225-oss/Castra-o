@@ -12,7 +12,7 @@ import type { OpenStaffNotification, StaffNotificationPage } from "./features/st
 import type {
   AttendanceAction, AttendanceActionResult, AttendanceAttachment, AttendanceDetails, AttendanceMessage, DeskPage, MessagePage,
 } from "./features/whatsapp-attendance/attendance-types";
-import type { AttendanceMenuOption, AttendanceSettings } from "./features/attendance-settings/attendance-settings-types";
+import type { AttendanceMenuOption, AttendanceMenuData, AttendanceSettings, AutomationSettings, SectionChange } from "./features/attendance-settings/attendance-settings-types";
 import type { Medication, MedicationCatalog, MedicationInput } from "./features/medication-settings/medication-types";
 import type { QuickOptions } from "./features/quick-attendance/quick-attendance-model";
 import type { SavedAttendanceVisit } from "./features/quick-attendance/quick-attendance-prescription";
@@ -403,7 +403,10 @@ export const api = {
   getAttendanceSettings(municipalityId: string): Promise<AttendanceSettings> {
     return request("GET", `/attendance-settings?municipalityId=${encodeURIComponent(municipalityId)}`);
   },
-  saveAttendanceMenu(municipalityId: string, menu: AttendanceMenuOption[]): Promise<AttendanceSettings> {
+  saveAttendanceSection(municipalityId: string, change: SectionChange): Promise<AutomationSettings> {
+    return request("PUT", `/attendance-settings/${change.section}?municipalityId=${encodeURIComponent(municipalityId)}`, change.data);
+  },
+  saveAttendanceMenu(municipalityId: string, menu: AttendanceMenuOption[]): Promise<AttendanceMenuData> {
     return request("PUT", `/attendance-settings/menu?municipalityId=${encodeURIComponent(municipalityId)}`, { menu });
   },
 

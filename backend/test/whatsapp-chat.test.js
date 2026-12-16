@@ -79,6 +79,12 @@ test("the pilot greeting uses short reply buttons or a list without changing des
     assert.match(message.body.text, /Ver serviços/);
     assert.deepEqual(message.action.sections[0].rows, menu.map(({ id, name }) => ({ id, title: name })));
   }
+  const custom = startMenuContent("Padrão", options, {
+    chat: true, welcome: { enabled: true, configured: true, text: "Olá, {{nome}}!" }, name: "Ana",
+  }).interactive;
+  assert.equal(custom.type, "button");
+  assert.equal(custom.body.text, "Olá, Ana!");
+  assert.match(custom.footer.text, /CPF e documentos só na recepção/);
   const ordinary = startMenuContent("Outro", options).interactive;
   assert.equal(ordinary.type, "list");
   assert.match(ordinary.body.text, /Outro/);

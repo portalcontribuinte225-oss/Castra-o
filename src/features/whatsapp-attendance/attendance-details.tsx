@@ -1,3 +1,4 @@
+import { WaitAction } from "../../../shared/attendance-automation-contract.js";
 import type { ReactNode } from "react";
 import { ExternalLink, FolderOpen, History, RotateCcw, UserRound, X } from "lucide-react";
 import { Button } from "../../components/button";
@@ -5,7 +6,7 @@ import { MultiSelectDropdown } from "../../components/multi-select-dropdown";
 import { sectorColorTokens } from "../teams/sector-color";
 import { attendancePlaceLabel, attendanceStatusLabels, eventText, formatDateTime, formatPhone, initialsOf } from "./attendance-format";
 import { AttendanceTagList } from "./attendance-tags";
-import type { AttendanceDetails as Details } from "./attendance-types";
+import type { AttendanceDetails as Details, WaitCommand } from "./attendance-types";
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -19,6 +20,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 interface AttendanceDetailsProps {
   details: Details;
   busy: boolean;
+  onWait?: (action: WaitCommand) => void;
   onReopen: () => void;
   onOpenRequest: (requestId: string) => void;
   onTagsChange: (tags: string[]) => void;
@@ -45,7 +47,7 @@ function TagsField({ details, onTagsChange }: Pick<AttendanceDetailsProps, "deta
 
 // The details: contact, sector, person and situation, the way back for a closed attendance, the requests and animals linked
 // through WhatsApp (for who may see them) and the administrative history. The actions of the card are not repeated here.
-export function AttendanceDetailsContent({ details, busy, onReopen, onOpenRequest, onTagsChange }: AttendanceDetailsProps) {
+export function AttendanceDetailsContent({ details, busy, onReopen, onOpenRequest, onTagsChange, onWait }: AttendanceDetailsProps) {
   const name = details.contact.name || "Contato sem nome";
   const dot = sectorColorTokens(details.sector?.color ?? null).accent;
   return (
@@ -79,6 +81,21 @@ export function AttendanceDetailsContent({ details, busy, onReopen, onOpenReques
           <span className="tw:text-xs tw:text-ui-muted">Etiquetas</span>
           <TagsField details={details} onTagsChange={onTagsChange} />
         </div>
+        {details.can.reply && onWait && details.wait && (details.wait.enabled || details.wait.cycleId) && (
+          <div className="tw:flex tw:flex-wrap tw:gap-2">
+            {!details.wait.cycleId
+              ? <Button variant="outline" disabled={busy} onClick={() => onWait(WaitAction.START)}>Aguardar cidadão</Button>
+              : <>
+                {details.wait.paused && <span className="form-hint">Contagem pausada</span>}
+                {(details.wait.allowPause || details.wait.paused) && (
+                  <Button variant="outline" disabled={busy} onClick={() => onWait(details.wait.paused ? WaitAction.RESUME : WaitAction.PAUSE)}>
+                    {details.wait.paused ? "Retomar prazo" : "Pausar prazo"}
+                  </Button>
+                )}
+                <Button variant="outline" disabled={busy} onClick={() => onWait(WaitAction.CANCEL)}>Voltar ao atendimento</Button>
+              </>}
+          </div>
+        )}
         {details.can.reopen && (
           <div className="tw:grid tw:gap-1 tw:pt-1">
             <Button variant="outline" className="tw:justify-self-start" disabled={busy || details.otherOpenAttendance} onClick={onReopen}>

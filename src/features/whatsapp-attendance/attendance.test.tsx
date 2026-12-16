@@ -30,6 +30,16 @@ function details(overrides: Partial<AttendanceDetails> = {}): AttendanceDetails 
   };
 }
 
+it("shows the wait commands only to the responsible attendant", () => {
+  const wait = { enabled: true, allowPause: true, paused: false, cycleId: "one" };
+  const render = (record: AttendanceDetails) => renderToStaticMarkup(<AttendanceDetailsContent details={record}
+    busy={false} onWait={noop} onReopen={noop} onOpenRequest={noop} onTagsChange={noop} />);
+  expect(render(details({ wait: { ...wait, cycleId: null } }))).toContain("Aguardar cidadão");
+  expect(render(details({ wait, status: "awaiting_citizen" }))).toContain("Pausar prazo");
+  expect(render(details({ wait: { ...wait, paused: true } }))).toContain("Retomar prazo");
+  expect(render(details({ wait, can }))).not.toContain("Pausar prazo");
+});
+
 describe("who opens the desk", () => {
   it("follows the group, the manager without a group and the global administration", () => {
     expect(canOpenAttendanceDesk({ role: "master" }, null)).toBe(true);

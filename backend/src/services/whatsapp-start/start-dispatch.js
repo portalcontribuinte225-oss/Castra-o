@@ -2,12 +2,12 @@ import { chatEnabled } from "../whatsapp-chat/scope.js";
 import { chatReply } from "../whatsapp-chat/dispatch.js";
 import { pool, withTransaction } from "../../db/index.js";
 import { DeliveryCode } from "../../../../shared/notification-contract.js";
-import { MessageOrigin } from "../../../../shared/whatsapp-attendance-contract.js";
+import { AttendanceStatus, MessageOrigin } from "../../../../shared/whatsapp-attendance-contract.js";
 import { AttendanceMenuFixedOption as Fixed } from "../../../../shared/attendance-settings-contract.js";
 import { START_MENU_REPLY, WhatsappStartNotice as Notice, WhatsappStartReplyState as State } from "../../../../shared/whatsapp-start-contract.js";
-import { findOpenAttendanceId, lockConversation } from "../../repositories/whatsapp-attendances.js";
+import { findAttendance, findOpenAttendanceId, lockConversation } from "../../repositories/whatsapp-attendances.js";
 import { deleteUnfinishedFlowSession } from "../../repositories/whatsapp-flow-sessions.js";
-import { insertPendingMessage, markMessageFailed, markMessageSent } from "../../repositories/whatsapp-messages.js";
+import { findMessage, insertPendingMessage, markMessageFailed, markMessageSent } from "../../repositories/whatsapp-messages.js";
 import { findNextStartReply, getStartSender, lockPendingStartReply, markInterruptedStartReplies, recordStartReplyResult, startReplyDispatch } from "../../repositories/whatsapp-start-replies.js";
 import { readPublicUrl } from "../public-url.js";
 import { serviceWindow } from "../whatsapp-attendance/attendance-views.js";
@@ -17,27 +17,48 @@ import { createFlowSession, flowSessionPhone, hashFlowToken } from "../whatsapp-
 import { isWhatsappReady } from "../whatsapp-credentials.js";
 import { getRuntimeConfig, postWhatsappServiceMessage } from "../whatsapp.js";
 import { openAttendance } from "../whatsapp-attendance/attendance-inbound.js";
+import { AttendanceNotice as N, NOTICE_LIMIT, renderNotice } from "../../../../shared/attendance-automation-contract.js";
+import { loadSettings } from "../attendance-settings/attendance-settings.js";
+import { readConfigValue } from "../../repositories/config-values.js";
+import { TEAMS_CONFIG_KEY } from "../config-permission.js";
 import { loadAttendanceMenu, startOptions } from "../attendance-settings/attendance-menu.js";
 import {
-  ATTENDANT_CONFIRMATION_TEXT, FLOW_UNAVAILABLE_TEXT, SERVICE_UNAVAILABLE_TEXT, startMenuContent, startPortalText,
+  FLOW_UNAVAILABLE_TEXT, startMenuContent, startPortalText,
 } from "./start-message.js";
 import { textMessageContent } from "../whatsapp-cloud-messages.js";
 import { readStartSettings } from "./start-settings.js";
 
 const SEND_RECOVERY_MS = 60_000;
-const NOTICE_TEXTS = Object.freeze({
-  [Notice.ATTENDANT_CONFIRMATION]: ATTENDANT_CONFIRMATION_TEXT,
-  [Notice.SERVICE_UNAVAILABLE]: SERVICE_UNAVAILABLE_TEXT,
+const NOTICE_KEYS = Object.freeze({
+  [Notice.ATTENDANT_CONFIRMATION]: N.QUEUE,
+  [Notice.SERVICE_UNAVAILABLE]: N.UNAVAILABLE,
 });
 
-async function buildReply(client, job, start, sender, { now, env, runtime }) {
-  if (job.kind === START_MENU_REPLY) {
-    const chat = chatEnabled({ slug: sender.slug, wabaId: runtime.wabaId, phone: job.phone, start });
-    const menu = await startOptions(job.municipality_id, client, chat);
-    const content = startMenuContent(sender.name, menu, { chat });
-    return { content, text: content.interactive.body.text };
+async function buildReply(client, job, start, sender, { now, env, runtime, contact, attendanceId }) {
+  const chat = chatEnabled({ slug: sender.slug, wabaId: runtime.wabaId, phone: job.phone, start });
+  if (job.kind === START_MENU_REPLY || NOTICE_KEYS[job.kind]) {
+    const { messages } = await loadSettings(job.municipality_id, client);
+    const message = messages[NOTICE_KEYS[job.kind] ?? N.WELCOME];
+    const values = { nome: contact.profile_name || "cidadão", municipio: sender.name };
+    if (job.kind === Notice.ATTENDANT_CONFIRMATION) {
+      const source = await findMessage(client, { municipalityId: job.municipality_id, id: job.source_message_id });
+      if (source?.attendance_id !== attendanceId) return null;
+      const row = await findAttendance(client, { municipalityId: job.municipality_id, id: attendanceId });
+      if (row?.status !== AttendanceStatus.WAITING) return null;
+      const teams = await readConfigValue(TEAMS_CONFIG_KEY, job.municipality_id, client);
+      values.protocolo = row.protocol;
+      values.setor = teams?.sectors?.find((item) => item.id === row.sector_id)?.name || "Triagem";
+    }
+    if (job.kind === START_MENU_REPLY) {
+      const menu = await startOptions(job.municipality_id, client, chat);
+      const content = startMenuContent(sender.name, menu, { chat, welcome: message, name: values.nome });
+      return { content, text: content.interactive.body.text };
+    }
+    const text = renderNotice(message.text, values);
+    if (!message.enabled || contact.notice_consent === false || text.length > NOTICE_LIMIT) return null;
+    return { content: textMessageContent(text), text };
   }
-  if (job.kind === Fixed.PROCEDURES && chatEnabled({ slug: sender.slug, wabaId: runtime.wabaId, phone: job.phone, start })) {
+  if (job.kind === Fixed.PROCEDURES && chat) {
     const reply = await chatReply(client, job, now);
     if (reply) return reply;
   }
@@ -50,7 +71,7 @@ async function buildReply(client, job, start, sender, { now, env, runtime }) {
     }
     return { content, text: content.interactive.body.text, tokenHash: hashFlowToken(token) };
   }
-  const text = job.kind === Fixed.PROCEDURES ? startPortalText({ name: sender.name, publicUrl: readPublicUrl(env).url }) : NOTICE_TEXTS[job.kind];
+  const text = startPortalText({ name: sender.name, publicUrl: readPublicUrl(env).url });
   return { content: textMessageContent(text), text };
 }
 
@@ -80,13 +101,15 @@ async function prepareReply(client, candidate, options) {
   }
   // An open attendance belongs to the team: only the notices go out during it, and they are kept in it.
   const attendanceId = await findOpenAttendanceId(client, municipalityId, phone);
-  if (attendanceId && !NOTICE_TEXTS[job.kind]) return skipped(client, job, "contact_busy");
+  if (attendanceId && !NOTICE_KEYS[job.kind]) return skipped(client, job, "contact_busy");
   if (!attendanceId && job.kind === Notice.ATTENDANT_CONFIRMATION) return skipped(client, job, "attendance_closed");
   if (job.kind === Fixed.PROCEDURES && start.flowId && !flowSessionPhone(phone)) {
     return skipped(client, job, DeliveryCode.INVALID_RECIPIENT);
   }
 
-  const { content, text, tokenHash, onFailure } = await buildReply(client, job, start, sender, { now, env: options.env, runtime });
+  const reply = await buildReply(client, job, start, sender, { now, env: options.env, runtime, contact, attendanceId });
+  if (!reply) return skipped(client, job, "notice_disabled");
+  const { content, text, tokenHash, onFailure } = reply;
   const outboundId = await insertPendingMessage(client, {
     municipalityId, phone, attendanceId, origin: MessageOrigin.SYSTEM, type: content.type, text,
   });
@@ -131,15 +154,19 @@ async function finishDispatch(database, { job, outboundId, tokenHash }, result, 
 
 // The Meta refused the Flow (the only reply with a session token): the citizen is told, and the conversation waits in the triage
 // queue for a person, with the choice that asked for the form and its name as the tag. A contact already in an attendance stays in it.
-async function handOverToTriage(database, job, runtime, { fetchImpl, logger }) {
+async function handOverToTriage(database, job, runtime, { fetchImpl, logger, now }) {
   const { municipality_id: municipalityId, phone } = job;
   const outboundId = await withTransaction(async (client) => {
-    await lockConversation(client, municipalityId, phone);
+    const contact = await lockConversation(client, municipalityId, phone);
+    if (!serviceWindow(contact?.last_inbound_at, now()).open) return null;
     const procedures = (await loadAttendanceMenu(municipalityId, client)).find(({ id }) => id === Fixed.PROCEDURES);
     const inbound = { municipalityId, phone, messageId: job.source_message_id, type: "interactive", occurredAt: null };
-    const attendanceId = await findOpenAttendanceId(client, municipalityId, phone) || await openAttendance(client, inbound, { tags: [procedures.name] });
+    const existing = await findOpenAttendanceId(client, municipalityId, phone);
+    const attendanceId = existing || (await openAttendance(client, inbound, { tags: [procedures.name], now: now() })).attendanceId;
+    if (!attendanceId || contact.notice_consent === false) return null;
     return insertPendingMessage(client, { municipalityId, phone, attendanceId, origin: MessageOrigin.SYSTEM, type: "text", text: FLOW_UNAVAILABLE_TEXT });
   }, database);
+  if (!outboundId) return;
   const result = await postWhatsappServiceMessage(runtime, phone, textMessageContent(FLOW_UNAVAILABLE_TEXT), { fetchImpl });
   await withTransaction(async (client) => {
     const message = { id: outboundId, municipalityId };
@@ -166,7 +193,7 @@ export async function processNextStartReply(database = pool, { fetchImpl, logger
   await finishDispatch(database, prepared, result, finished);
   logDispatch(logger, job, finished, result);
   if (finished.state === State.FAILED) prepared.onFailure?.();
-  if (finished.state === State.FAILED && prepared.tokenHash) await handOverToTriage(database, job, runtime, { fetchImpl, logger });
+  if (finished.state === State.FAILED && prepared.tokenHash) await handOverToTriage(database, job, runtime, { fetchImpl, logger, now });
   return true;
 }
 

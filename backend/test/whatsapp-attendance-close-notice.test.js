@@ -25,11 +25,26 @@ function request(lastInboundAt) {
   return {
     municipalityId: MUNICIPALITY_ID,
     lastInboundAt,
-    attendance: { id: ATTENDANCE_ID, phone: CITIZEN, protocol: "000001/2026" },
+    attendance: { id: ATTENDANCE_ID, phone: CITIZEN, notice_consent: true, protocol: "000001/2026" },
   };
 }
 
 const loadConfig = async () => ({ tokenVariable: "WHATSAPP_TOKEN_TEST", phoneNumberId: "100000000000001" });
+
+test("an explicit refusal suppresses notices and expired windows require permission before spending quota", async (t) => {
+  useServerCredentials(t, { WHATSAPP_TOKEN_TEST: "fake-close-notice-token" });
+  const database = messageDatabase();
+  const blocked = request(OPEN_WINDOW);
+  blocked.attendance.notice_consent = false;
+  const result = await sendAttendanceCloseNotice(blocked, { database, loadConfig: assert.fail });
+  assert.equal(result.reason, AttendanceCloseNoticeReason.DISABLED);
+  const expired = request(CLOSED_WINDOW);
+  expired.attendance.notice_consent = null;
+  const noConsent = await sendAttendanceCloseNotice(expired, {
+    database, now: NOW, loadConfig, resolveTemplate: async () => ({ ok: true }), consumeQuota: assert.fail, sendTemplate: assert.fail,
+  });
+  assert.equal(noConsent.reason, AttendanceCloseNoticeReason.DISABLED);
+});
 
 test("sends and stores the close notice as free text while the service window is open", async (t) => {
   useServerCredentials(t, { WHATSAPP_TOKEN_TEST: "fake-close-notice-token" });

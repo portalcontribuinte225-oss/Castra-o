@@ -1,4 +1,4 @@
-import { MessageDeliveryStatus, MessageOrigin } from "../../../shared/whatsapp-attendance-contract.js";
+import { MessageDeliveryStatus, MessageOrigin, PASSIVE_MESSAGE_TYPES } from "../../../shared/whatsapp-attendance-contract.js";
 
 // The order of Meta's statuses: a delayed or conflicting status never takes a message back.
 export const WHATSAPP_STATUS_ORDER = Object.freeze([
@@ -53,7 +53,7 @@ export async function saveInboundWhatsappMessage(client, {
      RETURNING id`,
     [wamid, municipalityId, phone, type, profileName, occurredAt, JSON.stringify(content), text, mediaId, mimeType, filename, requestId, MessageOrigin.CITIZEN],
   );
-  if (rows.length && phone) {
+  if (rows.length && phone && !PASSIVE_MESSAGE_TYPES.includes(type)) {
     await client.query(
       `UPDATE whatsapp_conversations
           SET last_inbound_at = GREATEST(last_inbound_at, $3::timestamptz),

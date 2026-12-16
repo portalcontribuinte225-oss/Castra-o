@@ -5,7 +5,7 @@ import { SidePanel } from "../../components/side-panel";
 import type { ToastNotice } from "../../components/toast-container";
 import { AttendanceChat } from "./attendance-chat";
 import { AttendanceDetailsContent, AttendanceDetailsPanel } from "./attendance-details";
-import type { AttendanceAttachment, AttendanceCard, AttendanceMessage, HiddenAttendance } from "./attendance-types";
+import type { AttendanceAttachment, AttendanceCard, AttendanceMessage, HiddenAttendance, WaitCommand } from "./attendance-types";
 import { useAttendanceChat } from "./use-attendance-chat";
 
 interface AttendanceWorkspaceProps {
@@ -35,7 +35,7 @@ export function AttendanceWorkspace({
 }: AttendanceWorkspaceProps) {
   const chat = useAttendanceChat(municipalityId, attendanceId, onCardChange);
   const { details } = chat;
-  const [savingTags, setSavingTags] = useState(false);
+  const [savingDetails, setSavingDetails] = useState(false);
   // Only a new token asks for the details again; the chat refreshes on its own otherwise.
   const refreshDetails = useRef(chat.refreshDetails);
   refreshDetails.current = chat.refreshDetails;
@@ -57,23 +57,24 @@ export function AttendanceWorkspace({
     }
   }
 
-  // Each change of the tags is saved at once; the card and the details then show what the server kept.
-  async function changeTags(tags: string[]) {
-    if (!details || savingTags) return;
-    setSavingTags(true);
+  async function changeDetails(action: "tags" | WaitCommand, data: Record<string, unknown>) {
+    if (!details || savingDetails) return;
+    setSavingDetails(true);
     try {
-      const { card } = await api.runWhatsappAttendanceAction(municipalityId, details.id, "tags", { tags });
+      const { card } = await api.runWhatsappAttendanceAction(municipalityId, details.id, action, data);
       onCardChange(card);
       await chat.refreshDetails();
     } catch (error) {
-      showToast({ title: failure(error, "Não foi possível alterar as etiquetas."), tone: "warning" });
+      showToast({ title: failure(error, "Não foi possível atualizar o atendimento."), tone: "warning" });
     } finally {
-      setSavingTags(false);
+      setSavingDetails(false);
     }
   }
 
   const detailsProps = details && {
-    details, busy: busy || savingTags, onReopen: () => onReopen(details), onOpenRequest, onTagsChange: (tags: string[]) => void changeTags(tags),
+    details, busy: busy || savingDetails, onReopen: () => onReopen(details), onOpenRequest,
+    onTagsChange: (tags: string[]) => void changeDetails("tags", { tags }),
+    onWait: (action: WaitCommand) => void changeDetails(action, { cycleId: details.wait?.cycleId }),
   };
   return (
     <>

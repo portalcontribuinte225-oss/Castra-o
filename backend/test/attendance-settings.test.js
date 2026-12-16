@@ -1,4 +1,6 @@
 import test from "node:test";
+import { AttendanceNotice as N, defaultInactivity, defaultNotice, WARNING_TEMPLATE_USE } from "../../shared/attendance-automation-contract.js";
+import { defaultHours } from "../../shared/attendance-hours-contract.js";
 import assert from "node:assert/strict";
 import express from "express";
 import attendanceSettingsRoutes from "../src/routes/attendance-settings.js";
@@ -55,6 +57,7 @@ async function fixture(t, configs = municipalityConfigs()) {
     if (session) return session;
     // The people of the team who may take attendances must be active accounts of the municipality.
     if (sql.startsWith("SELECT id FROM users WHERE id = ANY")) return { rows: values[0].map((id) => ({ id })) };
+    if (sql.includes("UPDATE whatsapp_attendances SET next_wait_check")) return { rows: [] };
     return database.query(sql, values);
   };
   pool.query = query;
@@ -80,6 +83,35 @@ async function fixture(t, configs = municipalityConfigs()) {
   }
   return { request, database };
 }
+
+test("desk settings keep other sections, respect the municipality and share one warning switch", async (t) => {
+  const { request } = await fixture(t);
+  const put = (section, body, user = ANALYST) => request(`/attendance-settings/${section}?municipalityId=${OTHER}`, { user, body, method: "PUT" });
+  const hours = { ...defaultHours(), enabled: true, allowQueueOutsideHours: false };
+  const welcome = { ...defaultNotice(N.WELCOME), key: N.WELCOME, text: "Olá {{nome}}!" };
+  const timeout = { ...defaultInactivity, enabled: true, warn: true, notify: true };
+  assert.equal((await put("hours", hours, AGENT)).status, 403);
+  assert.equal((await put("hours", hours)).status, 200);
+  assert.equal((await put("messages", welcome)).status, 200);
+  assert.equal((await put("inactivity", timeout)).status, 200);
+  assert.equal((await put("messages", { key: N.WARNING, ...defaultNotice(N.WARNING), enabled: false })).status, 200);
+  const read = (user) => request("/attendance-settings", { user }).then((r) => r.body);
+  const first = await read(ANALYST);
+  assert.deepEqual(first.hours, hours);
+  assert.equal(first.inactivity.enabled, true);
+  assert.equal(first.messages[N.WARNING].enabled, false);
+  assert.equal(first.messages[N.WELCOME].text, welcome.text);
+  assert.equal((await put("inactivity", timeout)).body.messages[N.WARNING].enabled, true);
+  const second = await read(OTHER_ADMIN);
+  assert.equal(second.inactivity.enabled, false);
+  assert.deepEqual(second.hours, defaultHours());
+  assert.equal(Object.keys(second.messages).length, 12);
+  assert.equal((await put("inactivity", { ...timeout, warningMinutes: 240 })).status, 400);
+  assert.equal((await put("hours", { ...hours, weekdays: [] })).status, 400);
+  assert.equal((await put("messages", { ...welcome, text: "{{protocolo}}" })).status, 400);
+  assert.equal((await put("messages", { ...welcome, template: WARNING_TEMPLATE_USE })).status, 400);
+  assert.equal((await put("messages", { ...welcome, key: N.WARNING, template: WARNING_TEMPLATE_USE })).status, 400);
+});
 
 test("a municipality that never changed its menu gets the default one, with the two fixed options", () => {
   assert.deepEqual(readAttendanceMenu(undefined).map(({ id }) => id), [Fixed.PROCEDURES, "castration", "adoption", Fixed.ATTENDANT]);

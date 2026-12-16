@@ -1,6 +1,7 @@
 import { createDrain, listenForMessages, pilotMessage } from "./wake.js";
 import { pool } from "../../db/index.js";
 import { completeWhatsappEvent, lockNextWhatsappEvent, retryWhatsappEvent } from "../../repositories/whatsapp-events.js";
+import { processNextAttendanceNotice } from "../whatsapp-attendance/attendance-dispatch.js";
 import { processWhatsappEvent } from "./process-event.js";
 import { processNextStartReply, recoverInterruptedStartReplies } from "../whatsapp-start/start-dispatch.js";
 
@@ -66,6 +67,11 @@ export function startWhatsappWebhookWorker() {
       if (!await processNextStartReply()) break;
     }
   }, () => console.error("[WhatsApp START] Could not process the reply queue"));
+  const notices = createDrain(async () => {
+    for (let count = 0; count < 10; count += 1) {
+      if (!await processNextAttendanceNotice()) break;
+    }
+  }, () => console.error("[WhatsApp] Could not process attendance notices"));
   const incoming = createDrain(async () => {
     for (let count = 0; count < 25; count += 1) {
       if (!await processNextWhatsappEvent(pool, console, outgoing)) break;
@@ -75,6 +81,7 @@ export function startWhatsappWebhookWorker() {
     recover = true;
     void incoming();
     void outgoing();
+    void notices();
   }
   listenForMessages(incoming);
   console.info("[WhatsApp webhook] Event worker started");

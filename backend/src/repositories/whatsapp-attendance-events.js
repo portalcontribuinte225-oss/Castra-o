@@ -1,12 +1,13 @@
 export async function insertAttendanceEvent(client, {
   attendanceId, municipalityId, action, actorId = null, fromSectorId = null, toSectorId = null, fromAssigneeId = null, toAssigneeId = null, reason = null,
 }) {
-  await client.query(
+  const { rows } = await client.query(
     `INSERT INTO whatsapp_attendance_events (
        attendance_id, municipality_id, action, actor_id, from_sector_id, to_sector_id, from_assignee_id, to_assignee_id, reason
-     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
     [attendanceId, municipalityId, action, actorId, fromSectorId, toSectorId, fromAssigneeId, toAssigneeId, reason],
   );
+  return rows[0].id;
 }
 
 export async function listAttendanceEvents(database, { attendanceId, municipalityId }) {

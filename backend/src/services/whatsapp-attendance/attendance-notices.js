@@ -15,7 +15,7 @@ export async function recordWhatsappNotice({ municipalityId, phone, wamid, text 
     await lockConversation(client, municipalityId, contact);
     const attendanceId = await findOpenAttendanceId(client, municipalityId, contact);
     await recordSentNotice(client, { municipalityId, phone: contact, wamid, text, attendanceId });
-    if (attendanceId) await registerAttendanceMessage(client, { attendanceId, occurredAt: null, unread: false });
+    if (attendanceId) await registerAttendanceMessage(client, { municipalityId, attendanceId, occurredAt: null, unread: false });
     await client.query("COMMIT");
   } catch (error) {
     await client.query("ROLLBACK").catch(() => {});

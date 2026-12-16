@@ -21,6 +21,7 @@ const SOMEONE = "Alguém da equipe";
 export const attendanceStatusLabels: Record<string, string> = {
   [AttendanceStatus.WAITING]: "Aguardando",
   [AttendanceStatus.IN_PROGRESS]: "Em atendimento",
+  [AttendanceStatus.AWAITING]: "Aguardando cidadão",
   [AttendanceStatus.CLOSED]: "Encerrado",
 };
 
@@ -121,7 +122,7 @@ export function eventText(event: AttendanceEvent) {
     case AttendanceEventAction.TRANSFERRED:
       return `${actor} transferiu para ${sectorName(event.toSector)} · ${event.toAssignee || "fila do setor"}`;
     case AttendanceEventAction.CLOSED:
-      return `${actor} encerrou o atendimento`;
+      return !event.actor && event.reason ? "Atendimento encerrado automaticamente" : `${actor} encerrou o atendimento`;
     case AttendanceEventAction.REOPENED:
       return `${actor} reabriu o atendimento`;
     default:

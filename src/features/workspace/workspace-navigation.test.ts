@@ -57,7 +57,7 @@ it("restores the settings tab in its new section and tolerates corrupt storage",
 it("lists settings in setup order and exposes standalone screens directly", () => {
   const sections = visibleSettingsSections(true);
   expect(sections.map(({ label }) => label)).toEqual(["Município", "Equipe e acessos", "Classificação animal", "Solicitações",
-    "Regras de agenda", "Medicamentos", "Integrações", "Menu da Central"]);
+    "Regras de agenda", "Medicamentos", "Integrações", "Central de Atendimento"]);
   expect(sections[1].screens.map(({ id }) => id)).toEqual([SettingsScreen.SECTORS, SettingsScreen.PERMISSIONS, SettingsScreen.USERS]);
   expect(sections.filter(({ direct }) => direct).map(({ id }) => id)).toEqual([SettingsScreen.SCHEDULE_RULES, SettingsScreen.MEDICATIONS, SettingsScreen.ATTENDANCE]);
 });

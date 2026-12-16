@@ -8,6 +8,7 @@ const UNREAD_OPTION = "unread";
 const STATUS_OPTIONS = [
   { id: AttendanceStatus.WAITING, label: "Aguardando" },
   { id: AttendanceStatus.IN_PROGRESS, label: "Em atendimento" },
+  { id: AttendanceStatus.AWAITING, label: "Aguardando cidadão" },
   { id: AttendanceStatus.CLOSED, label: "Encerrados" },
 ];
 
