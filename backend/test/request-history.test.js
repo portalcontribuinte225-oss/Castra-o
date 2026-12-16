@@ -54,7 +54,7 @@ test("the history route scopes staff by municipality and accredited accounts by 
   pool.query = async (sql, values) => {
     const session = resolveTestSession(sql, values, users);
     if (session) return session;
-    if (sql.startsWith("SELECT id, name FROM municipalities")) return { rows: [LOCAL, OTHER].includes(values[0]) ? [{ id: values[0] }] : [] };
+    if (sql.startsWith("SELECT id, name, slug FROM municipalities")) return { rows: [LOCAL, OTHER].includes(values[0]) ? [{ id: values[0] }] : [] };
     if (sql.includes("SELECT value FROM config")) return { rows: [] };
     calls.push(values);
     assert.match(sql, /a\.municipality_id = r\.municipality_id AND a\.action = \$3/);

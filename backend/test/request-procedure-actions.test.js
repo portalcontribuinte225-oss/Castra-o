@@ -81,7 +81,7 @@ async function fixture(t, existing, { requiredDocument = false, requiredDocument
   async function query(sql, values = []) {
     const session = resolveTestSession(sql, values, sessions);
     if (session) return session;
-    if (sql.startsWith("SELECT id, name FROM municipalities")) return { rows: [MUNICIPALITY_ID, OTHER_MUNICIPALITY_ID].includes(values[0]) ? [{ id: values[0] }] : [] };
+    if (sql.startsWith("SELECT id, name, slug FROM municipalities")) return { rows: [MUNICIPALITY_ID, OTHER_MUNICIPALITY_ID].includes(values[0]) ? [{ id: values[0] }] : [] };
     if (["BEGIN", "COMMIT", "ROLLBACK"].includes(sql) || sql.includes("pg_advisory_xact_lock")) {
       if (quick && sql === "BEGIN") beforeTransaction = { request: clone(row), visits: clinicalVisits.length, chips: new Map(chips) };
       if (quick && sql === "ROLLBACK") {

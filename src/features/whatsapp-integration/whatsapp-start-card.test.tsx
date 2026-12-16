@@ -10,7 +10,7 @@ function start(overrides: Partial<Start> = {}): Start {
   return {
     enabled: false, setEnabled: noop, flowId: "1521121836500658", setFlowId: noop, validFlowId: true, savableFlowId: true, changed: false,
     saving: false, saveStatus: "",
-    save: async () => undefined, check: null, checkError: "", checking: false, registering: false, verify: async () => undefined,
+    save: async () => undefined, check: null, checkError: "", checking: false, registering: false, publishing: false, publish: async () => undefined, verify: async () => undefined,
     registerKey: async () => undefined, ...overrides,
   };
 }

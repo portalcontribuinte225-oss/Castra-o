@@ -41,7 +41,7 @@ async function fixture(t, { collision = false, failMembership = false, status = 
   const query = async (sql, values = []) => {
     const session = resolveTestSession(sql, values, users);
     if (session) return session;
-    if (sql.startsWith("SELECT id, name FROM municipalities")) return { rows: [MUNICIPALITY, OTHER_MUNICIPALITY].includes(values[0]) ? [{ id: values[0] }] : [] };
+    if (sql.startsWith("SELECT id, name, slug FROM municipalities")) return { rows: [MUNICIPALITY, OTHER_MUNICIPALITY].includes(values[0]) ? [{ id: values[0] }] : [] };
     if (sql.includes("SELECT value FROM config")) {
       if (values[0] === EMAIL_ACTIVE_USES_CONFIG_KEY && enabledEmail && values[1] === MUNICIPALITY) {
         return { rows: [{ value: { active: { [enabledEmail]: true } } }] };
