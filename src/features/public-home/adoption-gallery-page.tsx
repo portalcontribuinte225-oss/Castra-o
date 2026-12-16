@@ -17,7 +17,7 @@ export function AdoptionGalleryPage() {
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    document.title = "Adoção responsável • FUNDAI";
+    document.title = "Adoção responsável • Aether";
     api.getMunicipalities(signal).then(items => {
       if (!signal.aborted) setCity(galleryMunicipality(items));
     }).catch(() => { if (!signal.aborted) setCity(null); });
@@ -28,11 +28,10 @@ export function AdoptionGalleryPage() {
     <main className="login-page">
       <header className="public-topbar">
         <div className="public-topbar-identity">
-          {city?.brasao ? <img className="brand-brasao" src={city.brasao} alt="" />
-            : <div className="brand-mark"><PawPrint size={20} aria-hidden="true" /></div>}
+          <div className="brand-mark"><PawPrint size={20} aria-hidden="true" /></div>
           <div className="tw:min-w-0">
             <h1 className="tw:m-0 tw:text-base tw:font-bold">Adoção responsável</h1>
-            <span className="public-topbar-department">FUNDAI · Proteção Animal</span>
+            <span className="public-topbar-department">Aether · Demonstração de Proteção Animal</span>
           </div>
         </div>
       </header>
@@ -40,7 +39,7 @@ export function AdoptionGalleryPage() {
         {city ? <PublicAdoptions municipalityId={city.id} fundai /> : city === undefined
           ? <p role="status">Carregando a página de adoção…</p>
           : <div role="alert">
-            <p>Não foi possível abrir a página de adoção da FUNDAI.</p>
+            <p>Não foi possível abrir a página de adoção da Aether.</p>
             <Button onClick={() => { setCity(undefined); setAttempt(current => current + 1); }}>Tentar novamente</Button>
           </div>}
       </section>

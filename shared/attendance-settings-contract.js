@@ -36,8 +36,12 @@ export function menuNameKey(name) {
 }
 
 export function activeMenuOptions(menu, procedures) {
-  const ids = new Set(procedures.map(type => type.id));
-  return menu.filter(option => option.active !== false && (!option.procedureId || ids.has(option.procedureId)));
+  const catalog = new Map(procedures.map(type => [type.id, type]));
+  return menu.filter(option => option.active !== false && (!option.procedureId || catalog.has(option.procedureId)))
+    .map(option => {
+      const procedure = catalog.get(option.procedureId);
+      return procedure ? { ...option, procedureName: procedure.name, charged: Boolean(procedure.charged) } : option;
+    });
 }
 
 // Keep long titles and per-option details visible by using a list when buttons would lose information.
@@ -57,6 +61,57 @@ export function welcomeButtons(menu) {
     // A custom option may already use the proposed title. Never send duplicate button titles.
     return { id, title: names.has(menuNameKey(title)) ? name : title };
   }));
+}
+
+// The preview and outgoing list use the same presentation. Never change a routing ID
+// or discard a configured name to make an icon fit.
+export const DEMO_WHATSAPP_HEADER = "Proteção Animal • Aether";
+export const DEMO_WHATSAPP_WELCOME = "Olá! 👋 Você está na *demonstração da Aether*.\n\n"
+  + "📅 Agende um serviço para o seu animal.\n🏠 Conheça os animais para adoção.\n💬 Fale com um atendente.\n\n"
+  + "Use apenas dados fictícios.\nToque em *Ver serviços* para começar.";
+
+function procedureLabel(name) {
+  switch (menuNameKey(name)) {
+    case "castração": return ["🐾", "Cirurgia para evitar filhotes"];
+    case "vacinação antirrábica": return ["💉", "Vacina contra a raiva"];
+    case "remoção de tumor": return ["🩺", "Cirurgia para retirar um tumor"];
+    case "esterilização de animal de rua": return ["🐕", "Castração de um animal de rua"];
+    default: return ["📅", "Escolha o dia e o horário"];
+  }
+}
+
+export function welcomeSections(menu) {
+  const names = new Set(menu.map(item => menuNameKey(item.name)));
+  const sections = [];
+  for (const item of menu) {
+    const { id, name, procedureName, charged, adoptionGallery } = item;
+    const booking = Boolean(procedureName || id === AttendanceMenuFixedOption.PROCEDURES);
+    const section = booking ? "Agendar procedimento" : "Outros serviços";
+    if (sections.at(-1)?.title !== section) sections.push({ title: section, rows: [] });
+    let icon = "";
+    let description = "";
+    if (procedureName) {
+      const [symbol, hint] = procedureLabel(procedureName);
+      icon = symbol;
+      const detail = menuNameKey(name) === menuNameKey(procedureName) ? hint : procedureName;
+      description = (charged ? "Com taxa" : "Gratuito") + " · " + detail;
+    } else if (adoptionGallery) {
+      icon = "🏠";
+      description = "Conheça os animais disponíveis para adoção";
+    } else if (id === AttendanceMenuFixedOption.ATTENDANT) {
+      icon = "💬";
+      description = "Converse com a equipe de atendimento";
+    } else if (booking) {
+      icon = "📅";
+      description = "Consulte a lista de procedimentos";
+    }
+    const decorated = icon + " " + name;
+    const title = icon && decorated.length <= ATTENDANCE_MENU_NAME_MAX_LENGTH && !names.has(menuNameKey(decorated)) ? decorated : name;
+    const row = { id, title };
+    if (description) row.description = description.length > 72 ? description.slice(0, 71).replace(/[\uD800-\uDBFF]$/, "") + "…" : description;
+    sections.at(-1).rows.push(row);
+  }
+  return sections;
 }
 
 function readOption(option, { ids, names, activeSectorIds }) {

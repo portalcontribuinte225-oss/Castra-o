@@ -54,6 +54,7 @@ export interface AttendanceSettingsSector {
 
 export interface MenuProcedure {
   id: string;
+  charged?: boolean;
   name: string;
 }
 

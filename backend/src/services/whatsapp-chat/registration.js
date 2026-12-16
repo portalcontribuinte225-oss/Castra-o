@@ -60,7 +60,7 @@ function notices(ctx) {
     ctx.progress.notify = NoticesAnswer.NO;
     return review(ctx);
   }
-  return prompt(ctx.progress.chat, "notices", "Quer que a FUNDAI envie avisos deste pedido por WhatsApp ou SMS neste celular?\n\n" +
+  return prompt(ctx.progress.chat, "notices", "Quer que a Aether envie avisos deste pedido por WhatsApp ou SMS neste celular?\n\n" +
     (ctx.optedOut ? "Você cancelou os avisos por WhatsApp. Para reativar, digite RECEBER AVISOS e depois escolha abaixo." : "Para parar os avisos por WhatsApp, digite PARAR."), [
     choice(NoticesAnswer.YES, "Sim"), choice(NoticesAnswer.NO, "Não"),
   ]);

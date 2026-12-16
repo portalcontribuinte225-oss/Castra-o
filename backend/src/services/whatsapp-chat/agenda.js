@@ -4,12 +4,14 @@ import { choice, prompt } from "./prompts.js";
 
 export async function dates(ctx, warning = "") {
   const { chat } = ctx.progress;
+  const procedure = ctx.catalog.requestTypes.find(type => type.id === chat.animal?.requestTypeIds?.[0]);
+  const heading = procedure ? "*" + procedure.name + "*" : "";
   const { open, chosen, currentMonth } = await loadAgenda(ctx);
   const days = new Set(open.map(day => scheduleDate(day.date)));
   const rows = Array.from(days).sort().map(date => choice(date, displayScheduleDate(date)));
   if (chosen === currentMonth) rows.push(choice("later", "Próximos 3 meses"));
   else rows.push(choice("now", "Primeiros 3 meses"));
-  return prompt(chat, "date", [warning, days.size ? "Em qual dia você pode levar o animal? A vaga fica reservada quando você enviar o pedido." :
+  return prompt(chat, "date", [heading, warning, days.size ? "Em qual dia você pode levar o animal? A vaga fica reservada quando você enviar o pedido." :
     "Sem vagas neste período. Consulte o outro período ou toque em Início."].filter(Boolean).join("\n"), rows);
 }
 

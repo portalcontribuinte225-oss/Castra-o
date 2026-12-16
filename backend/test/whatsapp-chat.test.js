@@ -72,7 +72,7 @@ test("the pilot greeting uses short reply buttons or a list without changing des
     const menu = options.slice(-size);
     const message = greeting(menu);
     assert.equal(message.type, "button");
-    assert.equal(message.body.text, "Olá! Como podemos ajudar?");
+    assert.match(message.body.text, /demonstração da Aether/);
     assert.match(message.footer.text, /CPF e documentos só na recepção/);
     assert.ok(message.footer.text.length <= 60);
     assert.deepEqual(message.action.buttons.map(item => item.reply), menu.map(({ id }, index) => ({ id, title: titles.slice(-size)[index] })));
@@ -84,7 +84,7 @@ test("the pilot greeting uses short reply buttons or a list without changing des
     assert.equal(message.type, "list");
     assert.equal(message.action.button, "Ver serviços");
     assert.match(message.body.text, /Ver serviços/);
-    assert.deepEqual(message.action.sections[0].rows, menu.map(({ id, name }) => ({ id, title: name })));
+    assert.deepEqual(message.action.sections.flatMap(section => section.rows.map(row => row.id)), menu.map(row => row.id));
   }
   const custom = startMenuContent("Padrão", options, {
     chat: true, welcome: { enabled: true, configured: true, text: "Olá, {{nome}}!" }, name: "Ana",
@@ -97,6 +97,28 @@ test("the pilot greeting uses short reply buttons or a list without changing des
   assert.deepEqual(ordinary.action.sections[0].rows.map(row => row.title), options.map(row => row.name));
   assert.match(ordinary.body.text, /Outro/);
   assert.equal(ordinary.header, undefined);
+});
+
+test("Aether demo lists all four active procedures with live fees, adoption and assistance in order", () => {
+  const types = ["Castração", "Vacinação antirrábica", "Remoção de tumor", "Esterilização de animal de rua"]
+    .map((name, i) => ({ id: "service-" + i, name, charged: i === 2 }));
+  const menu = types.map((item, i) => ({ id: "link" + i, name: i === 3 ? "Animal de rua" : item.name, procedureId: item.id }));
+  menu.push({ id: "adopt", name: "Adoção", adoptionGallery: true }, DEFAULT_ATTENDANCE_MENU.at(-1));
+  const options = visibleMenu(menu, types);
+  const { interactive } = startMenuContent("Padrão", options, { chat: true });
+  assert.equal(interactive.type, "list");
+  assert.equal(interactive.header.text, "Proteção Animal • Aether");
+  assert.match(interactive.body.text, /demonstração da Aether/);
+  const sections = interactive.action.sections;
+  assert.deepEqual(sections.map(s => s.title), ["Agendar procedimento", "Outros serviços"]);
+  const rows = sections.flatMap(s => s.rows);
+  assert.deepEqual(rows.map(r => r.id), options.map(option => option.id));
+  assert.deepEqual(rows.map(r => r.title), ["🐾 Castração", "💉 Vacinação antirrábica", "🩺 Remoção de tumor", "🐕 Animal de rua", "🏠 Adoção", "💬 Falar com atendente"]);
+  assert.equal(rows[3].description, "Gratuito · Esterilização de animal de rua");
+  assert.match(rows[2].description, /^Com taxa/);
+  assert.ok(rows.every(row => row.title.length <= 24 && row.description.length <= 72));
+  assert.ok(!JSON.stringify(interactive).includes("FUNDAI"));
+  assert.equal(visibleMenu(menu, types.slice(1)).length, 5);
 });
 
 test("custom greetings keep their own service names and never duplicate a button label", () => {

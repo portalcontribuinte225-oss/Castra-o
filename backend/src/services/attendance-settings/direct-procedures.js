@@ -14,7 +14,7 @@ export async function menuProcedures(municipalityId, database = pool) {
   const { slug } = await assertActiveMunicipality(municipalityId, database);
   if (!chatConfigured({ slug, wabaId: config.wabaId, start: readStartSettings(config.start) })) return null;
   const { requestTypes } = await loadFlowCatalog(database, municipalityId);
-  return requestTypes.map(({ id, name }) => ({ id, name }));
+  return requestTypes.map(({ id, name, charged }) => ({ id, name, charged: Boolean(charged) }));
 }
 
 // Never reinterpret an old triage choice as consent to a different service.

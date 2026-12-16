@@ -79,7 +79,7 @@ test("FUNDAI signed webhook through registration, schedule confirmation and rece
   const say = body => speak("text", { text: { body } });
   const pick = (title, doubleTap = false) => {
     const { interactive } = reply;
-    const choices = interactive?.action.buttons?.map(button => button.reply) || interactive?.action.sections?.[0]?.rows || [];
+    const choices = interactive?.action.buttons?.map(button => button.reply) || interactive?.action.sections?.flatMap(section => section.rows) || [];
     const selected = choices.find(item => item.title === title);
     assert.ok(selected, title + " missing in " + JSON.stringify(reply));
     const type = interactive.type === "button" ? "button_reply" : "list_reply";
@@ -163,6 +163,7 @@ test("FUNDAI signed webhook through registration, schedule confirmation and rece
   async function checkGallery(title) {
     await pick(title, true);
     assert.equal(reply.interactive.type, "cta_url");
+    assert.match(reply.interactive.body.text, /Aether/);
     assert.deepEqual(reply.interactive.action, {
       name: "cta_url", parameters: { display_text: "Acessar adoção", url: "https://pilot.example.test/adocao?m=padrao" },
     });
@@ -177,13 +178,33 @@ test("FUNDAI signed webhook through registration, schedule confirmation and rece
   menu.splice(2, 0, { id: "vaccine", name: "Vacinação", sectorId: null });
   await saveMenu();
   await say("MENU");
-  await checkGallery("Adoção");
+  await checkGallery("🏠 Adoção");
   await say("MENU");
   assert.equal(reply.interactive.type, "list");
   assert.equal(reply.interactive.action.button, "Ver serviços");
-  await pick("Castração");
+  await pick("🐾 Castração");
+  assert.match(reply.interactive.body.text, /Castração/);
   // The first citizen already reserved the only slot.
   assert.match(reply.interactive.body.text, /Sem vagas neste período/);
+  assert.equal((await read()).length, 1);
+  const types = ["Castração", "Vacinação antirrábica", "Remoção de tumor", "Esterilização de animal de rua"]
+    .map((name, index) => ({ ...catalog.requestTypes[0], name, id: index ? "demo" + index : "castration" }));
+  await db.query("UPDATE config SET value=$2 WHERE municipality_id=$1 AND key='castragestao:request-types'", [city.id, JSON.stringify(types)]);
+  menu.splice(2, 1, ...types.slice(1).map(type => ({
+    id: "menu_" + type.id, name: type === types[3] ? "Animal de rua" : type.name, sectorId: null, procedureId: type.id,
+  })));
+  await saveMenu();
+  await say("MENU");
+  for (const procedure of types) {
+    const list = reply.interactive.action.sections;
+    assert.equal(list[0].rows.length, 4);
+    assert.equal(list[1].rows.length, 2);
+    const option = list[0].rows.find(row => row.title.endsWith(procedure.name) || row.description.endsWith(procedure.name));
+    assert.ok(option);
+    await pick(option.title);
+    assert.ok(reply.interactive.body.text.startsWith("*" + procedure.name + "*"));
+    await pick("🏠 Início");
+  }
   assert.equal((await read()).length, 1);
   const user = { role: "master", id: randomUUID() };
   const assignment = { assignedSectorId: randomUUID(), assignedUserId: user.id };
