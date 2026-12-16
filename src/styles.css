@@ -459,27 +459,10 @@ button:disabled {
   padding: 16px 22px;
 }
 
-.mutirao-banner-header {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-}
-
 .mutirao-banner-join {
   grid-column: 2;
   grid-row: 1;
   justify-self: end;
-}
-
-.mutirao-banner-tag {
-  flex-shrink: 0;
-  border-radius: 999px;
-  background: #ffedd5;
-  color: #c2410c;
-  padding: 4px 12px;
-  font-size: 0.72rem;
-  font-weight: 700;
-  text-transform: uppercase;
 }
 
 .mutirao-banner-title {
