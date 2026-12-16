@@ -1,4 +1,4 @@
-.rp-view, .rp-results, .rp-controls, .rp-fields, .rp-export, .rp-columns, .rp-groups {
+.rp-view, .rp-results, .rp-controls, .rp-fields, .rp-columns, .rp-groups {
   display: grid;
   min-width: 0;
   gap: 12px;
@@ -11,6 +11,30 @@
 .rp-controls { padding: 12px 14px; }
 .rp-toolbar, .rp-pagination, .rp-shortcuts { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .rp-toolbar button, .rp-mode { white-space: nowrap; }
+.rp-export { position: relative; display: flex; min-width: 0; }
+.rp-export [aria-expanded="true"] svg:last-child { transform: rotate(180deg); }
+.rp-export [role="menu"] {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 5px);
+  right: 0;
+  min-width: 154px;
+  padding: 5px;
+  border: 1px solid var(--ui-border);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 8px 24px #17263d24;
+}
+.rp-export [role="menu"]::before { content: ""; position: absolute; inset: -6px 0 auto; height: 6px; }
+.rp-export [role="menuitem"] {
+  display: flex; align-items: center; gap: 9px;
+  width: 100%; min-height: 42px; padding: 8px 11px;
+  background: transparent; border: 0; border-radius: 8px; cursor: pointer;
+  color: var(--type-color-primary); font: inherit; font-weight: 500;
+}
+.rp-export [role="menuitem"]:is(:hover, :focus-visible) { background: var(--ui-page); }
+.rp-export .lucide-file-text { color: #b42332; }
+.rp-export .lucide-file-spreadsheet { color: #167450; }
 .rp-mode, .rp-fields select, .rp-fields input:not([type="checkbox"]) {
   box-sizing: border-box;
   width: 100%;
@@ -89,7 +113,7 @@
 .rp-check { display: flex; align-items: center; cursor: pointer; gap: 10px; min-height: 35px; padding: 4px; border-radius: 6px; overflow-wrap: anywhere; }
 .rp-check input { accent-color: var(--ui-action); margin: 0; width: 16px; height: 16px; flex: none; }
 .rp-columns { gap: 2px; }
-.rp-columns p, .rp-export p { margin: 0 0 10px; }
+.rp-columns p { margin: 0 0 10px; }
 .rp-error, button.rp-error { color: #b91c1c; margin: 0; }
 .rp-more { font-size: .82rem; min-height: 32px; font-weight: 550; }
 @container (max-width: 845px) {
@@ -114,10 +138,12 @@
   .rp-toolbar { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 6px; }
   .rp-mode { grid-column: 1 / -1; width: 100%; }
   .rp-controls { padding: 10px; }
-  .rp-toolbar button { width: 100%; padding-inline: 4px; font-size: .79rem; white-space: normal; }
+  .rp-toolbar button:not([role="menuitem"]) { width: 100%; padding-inline: 4px; font-size: .79rem; white-space: normal; }
+  .rp-export [role="menu"] { right: 50%; transform: translateX(50%); }
+  .rp-export .lucide-download { display: none; }
   .rp-fields input, .rp-fields select { font-size: 16px; }
 }
 @media (max-width: 375px) {
   .rp-range { grid-template-columns: 1fr; }
-  .rp-toolbar svg { display: none; }
+  .rp-toolbar > button svg, .rp-toolbar nav svg { display: none; }
 }

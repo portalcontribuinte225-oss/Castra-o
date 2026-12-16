@@ -4,7 +4,7 @@ export enum ReportMode {
   Request = "request", Animal = "animal", Procedure = "procedure", Tutor = "tutor",
 }
 export const modeLabels = {
-  [ReportMode.Request]: "Por solicitação", [ReportMode.Animal]: "Por animal",
+  [ReportMode.Animal]: "Por animal", [ReportMode.Request]: "Por solicitação",
   [ReportMode.Procedure]: "Por procedimento", [ReportMode.Tutor]: "Por tutor",
 };
 export const outcomeLabels: Record<string, string> = {

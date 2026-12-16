@@ -3,6 +3,7 @@ import { PDFDocument } from "pdf-lib";
 import { describe, expect, it, vi } from "vitest";
 import { normalizeRequest } from "../../domain";
 import { ReportsView } from "./reports-view";
+import { ReportExportMenu } from "./report-export-menu";
 import { ReportFilterFields } from "./report-filter-fields";
 import { buildReportItems } from "./report-items";
 import { buildOperationalReport, feesFor } from "./operational-report";
@@ -69,7 +70,9 @@ describe("operational reports", () => {
     for (const [mode, count] of [[ReportMode.Request, 1], [ReportMode.Animal, 2], [ReportMode.Procedure, 3], [ReportMode.Tutor, 1]] as const) {
       const r = report(mode);
       expect(r.rows).toHaveLength(count);
-      expect(r.metrics.map(([, n]) => n)).toEqual([1, 2, 3, 2, 1, 30]);
+      expect(Object.fromEntries(r.metrics)).toEqual({
+        "Solicitações": 1, "Animais distintos": 2, "Procedimentos": 3, "Realizados": 2, "Pendentes": 1, "Taxas previstas": 30,
+      });
     }
   });
 
@@ -197,6 +200,36 @@ describe("operational reports", () => {
     expect(xml).toContain("***.982.247-**");
     const pdf = await PDFDocument.load(await reportPdf(data));
     expect(pdf.getPageCount()).toBeGreaterThan(1);
+  });
+
+  it("defaults to one row per animal across requests and exports the same grouping", () => {
+    const html = renderToStaticMarkup(<ReportsView />);
+    expect(html).toMatch(/<option value="animal" selected="">Por animal<\/option>/);
+    expect(html).toContain("Por solicitação");
+    const repeat = { ...base, id: "p2", protocol: "000013/2026", animals: [base.animals[1]] };
+    const items = buildReportItems({ requests: [base, repeat, { ...base, municipalityId: "b" }], selectedMunicipalityId: "a" });
+    const result = report(ReportMode.Animal, items);
+    expect(result.metrics[0]).toEqual(["Animais distintos", 2]);
+    expect(result.rows.map(({ cells }) => [cells.animal, cells.requestCount])).toEqual([["Mel", 1], ["Bob", 2]]);
+    const data = exportData(result, emptyReportQuery, "Cidade A", new Date());
+    expect(data.title).toContain("Por animal");
+    expect(data.rows.map((row) => row[0])).toEqual(["Mel", "Bob"]);
+  });
+
+  it("offers exactly two export actions in a closed menu and blocks empty or busy reports", () => {
+    const markup = (disabled: boolean, generating?: string) =>
+      renderToStaticMarkup(<ReportExportMenu disabled={disabled} generating={generating} onExport={vi.fn()} />);
+    const html = markup(false);
+    expect(html).toContain('aria-haspopup="menu"');
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).toMatch(/role="menu"[^>]*hidden=""/);
+    expect(html.match(/role="menuitem"/g)).toHaveLength(2);
+    expect(html).toContain("Baixar PDF");
+    expect(html).toContain("Baixar Excel");
+    expect(html).not.toContain('role="dialog"');
+    expect(html).not.toContain('disabled=""');
+    expect(markup(true)).toContain('disabled=""');
+    expect(markup(false, "PDF")).toContain('disabled=""');
   });
 
   it("starts with actions only, opens only period, preserves all stages and previews grouped rows", () => {

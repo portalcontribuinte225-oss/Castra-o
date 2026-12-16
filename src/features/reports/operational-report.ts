@@ -97,6 +97,7 @@ export function buildOperationalReport(source: ReportItem[], q: ReportQuery, mod
     });
   }
   const { metrics, detail, unknown } = summarize(items);
+  if (mode === ReportMode.Animal) [metrics[0], metrics[1]] = [metrics[1], metrics[0]];
   const notes: string[] = [];
   if (unknown) notes.push(`Taxas sem valor atribuível: ${unknown}.${metrics[5][1] === "Indisponível" ? "" : " Total parcial."}`);
   if (missing) notes.push(`Protocolos sem a data de referência: ${missing}.`);

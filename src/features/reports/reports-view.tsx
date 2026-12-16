@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Columns3, Download, FileSpreadsheet, FileText, ListFilter } from "lucide-react";
+import { Columns3, ListFilter } from "lucide-react";
 import { Button } from "../../components/button";
 import { Card } from "../../components/card";
 import { SidePanel } from "../../components/side-panel";
@@ -8,15 +8,16 @@ import type { AnyRecord } from "../../types";
 import { toggleSelection } from "../../utils";
 import { ActiveFiltersBar } from "../request-filters/active-filters-bar";
 import { ReportFilterFields } from "./report-filter-fields";
-import { clearFilter, filterOptions, filterTags, reportPeriod } from "./report-filters";
+import { clearFilter, filterOptions, filterTags } from "./report-filters";
 import { buildReportItems } from "./report-items";
 import { columns, defaults, emptyReportQuery, modeLabels, ReportMode, type Column, type ReportQuery } from "./report-model";
 import { buildOperationalReport, type ReportSort } from "./operational-report";
 import { ReportMetrics, ReportTable } from "./report-table";
 import { exportData, saveExport, type ExportFormat } from "./report-export";
+import { ReportExportMenu } from "./report-export-menu";
 import "./reports.css";
 
-enum Panel { Filters, Columns, Export }
+enum Panel { Filters, Columns }
 
 function ColumnPanel({ visible, mode, onSave, onClose }: {
   visible: Column[]; mode: ReportMode; onSave: (fields: Column[]) => void; onClose: () => void;
@@ -37,7 +38,7 @@ function ColumnPanel({ visible, mode, onSave, onClose }: {
 function ReportsWorkspace(props: AnyRecord) {
   const { selectedMunicipalityId = "", municipalities = [], globalSearch = "", onReportSearchChange,
     requestStatus = {}, refreshRequests } = props;
-  const [mode, setMode] = useState(ReportMode.Request);
+  const [mode, setMode] = useState(ReportMode.Animal);
   const [panel, setPanel] = useState<Panel | null>(null);
   const [applied, setApplied] = useState<ReportQuery | null>(null);
   const [fields, setFields] = useState(defaults);
@@ -69,7 +70,6 @@ function ReportsWorkspace(props: AnyRecord) {
   function startExport(format: ExportFormat) {
     if (!ready || !report?.rows.length || !applied || download) return;
     setFailure(false);
-    close();
     try {
       const worker = new Worker(new URL("./report-export.worker.ts", import.meta.url), { type: "module" });
       setDownload({ worker, name: format.toUpperCase() });
@@ -93,9 +93,7 @@ function ReportsWorkspace(props: AnyRecord) {
           {Object.entries(modeLabels).map(([key, title]) => <option key={key} value={key}>{title}</option>)}
         </select>
         <Button variant="outline" onClick={() => setPanel(Panel.Columns)}><Columns3 size={15} />Colunas</Button>
-        <Button variant="outline" disabled={!ready || !report?.rows.length || !!download} onClick={() => setPanel(Panel.Export)}>
-          <Download size={15} />{download ? `Gerando ${download.name}…` : "Exportar"}
-        </Button>
+        <ReportExportMenu disabled={!ready || !report?.rows.length} generating={download?.name} onExport={startExport} />
         <nav aria-label="Filtros de relatórios"><OpenFiltersButton drawerOpen={panel === Panel.Filters}
           activePillCount={tags.length} onOpenDrawer={() => setPanel(Panel.Filters)} /></nav>
       </div>
@@ -120,15 +118,6 @@ function ReportsWorkspace(props: AnyRecord) {
       items={items} mode={mode} catalog={catalog} onApply={apply} onClose={close} />}
     {panel === Panel.Columns && <ColumnPanel visible={visible} mode={mode} onClose={close}
       onSave={(next) => { setFields({ ...fields, [mode]: next }); if (sort && !next.includes(sort.field)) setSort(undefined); close(); }} />}
-    {panel === Panel.Export && report && applied && <SidePanel title="Exportar" label={modeLabels[mode]} closeLabel="Fechar exportação" onClose={close}>
-      <div className="rp-export">
-        <strong>{municipality}</strong>
-        <span>{reportPeriod(applied)}</span>
-        <p>{report.rows.length} registros · {visible.length} colunas · Todas as páginas</p>
-        <Button variant="outline" onClick={() => startExport("pdf")}><FileText size={17} />Baixar PDF</Button>
-        <Button variant="outline" onClick={() => startExport("xlsx")}><FileSpreadsheet size={17} />Baixar Excel (.xlsx)</Button>
-      </div>
-    </SidePanel>}
   </section>;
 }
 
