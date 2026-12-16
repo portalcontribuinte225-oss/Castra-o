@@ -1,3 +1,5 @@
+import { chatEnabled } from "../whatsapp-chat/scope.js";
+import { chatReply } from "../whatsapp-chat/dispatch.js";
 import { pool, withTransaction } from "../../db/index.js";
 import { DeliveryCode } from "../../../../shared/notification-contract.js";
 import { MessageOrigin } from "../../../../shared/whatsapp-attendance-contract.js";
@@ -28,10 +30,14 @@ const NOTICE_TEXTS = Object.freeze({
   [Notice.SERVICE_UNAVAILABLE]: SERVICE_UNAVAILABLE_TEXT,
 });
 
-async function buildReply(client, job, start, sender, { now, env }) {
+async function buildReply(client, job, start, sender, { now, env, runtime }) {
   if (job.kind === START_MENU_REPLY) {
     const menu = await loadAttendanceMenu(job.municipality_id, client);
     return { content: startMenuContent(sender.name, menu), text: startMenuText(sender.name) };
+  }
+  if (job.kind === Fixed.PROCEDURES && chatEnabled({ slug: sender.slug, wabaId: runtime.wabaId, phone: job.phone, start })) {
+    const reply = await chatReply(client, job, runtime, now);
+    if (reply) return reply;
   }
   if (job.kind === Fixed.PROCEDURES && start.flowId) {
     const { token } = await createFlowSession({ flowId: start.flowId, municipalityId: job.municipality_id, phone: job.phone, database: client, now });
@@ -78,12 +84,12 @@ async function prepareReply(client, candidate, options) {
     return skipped(client, job, DeliveryCode.INVALID_RECIPIENT);
   }
 
-  const { content, text, tokenHash } = await buildReply(client, job, start, sender, { now, env: options.env });
+  const { content, text, tokenHash, afterCommit } = await buildReply(client, job, start, sender, { now, env: options.env, runtime });
   const outboundId = await insertPendingMessage(client, {
     municipalityId, phone, attendanceId, origin: MessageOrigin.SYSTEM, type: content.type, text,
   });
   await startReplyDispatch(client, job, outboundId);
-  return { job, outboundId, tokenHash, runtime, content };
+  return { job, outboundId, tokenHash, runtime, content, afterCommit };
 }
 
 function dispatchOutcome(result) {
@@ -146,6 +152,7 @@ export async function processNextStartReply(database = pool, { fetchImpl, logger
   if (!candidate) return false;
   const prepared = await withTransaction((client) => prepareReply(client, candidate, { env, now }), database);
   if (!prepared) return true;
+  prepared.afterCommit?.();
   const { job, outcome, runtime, content } = prepared;
   if (outcome) {
     logDispatch(logger, job, outcome);

@@ -28,7 +28,7 @@ export async function retryWhatsappEvent(client, eventId, error) {
 
 export async function findWhatsappMunicipality(client, phoneNumberId) {
   const { rows } = await client.query(
-    `SELECT c.municipality_id, c.value->'start' AS start, m.active
+    `SELECT c.municipality_id, c.value->'start' AS start, m.active, m.slug, c.value->>'wabaId' AS waba_id
        FROM config c JOIN municipalities m ON m.id = c.municipality_id
       WHERE c.key = 'whatsapp' AND c.value->>'phoneNumberId' = $1
       LIMIT 2`,

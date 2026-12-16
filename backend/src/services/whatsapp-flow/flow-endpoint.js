@@ -10,7 +10,7 @@ import { decryptFlowRequest, encryptFlowResponse, readFlowCredentials, verifyFlo
 import { analyseFlowDocument } from "./flow-document-analysis.js";
 import { handleFlowPayload } from "./flow-handler.js";
 
-function defaultFlowDependencies() {
+export function defaultFlowDependencies() {
   return {
     database: pool,
     now: () => new Date(),
@@ -64,3 +64,4 @@ export function createFlowEndpoint(overrides = {}, env = process.env) {
     }
   };
 }
+

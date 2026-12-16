@@ -1,0 +1,143 @@
+import { chatReply } from "../src/services/whatsapp-chat/dispatch.js";
+import { AttendanceMenuFixedOption } from "../../shared/attendance-settings-contract.js";
+import test from "node:test";
+import assert from "node:assert/strict";
+import { advance, begin } from "../src/services/whatsapp-chat/registration.js";
+import { chatEnabled, chatInput, chatPhone } from "../src/services/whatsapp-chat/scope.js";
+import { prompt, readAnswer } from "../src/services/whatsapp-chat/prompts.js";
+import { agendaDay, flowCatalog, SESSION_PHONE, PNG, VALID_CPF } from "./fixtures/whatsapp-flow.js";
+
+function harness() {
+  const progress = { scheduleFirst: true, chat: {} };
+  const created = [];
+  const day = agendaDay("10/12/2026", 3);
+  const ctx = {
+    progress, session: { progress, phone: SESSION_PHONE }, client: { query: async () => ({}) }, catalog: flowCatalog(),
+    deps: {
+      now: () => new Date("2026-12-01T12:00:00Z"), getAvailability: async () => ({ days: [day] }),
+      createRequest: async (_, { body }) => { created.push(body); return { id: "id", protocol: "1234" }; },
+      readChatFile: async () => ({ bytes: PNG, fileName: "foto.png" }),
+      analyseDocument: async () => ({ status: "approved" }), notifyRegistered() {},
+    },
+  };
+  let reply = begin(ctx);
+  const send = async input => {
+    reply = await advance(ctx, input);
+    assert.ok(reply.text.length <= 1024);
+    return reply;
+  };
+  const pick = title => {
+    const item = Object.entries(progress.chat.answers).find(([, option]) => option.title === title);
+    assert.ok(item, title + " missing at " + progress.chat.step + " " + reply.text);
+    return send({ id: item[0] });
+  };
+  const animal = async service => {
+    for (const title of [service, "10/12/2026", "08:00", "Cão", "Fêmea", "Sem raça definida"]) await pick(title);
+    await send({ text: "Luna" });
+    await pick("Sem microchip");
+    await pick("Centro");
+  };
+  const accept = async () => {
+    await pick("Ler declaração");
+    await send({ text: "submit" });
+    assert.equal(created.length, 0);
+    for (let n = 0; n < 8 && progress.chat.options[0].value === "more"; n++) await pick("Continuar leitura");
+    return pick("Concordo e enviar");
+  };
+  return { animal, day, progress, pick, send, created, accept, ctx };
+}
+
+test("only the FUNDAI sender without a native flow can use chat", () => {
+  const config = { start: {}, slug: "padrao", phone: "55" + SESSION_PHONE, wabaId: "1128752859860519" };
+  assert.ok(chatEnabled(config));
+  for (const override of [{ slug: "other" }, { wabaId: "other" }, { start: null }, { start: { flowId: "123456" } }]) {
+    assert.equal(chatEnabled({ ...config, ...override }), false);
+  }
+  assert.equal(chatPhone("551198765432"), "11998765432");
+  assert.equal(chatInput({ interactive: { button_reply: { id: "abc" } } }).id, "abc");
+});
+
+test("lists fit WhatsApp and stale buttons cannot inject a choice", () => {
+  const chat = {};
+  const list = prompt(chat, "area", "Bairro", Array.from({ length: 35 }, (_, n) => ({ title: "Bairro " + n, value: n })));
+  const rows = list.content.interactive.action.sections[0].rows;
+  const more = readAnswer(chat, { id: rows.at(-1).id });
+  assert.equal(more.repeat.content.interactive.action.sections[0].rows.length, 10);
+  assert.ok(readAnswer(chat, { id: rows[0].id }).repeat);
+  assert.ok(readAnswer(chat, { text: "Inventado" }).repeat);
+});
+
+test("tutor, CPF validation, photo, required file, review, consent and registration", async () => {
+  const h = harness();
+  await h.animal("Castração");
+  await h.pick("Sim, tem tutor");
+  await h.send({ text: "Joana Teste" });
+  await h.send({ text: "111" });
+  assert.equal(h.progress.chat.step, "cpf");
+  await h.send({ text: VALID_CPF });
+  await h.pick("Vila Nova");
+  await h.pick("Pular");
+  await h.pick("Sim");
+  await h.send({ mediaId: "1" });
+  await h.send({ text: "Pular" });
+  assert.equal(h.progress.chat.step, "document");
+  await h.send({ mediaId: "2" });
+  assert.equal(h.created.length, 0);
+  assert.match((await h.accept()).text, /1234/);
+  assert.equal(h.created[0].documents.length, 2);
+  assert.equal(h.created[0].neighborhood, "Vila Nova");
+  assert.equal(h.created[0].phone, SESSION_PHONE);
+  assert.equal(h.created[0].animals[0].neighborhood, "Centro");
+  assert.deepEqual(h.ctx.session.progress, { completed: true });
+});
+
+test("no tutor, lost slot is never silently replaced and new date requires fresh consent", async () => {
+  const h = harness();
+  await h.animal("Vacinação");
+  for (const title of ["Não tem tutor", "Não", "Pular"]) await h.pick(title);
+  h.day.slots[0].time = "10:00";
+  await h.accept();
+  assert.equal(h.created.length, 0);
+  await h.pick("10/12/2026");
+  await h.pick("10:00");
+  await h.accept();
+  assert.equal(h.created[0].scheduleSlotTime, "10:00");
+  assert.equal(h.created[0].cpf, "");
+});
+
+test("the worker resumes the saved chat for this sender and discards it on PORTAL", async () => {
+  const { ctx } = harness();
+  const municipalityId = ctx.catalog.municipalityId;
+  const job = { municipality_id: municipalityId, phone: "55" + SESSION_PHONE, phone_number_id: "2026", source_message_id: "inbound" };
+  const now = ctx.deps.now();
+  let row;
+  let content;
+  const client = { async query(sql, args) {
+    if (sql.includes("FOR UPDATE")) {
+      assert.deepEqual(args, [municipalityId, job.phone, job.phone_number_id, now, true, SESSION_PHONE]);
+      return { rows: row ? [structuredClone(row)] : [] };
+    }
+    if (sql.includes("FROM whatsapp_messages")) {
+      assert.deepEqual(args, [municipalityId, job.phone, job.source_message_id]);
+      return { rows: [{ content }] };
+    }
+    if (sql.includes("FROM municipalities WHERE")) return { rows: [{ id: municipalityId, slug: "padrao" }] };
+    if (sql.includes("UPDATE whatsapp_flow_sessions")) row = { token_hash: args[0], progress: JSON.parse(args[2]) };
+    if (sql.includes("DELETE FROM whatsapp_flow_sessions WHERE token_hash")) row = null;
+    return { rows: [] };
+  } };
+  const send = message => {
+    content = message;
+    return chatReply(client, job, {}, now, { ...ctx.deps, loadCatalog: async () => ctx.catalog });
+  };
+  const pick = id => send({ type: "interactive", interactive: { list_reply: { id } } });
+  const first = await pick(AttendanceMenuFixedOption.PROCEDURES);
+  const id = first.content.interactive.action.sections[0].rows[0].id;
+  await pick(id);
+  assert.equal(row.progress.chat.step, "date");
+  const repeated = await pick(id);
+  assert.match(repeated.text, /expirou/);
+  assert.equal(row.progress.chat.step, "date");
+  assert.equal(await send({ type: "text", text: { body: "portal" } }), null);
+  assert.equal(row, null);
+});

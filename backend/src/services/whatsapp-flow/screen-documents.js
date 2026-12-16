@@ -65,7 +65,7 @@ function nextDocumentStep(ctx, { renderDeclaration }, { fromPhoto = false } = {}
 async function receiveFile(ctx, item, definition, { analyse = true } = {}) {
   let file;
   try {
-    file = await readFlowMedia(item, { fetchImpl: ctx.deps.fetchImpl });
+    file = ctx.deps.readChatFile ? await ctx.deps.readChatFile(item) : await readFlowMedia(item, { fetchImpl: ctx.deps.fetchImpl });
   } catch (failure) {
     if (failure.issue === FlowMediaIssue.UNAVAILABLE) return { retry: retryOptions(ctx, "media_download_failed", failure) };
     return { notice: "Não foi possível ler este arquivo. Envie de novo.", error: "Arquivo inválido" };

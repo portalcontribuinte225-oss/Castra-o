@@ -73,7 +73,7 @@ export async function lockPendingStartReply(client, { id, municipality_id: munic
 // The caller decides what an inactive municipality may still send.
 export async function getStartSender(client, municipalityId) {
   const { rows } = await client.query(
-    `SELECT c.value, m.name, m.active FROM config c JOIN municipalities m ON m.id = c.municipality_id
+    `SELECT c.value, m.name, m.active, m.slug FROM config c JOIN municipalities m ON m.id = c.municipality_id
       WHERE c.key = 'whatsapp' AND c.municipality_id = $1`, [municipalityId],
   );
   return rows[0] ?? null;

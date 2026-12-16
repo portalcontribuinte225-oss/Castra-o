@@ -1,3 +1,6 @@
+import { currentChat } from "../../repositories/whatsapp-chat.js";
+import { deleteUnfinishedFlowSession } from "../../repositories/whatsapp-flow-sessions.js";
+import { chatEnabled, chatPhone } from "../whatsapp-chat/scope.js";
 import { AttendanceMenuFixedOption } from "../../../../shared/attendance-settings-contract.js";
 import { START_MENU_REPLY, WhatsappStartNotice, WhatsappStartReplyState } from "../../../../shared/whatsapp-start-contract.js";
 import { findOpenAttendanceId, lockConversation } from "../../repositories/whatsapp-attendances.js";
@@ -41,7 +44,7 @@ async function answerChoice(client, inbound, scope, choice) {
 }
 
 // Called after the inbound message is persisted. The conversation lock serializes menu decisions and handoffs.
-export async function routeWhatsappInboundMessage(client, inbound, { start, active, phoneNumberId, message, flowReply, now }) {
+export async function routeWhatsappInboundMessage(client, inbound, { start, active, slug, wabaId, phoneNumberId, message, flowReply, now }) {
   const { municipalityId, phone, type } = inbound;
   if (!phone) return null;
   await lockConversation(client, municipalityId, phone);
@@ -62,6 +65,18 @@ export async function routeWhatsappInboundMessage(client, inbound, { start, acti
   // A form being prepared answers in a moment; an unfinished form sent earlier does not stop the menu, so the person can still ask
   // for a new form or for an attendant.
   if (await hasPendingProcedureReply(client, scope)) return null;
+  if (chatEnabled({ slug, wabaId, phone, start: settings })) {
+    const chat = await currentChat(client, { ...scope, localPhone: chatPhone(phone) });
+    if (chat) {
+      const command = type === "text" ? String(message.text?.body || "").trim().toUpperCase() : "";
+      if (["MENU", "CANCELAR", "SAIR"].includes(command)) {
+        await deleteUnfinishedFlowSession(client, { municipalityId, tokenHash: chat.token_hash });
+      } else {
+        await enqueueStartReply(client, { ...scope, kind: AttendanceMenuFixedOption.PROCEDURES });
+        return AttendanceMenuFixedOption.PROCEDURES;
+      }
+    }
+  }
   const menu = await findCurrentStartMenu(client, scope);
 
   if (listReply) {

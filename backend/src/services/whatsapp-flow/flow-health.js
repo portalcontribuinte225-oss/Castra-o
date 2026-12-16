@@ -1,3 +1,4 @@
+import { chatConfigured } from "../whatsapp-chat/scope.js";
 import crypto from "node:crypto";
 import { pool } from "../../db/index.js";
 import { readPublicUrl } from "../public-url.js";
@@ -76,8 +77,9 @@ export async function checkFlowHealth({ municipalityId, flowId = "" }, { databas
   const target = flowId || readStartSettings(config.start)?.flowId || "";
   if (target === FUNDAI_FLOW_ID) {
     const municipality = await assertActiveMunicipality(municipalityId, database);
+    const chat = chatConfigured({ slug: municipality.slug, wabaId: runtime.wabaId, start: readStartSettings(config.start) });
     add(FlowHealthCheck.SCHEDULE_FIRST, municipality.slug === FUNDAI_SLUG,
-      "Agenda primeiro habilitada para Padrão (FUNDAI).", "Este formulário é exclusivo de Padrão (FUNDAI).");
+      chat ? "Cadastro por conversa ativo em Padrão (FUNDAI). Deixe o ID vazio para usar o WhatsApp sem Flow." : "Agenda primeiro habilitada para Padrão (FUNDAI).", "Este formulário é exclusivo de Padrão (FUNDAI).");
   }
   const options = { fetchImpl };
   const [numberKey, found, app] = await Promise.all([

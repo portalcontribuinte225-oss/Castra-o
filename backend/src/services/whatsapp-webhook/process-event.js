@@ -33,7 +33,7 @@ async function linkFlowReply(client, message, municipalityId, phone) {
   return findFlowRequest(client, { municipalityId, phone, tokenHash });
 }
 
-async function processMessages(client, { municipality_id: municipalityId, start, active }, phoneNumberId, value, counts) {
+async function processMessages(client, { municipality_id: municipalityId, start, active, slug, waba_id: wabaId }, phoneNumberId, value, counts) {
   const contacts = items(value.contacts);
   for (const message of items(value.messages)) {
     const wamid = string(message?.id);
@@ -56,7 +56,7 @@ async function processMessages(client, { municipality_id: municipalityId, start,
       continue;
     }
     const action = await routeWhatsappInboundMessage(client, { municipalityId, phone, messageId, type, occurredAt }, {
-      start, active, phoneNumberId, message, flowReply: isFlowReply(message), now: new Date(),
+      start, active, slug, wabaId, phoneNumberId, message, flowReply: isFlowReply(message), now: new Date(),
     });
     if (action) counts.startActions[action] = (counts.startActions[action] ?? 0) + 1;
     counts.storedInboundMessages += 1;

@@ -19,7 +19,7 @@ const WINDOW_DAYS = 92;
 const slotForAll = (day, count) => (day.active === false ? null : (day.slots || []).find((slot) => slot.remaining >= count) || null);
 
 // The window of the agenda: from the chosen month (never before today) to the end of the second month after it, as on the site.
-async function loadAgenda(ctx) {
+export async function loadAgenda(ctx) {
   const { client, catalog, progress, deps } = ctx;
   const today = scheduleLocalDate(deps.now());
   const currentMonth = today.slice(0, 7);
@@ -135,6 +135,7 @@ export async function bookingStillOpen(ctx) {
   const agenda = await loadAgenda(ctx);
   const day = agenda.open.find((item) => item.occurrenceKey === progress.booking.occurrenceKey && scheduleDate(item.date) === scheduleDate(progress.booking.date));
   if (!day) return false;
+  if (progress.chat) return day.slots.some(slot => slot.time === progress.booking.slotTime && slot.remaining >= agenda.count) && (day.locationName || "") === progress.booking.locationName && (day.locationAddress || "") === progress.booking.locationAddress;
   progress.booking.slotTime = slotForAll(day, agenda.count).time;
   return true;
 }
