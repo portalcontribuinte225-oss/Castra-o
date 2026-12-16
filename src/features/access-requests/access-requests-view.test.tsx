@@ -4,7 +4,6 @@ import { AccessRequestStatus } from "../../../shared/access-request-contract.js"
 import { AccessRequestsView, AccessRequestsGrid, AccreditationFeedback, CrReviewModal } from "./access-requests-view";
 import { accessFilterGroups, matchesAccessRequestSearch } from "./access-request-filters";
 import { DataGridRow } from "../../components/data-grid";
-import { GridPagination } from "../../components/grid-pagination";
 
 it("shows the pending shortcut and an openable row with the accreditation protocol", () => {
   expect(renderToStaticMarkup(<AccessRequestsView />)).toMatch(/<button[^>]*aria-pressed="true"[^>]*>Pendentes/);
@@ -40,12 +39,11 @@ it("opens the focused row with Enter or Space and leaves nested controls indepen
   expect(preventDefault).toHaveBeenCalledTimes(2);
 });
 
-it("uses the same page sizes and clips the displayed range on the last page", () => {
-  const html = renderToStaticMarkup(<GridPagination page={3} pageSize={30} total={61} setPage={vi.fn()} setPageSize={vi.fn()} />);
-  expect(html).toContain("Mostrando 61–61 de 61");
-  expect(html).toContain('<option value="50">50</option>');
-  expect(html).toContain('<option value="100">100</option>');
-  expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Próxima<\/button>/);
+it("keeps the compact footer visible and navigation disabled while loading accreditations", () => {
+  const html = renderToStaticMarkup(<AccessRequestsView />);
+  expect(html).toMatch(/Carregando.*<nav[^>]+aria-label="Paginação".*Por página.*Página 1/);
+  expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Anterior<\/button>.*<button[^>]*disabled=""[^>]*>Próxima<\/button>/);
+  expect(html).not.toContain("Mostrando");
 });
 
 it("labels both accreditation decisions without exposing a password", () => {

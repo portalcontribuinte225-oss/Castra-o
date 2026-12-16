@@ -155,3 +155,15 @@ main:has(> .data-grid-page) > .topbar,
 
 .data-grid-actions { display: flex; align-items: center; gap: 4px; }
 .data-grid-identity { display: flex; align-items: center; gap: 8px; }
+
+/* Keep the shared field and button compact only in the grid footer. */
+.data-grid-pagination :is(select, button) {
+  min-height: 36px;
+  border-radius: var(--radius-md);
+  border-color: var(--ui-border-strong);
+}
+
+.data-grid-pagination select:focus-visible {
+  outline: 2px solid var(--ui-action);
+  outline-offset: 2px;
+}
