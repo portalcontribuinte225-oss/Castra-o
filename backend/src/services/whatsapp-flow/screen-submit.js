@@ -55,6 +55,7 @@ function missingStep({ catalog, progress }) {
   if (progress.tutorship === AnimalTutorship.WITH_TUTOR) {
     if (tutorIssues(progress.tutor).length) return "Sobre você";
     if (contactIssues(progress.tutor).length) return "Contato";
+    if (progress.scheduleFirst && !progress.tutor?.neighborhood) return "Endereço";
     if (addressIssue(catalog, progress.tutor)) return "Endereço";
   }
   if (![NoticesAnswer.YES, NoticesAnswer.NO].includes(progress.notify)) return "Avisos";

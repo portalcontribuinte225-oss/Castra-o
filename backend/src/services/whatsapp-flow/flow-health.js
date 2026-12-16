@@ -4,13 +4,15 @@ import { readPublicUrl } from "../public-url.js";
 import { getMunicipalityWhatsappConfig, getRuntimeConfig } from "../whatsapp.js";
 import { isWhatsappReady } from "../whatsapp-credentials.js";
 import { readStartSettings } from "../whatsapp-start/start-settings.js";
-import { FLOW_ENDPOINT_PATH, FLOW_PUBLISHED_STATUS } from "./flow-contract.js";
+import { assertActiveMunicipality } from "../../repositories/municipality-identity.js";
+import { FUNDAI_FLOW_ID, FUNDAI_SLUG, FLOW_ENDPOINT_PATH, FLOW_PUBLISHED_STATUS } from "./flow-contract.js";
 import { deriveFlowPublicKey, readFlowCredentials } from "./flow-crypto.js";
 import { readFlow, readNumberPublicKey, readTokenApp, saveNumberPublicKey } from "./flow-meta.js";
 import { httpError } from "../http-error.js";
 
 // What the verification looks at, one line each on the screen.
 export const FlowHealthCheck = Object.freeze({
+  SCHEDULE_FIRST: "schedule_first",
   SERVER: "server",
   ACCOUNT: "account",
   NUMBER_KEY: "number_key",
@@ -72,6 +74,11 @@ export async function checkFlowHealth({ municipalityId, flowId = "" }, { databas
     return { items, canRegisterKey: false };
   }
   const target = flowId || readStartSettings(config.start)?.flowId || "";
+  if (target === FUNDAI_FLOW_ID) {
+    const municipality = await assertActiveMunicipality(municipalityId, database);
+    add(FlowHealthCheck.SCHEDULE_FIRST, municipality.slug === FUNDAI_SLUG,
+      "Agenda primeiro habilitada para Padrão (FUNDAI).", "Este formulário é exclusivo de Padrão (FUNDAI).");
+  }
   const options = { fetchImpl };
   const [numberKey, found, app] = await Promise.all([
     readNumberPublicKey(runtime, options),

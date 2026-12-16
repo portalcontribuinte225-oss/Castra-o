@@ -2,10 +2,10 @@ import { AnimalTutorship, isAnimalTutorship } from "../../../../shared/request-t
 import { FlowScreen } from "./flow-contract.js";
 import { NEXT_BUTTON, notice, screen, shownText } from "./flow-response.js";
 
-export function renderStart({ catalog }, message = "") {
+export function renderStart({ catalog, progress }, message = "") {
   const name = catalog.municipality.name;
   return screen(FlowScreen.START, {
-    intro: name ? `Prefeitura de ${name}. Em poucos passos você solicita o procedimento para o seu animal.`
+    intro: progress?.scheduleFirst ? "Informe quem cuida dos animais." : name ? `Prefeitura de ${name}. Em poucos passos você solicita o procedimento para o seu animal.`
       : "Em poucos passos você solicita o procedimento para o seu animal.",
     ...notice(message),
     botao: NEXT_BUTTON,

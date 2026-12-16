@@ -1,5 +1,5 @@
 import { DEFINED_BREED_TYPE, UNDEFINED_BREED_TYPE } from "../../../../shared/breed-options-contract.js";
-import { ANIMAL_SEX_OPTIONS } from "../../../../shared/animal-contract.js";
+import { ANIMAL_SEX_OPTIONS, MicrochipDeclaration, isValidMicrochip, MICROCHIP_FORMAT_MESSAGE } from "../../../../shared/animal-contract.js";
 import { MAX_REQUEST_TYPES_PER_ANIMAL } from "../../../../shared/request-types-contract.js";
 import { FlowYesNo } from "./flow-contract.js";
 import { text } from "./flow-response.js";
@@ -17,6 +17,7 @@ const ids = (value) => [...new Set((Array.isArray(value) ? value : []).filter((i
 // The animal of the form as the Flow sends it.
 export function readAnimalForm(payload) {
   return {
+    hasChip: payload.hasChip === true, microchip: payload.hasChip === true ? text(payload.microchip) : "",
     requestTypeIds: ids(payload.requestTypeIds), species: text(payload.species), sex: text(payload.sex), breedType: text(payload.breedType),
     breedDescription: text(payload.breedDescription), breedDescription_texto: text(payload.breedDescription_texto),
     neighborhood: text(payload.neighborhood), neighborhood_texto: text(payload.neighborhood_texto), name: text(payload.name),
@@ -30,7 +31,8 @@ export const blankAnimalForm = () => readAnimalForm({});
 // A saved animal back in the form, to edit it or to repeat it.
 export function animalAsForm(animal) {
   return {
-    ...blankAnimalForm(), requestTypeIds: ids(animal.requestTypeIds), species: animal.species || "", sex: animal.sex || "",
+    ...blankAnimalForm(), hasChip: animal.hasChip === MicrochipDeclaration.YES, microchip: animal.microchip || "",
+    requestTypeIds: ids(animal.requestTypeIds), species: animal.species || "", sex: animal.sex || "",
     breedType: animal.breedType || "", breedDescription: animal.breedDescription || "", neighborhood: animal.neighborhood || "",
     name: animal.name || "", coat: animal.coat || "", age: animal.age || "", dewormed: flowAnswer(HEALTH_VALUES, animal.dewormed),
     vaccinated: flowAnswer(HEALTH_VALUES, animal.vaccinated), illnessHistory: flowAnswer(HEALTH_VALUES, animal.illnessHistory), food: flowAnswer(FOOD_VALUES, animal.food),
@@ -43,6 +45,7 @@ const neighborhoodOf = (form) => form.neighborhood || form.neighborhood_texto;
 // The rules of the site's animal step, with its words; `label` is " do animal N" (or " do animal" when it is the only one).
 export function animalFormIssues(form, catalog, label) {
   const issues = [];
+  if (form.hasChip && !isValidMicrochip(form.microchip)) issues.push(MICROCHIP_FORMAT_MESSAGE);
   const known = new Set(catalog.requestTypes.map((type) => type.id));
   if (!form.requestTypeIds.length) issues.push(`Escolha ao menos um procedimento${label}.`);
   else if (form.requestTypeIds.length > MAX_REQUEST_TYPES_PER_ANIMAL) issues.push(`Escolha no máximo ${MAX_REQUEST_TYPES_PER_ANIMAL} procedimentos${label}.`);

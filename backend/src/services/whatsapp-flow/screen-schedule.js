@@ -39,6 +39,11 @@ function occurrencesOn(agenda, date, occurrenceKey = "") {
   return { options, picked };
 }
 
+function singleSlotText(day, count) {
+  const slot = slotForAll(day, count);
+  return [day.locationName, slot.time, slot.remaining === 1 ? "1 vaga" : `${slot.remaining} vagas`].filter(Boolean).join(" · ");
+}
+
 function renderAgenda(ctx, agenda, { screenName = FlowScreen.SCHEDULE, message = "", button = NEXT_BUTTON } = {}) {
   const { catalog, progress } = ctx;
   const openDates = new Set(agenda.open.map((day) => scheduleDate(day.date)));
@@ -53,7 +58,11 @@ function renderAgenda(ctx, agenda, { screenName = FlowScreen.SCHEDULE, message =
     .map((month) => ({ id: month, title: `${MONTH_NAMES[Number(month.slice(5)) - 1]} de ${month.slice(0, 4)}` }));
   const withoutVacancy = openDates.size === 0;
   return screen(screenName, {
-    ...notice(message || (withoutVacancy ? "Escolha outro mês acima ou, para diminuir os animais, toque na seta ← e remova algum na lista." : "")),
+    ...(progress.scheduleFirst && screenName === FlowScreen.SCHEDULE ? {
+      slot_visible: options.length === 1,
+      slot_text: options.length === 1 ? singleSlotText(options[0], agenda.count) : " ",
+    } : {}),
+    ...notice(message || (withoutVacancy && progress.scheduleFirst ? "Escolha outro mês para consultar as vagas." : withoutVacancy ? "Escolha outro mês acima ou, para diminuir os animais, toque na seta ← e remova algum na lista." : "")),
     meses: flowOptions(months), init_mes: agenda.chosen,
     calendario_visivel: !withoutVacancy, min_date: agenda.from, max_date: agenda.to, datas_indisponiveis: unavailable, init_schedule: date,
     mutiroes_texto: shownText(campaigns.length ? `Mutirões com vagas: ${campaigns.join(", ")}.` : ""), mutiroes_visivel: campaigns.length > 0,

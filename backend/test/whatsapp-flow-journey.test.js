@@ -1,9 +1,10 @@
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { handleFlowPayload } from "../src/services/whatsapp-flow/flow-handler.js";
-import { hashFlowToken } from "../src/services/whatsapp-flow/flow-session.js";
+import { createFlowSession, hashFlowToken } from "../src/services/whatsapp-flow/flow-session.js";
 import { CepLookupStatus } from "../src/services/cep-lookup.js";
-import { FlowAction, FlowHttpStatus, FlowRefusal, FlowScreen, NoticesAnswer } from "../src/services/whatsapp-flow/flow-contract.js";
+import { FUNDAI_FLOW_ID, FlowAction, FlowHttpStatus, FlowRefusal, FlowScreen, NoticesAnswer } from "../src/services/whatsapp-flow/flow-contract.js";
 import { DocumentReviewStatus } from "../../shared/document-reuse-contract.js";
 import { RequestOrigin } from "../../shared/request-contract.js";
 import { AnimalTutorship } from "../../shared/request-tutorship-contract.js";
@@ -22,6 +23,8 @@ test("the WhatsApp catalog excludes municipal microchipping options, including t
   assert.deepEqual(procedureOptions(catalog).map(({ id }) => id), ["castration"]);
 });
 
+const fundai = JSON.parse(readFileSync(new URL("../../flow/flow_fundai.json", import.meta.url), "utf8"));
+const fundaiData = Object.fromEntries(fundai.screens.map(({ id, data }) => [id, data]));
 const TOKEN = "flow-token-for-tests";
 const NOW = new Date("2026-12-01T12:00:00Z");
 const DATE = "2026-12-10";
@@ -31,6 +34,8 @@ const sessionRow = () => ({ token_hash: hashFlowToken(TOKEN), municipality_id: M
 
 function harness({ catalog = flowCatalog(), days = () => [agendaDay("10/12/2026", 5)], analysis = { status: DocumentReviewStatus.APPROVED, aiVerdict: "approved", message: "Documento confirmado.", confidence: 0.9 }, createFailure = null,
   token = TOKEN, row = sessionRow(), fetchImpl } = {}) {
+  const routes = row?.progress?.scheduleFirst ? fundai.routing_model : FLOW_ROUTES;
+  const schemas = row?.progress?.scheduleFirst ? fundaiData : FLOW_SCREEN_DATA;
   const database = fakeSessionDatabase(row);
   const media = encryptFlowMedia(PNG);
   const calls = { created: [], notified: [], analysed: 0 };
@@ -52,7 +57,7 @@ function harness({ catalog = flowCatalog(), days = () => [agendaDay("10/12/2026"
   const send = async (action, screen, data = {}) => {
     const previousScreen = screen || database.state.row?.screen;
     const response = await handleFlowPayload({ version: "3.0", action, screen, data, flow_token: token }, deps);
-    const schema = FLOW_SCREEN_DATA[response.screen];
+    const schema = schemas[response.screen];
     const initialValue = (key) => key.startsWith("init_");
     const required = (object) => Object.keys(object).filter((key) => !initialValue(key)).sort();
     assert.deepEqual(required(response.data), required(schema), `dados da tela ${response.screen}`);
@@ -63,10 +68,10 @@ function harness({ catalog = flowCatalog(), days = () => [agendaDay("10/12/2026"
     }
     // The Meta refuses a screen the routing model does not lead to from the one that asked (invalid-screen-transition).
     if (action === "data_exchange") {
-      assert.ok(response.screen === previousScreen || FLOW_ROUTES[previousScreen]?.includes(response.screen), `transição ${previousScreen} → ${response.screen}`);
+      assert.ok(response.screen === previousScreen || routes[previousScreen]?.includes(response.screen), `transição ${previousScreen} → ${response.screen}`);
     }
     // Back is a route of the routing model walked backwards: from the screen left to one that leads to it.
-    if (action === "BACK" && screen) assert.ok(FLOW_ROUTES[response.screen]?.includes(screen), `voltar ${screen} → ${response.screen}`);
+    if (action === "BACK" && screen) assert.ok(routes[response.screen]?.includes(screen), `voltar ${screen} → ${response.screen}`);
     return response;
   };
   const exchange = (screen, acao, data = {}) => send("data_exchange", screen, { acao, ...data });
@@ -500,4 +505,80 @@ test("an expired session is refused with 427 and says it expired, apart from an 
   await assert.rejects(flow.send("INIT", ""), { status: 427, reason: FlowRefusal.TOKEN_EXPIRED });
   const unknown = harness({ row: null });
   await assert.rejects(unknown.send("INIT", ""), { status: 427, reason: FlowRefusal.TOKEN_UNKNOWN });
+});
+
+test("FUNDAI starts with availability, validates a registered breed and chip and submits only after acceptance", async () => {
+  const flow = harness({ row: { ...sessionRow(), progress: { scheduleFirst: true } } });
+  const send = flow.exchange;
+  assert.equal((await flow.send("INIT", "")).screen, FlowScreen.SCHEDULE);
+  const chosen = await send(FlowScreen.SCHEDULE, FlowAction.SCHEDULE_DATE, { schedule: DATE });
+  assert.match(chosen.data.slot_text, /08:00 · 5 vagas/);
+  assert.equal((await send(FlowScreen.SCHEDULE, FlowAction.SCHEDULE_CONTINUE, { schedule: DATE })).screen, FlowScreen.ANIMAL);
+  assert.equal((await flow.send("BACK", FlowScreen.ANIMAL)).screen, FlowScreen.SCHEDULE);
+  await send(FlowScreen.SCHEDULE, FlowAction.SCHEDULE_CONTINUE, { schedule: DATE });
+  const pet = animal({ requestTypeIds: ["vaccine"], breedDescription: "Poodle", hasChip: true, microchip: "ABC123" });
+  delete pet.breedType;
+  const species = await send(FlowScreen.ANIMAL, FlowAction.ANIMAL_SPECIES, pet);
+  assert.ok(species.data.racas.some(({ id }) => id === "Poodle"));
+  assert.ok(species.data.racas.some(({ id }) => id === "sem_raca_definida"));
+  for (const invalid of [{ microchip: "!" }, { neighborhood: "Inventado" }, { breedDescription: "Inventada" }]) {
+    const retry = await send(FlowScreen.ANIMAL, FlowAction.ANIMAL_SAVE, { ...pet, ...invalid });
+    assert.equal(retry.data.modo_form, true);
+  }
+  assert.equal((await send(FlowScreen.ANIMAL, FlowAction.ANIMAL_SAVE, pet)).data.modo_form, false);
+  const advance = () => send(FlowScreen.ANIMAL, FlowAction.ANIMAL_LIST, { escolha: "continuar" });
+  assert.equal((await advance()).screen, FlowScreen.START);
+  assert.equal((await flow.send("BACK", FlowScreen.START)).screen, FlowScreen.ANIMAL);
+  await advance();
+  await send(FlowScreen.START, FlowAction.START_CONTINUE, { tutorship: AnimalTutorship.WITHOUT_TUTOR });
+  assert.equal((await send(FlowScreen.NOTICES, FlowAction.NOTICES_CONTINUE, { notify: NoticesAnswer.NO })).screen, FlowScreen.PHOTO);
+  assert.equal((await send(FlowScreen.PHOTO, FlowAction.PHOTO_CONTINUE)).screen, FlowScreen.DECLARATION);
+  await send(FlowScreen.DECLARATION, FlowAction.SUBMIT, { declarationAccepted: false });
+  assert.equal(flow.calls.created.length, 0);
+  assert.equal((await send(FlowScreen.DECLARATION, FlowAction.SUBMIT, { declarationAccepted: true })).screen, FlowScreen.DONE);
+  assert.equal(flow.calls.created.length, 1);
+  assert.equal(flow.calls.created[0].body.animals[0].microchip, "ABC123");
+  assert.equal(flow.calls.created[0].body.animals[0].breedDescription, "Poodle");
+});
+
+test("only the bound municipality starts new schedule-first sessions; other assets retain the original journey", async () => {
+  let slug = "another";
+  let inserts = 0;
+  let stored;
+  const database = { async query(sql, params) {
+    if (sql.startsWith("SELECT")) return { rows: [{ id: MUNICIPALITY_ID, slug }] };
+    if (sql.startsWith("INSERT INTO whatsapp_flow_sessions")) { inserts++; stored = JSON.parse(params[4]); }
+    return { rows: [] };
+  } };
+  const open = (flowId) => createFlowSession({ database, municipalityId: MUNICIPALITY_ID, phone: SESSION_PHONE, flowId });
+  await assert.rejects(open(FUNDAI_FLOW_ID), /não pertence/);
+  assert.equal(inserts, 0);
+  await open("123456789");
+  assert.deepEqual(stored, {});
+  slug = "padrao";
+  await open(FUNDAI_FLOW_ID);
+  assert.deepEqual(stored, { scheduleFirst: true });
+});
+
+test("schedule-first keeps the tutor and registered neighborhood, honors the document requirement and records one protocol", async () => {
+  const flow = harness({ row: { ...sessionRow(), progress: { scheduleFirst: true } } });
+  const send = flow.exchange;
+  await flow.send("INIT", "");
+  await send(FlowScreen.SCHEDULE, FlowAction.SCHEDULE_CONTINUE, { schedule: DATE });
+  await send(FlowScreen.ANIMAL, FlowAction.ANIMAL_SAVE, animal({ breedDescription: "sem_raca_definida" }));
+  await send(FlowScreen.ANIMAL, FlowAction.ANIMAL_LIST, { escolha: "continuar" });
+  await send(FlowScreen.START, FlowAction.START_CONTINUE, { tutorship: AnimalTutorship.WITH_TUTOR });
+  await send(FlowScreen.TUTOR, FlowAction.TUTOR_CONTINUE, identity);
+  await send(FlowScreen.CONTACT, FlowAction.CONTACT_CONTINUE, { phone: SESSION_PHONE });
+  assert.equal((await send(FlowScreen.ADDRESS, FlowAction.ADDRESS_CONTINUE, { neighborhood: "Inventado" })).screen, FlowScreen.ADDRESS);
+  await send(FlowScreen.ADDRESS, FlowAction.ADDRESS_CONTINUE, { neighborhood: "Centro" });
+  await send(FlowScreen.NOTICES, FlowAction.NOTICES_CONTINUE, { notify: NoticesAnswer.YES });
+  assert.equal((await send(FlowScreen.PHOTO, FlowAction.PHOTO_CONTINUE)).screen, FlowScreen.DOCUMENT);
+  await send(FlowScreen.DOCUMENT, FlowAction.DOCUMENT_CONTINUE, { documentId: "residence", documento: [flow.media.item] });
+  await send(FlowScreen.DOCUMENT_REVIEW, FlowAction.DOCUMENT_REVIEW_CONTINUE);
+  await send(FlowScreen.DECLARATION, FlowAction.SUBMIT, { declarationAccepted: true });
+  await flow.send("INIT", "");
+  assert.equal(flow.calls.created.length, 1);
+  assert.equal(flow.calls.created[0].body.neighborhood, "Centro");
+  assert.equal(flow.calls.created[0].body.animals[0].breedType, "Indefinida");
 });

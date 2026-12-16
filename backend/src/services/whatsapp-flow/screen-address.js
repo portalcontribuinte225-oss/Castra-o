@@ -77,6 +77,10 @@ export async function findAddressByCep(ctx) {
 export function continueFromAddress(ctx) {
   const { catalog, progress, payload } = ctx;
   const address = readAddress(payload);
+  if (progress.scheduleFirst && !matchNeighborhood(catalog, address.neighborhood)) {
+    progress.tutor = { ...progress.tutor, ...address };
+    return renderAddress(ctx, { message: "Selecione o bairro do tutor." });
+  }
   const issue = addressIssue(catalog, address);
   progress.tutor = { ...progress.tutor, ...address };
   if (issue) return renderAddress(ctx, issue);

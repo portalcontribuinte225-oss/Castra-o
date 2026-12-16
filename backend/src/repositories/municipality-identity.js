@@ -16,7 +16,7 @@ export async function assertActiveMunicipality(municipalityId, database = pool) 
   if (typeof municipalityId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(municipalityId)) {
     throw Object.assign(new Error("Selecione um município ativo."), { status: 400 });
   }
-  const { rows } = await database.query("SELECT id, name FROM municipalities WHERE id=$1 AND active=TRUE", [municipalityId]);
+  const { rows } = await database.query("SELECT id, name, slug FROM municipalities WHERE id=$1 AND active=TRUE", [municipalityId]);
   if (!rows[0]) throw Object.assign(new Error("Selecione um município ativo."), { status: 400 });
   return rows[0];
 }

@@ -1,3 +1,4 @@
+import { scheduleFirstAnswer } from "./schedule-first.js";
 import { loadMunicipalityIdentity } from "../../repositories/municipality-identity.js";
 import { FlowAction, FlowRequestAction, FlowScreen } from "./flow-contract.js";
 import { runInFlowSession } from "./flow-session.js";
@@ -102,7 +103,9 @@ export async function handleFlowPayload(payload, deps) {
       return { response: renderUnavailable({ contact: [identity?.contact, identity?.email].filter(Boolean).join(" · ") }) };
     }
     const ctx = { session, client, catalog, progress: session.progress, payload: data && typeof data === "object" ? data : {}, screen, deps };
-    const result = await answer(ctx, action, data?.acao);
+    const result = ctx.progress.scheduleFirst
+      ? await scheduleFirstAnswer(ctx, action, data?.acao, { answer, chooseSchedule })
+      : await answer(ctx, action, data?.acao);
     const { response, afterCommit } = result?.response ? result : { response: result };
     if (response.screen !== FlowScreen.DONE && response.screen !== FlowScreen.UNAVAILABLE) session.screen = response.screen;
     return { response, afterCommit };

@@ -3,7 +3,7 @@ import { pool } from "../../db/index.js";
 import { assertActiveMunicipality } from "../../repositories/municipality-identity.js";
 import { deleteExpiredFlowSessions, deleteUnfinishedContactSessions, insertFlowSession, lockFlowSession, saveFlowSession } from "../../repositories/whatsapp-flow-sessions.js";
 import { isMobilePhone, onlyPhoneDigits } from "../../../../shared/phone-contract.js";
-import { FLOW_SESSION_HOURS, FlowHttpStatus, FlowRefusal } from "./flow-contract.js";
+import { FUNDAI_FLOW_ID, FUNDAI_SLUG, FLOW_SESSION_HOURS, FlowHttpStatus, FlowRefusal } from "./flow-contract.js";
 
 const BRAZIL_PREFIX = "55";
 const invalid = (message) => Object.assign(new Error(message), { status: 400 });
@@ -21,15 +21,17 @@ export function flowSessionPhone(value) {
 
 // A session for one Flow the START sends to one phone of an active municipality. The token goes only into that message, and it
 // replaces the unfinished form of the same contact: only the newest one opens.
-export async function createFlowSession({ municipalityId, phone, database = pool, now = new Date() }) {
+export async function createFlowSession({ municipalityId, phone, flowId, database = pool, now = new Date() }) {
   const municipality = await assertActiveMunicipality(municipalityId, database);
+  const scheduleFirst = flowId === FUNDAI_FLOW_ID;
+  if (scheduleFirst && municipality.slug !== FUNDAI_SLUG) throw invalid("O formulário não pertence a este município.");
   const sessionPhone = flowSessionPhone(phone);
   if (!sessionPhone) throw invalid("Informe o celular completo, com DDD e o 9.");
   await deleteExpiredFlowSessions(database, now, municipality.id);
   await deleteUnfinishedContactSessions(database, { municipalityId: municipality.id, phone: sessionPhone });
   const token = crypto.randomBytes(32).toString("base64url");
   const expiresAt = sessionExpiry(now);
-  await insertFlowSession(database, { tokenHash: hashFlowToken(token), municipalityId: municipality.id, phone: sessionPhone, expiresAt });
+  await insertFlowSession(database, { tokenHash: hashFlowToken(token), municipalityId: municipality.id, phone: sessionPhone, expiresAt, scheduleFirst });
   return { token, expiresAt };
 }
 

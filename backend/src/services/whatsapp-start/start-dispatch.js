@@ -9,7 +9,8 @@ import { insertPendingMessage, markMessageFailed, markMessageSent } from "../../
 import { findNextStartReply, getStartSender, lockPendingStartReply, markInterruptedStartReplies, recordStartReplyResult, startReplyDispatch } from "../../repositories/whatsapp-start-replies.js";
 import { readPublicUrl } from "../public-url.js";
 import { serviceWindow } from "../whatsapp-attendance/attendance-views.js";
-import { flowMessageContent, FLOW_MESSAGE_TEXT } from "../whatsapp-flow/flow-message.js";
+import { FUNDAI_FLOW_ID } from "../whatsapp-flow/flow-contract.js";
+import { flowMessageContent } from "../whatsapp-flow/flow-message.js";
 import { createFlowSession, flowSessionPhone, hashFlowToken } from "../whatsapp-flow/flow-session.js";
 import { isWhatsappReady } from "../whatsapp-credentials.js";
 import { getRuntimeConfig, postWhatsappServiceMessage } from "../whatsapp.js";
@@ -33,8 +34,13 @@ async function buildReply(client, job, start, sender, { now, env }) {
     return { content: startMenuContent(sender.name, menu), text: startMenuText(sender.name) };
   }
   if (job.kind === Fixed.PROCEDURES && start.flowId) {
-    const { token } = await createFlowSession({ municipalityId: job.municipality_id, phone: job.phone, database: client, now });
-    return { content: flowMessageContent({ flowId: start.flowId, token }), text: FLOW_MESSAGE_TEXT, tokenHash: hashFlowToken(token) };
+    const { token } = await createFlowSession({ flowId: start.flowId, municipalityId: job.municipality_id, phone: job.phone, database: client, now });
+    const content = flowMessageContent({ flowId: start.flowId, token });
+    if (start.flowId === FUNDAI_FLOW_ID) {
+      const portal = readPublicUrl(env).url;
+      if (portal) content.interactive.body.text += `\n\nAnimal já cadastrado? Para entrar como tutor e escolher seu animal, acesse o portal de ${sender.name}: ${portal}`;
+    }
+    return { content, text: content.interactive.body.text, tokenHash: hashFlowToken(token) };
   }
   const text = job.kind === Fixed.PROCEDURES ? startPortalText({ name: sender.name, publicUrl: readPublicUrl(env).url }) : NOTICE_TEXTS[job.kind];
   return { content: textMessageContent(text), text };

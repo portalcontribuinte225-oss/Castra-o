@@ -2,11 +2,11 @@ import { pool } from "../db/index.js";
 
 // The sessions of the WhatsApp Flow: one per Flow sent, found by the hash of its token. The token itself is never stored. Two
 // requests that open the same session at once leave one row.
-export async function insertFlowSession(database = pool, { tokenHash, municipalityId, phone, expiresAt }) {
+export async function insertFlowSession(database = pool, { tokenHash, municipalityId, phone, expiresAt, scheduleFirst = false }) {
   await database.query(
-    `INSERT INTO whatsapp_flow_sessions (token_hash, municipality_id, phone, expires_at)
-     VALUES ($1, $2, $3, $4) ON CONFLICT (token_hash) DO NOTHING`,
-    [tokenHash, municipalityId, phone, expiresAt],
+    `INSERT INTO whatsapp_flow_sessions (token_hash, municipality_id, phone, expires_at, progress)
+     VALUES ($1, $2, $3, $4, $5::jsonb) ON CONFLICT (token_hash) DO NOTHING`,
+    [tokenHash, municipalityId, phone, expiresAt, JSON.stringify(scheduleFirst ? { scheduleFirst: true } : {})],
   );
 }
 

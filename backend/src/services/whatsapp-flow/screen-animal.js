@@ -1,6 +1,7 @@
-import { DEFINED_BREED_TYPE, withoutStaleBreed } from "../../../../shared/breed-options-contract.js";
+import { MicrochipDeclaration } from "../../../../shared/animal-contract.js";
+import { DEFINED_BREED_TYPE, UNDEFINED_BREED_TYPE, withoutStaleBreed } from "../../../../shared/breed-options-contract.js";
 import { MAX_REQUEST_ANIMALS } from "../../../../shared/request-types-contract.js";
-import { AnimalListAction, FlowScreen } from "./flow-contract.js";
+import { NO_BREED_ID, AnimalListAction, FlowScreen } from "./flow-contract.js";
 import { breedChoices, flowOptions, neighborhoodField, procedureOptions, speciesOptions } from "./flow-catalog.js";
 import { notice, screen, shownText, text } from "./flow-response.js";
 import { PROCEDURES_CHANGED_NOTICE, syncDocumentsWithProcedures } from "./flow-progress.js";
@@ -32,19 +33,27 @@ function renderAnimal(ctx, { message = "" } = {}) {
     ...(animals.length > 1 ? [{ id: AnimalListAction.APPLY_TO_ALL, title: "Aplicar a todos", description: "Os procedimentos do Animal 1 para todos os animais." }] : []),
     { id: AnimalListAction.EDIT, title: "Editar um animal" },
     { id: AnimalListAction.REMOVE, title: "Remover um animal" },
-    { id: AnimalListAction.CONTINUE, title: "Continuar", description: "Ir para a escolha da data." },
+    { id: AnimalListAction.CONTINUE, title: "Continuar", description: progress.scheduleFirst ? "Informar o responsável." : "Ir para a escolha da data." },
   ];
   return screen(FlowScreen.ANIMAL, {
     ...notice(message),
+    ...(progress.scheduleFirst ? {
+      init_microchip: form.microchip || "",
+      init_hasChip: Boolean(form.hasChip),
+      chip_visible: Boolean(form.hasChip),
+    } : {}),
     modo_form: Boolean(progress.form),
     mostrar_extra: progress.form?.showExtra === true || (editing && hasAnimalDetails(form)),
     titulo_animal: editing ? `Editando animal ${progress.form.index + 1}` : `Animal ${animals.length + 1}`,
     procedimentos: procedureOptions(catalog), especies: speciesOptions(catalog),
-    racas: flowOptions(breeds.map((breed) => ({ id: breed.name, title: breed.name }))),
+    racas: flowOptions([
+      ...(progress.scheduleFirst ? [{ id: NO_BREED_ID, title: "Sem raça definida" }] : []),
+      ...breeds.map((breed) => ({ id: breed.name, title: breed.name })),
+    ]),
     raca_visivel: form.breedType === DEFINED_BREED_TYPE, raca_lista_visivel: breeds.length > 0, raca_texto_visivel: breeds.length === 0,
     bairros: neighborhood.options, bairro_lista_visivel: neighborhood.listed,
     init_requestTypeIds: form.requestTypeIds, init_species: form.species, init_sex: form.sex, init_breedType: form.breedType,
-    init_breedDescription: breeds.some((breed) => breed.name === form.breedDescription) ? form.breedDescription : "",
+    init_breedDescription: progress.scheduleFirst && form.breedType === UNDEFINED_BREED_TYPE ? NO_BREED_ID : breeds.some((breed) => breed.name === form.breedDescription) ? form.breedDescription : "",
     init_breedDescription_texto: breeds.length ? "" : form.breedDescription || form.breedDescription_texto,
     init_neighborhood: neighborhood.listed ? form.neighborhood || form.neighborhood_texto : "",
     init_neighborhood_texto: neighborhood.listed ? "" : form.neighborhood || form.neighborhood_texto,
@@ -86,7 +95,7 @@ export function changeAnimalSpecies(ctx) {
   const { progress, payload } = ctx;
   const form = readAnimalForm(payload);
   const previous = progress.form?.animal?.species || "";
-  progress.form = { ...progress.form, animal: form.species !== previous ? { ...form, breedDescription: "", breedDescription_texto: "" } : form };
+  progress.form = { ...progress.form, animal: form.species !== previous ? { ...form, ...(progress.scheduleFirst ? { breedType: "" } : {}), breedDescription: "", breedDescription_texto: "" } : form };
   return renderAnimal(ctx);
 }
 
@@ -98,9 +107,15 @@ export function saveAnimal(ctx) {
   progress.form = { ...progress.form, animal: form };
   const total = Math.max(animals.length, index + 1);
   const issues = animalFormIssues(form, catalog, total > 1 ? ` do animal ${index + 1}` : " do animal");
+  if (progress.scheduleFirst && form.breedType === DEFINED_BREED_TYPE &&
+      !breedChoices(form, catalog).some((breed) => breed.name === form.breedDescription)) issues.push("Escolha uma raça da espécie selecionada.");
   if (issues.length) return renderAnimal(ctx, { message: issues[0] });
   const next = [...animals];
   next[index] = formAsAnimal(form, catalog);
+  if (progress.scheduleFirst) {
+    next[index].hasChip = form.hasChip ? MicrochipDeclaration.YES : MicrochipDeclaration.NO;
+    next[index].microchip = form.hasChip ? form.microchip : "";
+  }
   progress.animals = next;
   progress.form = null;
   const dropped = syncDocumentsWithProcedures(progress);
