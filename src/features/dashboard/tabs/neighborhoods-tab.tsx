@@ -38,7 +38,7 @@ export function NeighborhoodsTab({ data }: { data: DashboardData }) {
       <div className="dash-grid">
         <ChartPanel wide title="Animais atendidos por bairro" subtitle="Pelo bairro do animal ou, quando indisponível, pelo bairro do tutor.">
           {ranking.length ? <CategoryBarChart data={ranking} series={[{ key: "value", label: "Animais" }]}
-            caption="Animais atendidos no período por bairro" minColumnWidth={140} /> :
+            caption="Animais atendidos no período por bairro" fitColumns /> :
             <ChartEmpty text="Nenhum animal atendido no período." />}
         </ChartPanel>
         <ChartPanel

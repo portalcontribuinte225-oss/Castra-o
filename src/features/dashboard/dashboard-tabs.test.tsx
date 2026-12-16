@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { NO_SHOW_CANCEL_REASON } from "../../../shared/notification-contract.js";
 import { AdoptionVisitStatus } from "../../../shared/adoption-contract.js";
 import { buildScheduleOccurrences, ScheduleKind, scheduleLocalDate } from "../../../shared/schedule-contract.js";
+import { fitColumnLabels } from "./charts/column-labels";
 import type { DashboardData } from "./dashboard-data";
 import type { DashboardAdoption } from "./dashboard-adoption-data";
 import { periodRange } from "./dashboard-period";
@@ -219,5 +220,30 @@ describe("dashboard tabs", () => {
     expect(html.indexOf("Animais atendidos por bairro")).toBeLessThan(html.indexOf(">Bairros</h2>"));
     expect(html).toContain("<caption>Animais atendidos no período por bairro</caption>");
     expect(renderToStaticMarkup(<NeighborhoodsTab data={dashboardData()} />)).toContain("Configurar Ambiente → Bairros");
+  });
+
+  it("fits neighborhood names to the available width and reserves space for long tilted labels", () => {
+    expect(fitColumnLabels(960, ["Centro", "Boa Vista"], 2)).toMatchObject({ angle: 0, interval: 0, showValues: true });
+    const names = Array.from({ length: 42 }, (_, i) => i ? `Bairro ${i}` : "Nossa Senhora de Fátima");
+    const desktop = fitColumnLabels(1029, names, 1);
+    expect(desktop).toMatchObject({ angle: -60, interval: 0, showValues: true });
+    expect(desktop.axisHeight).toBeGreaterThan(130);
+    expect(desktop.left).toBeGreaterThan(60);
+    const phone = fitColumnLabels(320, names, 1);
+    expect(phone.interval).toBeGreaterThan(0);
+    expect(phone.showValues).toBe(false);
+    expect(fitColumnLabels(1029, names, 5).showValues).toBe(false);
+  });
+
+  it("retains every neighborhood in the chart without a scroll container or a minimum width per bar", () => {
+    const requests = Array.from({ length: 42 }, (_, i) => testRequest({
+      status: "REALIZADA", preferredSchedule: "12/11/2026", neighborhood: `Bairro ${i + 1}`,
+    }));
+    const html = renderToStaticMarkup(<NeighborhoodsTab data={dashboardData({ requests })} />);
+    const chart = html.split("</figure>")[0];
+    expect(chart).toContain("recharts-responsive-container");
+    expect(chart).not.toContain("overflow-x-auto");
+    expect(chart).not.toContain("min-width:5880px");
+    expect(chart.match(/<th scope="row">Bairro \d+<\/th>/g)).toHaveLength(42);
   });
 });
