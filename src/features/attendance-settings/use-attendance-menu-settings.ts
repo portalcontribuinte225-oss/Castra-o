@@ -33,7 +33,7 @@ export function menuWithDraft(menu: AttendanceMenuOption[], draft: MenuDraft): A
 // The START menu of the municipality on the settings screen. Every change (an option written, moved or removed) is saved at once,
 // and the screen shows the menu the server kept.
 export function useAttendanceMenuSettings(
-  { menu, sectors, procedures }: AttendanceMenuData, busy: boolean, save: (next: AttendanceMenuOption[], done: string) => Promise<boolean>,
+  { menu, sectors, procedures, protection }: AttendanceMenuData, busy: boolean, save: (next: AttendanceMenuOption[], done: string) => Promise<boolean>,
 ) {
   const [error, setError] = useState("");
   const [draft, setDraft] = useState<MenuDraft | null>(null);
@@ -92,7 +92,7 @@ export function useAttendanceMenuSettings(
   }
 
   return {
-    menu, sectors, procedures, error, draft, full, busy,
+    menu, sectors, procedures, protection, error, draft, full, busy,
     setDraft, startNew, startEdit, cancel, saveDraft, canMove, move, remove,
   };
 }

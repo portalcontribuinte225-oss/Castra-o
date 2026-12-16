@@ -24,7 +24,7 @@ function terms(ctx) {
     [animal.name || "Sem nome", animal.species, animal.sex, animal.breedDescription || "Sem raça definida"].join(" · "),
     "Bairro do animal · " + animal.neighborhood,
     tutor ? "Tutor · " + tutor.tutor : "Animal sem tutor",
-    notify === NoticesAnswer.YES ? "Com avisos no celular" : "Sem avisos no celular",
+    notify === NoticesAnswer.YES ? (ctx.optedOut ? "Avisos do pedido ativados. WhatsApp cancelado." : "Com avisos no celular") : "Sem avisos no celular",
   ].join("\n");
   const signature = createHash("sha256").update(JSON.stringify([summary, declaration, documents, booking])).digest("hex");
   return { summary, declaration, documents, signature };

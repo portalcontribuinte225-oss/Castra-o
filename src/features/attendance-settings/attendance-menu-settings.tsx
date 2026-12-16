@@ -12,7 +12,7 @@ export function AttendanceMenuSettings({ settings, editWelcome }: {
   settings: ReturnType<typeof useAttendanceMenuSettings>;
   editWelcome: () => void;
 }) {
-  const { menu, sectors, draft, busy } = settings;
+  const { menu, sectors, draft, busy, protection } = settings;
   const buttons = settings.procedures ? welcomeButtons(activeMenuOptions(menu, settings.procedures)) : null;
   const locked = busy || Boolean(draft);
   // The options that are not fixed are numbered from 1, in the order they show on WhatsApp.
@@ -47,6 +47,17 @@ export function AttendanceMenuSettings({ settings, editWelcome }: {
           ? "Até 3 opções ativas com nomes de até 20 caracteres aparecem como botões. Nos demais casos, o WhatsApp exibe “Ver serviços”. Cada opção pode abrir a agenda, enviar a página de adoção ou chamar a equipe. CPF e documentos são conferidos na recepção."
           : 'As opções de atendimento encaminham para a Triagem ou o setor escolhido, com o nome da opção como etiqueta. “Solicitar procedimento” abre o formulário ou o portal. Essa opção e “Falar com atendente” só permitem alterar o nome.'}
       </p>
+      {protection && <div className="tw:mb-3 tw:text-sm" role="status">
+        <strong>Proteção de avisos · FUNDAI</strong>
+        <p>PARAR ou SAIR cancela avisos pelo WhatsApp. RECEBER AVISOS reativa. O pedido e a vaga são mantidos.</p>
+        <p className="tw:text-ui-muted">Bloqueio de avisos repetidos por 10 minutos e limite de 4 avisos por minuto por número.</p>
+        {protection.noticesPaused && <strong>Envio de avisos pausado após alerta da Meta. </strong>}
+        {protection.repliesPaused && <strong>Respostas pausadas após alerta da Meta. </strong>}
+        {protection.pausedTemplates.length > 0 && <p>Modelos pausados por proteção — {protection.pausedTemplates.join(", ")}</p>}
+        <p className="tw:text-ui-muted">{protection.lastSignalAt
+          ? "Último alerta ou atualização da Meta em " + new Date(protection.lastSignalAt).toLocaleString("pt-BR")
+          : "Nenhum alerta de proteção registrado até agora."}</p>
+      </div>}
       {buttons && <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-3 tw:mb-4 tw:text-sm">
         <span className="tw:text-ui-muted">Botões no WhatsApp</span>
         {buttons.map(({ reply }) => <strong key={reply.id}>{reply.title}</strong>)}

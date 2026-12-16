@@ -1,4 +1,7 @@
-import { chatEnabled } from "../whatsapp-chat/scope.js";
+import { lockPreference } from "../../repositories/whatsapp-protection.js";
+import { guardNotice, noticePhones, preferenceCommand, preferenceReply, noticePreference, protectionFor } from "../whatsapp-chat/preferences.js";
+import { paused } from "../whatsapp-webhook/protection-alerts.js";
+import { chatEnabled, isFundai } from "../whatsapp-chat/scope.js";
 import { chatReply } from "../whatsapp-chat/dispatch.js";
 import { pool, withTransaction } from "../../db/index.js";
 import { DeliveryCode } from "../../../../shared/notification-contract.js";
@@ -84,6 +87,9 @@ async function skipped(client, job, reason) {
 // Contact first, then reply row. Inbound choices take the same lock before consuming a menu or opening a ticket.
 async function prepareReply(client, candidate, options) {
   const { municipality_id: municipalityId, phone } = candidate;
+  const sender = await getStartSender(client, municipalityId);
+  const pilot = isFundai(sender?.slug, sender?.value?.wabaId);
+  if (pilot) await lockPreference(client, municipalityId, noticePhones(phone));
   const contact = await lockConversation(client, municipalityId, phone);
   const job = await lockPendingStartReply(client, candidate);
   if (!job) return null;
@@ -91,25 +97,44 @@ async function prepareReply(client, candidate, options) {
   if (job.consumed_at || !serviceWindow(job.created_at, now).open || !serviceWindow(contact?.last_inbound_at, now).open) {
     return skipped(client, job, "window_closed");
   }
-  const sender = await getStartSender(client, municipalityId);
   const start = readStartSettings(sender?.value?.start);
   const runtime = getRuntimeConfig(sender?.value, options.env);
+  const flags = pilot && await protectionFor(client, municipalityId, runtime);
+  let preference = null;
+  if (pilot && job.kind === Notice.ATTENDANT_CONFIRMATION) {
+    const source = await findMessage(client, { municipalityId, id: job.source_message_id });
+    if (source?.phone === phone && source.message_type === "text") preference = preferenceCommand(source.text_body);
+  }
+  if (pilot && paused(flags, null, true)) return skipped(client, job, DeliveryCode.WHATSAPP_PAUSED);
+  if (pilot && NOTICE_KEYS[job.kind]) {
+    contact.notice_consent = await noticePreference(client, municipalityId, phone);
+    if (preference !== null && preference !== contact.notice_consent) return skipped(client, job, "preference_changed");
+    if (preference === null && paused(flags)) return skipped(client, job, DeliveryCode.WHATSAPP_PAUSED);
+  }
   // The unavailable notice is the only reply of an inactive municipality, and it is never sent by an active one.
-  const allowed = job.kind === Notice.SERVICE_UNAVAILABLE ? sender?.active === false : Boolean(sender?.active && start);
+  const allowed = job.kind === Notice.SERVICE_UNAVAILABLE ? sender?.active === false : Boolean(sender?.active && (start || preference !== null));
   if (!isWhatsappReady(runtime) || runtime.phoneNumberId !== job.phone_number_id || !allowed) {
     return skipped(client, job, DeliveryCode.NOT_CONFIGURED);
   }
   // An open attendance belongs to the team: only the notices go out during it, and they are kept in it.
   const attendanceId = await findOpenAttendanceId(client, municipalityId, phone);
   if (attendanceId && !NOTICE_KEYS[job.kind]) return skipped(client, job, "contact_busy");
-  if (!attendanceId && job.kind === Notice.ATTENDANT_CONFIRMATION) return skipped(client, job, "attendance_closed");
+  if (!attendanceId && preference === null && job.kind === Notice.ATTENDANT_CONFIRMATION) return skipped(client, job, "attendance_closed");
   if (job.kind === Fixed.PROCEDURES && start.flowId && !flowSessionPhone(phone)) {
     return skipped(client, job, DeliveryCode.INVALID_RECIPIENT);
   }
 
-  const reply = await buildReply(client, job, start, sender, { now, env: options.env, runtime, contact, attendanceId });
+  const confirmation = preference === null ? "" : preferenceReply(preference);
+  const reply = confirmation ? { content: textMessageContent(confirmation), text: confirmation }
+    : await buildReply(client, job, start, sender, { now, env: options.env, runtime, contact, attendanceId });
   if (!reply) return skipped(client, job, "notice_disabled");
   const { content, text, tokenHash, onFailure } = reply;
+  if (pilot && preference === null && NOTICE_KEYS[job.kind]) {
+    const blocked = await guardNotice({
+      municipalityId, runtime, phone, event: job.kind, identity: [attendanceId, text],
+    }, client, { inTransaction: true });
+    if (blocked) return skipped(client, job, blocked.code);
+  }
   const outboundId = await insertPendingMessage(client, {
     municipalityId, phone, attendanceId, origin: MessageOrigin.SYSTEM, type: content.type, text,
   });

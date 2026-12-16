@@ -35,7 +35,9 @@ export async function createRequest(client, { body: input, user, municipalityId,
     body, user, municipalityId,
     atReception: Boolean(reception), workflow: parseRequestWorkflow(body.workflow_data || body.workflowData), settings,
   });
-  if (reception) submittedWorkflow[WHATSAPP_INTAKE_KEY] = reception;
+  if (reception) submittedWorkflow[WHATSAPP_INTAKE_KEY] = {
+    ...reception, requestNotices: { enabled: submittedWorkflow.followUp?.enabled === true, purpose: "request_updates", source: "whatsapp" },
+  };
   // The request type is derived from the procedures of the animals.
   body = { ...body, request_type: requestType, animals: procedureAnimals };
   await validateRequestAnimalLink(client, { body, user, municipalityId });

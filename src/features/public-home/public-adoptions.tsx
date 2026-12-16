@@ -27,11 +27,12 @@ const speciesOptions = [
 ];
 
 interface PublicAdoptionsProps {
+  fundai?: boolean;
   municipalityId: string;
   sharedAdoption?: SharedAdoption | null;
 }
 
-export function PublicAdoptions({ municipalityId, sharedAdoption = null }: PublicAdoptionsProps) {
+export function PublicAdoptions({ municipalityId, sharedAdoption = null, fundai = false }: PublicAdoptionsProps) {
   const [species, setSpecies] = useState("");
   const { animals, loading, failed, hasMore, loadMore, updateAnimal } = usePublicAdoptions(municipalityId, species);
   const galleryEnd = useRef<HTMLDivElement>(null);
@@ -256,6 +257,7 @@ export function PublicAdoptions({ municipalityId, sharedAdoption = null }: Publi
               {showInterestForm && !interestSent && (
                 <form className="adoption-interest-form" aria-label="Registrar interesse" noValidate onSubmit={submitInterest}>
                   <RequestTextField label="Nome completo" required value={interestForm.name} error={(interestAttempted && interestIssues.name) || undefined} onChange={(e) => setInterestForm((f) => ({ ...f, name: e.target.value }))} autoComplete="name" />
+                  {fundai && <p>Ao enviar, você autoriza a FUNDAI a falar com você pelo WhatsApp sobre esta visita. Para cancelar os avisos, digite PARAR no WhatsApp.</p>}
                   <RequestTextField label="WhatsApp" required type="tel" value={interestForm.phone} error={(interestAttempted && interestIssues.phone) || undefined} onChange={(e) => setInterestForm((f) => ({ ...f, phone: formatPhone(e.target.value) }))} placeholder="(00) 00000-0000" autoComplete="tel" />
                   <label className="tw:grid tw:gap-1.5 tw:text-sm tw:font-medium">Data da visita
                     <Input type="date" value={interestForm.visit_date} onChange={(e) => setInterestForm((f) => ({ ...f, visit_date: e.target.value }))} />

@@ -35,7 +35,7 @@ export function startMenuContent(municipalityName, menu, { chat = false, welcome
       type: buttons ? "button" : "list",
       ...(chat ? {
         header: { type: "text", text: "Proteção Animal • FUNDAI" },
-        footer: { text: "CPF e documentos só na recepção. Não envie por aqui." },
+        footer: { text: "CPF e documentos só na recepção. PARAR cancela avisos." },
       } : {}),
       body: { text },
       action: buttons ? { buttons } : { button: MENU_BUTTON, sections: [{ title: "Serviços", rows }] },

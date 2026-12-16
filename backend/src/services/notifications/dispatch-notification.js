@@ -17,6 +17,7 @@ import { sendSmsUse } from "../sms-integration-settings.js";
 import { buildWhatsappNoticeText, notificationSchedule, rejectionNoticeFields } from "./notification-message.js";
 import { buildBodyComponents, renderTemplateBody } from "./whatsapp-template-parameters.js";
 import { recordWhatsappNotice } from "../whatsapp-attendance/attendance-notices.js";
+import { guardNotice } from "../whatsapp-chat/preferences.js";
 import { deliveryFailure, knownDeliveryCode } from "./delivery-result.js";
 
 function result(event, channel, status, reason = "") {
@@ -47,6 +48,11 @@ async function deliverWhatsapp({ event, request, phone, runtime, template }, dep
   const templateRequest = template.fields.includes(WhatsappTemplateField.NOTIFICATION_MESSAGE)
     ? { ...request, notification_message: buildWhatsappNoticeText(event, request) } : request;
   const components = buildBodyComponents(template.fields, templateRequest);
+  const blocked = await guardNotice({
+    municipalityId: request.municipality_id, runtime, template, phone, event,
+    identity: [request.id || request.protocol, request.schedule_date, request.schedule_time, request.schedule_location_name, components],
+  }, dependencies.database);
+  if (blocked) return { event, channel, ...blocked };
   const quota = await dependencies.consumeQuota(channel, request.municipality_id);
   if (!quota.allowed) return { event, channel, ...deliveryFailure(DeliveryStatus.SKIPPED, DeliveryCode.QUOTA_UNAVAILABLE) };
   const transport = await sendResolvedTemplate({ municipalityId: request.municipality_id, runtime, template, phone, components }, dependencies);

@@ -2,6 +2,7 @@ import { ANIMAL_SEX_OPTIONS } from "../../../../shared/animal-contract.js";
 import { DEFINED_BREED_TYPE, UNDEFINED_BREED_TYPE } from "../../../../shared/breed-options-contract.js";
 import { AnimalTutorship } from "../../../../shared/request-tutorship-contract.js";
 import { validateTutorName } from "../../../../shared/tutor-identity-contract.js";
+import { hiddenNumber } from "../whatsapp-webhook/privacy.js";
 import { NoticesAnswer } from "../whatsapp-flow/flow-contract.js";
 import { breedChoices, procedureOptions } from "../whatsapp-flow/flow-catalog.js";
 import { saveAnimal } from "../whatsapp-flow/screen-animal.js";
@@ -59,7 +60,8 @@ function notices(ctx) {
     ctx.progress.notify = NoticesAnswer.NO;
     return review(ctx);
   }
-  return prompt(ctx.progress.chat, "notices", "Quer receber avisos deste pedido por WhatsApp ou SMS neste celular?", [
+  return prompt(ctx.progress.chat, "notices", "Quer que a FUNDAI envie avisos deste pedido por WhatsApp ou SMS neste celular?\n\n" +
+    (ctx.optedOut ? "Você cancelou os avisos por WhatsApp. Para reativar, digite RECEBER AVISOS e depois escolha abaixo." : "Para parar os avisos por WhatsApp, digite PARAR."), [
     choice(NoticesAnswer.YES, "Sim"), choice(NoticesAnswer.NO, "Não"),
   ]);
 }
@@ -80,7 +82,7 @@ export async function advance(ctx, input) {
   const { progress, session } = ctx;
   const { chat } = progress;
   const invalid = message => display(chat, chat.page, message);
-  if (input.mediaId || (input.text || "").replace(/\D/g, "").length >= 8) {
+  if (input.mediaId || input.withheld || input.text?.includes(hiddenNumber) || (input.text || "").replace(/\D/g, "").length >= 8) {
     return invalid("Não envie CPF, fotos ou documentos aqui. Leve os documentos no dia do atendimento.");
   }
   if (input.text && ["area", "breed"].includes(chat.step)) return directory(ctx, chat.step, input.text);

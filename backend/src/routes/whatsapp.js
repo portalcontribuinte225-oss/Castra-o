@@ -5,6 +5,7 @@ import { isValidPhone } from "../utils.js";
 import { DeliveryCode, DeliveryStatus } from "../../../shared/notification-contract.js";
 import { getMunicipalityWhatsappConfig, getRuntimeConfig, sendWhatsappTemplateComponents } from "../services/whatsapp.js";
 import { isWhatsappReady } from "../services/whatsapp-credentials.js";
+import { guardNotice } from "../services/whatsapp-chat/preferences.js";
 import { resolveWhatsappTestTemplate } from "../services/whatsapp-test-template.js";
 import { buildBodyComponents, previewRequest } from "../services/notifications/whatsapp-template-parameters.js";
 import { publishFundaiFlow, checkFlowHealth, registerFlowKey } from "../services/whatsapp-flow/flow-health.js";
@@ -46,6 +47,10 @@ router.post("/test", auth, requireMaster, async (req, res) => {
       ...previewRequest(), tutor_name: "Teste do WhatsApp", protocol: "TESTE",
       notification_message: "Mensagem de teste da integração WhatsApp.",
     });
+    const blocked = await guardNotice({
+      municipalityId: mId, runtime: config, template, phone, event: "test", identity: template.name,
+    });
+    if (blocked) return res.json(blocked);
     const result = await sendWhatsappTemplateComponents(
       { ...config, templateName: template.name, languageCode: template.language }, phone, components,
     );

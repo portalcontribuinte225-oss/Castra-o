@@ -37,7 +37,7 @@ export function AdoptionGalleryPage() {
         </div>
       </header>
       <section className="public-adoption-section">
-        {city ? <PublicAdoptions municipalityId={city.id} /> : city === undefined
+        {city ? <PublicAdoptions municipalityId={city.id} fundai /> : city === undefined
           ? <p role="status">Carregando a página de adoção…</p>
           : <div role="alert">
             <p>Não foi possível abrir a página de adoção da FUNDAI.</p>

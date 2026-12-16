@@ -1,6 +1,7 @@
 import { currentChat } from "../../repositories/whatsapp-chat.js";
 import { deleteUnfinishedFlowSession } from "../../repositories/whatsapp-flow-sessions.js";
-import { chatEnabled, chatPhone } from "../whatsapp-chat/scope.js";
+import { changePreference, preferenceCommand } from "../whatsapp-chat/preferences.js";
+import { chatEnabled, chatPhone, isFundai } from "../whatsapp-chat/scope.js";
 import { isHomeChoice } from "../whatsapp-chat/prompts.js";
 import { AttendanceMenuFixedOption } from "../../../../shared/attendance-settings-contract.js";
 import { setNoticeConsent } from "../../repositories/attendance-automation.js";
@@ -57,10 +58,16 @@ export async function routeWhatsappInboundMessage(client, inbound, { start, acti
   if (flowReply || PASSIVE_MESSAGE_TYPES.includes(type)) return null;
   const command = type === "text" && typeof message.text?.body === "string" ? message.text.body.trim().toUpperCase() : "";
   const scope = { ...inbound, phoneNumberId, now };
-  // In an active FUNDAI intake, SAIR exits the form and returns to its menu.
-  const exitChat = command === "SAIR" && registrationEnabled && active && !attendanceId
-    && await currentChat(client, { ...scope, localPhone: chatPhone(phone) });
-  if (!exitChat && ["SAIR", "PARAR", "STOP", "CANCELAR AVISOS", "RECEBER AVISOS"].includes(command)) {
+  const preference = isFundai(slug, wabaId) ? preferenceCommand(command) : null;
+  if (preference !== null) {
+    const confirm = await changePreference(client, inbound, preference, now);
+    if (!confirm || !active || !isWhatsappRecipient(phone)) return null;
+    // Acknowledgements use the existing confirmation queue, linked to their source command.
+    const kind = WhatsappStartNotice.ATTENDANT_CONFIRMATION;
+    await enqueueStartReply(client, { ...scope, kind });
+    return kind;
+  }
+  if (["SAIR", "PARAR", "STOP", "CANCELAR AVISOS", "RECEBER AVISOS"].includes(command)) {
     await setNoticeConsent(client, inbound, command === "RECEBER AVISOS");
     return null;
   }
@@ -81,10 +88,10 @@ export async function routeWhatsappInboundMessage(client, inbound, { start, acti
   const home = chatChoice && isHomeChoice(buttonId);
   if (await hasPendingProcedureReply(client, scope, { includeSending: !chatChoice })) return null;
   if (registrationEnabled) {
-    const chat = exitChat || await currentChat(client, { ...scope, localPhone: chatPhone(phone) }, home);
+    const chat = await currentChat(client, { ...scope, localPhone: chatPhone(phone) }, home);
     if (chat) {
       // An earlier draft or receipt must not discard a new registration.
-      if (["MENU", "CANCELAR", "SAIR"].includes(command) || (home && chat.progress?.chat?.homeId === buttonId)) {
+      if (["MENU", "CANCELAR", "INÍCIO", "INICIO"].includes(command) || (home && chat.progress?.chat?.homeId === buttonId)) {
         await deleteUnfinishedFlowSession(client, { municipalityId, tokenHash: chat.token_hash });
       } else {
         await enqueueStartReply(client, { ...scope, kind: AttendanceMenuFixedOption.PROCEDURES });

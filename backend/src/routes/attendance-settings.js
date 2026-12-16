@@ -1,3 +1,4 @@
+import { currentProtectionStatus } from "../services/whatsapp-webhook/protection-alerts.js";
 import { menuProcedures } from "../services/attendance-settings/direct-procedures.js";
 import { Router } from "express";
 import { sendFailure } from "./route-failure.js";
@@ -29,7 +30,8 @@ router.get("/", async (req, res) => {
       loadSettings(req.settingsMunicipalityId), loadAttendanceSectors(req.settingsMunicipalityId), availableTemplates(req.settingsMunicipalityId),
       menuProcedures(req.settingsMunicipalityId),
     ]);
-    res.json({ ...settings, sectors, templates, ...(procedures && { procedures }) });
+    const protection = procedures && await currentProtectionStatus(req.settingsMunicipalityId);
+    res.json({ ...settings, sectors, templates, ...(procedures && { procedures, protection }) });
   } catch (error) {
     sendFailure(res, error, "Não foi possível carregar as configurações da central de atendimento.");
   }

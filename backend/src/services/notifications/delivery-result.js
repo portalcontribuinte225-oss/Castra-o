@@ -1,6 +1,10 @@
 import { DeliveryCode } from "../../../../shared/notification-contract.js";
 
 const deliveryCodeLabels = Object.freeze({
+  [DeliveryCode.WHATSAPP_OPT_OUT]: "O contato cancelou os avisos por WhatsApp.",
+  [DeliveryCode.WHATSAPP_PAUSED]: "Envio pausado após alerta da Meta. Confira a Central de Atendimento.",
+  [DeliveryCode.WHATSAPP_DUPLICATE]: "Este aviso já foi solicitado nos últimos 10 minutos.",
+  [DeliveryCode.WHATSAPP_NO_CONSENT]: "Não há autorização para retomar a conversa por WhatsApp.",
   [DeliveryCode.NOT_CONFIGURED]: "Credenciais ou template do canal incompletos.",
   [DeliveryCode.INVALID_CREDENTIALS]: "Credencial do provedor inválida.",
   [DeliveryCode.INSUFFICIENT_BALANCE]: "Saldo de SMS insuficiente.",

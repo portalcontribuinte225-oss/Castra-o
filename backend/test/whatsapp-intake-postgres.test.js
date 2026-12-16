@@ -107,10 +107,17 @@ test("FUNDAI signed webhook through registration, schedule confirmation and rece
   assert.equal((await db.query("SELECT 1 FROM whatsapp_flow_sessions WHERE municipality_id=$1 AND request_id IS NULL", [city.id])).rowCount, 0);
   assert.equal((await db.query("SELECT 1 FROM requests WHERE municipality_id=$1", [city.id])).rowCount, 0);
   for (const title of ["🐾 Castração", date, "08:00", "🐶 Cachorro", "♀️ Fêmea", "Sem raça definida"]) await pick(title);
+  await say("000.000.000-00");
+  assert.match(reply.interactive.body.text, /Não envie CPF/);
+  assert.equal((await db.query("SELECT 1 FROM whatsapp_events WHERE convert_from(payload, 'UTF8') LIKE '%000.000.000-00%'")).rowCount, 0);
+  assert.equal((await db.query("SELECT 1 FROM whatsapp_messages WHERE content::text LIKE '%000.000.000-00%'")).rowCount, 0);
+  await say("SAIR");
+  assert.match(reply.text.body, /cancelados/);
   await say("Luna");
   await pick("Centro");
   await pick("Sim, tem tutor");
   await say("Joana Teste");
+  assert.match(reply.interactive.body.text, /RECEBER AVISOS/);
   await pick("Não");
   await pick("Continuar");
   await pick("Estou ciente");
@@ -132,6 +139,7 @@ test("FUNDAI signed webhook through registration, schedule confirmation and rece
   assert.equal(saved.workflow_data.scheduleSlotTime, "08:00");
   assert.deepEqual(saved.documents, []);
   assert.equal(receptionIntake(saved).needsCpf, true);
+  assert.equal(receptionIntake(saved).requestNotices.enabled, false);
   assert.equal(await processNextStartReply(db, { logger, fetchImpl: assert.fail }), false);
   for (const [phone, title, tag] of [["5511999990001", "🏠 Adoção", "Adoção"], ["5511999990002", "💬 Chamar atendente", "Falar com atendente"]]) {
     caller = phone;
@@ -140,6 +148,13 @@ test("FUNDAI signed webhook through registration, schedule confirmation and rece
     await pick(title, tag === "Falar com atendente");
     const { rows: tickets } = await db.query("SELECT tags FROM whatsapp_attendances WHERE municipality_id=$1 AND phone=$2", [city.id, caller]);
     assert.deepEqual(tickets.map(row => row.tags), [[tag]]);
+    if (tag === "Falar com atendente") {
+      await say("PARAR");
+      assert.match(reply.text.body, /cancelados/);
+      const { rows: open } = await db.query("SELECT status FROM whatsapp_attendances WHERE municipality_id=$1 AND phone=$2", [city.id, caller]);
+      assert.equal(open.length, 1);
+      assert.notEqual(open[0].status, "closed");
+    }
   }
   menu[2].adoptionGallery = true;
   const saveMenu = () => db.query("UPDATE config SET value=$2 WHERE municipality_id=$1 AND key='attendance_settings'", [city.id, JSON.stringify({ menu })]);

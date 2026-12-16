@@ -1,3 +1,8 @@
+import { lockPreference } from "../../repositories/whatsapp-protection.js";
+import { noticePhones, preferenceCommand } from "../whatsapp-chat/preferences.js";
+import { isFundai } from "../whatsapp-chat/scope.js";
+import { redactFields } from "./privacy.js";
+import { processProtectionAlert } from "./protection-alerts.js";
 import { createHash } from "node:crypto";
 import { findWhatsappMunicipality } from "../../repositories/whatsapp-events.js";
 import { WHATSAPP_STATUS_ORDER, findFlowRequest, saveInboundWhatsappMessage, saveWhatsappStatus } from "../../repositories/whatsapp-messages.js";
@@ -34,6 +39,7 @@ async function linkFlowReply(client, message, municipalityId, phone) {
 }
 
 async function processMessages(client, { municipality_id: municipalityId, start, active, slug, waba_id: wabaId }, phoneNumberId, value, counts) {
+  if (isFundai(slug, wabaId)) redactFields(value);
   const contacts = items(value.contacts);
   for (const message of items(value.messages)) {
     const wamid = string(message?.id);
@@ -45,6 +51,9 @@ async function processMessages(client, { municipality_id: municipalityId, start,
     const type = string(message.type);
     const media = MEDIA_TYPES.has(type) ? message[type] : null;
     const occurredAt = timestamp(message.timestamp);
+    if (isFundai(slug, wabaId) && phone && type === "text" && preferenceCommand(message.text?.body) !== null) {
+      await lockPreference(client, municipalityId, noticePhones(phone));
+    }
     const messageId = await saveInboundWhatsappMessage(client, {
       wamid, municipalityId, phone, type, profileName: string(profile?.profile?.name), occurredAt, content: message,
       text: type === "text" ? string(message.text?.body) : string(media?.caption),
@@ -88,6 +97,9 @@ export async function processWhatsappEvent(client, payload) {
   for (const [entryIndex, entry] of body.entry.entries()) {
     for (const [changeIndex, change] of items(entry?.changes).entries()) {
       if (ADMIN_FIELDS.has(change?.field)) alerts.push(change.field);
+      if (ADMIN_FIELDS.has(change?.field) || change?.field === "message_template_quality_update") {
+        await processProtectionAlert(client, entry, change);
+      }
       if (change?.field !== "messages") continue;
       const phoneNumberId = string(change.value?.metadata?.phone_number_id);
       const municipality = phoneNumberId && await findWhatsappMunicipality(client, phoneNumberId);

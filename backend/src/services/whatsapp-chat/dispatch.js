@@ -10,6 +10,7 @@ import { adoptionGalleryReply } from "../whatsapp-start/start-message.js";
 import { readConfigValue } from "../../repositories/config-values.js";
 import { readAttendanceMenu, ATTENDANCE_SETTINGS_CONFIG_KEY } from "../../../../shared/attendance-settings-contract.js";
 import { advance, begin, startProcedure } from "./registration.js";
+import { noticePreference } from "./preferences.js";
 import { chatInput, chatPhone } from "./scope.js";
 
 async function prepareChat(client, job, now, dependencies, env) {
@@ -40,7 +41,8 @@ async function prepareChat(client, job, now, dependencies, env) {
   const session = { tokenHash, municipalityId, phone, progress };
   const deps = dependencies || (await import("../whatsapp-flow/flow-endpoint.js")).defaultFlowDependencies();
   const catalog = await deps.loadCatalog(client, municipalityId);
-  const ctx = { client, catalog, session, progress, deps, atReception: true };
+  const optedOut = await noticePreference(client, municipalityId, job.phone) === false;
+  const ctx = { client, catalog, session, progress, deps, optedOut, atReception: true };
   let reply;
   if (resume) reply = await advance(ctx, input);
   else if (direct) {

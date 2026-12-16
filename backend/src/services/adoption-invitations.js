@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { pool } from "../db/index.js";
+import { pool, withTransaction } from "../db/index.js";
 import { claimAdoptionInvitation, findAdoptionVisit, readAdoptionInvitation, saveAdoptionInvitationResult } from "../repositories/adoption-visits.js";
 import { ADOPTION_VISIT_CONFIRM_PATH, ADOPTION_VISIT_TEMPLATE_USE } from "../../../shared/adoption-contract.js";
 import { DeliveryStatus, NotificationChannel } from "../../../shared/notification-contract.js";
@@ -10,6 +10,7 @@ import { getMunicipalityWhatsappConfig, getRuntimeConfig, toE164Brazil } from ".
 import { isWhatsappReady } from "./whatsapp-credentials.js";
 import { resolveActiveTemplate } from "./whatsapp-active-templates.js";
 import { sendResolvedTemplate } from "./whatsapp-template-sender.js";
+import { guardNotice, protectionFor } from "./whatsapp-chat/preferences.js";
 import { checkAndConsumeQuota } from "./message-quota.js";
 import { readPublicUrl } from "./public-url.js";
 import { httpError } from "./http-error.js";
@@ -23,14 +24,32 @@ export async function adoptionInvitationDetails(token, confirm, database = pool)
   return visit;
 }
 
-async function dispatch(visit, token, database) {
+// A rejected retry must not invalidate the link already delivered to the citizen.
+async function claimVisit(scope, runtime, database) {
+  if (!await protectionFor(database, scope.municipalityId, runtime)) return claimAdoptionInvitation(database, scope);
+  const resolved = await resolveActiveTemplate(scope.municipalityId, ADOPTION_VISIT_TEMPLATE_USE, database);
+  return withTransaction(async client => {
+    const visit = await claimAdoptionInvitation(client, scope);
+    if (!visit) return null;
+    const blocked = await guardNotice({
+      municipalityId: scope.municipalityId, runtime, template: resolved.template, phone: visit.phone, event: ADOPTION_VISIT_TEMPLATE_USE,
+      identity: [visit.id, visit.animalName, visit.date, visit.time, visit.locationName],
+    }, client, { inTransaction: true });
+    if (blocked) throw httpError(409, blocked.reason);
+    if (!isMobilePhone(visit.phone) || !resolved.ok || !resolved.template.fields.includes(WhatsappTemplateField.VISIT_CONFIRMATION_URL)) {
+      throw httpError(409, "Confira o celular e o modelo de convite de visita.");
+    }
+    return { ...visit, resolved };
+  }, database);
+}
+
+async function dispatch(visit, token, database, runtime) {
   const municipalityId = visit.municipalityId;
   if (!isMobilePhone(visit.phone)) return { error: "O interessado precisa ter um celular válido." };
   const { url } = readPublicUrl();
   if (!url) return { error: "Configure o endereço público do sistema para enviar o convite." };
-  const runtime = getRuntimeConfig(await getMunicipalityWhatsappConfig(municipalityId, database));
   if (!isWhatsappReady(runtime)) return { error: "O WhatsApp do município precisa estar configurado." };
-  const resolved = await resolveActiveTemplate(municipalityId, ADOPTION_VISIT_TEMPLATE_USE, database);
+  const resolved = visit.resolved || await resolveActiveTemplate(municipalityId, ADOPTION_VISIT_TEMPLATE_USE, database);
   if (!resolved.ok || !resolved.template.fields.includes(WhatsappTemplateField.VISIT_CONFIRMATION_URL)) {
     return { error: "Habilite um template de visita com o campo Link de confirmação da visita." };
   }
@@ -52,11 +71,12 @@ async function dispatch(visit, token, database) {
 export async function sendAdoptionInvitation(scope, database = pool) {
   const token = randomBytes(32).toString("base64url");
   const hash = hashToken(token);
-  const visit = await claimAdoptionInvitation(database, { ...scope, hash });
+  const runtime = getRuntimeConfig(await getMunicipalityWhatsappConfig(scope.municipalityId, database));
+  const visit = await claimVisit({ ...scope, hash }, runtime, database);
   if (!visit) throw httpError(409, "Confira se a visita ainda aguarda confirmação ou se há um envio em andamento.");
   let result;
   try {
-    result = await dispatch(visit, token, database);
+    result = await dispatch(visit, token, database, runtime);
   } catch {
     result = { error: "Não foi possível enviar o convite. Tente novamente pela ficha." };
   }

@@ -4,6 +4,8 @@ import {
 } from "../../../../shared/whatsapp-attendance-contract.js";
 import { pool } from "../../db/index.js";
 import { insertPendingMessage, markMessageFailed } from "../../repositories/whatsapp-messages.js";
+import { guardNotice, noticePreference, protectionFor } from "../whatsapp-chat/preferences.js";
+import { paused } from "../whatsapp-webhook/protection-alerts.js";
 import { checkAndConsumeQuota } from "../message-quota.js";
 import { buildBodyComponents, renderTemplateBody } from "../notifications/whatsapp-template-parameters.js";
 import { resolveActiveTemplate } from "../whatsapp-active-templates.js";
@@ -63,6 +65,14 @@ export async function sendAttendanceNotice(
       return { status: AttendanceCloseNoticeStatus.NOT_SENT, reason: AttendanceCloseNoticeReason.WHATSAPP_UNAVAILABLE };
     }
 
+    const flags = await protectionFor(database, municipalityId, runtime);
+    const consent = flags ? await noticePreference(database, municipalityId, attendance.phone) : attendance.notice_consent;
+    const disabled = { status: AttendanceCloseNoticeStatus.NOT_SENT, reason: AttendanceCloseNoticeReason.DISABLED };
+    if (consent === false) return disabled;
+    const blocked = (template, detail) => guardNotice({
+      municipalityId, runtime, template, phone: attendance.phone, event: kind,
+      identity: [attendance.id, detail], requireConsent: Boolean(template),
+    }, database);
     const fields = {
       nome: attendance.profile_name || "cidadão", protocolo: attendance.protocol,
       municipio: values.municipio ?? (await loadMunicipalityIdentity(municipalityId, database))?.name, ...values,
@@ -71,6 +81,7 @@ export async function sendAttendanceNotice(
     if (serviceWindow(lastInboundAt, now).open) {
       const text = renderNotice(messageConfig.text, fields).trim();
       if (!text || text.length > NOTICE_LIMIT) return { status: AttendanceCloseNoticeStatus.FAILED };
+      if ((flags && paused(flags, null, true)) || await blocked(null, text)) return disabled;
       pendingMessage = { ...message, id: await createMessage(database, { ...message, type: "text", text }) };
       if (!serviceWindow(lastInboundAt, now).open) {
         await markMessageFailed(database, { id: pendingMessage.id, municipalityId, code: DeliveryCode.PREPARATION_FAILED });
@@ -84,7 +95,7 @@ export async function sendAttendanceNotice(
     if (!resolved.ok) {
       return { status: AttendanceCloseNoticeStatus.NOT_SENT, reason: AttendanceCloseNoticeReason.WINDOW_CLOSED_NO_TEMPLATE };
     }
-    if (attendance.notice_consent !== true) {
+    if (consent !== true || await blocked(resolved.template, resolved.template.name)) {
       return { status: AttendanceCloseNoticeStatus.NOT_SENT, reason: AttendanceCloseNoticeReason.DISABLED };
     }
     const quota = await consumeQuota(NotificationChannel.WHATSAPP, municipalityId, { database });

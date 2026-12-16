@@ -9,6 +9,9 @@ import { getMunicipalityWhatsappConfig, getRuntimeConfig, sendWhatsappTemplateCo
 import { isWhatsappReady, usesWhatsapp } from "../whatsapp-credentials.js";
 import { resolveActiveTemplate } from "../whatsapp-active-templates.js";
 import { markCatalogTemplateStatus } from "../whatsapp-catalog.js";
+import { protectionFor } from "../whatsapp-chat/preferences.js";
+import { paused } from "../whatsapp-webhook/protection-alerts.js";
+import { pool } from "../../db/index.js";
 import { sendResolvedTemplate } from "../whatsapp-template-sender.js";
 import { checkAndConsumeQuota } from "../message-quota.js";
 import { deliveryFailure, knownDeliveryCode } from "../notifications/delivery-result.js";
@@ -66,6 +69,9 @@ async function tryWhatsapp(input, dependencies) {
   if (!isWhatsappReady(runtime)) return unavailable(input.purpose, channel, DeliveryCode.NOT_CONFIGURED);
   const resolved = await dependencies.resolveTemplate(input.municipalityId, input.purpose);
   if (!resolved.ok) return unavailable(input.purpose, channel, resolved.code);
+  // A code requested by the citizen is not a subscription to notifications.
+  const flags = await protectionFor(dependencies.database || pool, input.municipalityId, runtime);
+  if (flags && paused(flags, resolved.template)) return unavailable(input.purpose, channel, DeliveryCode.WHATSAPP_PAUSED);
   if (!(await dependencies.consumeQuota(channel, input.municipalityId)).allowed) return unavailable(input.purpose, channel, DeliveryCode.QUOTA_UNAVAILABLE);
   if (isCodeExpired(input)) return unavailable(input.purpose, channel, DeliveryCode.PREPARATION_FAILED);
   const sent = await sendResolvedTemplate(

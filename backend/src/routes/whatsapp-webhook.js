@@ -2,6 +2,7 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import express, { Router } from "express";
 import { pool } from "../db/index.js";
 import { messageStored } from "../services/whatsapp-webhook/wake.js";
+import { privatePayload } from "../services/whatsapp-webhook/privacy.js";
 import { enqueueWhatsappEvent } from "../repositories/whatsapp-events.js";
 import { readServerCredential } from "../services/server-credentials.js";
 
@@ -50,7 +51,9 @@ export function createWhatsappWebhookRouter({ database = pool, env = process.env
           reject(new Error("Webhook acknowledgement deadline exceeded"));
         }, ACK_DEADLINE_MS).unref();
       });
-      eventId = await Promise.race([enqueueWhatsappEvent(database, body), deadline]);
+      eventId = await Promise.race([
+        privatePayload(database, body).then(safe => enqueueWhatsappEvent(database, safe)), deadline,
+      ]);
     } catch {
       logger.error("[WhatsApp webhook] Event not acknowledged", { reason: timedOut ? "storage_timeout" : "storage_failed" });
       return res.status(503).end();

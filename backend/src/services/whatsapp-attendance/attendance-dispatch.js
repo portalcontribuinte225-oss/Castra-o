@@ -8,6 +8,8 @@ import { readConfigValue } from "../../repositories/config-values.js";
 import { TEAMS_CONFIG_KEY } from "../config-permission.js";
 import { absenceReason, scheduleVariables } from "../attendance-settings/attendance-clock.js";
 import { loadSettings } from "../attendance-settings/attendance-settings.js";
+import { noticePreference } from "../whatsapp-chat/preferences.js";
+import { isFundai } from "../whatsapp-chat/scope.js";
 import { sendAttendanceNotice } from "./attendance-close-notice.js";
 import { waitProgress } from "./attendance-wait.js";
 
@@ -34,9 +36,11 @@ async function prepareNotice(client) {
   if (!job) return null;
   const { municipality_id: municipalityId, phone, attendance_id: id, kind } = job;
   const contact = await lockConversation(client, municipalityId, phone);
-  if (!contact || contact.notice_consent === false) return false;
+  if (!contact) return false;
   const sender = await getStartSender(client, municipalityId);
   if (!sender?.active) return false;
+  if (isFundai(sender.slug, sender.value?.wabaId)) contact.notice_consent = await noticePreference(client, municipalityId, phone);
+  if (contact.notice_consent === false) return false;
   const row = id ? await findAttendance(client, { municipalityId, id }) : null;
   if (id && row?.phone !== phone) return false;
   if ((!id || kind === N.AUTO_CLOSE) && await findOpenAttendanceId(client, municipalityId, phone)) return false;

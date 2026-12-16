@@ -8,8 +8,10 @@ export function chatPhone(phone) {
 
 export const isFundaiAccount = wabaId => String(wabaId) === "1128752859860519";
 
+export const isFundai = (slug, wabaId) => slug === FUNDAI_SLUG && isFundaiAccount(wabaId);
+
 export function chatConfigured({ slug, wabaId, start }) {
-  return slug === FUNDAI_SLUG && isFundaiAccount(wabaId) && Boolean(start && !start.flowId);
+  return isFundai(slug, wabaId) && Boolean(start && !start.flowId);
 }
 
 export function chatInput(message) {
@@ -17,6 +19,7 @@ export function chatInput(message) {
   return {
     id: interactive?.button_reply?.id || interactive?.list_reply?.id || "",
     text: type === "text" ? String(message.text?.body || "").trim().slice(0, 300) : "",
+    withheld: message.image?.withheld === true || message.document?.withheld === true,
     mediaId: ["image", "document"].includes(type) ? message[type]?.id : undefined,
   };
 }

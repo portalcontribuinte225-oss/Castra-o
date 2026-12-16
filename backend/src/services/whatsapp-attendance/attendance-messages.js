@@ -7,6 +7,9 @@ import { registerAttendanceMessage } from "../../repositories/whatsapp-attendanc
 import {
   claimFailedMessage, findMessage, insertPendingMessage, markMessageFailed, markMessageSent, setMessageMedia,
 } from "../../repositories/whatsapp-messages.js";
+import { guardNotice, protectionFor } from "../whatsapp-chat/preferences.js";
+import { maskNumbers } from "../whatsapp-webhook/privacy.js";
+import { paused } from "../whatsapp-webhook/protection-alerts.js";
 import { checkAndConsumeQuota } from "../message-quota.js";
 import { buildBodyComponents, renderTemplateBody } from "../notifications/whatsapp-template-parameters.js";
 import { getMunicipalityWhatsappConfig, getRuntimeConfig } from "../whatsapp.js";
@@ -24,7 +27,7 @@ const UNIQUE_VIOLATION = "23505";
 
 // The attendance the person answers, with the number of the municipality. Only the person responsible answers, and only free
 // text needs the service window open: that rule is the server's, counted from the citizen's last message.
-async function replyContext(actor, attendanceId, { needsWindow }, database) {
+async function replyContext(actor, attendanceId, { needsWindow, fields = [] }, database) {
   const attendance = await loadVisibleAttendance(actor, attendanceId, database);
   const can = attendanceAbilities(actor, attendance);
   if (!can.reply) throw httpError(409, "Assuma o atendimento para responder.");
@@ -32,6 +35,9 @@ async function replyContext(actor, attendanceId, { needsWindow }, database) {
   if (needsWindow && !window.open) throw httpError(409, "A janela de 24 horas fechou. Envie o modelo para retomar a conversa.");
   const runtime = getRuntimeConfig(await getMunicipalityWhatsappConfig(actor.municipalityId, database));
   if (!isWhatsappReady(runtime)) throw httpError(409, "O WhatsApp do município não está configurado.");
+  const flags = needsWindow && await protectionFor(database, actor.municipalityId, runtime);
+  if (flags && paused(flags, null, true)) throw httpError(409, "Respostas pausadas após alerta da Meta.");
+  if (flags && fields.some(field => field !== maskNumbers(field))) throw httpError(400, "Retire o número de documento ou cartão antes de enviar.");
   return { attendance, can, window, runtime };
 }
 
@@ -74,7 +80,7 @@ function readText(value) {
 export async function sendAttendanceText(actor, attendanceId, body, { database = pool, send = sendWhatsappText } = {}) {
   const { text, error } = readText(body?.text);
   if (error) throw httpError(400, error);
-  const { attendance, runtime } = await replyContext(actor, attendanceId, { needsWindow: true }, database);
+  const { attendance, runtime } = await replyContext(actor, attendanceId, { needsWindow: true, fields: [text] }, database);
   const id = await insertPendingMessage(database, {
     municipalityId: actor.municipalityId, phone: attendance.phone, attendanceId: attendance.id, senderUserId: actor.userId,
     origin: MessageOrigin.AGENT, type: "text", text,
@@ -97,7 +103,7 @@ async function deliverFile(runtime, phone, { kind, mediaId, filename, caption, b
 export async function sendAttendanceAttachment(actor, attendanceId, body, { database = pool, upload = uploadWhatsappMedia, sendMedia = sendWhatsappMedia } = {}) {
   const file = readAttendanceAttachment(body);
   if (file.error) throw httpError(400, file.error);
-  const { attendance, runtime } = await replyContext(actor, attendanceId, { needsWindow: true }, database);
+  const { attendance, runtime } = await replyContext(actor, attendanceId, { needsWindow: true, fields: [file.filename, file.caption] }, database);
   const id = await insertPendingMessage(database, {
     municipalityId: actor.municipalityId, phone: attendance.phone, attendanceId: attendance.id, senderUserId: actor.userId,
     origin: MessageOrigin.AGENT, type: file.kind, text: file.caption || null, mimeType: file.mimeType, filename: file.filename,
@@ -127,6 +133,11 @@ export async function sendResumeTemplate(actor, attendanceId, { database = pool,
   if (window.open) throw httpError(409, "A janela de 24 horas ainda está aberta: responda com uma mensagem.");
   const resolved = await resolveActiveTemplate(actor.municipalityId, ATTENDANCE_RESUME_TEMPLATE_USE, database);
   if (!resolved.ok) throw httpError(409, "O modelo para retomar o atendimento ainda não está aprovado e ativo.");
+  const blocked = await guardNotice({
+    municipalityId: actor.municipalityId, runtime, template: resolved.template, phone: attendance.phone,
+    event: ATTENDANCE_RESUME_TEMPLATE_USE, identity: attendance.id, requireConsent: true,
+  }, database);
+  if (blocked) throw httpError(409, blocked.reason);
   const quota = await consumeQuota(NotificationChannel.WHATSAPP, actor.municipalityId, { database });
   if (!quota.allowed) throw httpError(409, quota.reason || "Envio indisponível pelo contrato de mensagens do município.");
   const municipality = await loadMunicipalityIdentity(actor.municipalityId, database);
