@@ -58,8 +58,7 @@ function scheduleLookup(days: AnyRecord[], rules: AnyRecord[]) {
 }
 
 // Old protocols can predate per-animal procedures. Never assign the cartesian product of all types to every animal.
-function animalsForReport(request: AnyRecord, catalog: AnyRecord[]) {
-  const workflow = request.workflowData;
+function animalsForReport(request: AnyRecord, catalog: AnyRecord[], workflow: AnyRecord) {
   const types = [...catalog];
   const names = requestTypeLabels(request);
   names.forEach((name, index) => {
@@ -91,7 +90,7 @@ export function buildReportItems({ requests = [], selectedMunicipalityId = "", r
   normalized.forEach((request, requestIndex) => {
     const town = getItemMunicipalityId(request);
     const requestKey = JSON.stringify([town, request.id || (request.protocol === "SEM-ID" ? requestIndex : request.protocol)]);
-    const workflow = request.workflowData;
+    const workflow = request.workflowData || request.workflow_data || {};
     const catalog = requestTypes.filter((type) => !getItemMunicipalityId(type) || getItemMunicipalityId(type) === town);
     const names = requestTypeLabels(request);
     const municipality = municipalities.find((entry) => entry.id === town)?.name || request.municipalityName || unavailable;
@@ -101,7 +100,7 @@ export function buildReportItems({ requests = [], selectedMunicipalityId = "", r
     const stage = requestStageLabels[getRequestStage(request)];
     const resultLabel = safeText(String(requestResultLabel(request)));
     const items: ReportItem[] = [];
-    for (const [index, animal] of animalsForReport(request, catalog).entries()) {
+    for (const [index, animal] of animalsForReport(request, catalog, workflow).entries()) {
       const animalId = animal.id || animal.animalId || (index === 0 && request.animal_id);
       const band = weightBand(request, animal);
       const animalKey = request.animals.length ? (animalId ? JSON.stringify([town, animalId]) : JSON.stringify([requestKey, index])) : "";
@@ -121,7 +120,7 @@ export function buildReportItems({ requests = [], selectedMunicipalityId = "", r
       const procedures = animal.procedures.filter((p) => p.status !== ProcedureStatus.REMOVED);
       for (const proc of procedures.length ? procedures : [null]) {
         const typeId = proc?.requestTypeId;
-        const nameIndex = workflow.requestTypeIds?.indexOf(typeId) ?? -1;
+        const nameIndex = Array.isArray(workflow.requestTypeIds) ? workflow.requestTypeIds.indexOf(typeId) : -1;
         const type = proc ? workflow.requestTypeNames?.[nameIndex] || proc.name || typeId
           : animal.procedures.length ? "" : names.join(", ");
         const status = proc?.status || "";

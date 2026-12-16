@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { PDFDocument } from "pdf-lib";
 import { describe, expect, it, vi } from "vitest";
+import { normalizeRequest } from "../../domain";
 import { ReportsView } from "./reports-view";
 import { ReportFilterFields } from "./report-filter-fields";
 import { buildReportItems } from "./report-items";
@@ -41,6 +42,29 @@ const find = (change: Partial<ReportQuery>) => filterItems(source, query(change)
 const report = (mode: ReportMode, items = source) => buildOperationalReport(items, emptyReportQuery, mode, defaults[mode]);
 
 describe("operational reports", () => {
+  it("accepts the API summary after workspace normalization and preserves its workflow and fees", () => {
+    const apiRow = normalizeRequest({
+      municipality_id: "a", id: "record", protocol: "000001/2026", status: "NOVA", request_type: "Vacinação",
+      tutor_name: "", animals: [{ id: "chip", name: "Mel", requestTypeIds: ["v"], declaredMicrochip: "A001" }],
+      workflow_data: { requestTypeIds: ["v"], requestTypeNames: ["Vacinação"], tutorship: AnimalTutorship.WITHOUT_TUTOR,
+        reportFees: [{ id: "v", charged: true, amount: "R$ 15,25" }] },
+    });
+    const items = buildReportItems({ requests: [apiRow], selectedMunicipalityId: "a" });
+    expect(items[0].values).toMatchObject({ type: "Vacinação", ownership: "Sem tutor", chip: "A001" });
+    expect(feesFor(items).amount).toBe(15.25);
+    expect(filterOptions(items, {}).options.type).toContain("Vacinação");
+    for (const mode of Object.values(ReportMode)) expect(report(mode, items).rows).toHaveLength(1);
+  });
+
+  it("keeps filters usable for legacy summaries with a missing or null workflow", () => {
+    const requests = [{ id: "1" }, { id: "2", workflow_data: null }].map((row) => normalizeRequest({
+      ...row, request_type: "Castração", animals: [{ name: "Animal", species: "Canino" }],
+    }));
+    const items = buildReportItems({ requests });
+    expect(filterItems(items, query({ picks: { type: ["Castração"] } })).matches).toHaveLength(2);
+    expect(report(ReportMode.Request, items).rows).toHaveLength(2);
+  });
+
   it("keeps the same totals in four projections without duplicating protocols or charges", () => {
     for (const [mode, count] of [[ReportMode.Request, 1], [ReportMode.Animal, 2], [ReportMode.Procedure, 3], [ReportMode.Tutor, 1]] as const) {
       const r = report(mode);
