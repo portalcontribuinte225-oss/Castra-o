@@ -73,7 +73,7 @@ export const FLOW_ENDPOINT_PATH = "/api/whatsapp/flow";
 // The status of a Flow that may be sent to citizens.
 // Only this published asset and the matching municipality can opt a new session into the schedule-first contract.
 export const FUNDAI_FLOW_ID = "1521121836500658";
-export const FUNDAI_SLUG = "padrao";
+export { FUNDAI_SLUG } from "../../../../shared/adoption-contract.js";
 export const NO_BREED_ID = "sem_raca_definida";
 export const FLOW_PUBLISHED_STATUS = "PUBLISHED";
 

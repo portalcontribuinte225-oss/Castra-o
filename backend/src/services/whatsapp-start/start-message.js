@@ -1,7 +1,22 @@
 import { AttendanceNotice, defaultNotice, NOTICE_LIMIT, renderNotice } from "../../../../shared/attendance-automation-contract.js";
 import { welcomeButtons } from "../../../../shared/attendance-settings-contract.js";
+import { FUNDAI_GALLERY_PATH } from "../../../../shared/adoption-contract.js";
+import { publicOrigin, readPublicUrl } from "../public-url.js";
 
 const MENU_BUTTON = "Ver serviços";
+
+export function adoptionGalleryReply(env) {
+  const origin = readPublicUrl(env).url || publicOrigin(env.RENDER_EXTERNAL_URL);
+  if (!origin.startsWith("https://")) return null;
+  const text = "*Adoção responsável • FUNDAI*\n\nToque no botão para abrir a página de adoção no Sistema de Proteção Animal.";
+  const interactive = {
+    type: "cta_url",
+    body: { text },
+    action: { name: "cta_url", parameters: { display_text: "Acessar adoção", url: origin + FUNDAI_GALLERY_PATH } },
+    footer: { text: "Digite MENU para voltar ao início." },
+  };
+  return { text, content: { type: "interactive", interactive } };
+}
 
 export const FLOW_UNAVAILABLE_TEXT = "O formulário de solicitação está indisponível no momento. Encaminhamos sua conversa para a nossa equipe, que vai continuar o atendimento por aqui.";
 

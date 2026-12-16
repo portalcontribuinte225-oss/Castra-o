@@ -41,6 +41,7 @@ export interface AttendanceMenuOption {
   sectorId: string | null;
   active?: boolean;
   procedureId?: string;
+  adoptionGallery?: boolean;
 }
 
 // An active sector an option may go to, with how many people may take attendances in it.

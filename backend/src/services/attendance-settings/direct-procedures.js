@@ -22,16 +22,22 @@ export function directChoiceId(option) {
   return "proc:" + createHash("sha256").update(JSON.stringify([option.id, option.procedureId])).digest("hex");
 }
 
+// Keep gallery clicks distinct from earlier menus that sent the same option to triage.
+export const GALLERY_CHOICE_PREFIX = "gallery:";
+
 export function visibleMenu(menu, procedures) {
   if (!procedures) return menu.map(({ id, name, sectorId }) => ({ id, name, sectorId }));
   return activeMenuOptions(menu, procedures)
-    .map(option => option.procedureId ? { ...option, id: directChoiceId(option) } : option);
+    .map(option => {
+      if (option.adoptionGallery) return { ...option, id: GALLERY_CHOICE_PREFIX + option.id };
+      return option.procedureId ? { ...option, id: directChoiceId(option) } : option;
+    });
 }
 
 export function menuLinkError(menu, procedures) {
   const ids = new Set(procedures?.map(type => type.id));
   for (const option of menu) {
-    if (!procedures && (option.active === false || option.procedureId)) return "Ação indisponível neste município.";
+    if (!procedures && (option.active === false || option.procedureId || option.adoptionGallery)) return "Ação indisponível neste município.";
     if (option.procedureId && option.active !== false && !ids.has(option.procedureId)) {
       return `Escolha um procedimento ativo para "${option.name}".`;
     }

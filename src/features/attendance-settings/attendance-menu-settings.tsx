@@ -44,7 +44,7 @@ export function AttendanceMenuSettings({ settings, editWelcome }: {
       </ConfigSectionHeader>
       <p className="form-hint tw:mb-3">
         {settings.procedures
-          ? "Até 3 opções ativas com nomes de até 20 caracteres aparecem como botões. Nos demais casos, o WhatsApp exibe “Ver serviços”. Vincule um procedimento para abrir a agenda ou escolha um setor. CPF e documentos são conferidos na recepção."
+          ? "Até 3 opções ativas com nomes de até 20 caracteres aparecem como botões. Nos demais casos, o WhatsApp exibe “Ver serviços”. Cada opção pode abrir a agenda, enviar a página de adoção ou chamar a equipe. CPF e documentos são conferidos na recepção."
           : 'As opções de atendimento encaminham para a Triagem ou o setor escolhido, com o nome da opção como etiqueta. “Solicitar procedimento” abre o formulário ou o portal. Essa opção e “Falar com atendente” só permitem alterar o nome.'}
       </p>
       {buttons && <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-3 tw:mb-4 tw:text-sm">

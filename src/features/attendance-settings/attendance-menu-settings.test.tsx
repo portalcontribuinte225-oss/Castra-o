@@ -25,6 +25,17 @@ describe("the option being written", () => {
 });
 
 describe("the rows of the menu", () => {
+  it("offers the public gallery only to a pilot menu and clears the previous human destination", () => {
+    const draft = { index: 2, name: "Adoção", sectorId: null, adoptionGallery: true };
+    const saved = menuWithDraft(menu, { ...draft, sectorId: "desk" })[2];
+    expect(saved).toEqual({ id: "adoption", name: "Adoção", sectorId: null, adoptionGallery: true });
+    const active = renderToStaticMarkup(<MenuDraftRow {...draftProps} procedures={[]} option={saved} draft={draft} />);
+    expect(active).toContain("Página de adoção");
+    expect(active).not.toContain(">Destino<");
+    expect(renderToStaticMarkup(<MenuOptionRow {...rowProps} procedures={[]} option={saved} />)).toContain("Acessar adoção");
+    expect(renderToStaticMarkup(<MenuDraftRow {...draftProps} option={menu[2]} draft={draft} />)).not.toContain("Página de adoção");
+  });
+
   it("lets a fixed option only change its name", () => {
     const html = renderToStaticMarkup(<MenuOptionRow {...rowProps} option={procedures} />);
     expect(html).toContain('aria-label="Opção fixa"');

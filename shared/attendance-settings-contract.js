@@ -73,6 +73,12 @@ function readOption(option, { ids, names, activeSectorIds }) {
   if (sectorId !== null && !knownSector) return { error: `Escolha a Triagem ou um setor ativo para "${name}".` };
   const optionData = { id, name, sectorId };
   if (option.active === false && id !== AttendanceMenuFixedOption.ATTENDANT) optionData.active = false;
+  if (option.adoptionGallery != null) {
+    if (option.adoptionGallery !== true || isFixedMenuOption(id) || sectorId || option.procedureId != null) {
+      return { error: "A página de adoção não pode ser vinculada a um setor ou procedimento." };
+    }
+    optionData.adoptionGallery = true;
+  }
   if (option.procedureId != null) {
     if (isFixedMenuOption(id) || sectorId || typeof option.procedureId !== "string" || !option.procedureId.trim()) {
       return { error: `Escolha um procedimento para "${name}".` };

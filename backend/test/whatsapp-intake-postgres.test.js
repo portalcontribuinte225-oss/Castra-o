@@ -141,10 +141,29 @@ test("FUNDAI signed webhook through registration, schedule confirmation and rece
     const { rows: tickets } = await db.query("SELECT tags FROM whatsapp_attendances WHERE municipality_id=$1 AND phone=$2", [city.id, caller]);
     assert.deepEqual(tickets.map(row => row.tags), [[tag]]);
   }
-  menu.splice(2, 0, { id: "vaccine", name: "Vacinação", sectorId: null });
-  await db.query("UPDATE config SET value=$2 WHERE municipality_id=$1 AND key='attendance_settings'", [city.id, JSON.stringify({ menu })]);
+  menu[2].adoptionGallery = true;
+  const saveMenu = () => db.query("UPDATE config SET value=$2 WHERE municipality_id=$1 AND key='attendance_settings'", [city.id, JSON.stringify({ menu })]);
+  await saveMenu();
   caller = "5511999990003";
-  await say("Olá");
+  async function checkGallery(title) {
+    await pick(title, true);
+    assert.equal(reply.interactive.type, "cta_url");
+    assert.deepEqual(reply.interactive.action, {
+      name: "cta_url", parameters: { display_text: "Acessar adoção", url: "https://pilot.example.test/adocao?m=padrao" },
+    });
+    assert.match(reply.interactive.footer.text, /MENU/);
+    assert.equal((await db.query("SELECT 1 FROM whatsapp_attendances WHERE municipality_id=$1 AND phone=$2", [city.id, caller])).rowCount, 0);
+    assert.equal((await db.query("SELECT 1 FROM whatsapp_flow_sessions WHERE municipality_id=$1 AND request_id IS NULL", [city.id])).rowCount, 0);
+    assert.equal((await read()).length, 1);
+    assert.equal(await processNextStartReply(db, { logger, fetchImpl: assert.fail }), false);
+  }
+  await say("MENU");
+  await checkGallery("🏠 Adoção");
+  menu.splice(2, 0, { id: "vaccine", name: "Vacinação", sectorId: null });
+  await saveMenu();
+  await say("MENU");
+  await checkGallery("Adoção");
+  await say("MENU");
   assert.equal(reply.interactive.type, "list");
   assert.equal(reply.interactive.action.button, "Ver serviços");
   await pick("Castração");

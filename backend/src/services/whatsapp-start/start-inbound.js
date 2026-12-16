@@ -27,16 +27,14 @@ async function noticeUnavailableService(client, scope) {
   return kind;
 }
 
-// The choice of an option of the current menu. The procedure request answers with the form (or the portal); any other option opens
-// an attendance where the option sends it, tagged with its name, and confirms the handoff. An option removed after the menu went
-// out gets the current menu.
+// The existing self-service queue handles registration and the gallery. Only human destinations open an attendance.
 async function answerChoice(client, inbound, scope, choice, chat) {
   const option = (await startOptions(inbound.municipalityId, client, chat)).find(({ id }) => id === choice);
   if (!option) {
     await enqueueStartReply(client, { ...scope, kind: START_MENU_REPLY });
     return START_MENU_REPLY;
   }
-  if (option.procedureId || option.id === AttendanceMenuFixedOption.PROCEDURES) {
+  if ((chat && option.adoptionGallery) || option.procedureId || option.id === AttendanceMenuFixedOption.PROCEDURES) {
     await enqueueStartReply(client, { ...scope, kind: AttendanceMenuFixedOption.PROCEDURES });
     return AttendanceMenuFixedOption.PROCEDURES;
   }

@@ -11,6 +11,7 @@ const rowClassName = "config-list-row tw:flex tw:min-h-[72px] tw:w-full tw:overf
 
 // Where the option sends the person, as the row describes it.
 function destinationText(option: AttendanceMenuOption, sectors: AttendanceSettingsSector[], procedures?: MenuProcedure[]) {
+  if (procedures && option.adoptionGallery) return "Envia o botão “Acessar adoção” para abrir a galeria pública";
   if (procedures && option.procedureId) {
     const procedure = procedures.find(item => item.id === option.procedureId);
     return procedure ? `Iniciar solicitação • ${procedure.name} • Agenda direta` : "Procedimento indisponível. Opção oculta no WhatsApp.";
@@ -106,6 +107,7 @@ interface MenuDraftRowProps {
 export function MenuDraftRow({ procedures, draft, option, number, sectors, saving, error, onChange, onCancel, onSave }: MenuDraftRowProps) {
   const fixed = Boolean(option && isFixedMenuOption(option.id));
   const direct = procedures && draft.procedureId != null;
+  const gallery = procedures && draft.adoptionGallery;
   const destinations = [{ value: TRIAGE_VALUE, label: "Triagem" }, ...sectors.map(({ id, name }) => ({ value: id, label: name }))];
   return (
     <Card as="form" className={`${rowClassName} tw:items-stretch`} aria-label={option ? `Editar ${option.name}` : "Nova opção"}
@@ -127,16 +129,17 @@ export function MenuDraftRow({ procedures, draft, option, number, sectors, savin
               onChange={value => onChange({ ...draft, active: value === "on" })} />
           )}
           {procedures && !fixed && (
-            <ConfigSelectField label="Ação" value={direct ? "request" : "human"} disabled={saving}
-              options={[{ value: "human", label: "Atendimento humano" }, { value: "request", label: "Iniciar solicitação" }]}
-              onChange={value => onChange({ ...draft, sectorId: null, procedureId: value === "request" ? "" : undefined })} />
+            <ConfigSelectField label="Ação" value={gallery ? "gallery" : direct ? "request" : "human"} disabled={saving}
+              options={[{ value: "human", label: "Atendimento humano" }, { value: "request", label: "Iniciar solicitação" },
+                { value: "gallery", label: "Página de adoção" }]}
+              onChange={value => onChange({ ...draft, sectorId: null, procedureId: value === "request" ? "" : undefined, adoptionGallery: value === "gallery" })} />
           )}
           {!fixed && direct && (
             <ConfigSelectField label="Procedimento" value={draft.procedureId} disabled={saving}
               options={[{ value: "", label: "Selecione um procedimento" }, ...procedures.map(({ id, name }) => ({ value: id, label: name }))]}
               onChange={procedureId => onChange({ ...draft, procedureId })} />
           )}
-          {!fixed && !direct && (
+          {!fixed && !direct && !gallery && (
             <ConfigSelectField label="Destino" value={draft.sectorId ?? TRIAGE_VALUE} options={destinations} disabled={saving}
               onChange={(value) => onChange({ ...draft, sectorId: value || null })} />
           )}

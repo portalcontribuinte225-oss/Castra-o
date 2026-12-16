@@ -9,6 +9,7 @@ export interface MenuDraft {
   sectorId: string | null;
   active?: boolean;
   procedureId?: string;
+  adoptionGallery?: boolean;
 }
 
 // Only for the check on the screen: the server gives the id of a new option.
@@ -20,7 +21,8 @@ export function menuWithDraft(menu: AttendanceMenuOption[], draft: MenuDraft): A
   const routing = {
     ...(draft.active === false ? { active: false } : {}),
     ...(draft.procedureId ? { procedureId: draft.procedureId } : {}),
-    sectorId: draft.procedureId ? null : draft.sectorId,
+    ...(draft.adoptionGallery ? { adoptionGallery: true } : {}),
+    sectorId: draft.procedureId || draft.adoptionGallery ? null : draft.sectorId,
   };
   if (draft.index === null) return [...menu.slice(0, -1), { id: "", name, ...routing }, menu[menu.length - 1]];
   return menu.map((option, index) => (index === draft.index
@@ -50,7 +52,7 @@ export function useAttendanceMenuSettings(
     const option = menu[index];
     const sectorId = option.sectorId && sectors.some(({ id }) => id === option.sectorId) ? option.sectorId : null;
     setError("");
-    setDraft({ index, name: option.name, sectorId, active: option.active, procedureId: option.procedureId });
+    setDraft({ index, name: option.name, sectorId, active: option.active, procedureId: option.procedureId, adoptionGallery: option.adoptionGallery });
   }
 
   function cancel() {

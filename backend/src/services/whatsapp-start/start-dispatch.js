@@ -59,7 +59,7 @@ async function buildReply(client, job, start, sender, { now, env, runtime, conta
     return { content: textMessageContent(text), text };
   }
   if (job.kind === Fixed.PROCEDURES && chat) {
-    const reply = await chatReply(client, job, now);
+    const reply = await chatReply(client, job, now, { env });
     if (reply) return reply;
   }
   if (job.kind === Fixed.PROCEDURES && start.flowId) {

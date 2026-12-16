@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { advance, begin } from "../src/services/whatsapp-chat/registration.js";
 import { chatEnabled, chatInput, chatPhone } from "../src/services/whatsapp-chat/scope.js";
 import { endMessage, prompt, readAnswer } from "../src/services/whatsapp-chat/prompts.js";
-import { startMenuContent } from "../src/services/whatsapp-start/start-message.js";
+import { adoptionGalleryReply, startMenuContent } from "../src/services/whatsapp-start/start-message.js";
 import { agendaDay, flowCatalog, SESSION_PHONE, VALID_CPF } from "./fixtures/whatsapp-flow.js";
 
 function harness() {
@@ -255,7 +255,7 @@ test("the worker resumes the saved chat for this sender and discards it on PORTA
   } };
   const send = message => {
     content = message;
-    return chatReply(client, job, now, { ...ctx.deps, loadCatalog: async () => ctx.catalog });
+    return chatReply(client, job, now, { dependencies: { ...ctx.deps, loadCatalog: async () => ctx.catalog } });
   };
   const pick = id => send({ type: "interactive", interactive: { list_reply: { id } } });
   const first = await pick(AttendanceMenuFixedOption.PROCEDURES);
@@ -276,6 +276,28 @@ test("the worker resumes the saved chat for this sender and discards it on PORTA
   menu[1].procedureId = "vaccine";
   assert.match((await pick(direct)).text, /opção mudou/);
   assert.equal(row, null);
+  menu[2].adoptionGallery = true;
+  const oldGallery = visibleMenu(menu, []).find(item => item.adoptionGallery).id;
+  delete menu[2].adoptionGallery;
+  assert.match((await pick(oldGallery)).text, /indisponível/);
+  assert.equal(row, null);
+});
+
+test("only the pilot can configure a gallery link, with no fixed, sector or procedure conflict", () => {
+  const draft = DEFAULT_ATTENDANCE_MENU.map(option => ({ ...option }));
+  draft[2].adoptionGallery = true;
+  const { menu } = validateAttendanceMenu(draft);
+  assert.equal(menu[2].adoptionGallery, true);
+  assert.ok(menuLinkError(menu, null));
+  assert.equal(menuLinkError(menu, []), "");
+  assert.deepEqual(visibleMenu(menu, null), DEFAULT_ATTENDANCE_MENU);
+  assert.notEqual(visibleMenu(menu, [])[2].id, menu[2].id);
+  for (const conflict of [{ sectorId: "desk" }, { procedureId: "castration" }, { adoptionGallery: "yes" }]) {
+    assert.ok(validateAttendanceMenu(draft.map((item, i) => i === 2 ? { ...item, ...conflict } : item)).error);
+  }
+  draft[3].adoptionGallery = true;
+  assert.ok(validateAttendanceMenu(draft).error);
+  assert.equal(adoptionGalleryReply({ APP_PUBLIC_URL: "http://localhost" }), null);
 });
 
 test("direct procedure routing requires the local catalog, preserves human help and hides inactive rows", () => {

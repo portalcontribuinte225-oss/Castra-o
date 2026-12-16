@@ -40,7 +40,15 @@ export function formatAdoptionAgeMonths(months) {
 export const MAX_ADOPTION_PHOTO_BYTES = 2 * 1024 * 1024;
 
 // The public address of an animal for adoption: the share button builds it and the server answers it with a preview.
-export const ADOPTION_SHARE_PREFIX = "/adocao/";
+export const FUNDAI_SLUG = "padrao";
+const galleryPath = "/adocao";
+export const FUNDAI_GALLERY_PATH = galleryPath + "?m=" + FUNDAI_SLUG;
+export const ADOPTION_SHARE_PREFIX = galleryPath + "/";
+
+export function isFundaiGalleryLink({ pathname, search }) {
+  const slugs = new URLSearchParams(search).getAll("m");
+  return pathname === galleryPath && slugs.length === 1 && slugs[0] === FUNDAI_SLUG;
+}
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
