@@ -25,7 +25,10 @@ export function WhatsappStartCard({ start, ready }: { start: ReturnType<typeof u
   const {
     enabled, setEnabled, flowId, setFlowId, validFlowId, savableFlowId, changed, saving, saveStatus, save, check, checkError, checking, registering,
   } = start;
-  const busy = !ready || saving;
+  const busy = !ready || saving || start.publishing;
+  const canPublish = check?.items.some((item) => item.check === "schedule_first" && item.ok) &&
+    check.items.some((item) => item.check === "published" && item.ok === false) &&
+    check.items.every((item) => item.check === "published" || item.ok === true);
   return (
     <IntegrationCard title="START e formulário" actions={<ConfigActiveToggle checked={enabled} onChange={setEnabled} onText="Ligado" offText="Desligado" disabled={busy} />}>
       <p className="whatsapp-note">
@@ -47,7 +50,7 @@ export function WhatsappStartCard({ start, ready }: { start: ReturnType<typeof u
       </div>
       <div className="tw:flex tw:flex-wrap tw:gap-2">
         <Button onClick={() => void save()} disabled={busy || !changed || (enabled && !savableFlowId)}>{saving ? "Salvando..." : "Salvar"}</Button>
-        <Button variant="outline" onClick={() => void start.verify()} disabled={!ready || checking || registering || !validFlowId}>
+        <Button variant="outline" onClick={() => void start.verify()} disabled={busy || checking || registering || !validFlowId}>
           {checking ? "Verificando..." : "Verificar Flow"}
         </Button>
       </div>
@@ -58,6 +61,14 @@ export function WhatsappStartCard({ start, ready }: { start: ReturnType<typeof u
           <ul className="tw:m-0 tw:grid tw:list-none tw:gap-2 tw:p-0" aria-label="Verificação do Flow">
             {check.items.map((item) => <CheckLine key={item.check} item={item} />)}
           </ul>
+          {canPublish && (
+            <div className="tw:grid tw:gap-2">
+              <p className="whatsapp-note">Após a publicação na Meta, este Flow não poderá ser editado. Salve o START para vinculá-lo ao município.</p>
+              <Button variant="outline" className="tw:justify-self-start" onClick={() => void start.publish()} disabled={busy || registering || checking}>
+                {start.publishing ? "Publicando..." : "Confirmar publicação na Meta"}
+              </Button>
+            </div>
+          )}
           {check.canRegisterKey && (
             <Button variant="outline" className="tw:justify-self-start" onClick={() => void start.registerKey()} disabled={registering || checking}>
               {registering ? "Cadastrando..." : "Cadastrar a chave no número"}

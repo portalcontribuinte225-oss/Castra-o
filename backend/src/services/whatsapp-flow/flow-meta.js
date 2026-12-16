@@ -50,3 +50,11 @@ export async function readTokenApp(runtime, appSecret, options) {
   const { ok, payload } = await graph(runtime, "app", { ...options, query: { fields: "id" }, appSecret });
   return { ok: ok && typeof payload?.id === "string", appId: typeof payload?.id === "string" ? payload.id : "" };
 }
+
+// Only the publication result and numeric Graph errors may leave this adapter.
+export async function publishFlow(runtime, flowId, options) {
+  const { ok, payload } = await graph(runtime, `${encodeURIComponent(flowId)}/publish`, { ...options, method: "POST" });
+  const code = Number.isSafeInteger(payload?.error?.code) ? payload.error.code : null;
+  const subcode = Number.isSafeInteger(payload?.error?.error_subcode) ? payload.error.error_subcode : null;
+  return { published: ok && payload?.success === true, code, subcode };
+}

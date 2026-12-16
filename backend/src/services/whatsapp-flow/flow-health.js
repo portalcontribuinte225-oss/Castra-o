@@ -7,7 +7,7 @@ import { readStartSettings } from "../whatsapp-start/start-settings.js";
 import { assertActiveMunicipality } from "../../repositories/municipality-identity.js";
 import { FUNDAI_FLOW_ID, FUNDAI_SLUG, FLOW_ENDPOINT_PATH, FLOW_PUBLISHED_STATUS } from "./flow-contract.js";
 import { deriveFlowPublicKey, readFlowCredentials } from "./flow-crypto.js";
-import { readFlow, readNumberPublicKey, readTokenApp, saveNumberPublicKey } from "./flow-meta.js";
+import { publishFlow, readFlow, readNumberPublicKey, readTokenApp, saveNumberPublicKey } from "./flow-meta.js";
 import { httpError } from "../http-error.js";
 
 // What the verification looks at, one line each on the screen.
@@ -106,4 +106,28 @@ export async function registerFlowKey({ municipalityId }, { database = pool, env
   const saved = await saveNumberPublicKey(runtime, publicKey, { fetchImpl });
   if (!saved.ok) throw httpError(502, "A Meta não aceitou a chave. Confira as permissões do token.");
   return { phoneNumberId: runtime.phoneNumberId };
+}
+
+// Publishing freezes an asset. The master must confirm this exact asset and its current checks must pass.
+export async function publishFundaiFlow({ municipalityId, flowId }, options = {}) {
+  if (flowId !== FUNDAI_FLOW_ID) throw httpError(400, "Flow não habilitado para publicação.");
+  const { database = pool, env = process.env, fetchImpl } = options;
+  const health = await checkFlowHealth({ municipalityId, flowId }, options);
+  const ready = (key) => health.items.some((item) => item.check === key && item.ok === true);
+  if (!ready(FlowHealthCheck.SCHEDULE_FIRST) || !ready(FlowHealthCheck.FLOW) ||
+      health.items.some((item) => item.check !== FlowHealthCheck.PUBLISHED && item.ok !== true)) {
+    throw httpError(409, "Confira as pendências do Flow antes de publicar.");
+  }
+  if (ready(FlowHealthCheck.PUBLISHED)) return health;
+  const { runtime, credentials } = await loadContext(municipalityId, { database, env });
+  const current = await readFlow(runtime, flowId, { fetchImpl });
+  if (!current.ok || current.flow?.status !== "DRAFT" || current.flow.whatsapp_business_account?.id !== runtime.wabaId) {
+    throw httpError(409, "Confirme se o formulário ainda é um rascunho desta conta.");
+  }
+  const result = await publishFlow(runtime, flowId, { fetchImpl, appSecret: credentials.appSecret });
+  if (!result.published) {
+    const reason = [result.code, result.subcode].filter(Boolean).join("/");
+    throw httpError(502, reason ? `A Meta não confirmou a publicação. Código ${reason}.` : "Publicação sem confirmação. Verifique o Flow antes de tentar novamente.");
+  }
+  return checkFlowHealth({ municipalityId, flowId }, options);
 }

@@ -396,6 +396,8 @@ export const api = {
     const params = new URLSearchParams({ municipalityId, ...(flowId ? { flowId } : {}) });
     return request("GET", `/whatsapp/flow-check?${params}`);
   },
+  publishWhatsappFlow: (municipalityId: string, flowId: string): Promise<WhatsappFlowCheck> =>
+    request("POST", "/whatsapp/flow-check/publish", { municipalityId, flowId, confirm: true }),
   registerWhatsappFlowKey: (municipalityId: string, flowId = ""): Promise<WhatsappFlowCheck> => request("POST", "/whatsapp/flow-check/key", { municipalityId, flowId }),
 
   getAttendanceSettings(municipalityId: string): Promise<AttendanceSettings> {

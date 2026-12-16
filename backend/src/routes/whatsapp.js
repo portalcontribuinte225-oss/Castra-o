@@ -7,7 +7,7 @@ import { getMunicipalityWhatsappConfig, getRuntimeConfig, sendWhatsappTemplateCo
 import { isWhatsappReady } from "../services/whatsapp-credentials.js";
 import { resolveWhatsappTestTemplate } from "../services/whatsapp-test-template.js";
 import { buildBodyComponents, previewRequest } from "../services/notifications/whatsapp-template-parameters.js";
-import { checkFlowHealth, registerFlowKey } from "../services/whatsapp-flow/flow-health.js";
+import { publishFundaiFlow, checkFlowHealth, registerFlowKey } from "../services/whatsapp-flow/flow-health.js";
 import { isFlowId } from "../services/whatsapp-flow/flow-contract.js";
 import { isUuid } from "../repositories/request-tracking.js";
 import { pool } from "../db/index.js";
@@ -96,6 +96,23 @@ router.post("/flow-check/key", auth, requireMaster, async (req, res) => {
     res.set("Cache-Control", "no-store").json(await checkFlowHealth({ municipalityId, flowId }));
   } catch (error) {
     res.status(error.status || 500).json({ error: error.status ? error.message : "Não foi possível cadastrar a chave no número." });
+  }
+});
+
+router.post("/flow-check/publish", auth, requireMaster, async (req, res) => {
+  const municipalityId = flowScope(req, res);
+  if (!municipalityId) return;
+  const flowId = String(req.body?.flowId || "");
+  if (!isFlowId(flowId) || req.body?.confirm !== true) return res.status(400).json({ error: "Confirme a publicação do Flow." });
+  try {
+    const result = await publishFundaiFlow({ municipalityId, flowId });
+    await logAudit(pool, {
+      ...auditCtx(req), municipalityId, action: AUDIT_ACTIONS.CONFIG_UPDATE, entityType: "whatsapp_flow", entityId: flowId,
+      changes: { key: "publish", municipalityId },
+    });
+    res.set("Cache-Control", "no-store").json(result);
+  } catch (error) {
+    res.status(error.status || 500).json({ error: error.status ? error.message : "Confira o status de publicação do Flow." });
   }
 });
 

@@ -17,6 +17,7 @@ export function useWhatsappStart(municipalityId: string, credentials: Credential
   const savedFlowId = String(credentials.settings.start?.flowId || "");
   const [enabled, setEnabled] = useState(savedEnabled);
   const [flowId, setFlowIdValue] = useState(savedFlowId);
+  const [publishing, setPublishing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveStatus, setSaveStatus] = useState("");
   const [checking, setChecking] = useState(false);
@@ -77,6 +78,8 @@ export function useWhatsappStart(municipalityId: string, credentials: Credential
 
   return {
     enabled, setEnabled, flowId, setFlowId, validFlowId, savableFlowId, changed, saving, saveStatus, save, check, checkError, checking, registering,
+    publishing,
+    publish: () => run(() => api.publishWhatsappFlow(municipalityId, flowId.trim()), setPublishing, "Verifique o status do Flow na Meta."),
     verify: () => run(() => api.checkWhatsappFlow(municipalityId, flowId.trim()), setChecking, "Não foi possível verificar o Flow."),
     registerKey: () => run(() => api.registerWhatsappFlowKey(municipalityId, flowId.trim()), setRegistering, "Não foi possível cadastrar a chave no número."),
   };
