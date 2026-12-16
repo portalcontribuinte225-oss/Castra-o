@@ -35,6 +35,30 @@ export function menuNameKey(name) {
   return String(name ?? "").trim().toLocaleLowerCase("pt-BR");
 }
 
+export function activeMenuOptions(menu, procedures) {
+  const ids = new Set(procedures.map(type => type.id));
+  return menu.filter(option => option.active !== false && (!option.procedureId || ids.has(option.procedureId)));
+}
+
+// Keep long titles and per-option details visible by using a list when buttons would lose information.
+export function replyButtons(rows) {
+  if (!rows.length || rows.length > 3 || rows.some(row => row.title.length > 20 || row.description)) return null;
+  return rows.map(({ id, title }) => ({ type: "reply", reply: { id, title } }));
+}
+
+// These labels are for the FUNDAI greeting only. Keep names, routing ids and desk tags as configured.
+export function welcomeButtons(menu) {
+  const names = new Set(menu.map(option => menuNameKey(option.name)));
+  return replyButtons(menu.map(({ id, name }) => {
+    let title = name;
+    if (name === "Castração") title = "🐾 Castração";
+    if (name === "Adoção") title = "🏠 Adoção";
+    if (id === AttendanceMenuFixedOption.ATTENDANT && name === "Falar com atendente") title = "💬 Chamar atendente";
+    // A custom option may already use the proposed title. Never send duplicate button titles.
+    return { id, title: names.has(menuNameKey(title)) ? name : title };
+  }));
+}
+
 function readOption(option, { ids, names, activeSectorIds }) {
   if (!option || typeof option !== "object") return { error: "Opção do menu inválida." };
   const id = typeof option.id === "string" ? option.id : "";

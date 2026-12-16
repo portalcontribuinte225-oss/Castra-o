@@ -1,14 +1,9 @@
 import { randomUUID } from "node:crypto";
+import { replyButtons } from "../../../../shared/attendance-settings-contract.js";
 
 const PAGE_SIZE = 8;
 const clip = (value, max) => value.length > max ? value.slice(0, max - 1) + "…" : value;
 export const choice = (value, title, description = "") => ({ value, title, description });
-
-// Keep long titles and per-option details visible by using a list when buttons would lose information.
-export function replyButtons(rows) {
-  if (!rows.length || rows.length > 3 || rows.some(row => row.title.length > 20 || row.description)) return null;
-  return rows.map(({ id, title }) => ({ type: "reply", reply: { id, title } }));
-}
 
 export function prompt(chat, step, body, options = [], page = 0) {
   chat.step = step;

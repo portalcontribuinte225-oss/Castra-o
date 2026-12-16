@@ -49,7 +49,7 @@ export function receptionNotice(ctx) {
   if (signature !== ctx.progress.chat.signature) return review(ctx, "Os dados mudaram. Confira de novo.");
   const body = "*No dia do atendimento*, leve à recepção\n" + bring(ctx, documents)
     + "\n\nNão mande esses dados aqui. A equipe vai conferir tudo no local.\n\nToque em Estou ciente para ler a declaração.";
-  if (body.length > 1024) return prompt(ctx.progress.chat, "reception", "A lista de documentos é longa. Digite MENU e escolha Falar com atendente.", [cancel]);
+  if (body.length > 1024) return prompt(ctx.progress.chat, "reception", "A lista de documentos é longa. Digite MENU e peça ajuda ao atendente.", [cancel]);
   return prompt(ctx.progress.chat, "reception", body, [choice("ack", "Estou ciente"), back, cancel]);
 }
 

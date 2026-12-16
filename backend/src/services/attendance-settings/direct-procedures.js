@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { activeMenuOptions } from "../../../../shared/attendance-settings-contract.js";
 import { pool } from "../../db/index.js";
 import { readConfigValue } from "../../repositories/config-values.js";
 import { assertActiveMunicipality } from "../../repositories/municipality-identity.js";
@@ -23,8 +24,7 @@ export function directChoiceId(option) {
 
 export function visibleMenu(menu, procedures) {
   if (!procedures) return menu.map(({ id, name, sectorId }) => ({ id, name, sectorId }));
-  const ids = new Set(procedures.map(type => type.id));
-  return menu.filter(option => option.active !== false && (!option.procedureId || ids.has(option.procedureId)))
+  return activeMenuOptions(menu, procedures)
     .map(option => option.procedureId ? { ...option, id: directChoiceId(option) } : option);
 }
 

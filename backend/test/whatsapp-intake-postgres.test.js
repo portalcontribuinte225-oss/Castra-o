@@ -87,8 +87,8 @@ test("FUNDAI signed webhook through registration, schedule confirmation and rece
   };
   await say("MENU");
   assert.equal(reply.interactive.type, "button");
-  assert.deepEqual(reply.interactive.action.buttons.map(item => item.reply.title), ["Castração", "Adoção", "Falar com atendente"]);
-  for (const title of ["Castração", date, "08:00", "Cão", "Fêmea", "Sem raça definida"]) await pick(title);
+  assert.deepEqual(reply.interactive.action.buttons.map(item => item.reply.title), ["🐾 Castração", "🏠 Adoção", "💬 Chamar atendente"]);
+  for (const title of ["🐾 Castração", date, "08:00", "🐶 Cachorro", "♀️ Fêmea", "Sem raça definida"]) await pick(title);
   await say("Luna");
   await pick("Centro");
   await pick("Sim, tem tutor");
@@ -105,18 +105,20 @@ test("FUNDAI signed webhook through registration, schedule confirmation and rece
   assert.ok(reply.text.body.includes(saved.protocol));
   assert.ok(reply.text.body.includes("https://pilot.example.test/?m=padrao&acessar"));
   assert.equal(saved.cpf, null);
+  assert.equal(saved.animals[0].species, "Cão");
+  assert.equal(saved.animals[0].sex, "Fêmea");
   assert.equal(saved.status, RequestStatus.NEW);
   assert.equal(saved.workflow_data.scheduleSlotTime, "08:00");
   assert.deepEqual(saved.documents, []);
   assert.equal(receptionIntake(saved).needsCpf, true);
   assert.equal(await processNextStartReply(db, { logger, fetchImpl: assert.fail }), false);
-  for (const [phone, option] of [["5511999990001", "Adoção"], ["5511999990002", "Falar com atendente"]]) {
+  for (const [phone, title, tag] of [["5511999990001", "🏠 Adoção", "Adoção"], ["5511999990002", "💬 Chamar atendente", "Falar com atendente"]]) {
     caller = phone;
     await say("Olá");
     assert.equal(reply.interactive.type, "button");
-    await pick(option, option === "Falar com atendente");
+    await pick(title, tag === "Falar com atendente");
     const { rows: tickets } = await db.query("SELECT tags FROM whatsapp_attendances WHERE municipality_id=$1 AND phone=$2", [city.id, caller]);
-    assert.deepEqual(tickets.map(row => row.tags), [[option]]);
+    assert.deepEqual(tickets.map(row => row.tags), [[tag]]);
   }
   menu.splice(2, 0, { id: "vaccine", name: "Vacinação", sectorId: null });
   await db.query("UPDATE config SET value=$2 WHERE municipality_id=$1 AND key='attendance_settings'", [city.id, JSON.stringify({ menu })]);

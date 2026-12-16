@@ -48,7 +48,7 @@ async function prepareChat(client, job, now, dependencies) {
   if (!reply) {
     await deleteUnfinishedFlowSession(client, session);
     const text = row ? "Cadastro cancelado. Envie MENU para começar de novo."
-      : "O cadastro está indisponível agora. Digite MENU e toque em Falar com atendente.";
+      : "O cadastro está indisponível agora. Digite MENU e peça ajuda ao atendente.";
     return { text, content: textMessageContent(text) };
   }
   await saveFlowSession(client, session);
@@ -65,7 +65,7 @@ export async function chatReply(client, job, now, dependencies) {
   } catch (error) {
     await client.query("ROLLBACK TO SAVEPOINT chat_reply");
     console.warn("[WhatsApp START] Registration unavailable", { replyId: job.id, status: Number(error.status) || 500 });
-    const text = "Não consegui salvar esta etapa. Tente de novo ou digite MENU e toque em Falar com atendente.";
+    const text = "Não consegui salvar esta etapa. Tente de novo ou digite MENU e peça ajuda ao atendente.";
     return { text, content: textMessageContent(text) };
   }
 }

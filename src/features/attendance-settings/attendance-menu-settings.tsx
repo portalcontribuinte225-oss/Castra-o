@@ -1,5 +1,5 @@
 import { Plus } from "lucide-react";
-import { ATTENDANCE_MENU_MAX_OPTIONS, isFixedMenuOption } from "../../../shared/attendance-settings-contract.js";
+import { activeMenuOptions, ATTENDANCE_MENU_MAX_OPTIONS, isFixedMenuOption, welcomeButtons } from "../../../shared/attendance-settings-contract.js";
 import { Button } from "../../components/button";
 import { Card } from "../../components/card";
 import { ConfigSectionHeader } from "../../components/ui";
@@ -13,6 +13,7 @@ export function AttendanceMenuSettings({ settings, editWelcome }: {
   editWelcome: () => void;
 }) {
   const { menu, sectors, draft, busy } = settings;
+  const buttons = settings.procedures ? welcomeButtons(activeMenuOptions(menu, settings.procedures)) : null;
   const locked = busy || Boolean(draft);
   // The options that are not fixed are numbered from 1, in the order they show on WhatsApp.
   const numbers = menu.map((_, index) => menu.slice(0, index + 1).filter(({ id }) => !isFixedMenuOption(id)).length);
@@ -46,6 +47,10 @@ export function AttendanceMenuSettings({ settings, editWelcome }: {
           ? "Até 3 opções ativas com nomes de até 20 caracteres aparecem como botões. Nos demais casos, o WhatsApp exibe “Ver serviços”. Vincule um procedimento para abrir a agenda ou escolha um setor. CPF e documentos são conferidos na recepção."
           : 'As opções de atendimento encaminham para a Triagem ou o setor escolhido, com o nome da opção como etiqueta. “Solicitar procedimento” abre o formulário ou o portal. Essa opção e “Falar com atendente” só permitem alterar o nome.'}
       </p>
+      {buttons && <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-3 tw:mb-4 tw:text-sm">
+        <span className="tw:text-ui-muted">Botões no WhatsApp</span>
+        {buttons.map(({ reply }) => <strong key={reply.id}>{reply.title}</strong>)}
+      </div>}
       <Button variant="outline" className="tw:mb-4" disabled={locked} onClick={editWelcome}>Personalizar boas-vindas</Button>
         <div className="config-editor-grid">
           {menu.flatMap((option, index) => {

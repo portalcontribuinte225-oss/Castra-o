@@ -33,7 +33,7 @@ function harness() {
     return send({ id: item[0] });
   };
   const animal = async service => {
-    for (const title of [service, "10/12/2026", "08:00", "Cão", "Fêmea", "Sem raça definida"]) await pick(title);
+    for (const title of [service, "10/12/2026", "08:00", "🐶 Cachorro", "♀️ Fêmea", "Sem raça definida"]) await pick(title);
     await send({ text: "Luna" });
     await pick("Centro");
   };
@@ -61,6 +61,7 @@ test("only the FUNDAI sender without a native flow can use chat", () => {
 
 test("the pilot greeting uses short reply buttons or a list without changing destinations", () => {
   const options = DEFAULT_ATTENDANCE_MENU.slice(1);
+  const titles = ["🐾 Castração", "🏠 Adoção", "💬 Chamar atendente"];
   const greeting = menu => startMenuContent("Padrão", menu, { chat: true }).interactive;
   for (const size of [1, 2, 3]) {
     const menu = options.slice(-size);
@@ -69,7 +70,8 @@ test("the pilot greeting uses short reply buttons or a list without changing des
     assert.equal(message.body.text, "Olá! Como podemos ajudar?");
     assert.match(message.footer.text, /CPF e documentos só na recepção/);
     assert.ok(message.footer.text.length <= 60);
-    assert.deepEqual(message.action.buttons.map(item => item.reply), menu.map(({ id, name }) => ({ id, title: name })));
+    assert.deepEqual(message.action.buttons.map(item => item.reply), menu.map(({ id }, index) => ({ id, title: titles.slice(-size)[index] })));
+    assert.ok(message.action.buttons.every(item => item.reply.title.length <= 20));
   }
   assert.equal(greeting([{ id: "one", name: "a".repeat(20) }]).type, "button");
   for (const menu of [[{ id: "long", name: "a".repeat(21) }], [{ id: "other", name: "Vacinação" }, ...options]]) {
@@ -87,8 +89,16 @@ test("the pilot greeting uses short reply buttons or a list without changing des
   assert.match(custom.footer.text, /CPF e documentos só na recepção/);
   const ordinary = startMenuContent("Outro", options).interactive;
   assert.equal(ordinary.type, "list");
+  assert.deepEqual(ordinary.action.sections[0].rows.map(row => row.title), options.map(row => row.name));
   assert.match(ordinary.body.text, /Outro/);
   assert.equal(ordinary.header, undefined);
+});
+
+test("custom greetings keep their own service names and never duplicate a button label", () => {
+  const menu = [{ id: "custom", name: "🐾 Castração" }, { id: "proc:example", name: "Castração" },
+    { id: AttendanceMenuFixedOption.ATTENDANT, name: "Equipe de plantão" }];
+  const { interactive } = startMenuContent("Padrão", menu, { chat: true });
+  assert.deepEqual(interactive.action.buttons.map(item => item.reply.title), menu.map(item => item.name));
 });
 
 test("lists fit WhatsApp and stale buttons cannot inject a choice", () => {
@@ -99,6 +109,19 @@ test("lists fit WhatsApp and stale buttons cannot inject a choice", () => {
   assert.equal(more.repeat.content.interactive.action.sections[0].rows.length, 10);
   assert.ok(readAnswer(chat, { id: rows[0].id }).repeat);
   assert.ok(readAnswer(chat, { text: "Inventado" }).repeat);
+});
+
+test("animal buttons use friendly labels while saving the catalog species and sex", async () => {
+  const h = harness();
+  h.ctx.catalog.species = [{ id: "canino", name: "Canino" }, { id: "felino", name: "Felino" }];
+  await h.pick("Castração");
+  await h.pick("10/12/2026");
+  const titles = result => result.content.interactive.action.buttons.map(item => item.reply.title);
+  assert.deepEqual(titles(await h.pick("08:00")), ["🐶 Cachorro", "🐱 Gato"]);
+  assert.deepEqual(titles(await h.pick("🐱 Gato")), ["♂️ Macho", "♀️ Fêmea"]);
+  await h.pick("♂️ Macho");
+  assert.equal(h.progress.chat.animal.species, "Felino");
+  assert.equal(h.progress.chat.animal.sex, "Macho");
 });
 
 test("tutor uses the chat phone, confirms originals at reception, and submits without CPF or uploads", async () => {
@@ -132,8 +155,8 @@ test("corrections keep the reservation and allow only catalog selections", async
   await h.pick("Não");
   await h.pick("Corrigir");
   await h.pick("Animal ou bairro");
-  await h.pick("Cão");
-  await h.pick("Macho");
+  await h.pick("🐶 Cachorro");
+  await h.pick("♂️ Macho");
   await h.send({ text: "poo" });
   await h.pick("Poodle");
   await h.pick("Sem nome");

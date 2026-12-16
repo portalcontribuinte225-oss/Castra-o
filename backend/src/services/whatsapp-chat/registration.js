@@ -26,12 +26,23 @@ function directory(ctx, step, search = "") {
   return prompt(chat, step, (matches.length || !search ? "" : "Não encontrei. Tente de novo.\n") + question + hint, options);
 }
 
+function speciesChoices(items) {
+  const options = items.map(({ name }) => {
+    const key = searchKey(name.trim());
+    if (/^(canin[ao]|cao|cachorr[ao])$/.test(key)) return choice(name, "🐶 Cachorro");
+    if (/^(felin[ao]|gat[ao])$/.test(key)) return choice(name, "🐱 Gato");
+    return named(name);
+  });
+  // A catalog can contain multiple labels for the same species. Keep those options distinct.
+  const titles = new Set(options.map(option => option.title));
+  return titles.size === options.length ? options : items.map(({ name }) => named(name));
+}
+
 function species({ catalog, progress }) {
   progress.animals = [];
   progress.form = null;
   progress.chat.animal = { requestTypeIds: progress.chat.animal.requestTypeIds };
-  return prompt(progress.chat, "species", "Qual é o animal?", catalog.species.map(({ name }) =>
-    choice(name, /^canin[ao]$/i.test(name) ? "Cachorro" : /^felin[ao]$/i.test(name) ? "Gato" : name)));
+  return prompt(progress.chat, "species", "Qual é o animal?", speciesChoices(catalog.species));
 }
 
 function owner({ progress }) {
@@ -85,7 +96,8 @@ export async function advance(ctx, input) {
       return progress.animals?.length ? review(ctx) : species(ctx);
     case "species":
       animal.species = value;
-      return prompt(chat, "sex", "É macho ou fêmea?", ANIMAL_SEX_OPTIONS.map(named));
+      return prompt(chat, "sex", "É macho ou fêmea?", ANIMAL_SEX_OPTIONS.map(sex =>
+        choice(sex, sex === "Macho" ? "♂️ Macho" : sex === "Fêmea" ? "♀️ Fêmea" : sex)));
     case "sex":
       animal.sex = value;
       return directory(ctx, "breed");

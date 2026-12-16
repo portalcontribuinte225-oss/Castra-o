@@ -1,5 +1,5 @@
 import { AttendanceNotice, defaultNotice, NOTICE_LIMIT, renderNotice } from "../../../../shared/attendance-automation-contract.js";
-import { replyButtons } from "../whatsapp-chat/prompts.js";
+import { welcomeButtons } from "../../../../shared/attendance-settings-contract.js";
 
 const MENU_BUTTON = "Ver serviços";
 
@@ -8,7 +8,7 @@ export const FLOW_UNAVAILABLE_TEXT = "O formulário de solicitação está indis
 // Build from the visible municipal menu, keeping each option's routing id and order.
 export function startMenuContent(municipalityName, menu, { chat = false, welcome = defaultNotice(AttendanceNotice.WELCOME), name = "cidadão" } = {}) {
   const rows = menu.map(({ id, name }) => ({ id, title: name }));
-  const buttons = chat ? replyButtons(rows) : null;
+  const buttons = chat ? welcomeButtons(menu) : null;
   const fallback = buttons ? "Escolha uma opção." : "Escolha uma opção em " + MENU_BUTTON + ".";
   const greeting = chat && !welcome.configured
     ? "Olá! Como podemos ajudar?" + (buttons ? "" : "\nToque em *" + MENU_BUTTON + "*.")
