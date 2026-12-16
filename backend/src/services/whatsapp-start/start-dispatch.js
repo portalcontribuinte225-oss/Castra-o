@@ -1,3 +1,4 @@
+import { confidentialMessage } from "../whatsapp-chat/sensitive-content.js";
 import { lockPreference } from "../../repositories/whatsapp-protection.js";
 import { guardNotice, noticePhones, preferenceCommand, preferenceReply, noticePreference, protectionFor } from "../whatsapp-chat/preferences.js";
 import { paused } from "../whatsapp-webhook/protection-alerts.js";
@@ -98,7 +99,7 @@ async function prepareReply(client, candidate, options) {
     return skipped(client, job, "window_closed");
   }
   const start = readStartSettings(sender?.value?.start);
-  const runtime = getRuntimeConfig(sender?.value, options.env);
+  const runtime = getRuntimeConfig(sender?.value, options.env, sender?.slug);
   const flags = pilot && await protectionFor(client, municipalityId, runtime);
   let preference = null;
   if (pilot && job.kind === Notice.ATTENDANT_CONFIRMATION) {
@@ -129,6 +130,7 @@ async function prepareReply(client, candidate, options) {
     : await buildReply(client, job, start, sender, { now, env: options.env, runtime, contact, attendanceId });
   if (!reply || reply.skip) return skipped(client, job, "notice_disabled");
   const { content, text, tokenHash, onFailure } = reply;
+  if (pilot && confidentialMessage(content)) return skipped(client, job, DeliveryCode.WHATSAPP_PRIVATE_DATA);
   if (pilot && preference === null && NOTICE_KEYS[job.kind]) {
     const blocked = await guardNotice({
       municipalityId, runtime, phone, event: job.kind, identity: [attendanceId, text],
@@ -183,7 +185,7 @@ async function offerCalendarList(database, { job, content }, { fetchImpl, logger
   const { municipality_id: municipalityId, phone, phone_number_id: phoneNumberId } = job;
   const fallback = await withTransaction(async client => {
     const sender = await getStartSender(client, municipalityId);
-    const runtime = getRuntimeConfig(sender?.value, env);
+    const runtime = getRuntimeConfig(sender?.value, env, sender?.slug);
     if (!sender?.active || !isWhatsappReady(runtime) || runtime.phoneNumberId !== phoneNumberId ||
         !chatEnabled({ slug: sender.slug, wabaId: runtime.wabaId, start: readStartSettings(sender.value.start), phone })) return null;
     await lockPreference(client, municipalityId, noticePhones(phone));

@@ -411,6 +411,9 @@ export const api = {
   saveAttendanceSection(municipalityId: string, change: SectionChange): Promise<AutomationSettings> {
     return request("PUT", `/attendance-settings/${change.section}?municipalityId=${encodeURIComponent(municipalityId)}`, change.data);
   },
+  cancelWhatsappNotices(municipalityId: string, phone: string): Promise<{ cancelled: boolean }> {
+    return request("POST", "/attendance-settings/notice-opt-out?municipalityId=" + encodeURIComponent(municipalityId), { phone });
+  },
   saveAttendanceMenu(municipalityId: string, menu: AttendanceMenuOption[]): Promise<AttendanceMenuData> {
     return request("PUT", `/attendance-settings/menu?municipalityId=${encodeURIComponent(municipalityId)}`, { menu });
   },

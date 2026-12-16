@@ -22,15 +22,15 @@ export async function resolveWhatsappTestTemplate(municipalityId, runtime) {
   if (active.ok) {
     const { name, language, fields } = active.template;
     const configured = catalog.find((entry) => entry?.name === name && entry.language === language);
-    if (isWhatsappTemplateUsable(configured, use, { use, fields })) return active.template;
+    if (isWhatsappTemplateUsable(configured, use, { use, fields })) return { ...active.template, bodyText: configured.bodyText };
   }
 
   const registeredNotices = catalog.filter((entry) => isWhatsappTemplateUsable(entry, use));
   const standard = registeredNotices.find((entry) => entry.language === registrationTemplate.language) || registeredNotices[0];
-  if (standard) return { name: standard.name, language: standard.language, fields: templateFields(use) };
+  if (standard) return { name: standard.name, language: standard.language, bodyText: standard.bodyText, fields: templateFields(use) };
 
   // The approved registration confirmation uses four different positions from the current standard notice.
   const { name, language, fields } = registrationTemplate;
   const existing = catalog.find((entry) => entry?.name === name && entry.language === language);
-  return isWhatsappTemplateUsable(existing, use, registrationTemplate) ? { name, language, fields } : null;
+  return isWhatsappTemplateUsable(existing, use, registrationTemplate) ? { name, language, fields, bodyText: existing.bodyText } : null;
 }

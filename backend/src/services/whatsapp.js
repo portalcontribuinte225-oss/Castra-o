@@ -1,3 +1,5 @@
+import { confidentialMessage } from "./whatsapp-chat/sensitive-content.js";
+import { isFundai, isFundaiAccount } from "./whatsapp-chat/pilot.js";
 import { calendarRejection } from "./whatsapp-chat/calendar-delivery.js";
 import { pool } from "../db/index.js";
 import { DeliveryStatus, DeliveryCode } from "../../../shared/notification-contract.js";
@@ -6,6 +8,12 @@ import { readWhatsappToken } from "./whatsapp-credentials.js";
 
 const WHATSAPP_CONFIG_KEY = "whatsapp";
 export const GRAPH_API_BASE = "https://graph.facebook.com/v21.0";
+
+// Never derive the tenant from a saved JSON property or a client-supplied setting.
+const tenantSlug = Symbol("whatsappTenant");
+export const pilotRuntime = runtime => runtime?.pilot === true && isFundaiAccount(runtime.wabaId);
+export const graphApiBase = runtime => pilotRuntime(runtime)
+  ? "https://graph.facebook.com/v27.0" : GRAPH_API_BASE;
 
 // Meta error codes that say the template itself cannot be sent; the value is the status cached for it.
 const TEMPLATE_ERROR_STATUS = Object.freeze({ 132001: "NOT_FOUND", 132015: "PAUSED", 132016: "DISABLED", 132000: "", 132012: "" });
@@ -19,16 +27,18 @@ export function toE164Brazil(value = "") {
 export async function getMunicipalityWhatsappConfig(municipalityId, database = pool) {
   if (!municipalityId) return {};
   const { rows } = await database.query(
-    "SELECT value FROM config WHERE key=$1 AND municipality_id=$2",
+    `SELECT slug, (SELECT value FROM config WHERE key=$1 AND municipality_id=$2) AS value
+       FROM municipalities WHERE id=$2`,
     [WHATSAPP_CONFIG_KEY, municipalityId],
   );
   const value = rows[0]?.value;
-  return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+  return value && typeof value === "object" && !Array.isArray(value) ? { ...value, [tenantSlug]: rows[0].slug } : {};
 }
 
 // The only place that hands out a token: the one in the variable the municipality chose, read from the environment.
-export function getRuntimeConfig(config = {}, env = process.env) {
+export function getRuntimeConfig(config = {}, env = process.env, slug = config[tenantSlug]) {
   return {
+    ...(isFundai(slug, config.wabaId) && { pilot: true }),
     provider: config.provider || "cloud_api",
     accessToken: readWhatsappToken(config.tokenVariable, env).token,
     phoneNumberId: String(config.phoneNumberId || ""),
@@ -48,7 +58,10 @@ async function readJson(response) {
 // refusal carries Meta's error code; a connection failure, the delivery code that explains it.
 export async function postWhatsappMessage(config, body, { fetchImpl = globalThis.fetch, timeoutMs = 5000 } = {}) {
   try {
-    const response = await fetchImpl(`${GRAPH_API_BASE}/${config.phoneNumberId}/messages`, {
+    if (pilotRuntime(config) && confidentialMessage(body)) {
+      return { ok: false, transportCode: DeliveryCode.WHATSAPP_PRIVATE_DATA };
+    }
+    const response = await fetchImpl(`${graphApiBase(config)}/${config.phoneNumberId}/messages`, {
       method: "POST",
       headers: { Authorization: `Bearer ${config.accessToken}`, "Content-Type": "application/json" },
       body: JSON.stringify(body),
@@ -91,6 +104,7 @@ export async function sendWhatsappTemplateComponents(config, phone, components, 
     },
   };
   const result = await postWhatsappMessage(config, body, options);
+  if (result.transportCode === DeliveryCode.WHATSAPP_PRIVATE_DATA) return deliveryFailure(DeliveryStatus.SKIPPED, result.transportCode);
   if (result.transportCode) return deliveryFailure(DeliveryStatus.FAILED, result.transportCode);
   if (!result.ok) {
     if (Object.hasOwn(TEMPLATE_ERROR_STATUS, result.errorCode)) {

@@ -1,3 +1,4 @@
+import { confidentialTemplate } from "../whatsapp-chat/sensitive-content.js";
 import { AuthCodeAction, AuthPurpose, AUTH_CHALLENGE_SECONDS, isAuthCode } from "../../../../shared/auth-contract.js";
 import { NotificationChannel, DeliveryStatus, DeliveryCode } from "../../../../shared/notification-contract.js";
 import { WhatsappTemplateField } from "../../../../shared/whatsapp-templates-contract.js";
@@ -9,7 +10,7 @@ import { getMunicipalityWhatsappConfig, getRuntimeConfig, sendWhatsappTemplateCo
 import { isWhatsappReady, usesWhatsapp } from "../whatsapp-credentials.js";
 import { resolveActiveTemplate } from "../whatsapp-active-templates.js";
 import { markCatalogTemplateStatus } from "../whatsapp-catalog.js";
-import { protectionFor } from "../whatsapp-chat/preferences.js";
+import { noticePreference, protectionFor } from "../whatsapp-chat/preferences.js";
 import { paused } from "../whatsapp-webhook/protection-alerts.js";
 import { pool } from "../../db/index.js";
 import { sendResolvedTemplate } from "../whatsapp-template-sender.js";
@@ -71,11 +72,17 @@ async function tryWhatsapp(input, dependencies) {
   if (!resolved.ok) return unavailable(input.purpose, channel, resolved.code);
   // A code requested by the citizen is not a subscription to notifications.
   const flags = await protectionFor(dependencies.database || pool, input.municipalityId, runtime);
+  if (flags && input.purpose === AuthPurpose.TUTOR_DATA_UPDATED &&
+      await noticePreference(dependencies.database || pool, input.municipalityId, input.phone) === false) {
+    return unavailable(input.purpose, channel, DeliveryCode.WHATSAPP_OPT_OUT);
+  }
   if (flags && paused(flags, resolved.template)) return unavailable(input.purpose, channel, DeliveryCode.WHATSAPP_PAUSED);
+  const components = whatsappComponents(input, resolved.template.fields);
+  if (flags && confidentialTemplate(resolved.template, components)) return unavailable(input.purpose, channel, DeliveryCode.WHATSAPP_PRIVATE_DATA);
   if (!(await dependencies.consumeQuota(channel, input.municipalityId)).allowed) return unavailable(input.purpose, channel, DeliveryCode.QUOTA_UNAVAILABLE);
   if (isCodeExpired(input)) return unavailable(input.purpose, channel, DeliveryCode.PREPARATION_FAILED);
   const sent = await sendResolvedTemplate(
-    { municipalityId: input.municipalityId, runtime, template: resolved.template, phone: input.phone, components: whatsappComponents(input, resolved.template.fields) }, dependencies,
+    { municipalityId: input.municipalityId, runtime, template: resolved.template, phone: input.phone, components }, dependencies,
   );
   return safeResult(input.purpose, channel, sent);
 }

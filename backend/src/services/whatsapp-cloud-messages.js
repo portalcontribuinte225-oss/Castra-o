@@ -1,6 +1,7 @@
+import { confidentialText } from "./whatsapp-chat/sensitive-content.js";
 import { DeliveryCode, DeliveryStatus } from "../../../shared/notification-contract.js";
 import { deliveryFailure } from "./notifications/delivery-result.js";
-import { GRAPH_API_BASE, postWhatsappMessage, postWhatsappServiceMessage } from "./whatsapp.js";
+import { graphApiBase, pilotRuntime, postWhatsappMessage, postWhatsappServiceMessage } from "./whatsapp.js";
 
 // Meta refuses free text outside the customer service window with this code.
 const WINDOW_CLOSED_ERROR = 131047;
@@ -45,12 +46,13 @@ export function sendWhatsappMedia(runtime, phone, { kind, mediaId, filename, cap
 // Uploads a file to Meta, which answers with the id used to send it. The file itself is never kept by the system.
 export async function uploadWhatsappMedia(runtime, { buffer, mimeType, filename }, { fetchImpl = globalThis.fetch } = {}) {
   if (!runtime.accessToken || !runtime.phoneNumberId) return deliveryFailure(DeliveryStatus.SKIPPED, DeliveryCode.NOT_CONFIGURED);
+  if (pilotRuntime(runtime) && confidentialText(filename)) return deliveryFailure(DeliveryStatus.SKIPPED, DeliveryCode.WHATSAPP_PRIVATE_DATA);
   const form = new FormData();
   form.append("messaging_product", "whatsapp");
   form.append("type", mimeType);
   form.append("file", new Blob([buffer], { type: mimeType }), filename);
   try {
-    const response = await fetchImpl(`${GRAPH_API_BASE}/${runtime.phoneNumberId}/media`, {
+    const response = await fetchImpl(`${graphApiBase(runtime)}/${runtime.phoneNumberId}/media`, {
       method: "POST", headers: { Authorization: `Bearer ${runtime.accessToken}` }, body: form, signal: AbortSignal.timeout(MEDIA_TIMEOUT_MS),
     });
     const payload = response.ok ? await response.json().catch(() => null) : null;
@@ -73,7 +75,7 @@ export async function fetchWhatsappMedia(runtime, mediaId, { fetchImpl = globalT
   if (!runtime.accessToken || !mediaId) return { ok: false, code: DeliveryCode.NOT_CONFIGURED };
   const headers = { Authorization: `Bearer ${runtime.accessToken}` };
   try {
-    const described = await fetchImpl(`${GRAPH_API_BASE}/${encodeURIComponent(mediaId)}`, { headers, signal: AbortSignal.timeout(MEDIA_TIMEOUT_MS) });
+    const described = await fetchImpl(`${graphApiBase(runtime)}/${encodeURIComponent(mediaId)}`, { headers, signal: AbortSignal.timeout(MEDIA_TIMEOUT_MS) });
     const info = described.ok ? await described.json().catch(() => null) : null;
     if (typeof info?.url !== "string" || !info.url.startsWith("https://")) return { ok: false, code: DeliveryCode.PROVIDER_REJECTED };
     if (Number(info.file_size) > MAX_RECEIVED_MEDIA_BYTES) return { ok: false, tooLarge: true };

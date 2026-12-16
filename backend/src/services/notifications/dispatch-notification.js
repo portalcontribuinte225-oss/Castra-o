@@ -49,7 +49,7 @@ async function deliverWhatsapp({ event, request, phone, runtime, template }, dep
     ? { ...request, notification_message: buildWhatsappNoticeText(event, request) } : request;
   const components = buildBodyComponents(template.fields, templateRequest);
   const blocked = await guardNotice({
-    municipalityId: request.municipality_id, runtime, template, phone, event,
+    municipalityId: request.municipality_id, runtime, template, components, phone, event,
     identity: [request.id || request.protocol, request.schedule_date, request.schedule_time, request.schedule_location_name, components],
   }, dependencies.database);
   if (blocked) return { event, channel, ...blocked };

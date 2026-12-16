@@ -1,3 +1,4 @@
+import { NoticeOptOut } from "./notice-opt-out";
 import { Plus } from "lucide-react";
 import { activeMenuOptions, ATTENDANCE_MENU_MAX_OPTIONS, isFixedMenuOption, welcomeButtons, welcomeSections, DEMO_WHATSAPP_HEADER } from "../../../shared/attendance-settings-contract.js";
 import { Button } from "../../components/button";
@@ -8,7 +9,8 @@ import type { useAttendanceMenuSettings } from "./use-attendance-menu-settings";
 
 // The "Menu" tab of the service desk settings: the options the citizen gets when writing to the number of the municipality, in
 // the order of the WhatsApp list. Each option opens an attendance where it sends the person, tagged with its name.
-export function AttendanceMenuSettings({ settings, editWelcome }: {
+export function AttendanceMenuSettings({ municipalityId, settings, editWelcome }: {
+  municipalityId: string;
   settings: ReturnType<typeof useAttendanceMenuSettings>;
   editWelcome: () => void;
 }) {
@@ -51,7 +53,8 @@ export function AttendanceMenuSettings({ settings, editWelcome }: {
       </p>
       {protection && <div className="tw:mb-3 tw:text-sm" role="status">
         <strong>Proteção de avisos · Aether</strong>
-        <p>PARAR ou SAIR cancela avisos pelo WhatsApp. RECEBER AVISOS reativa. O pedido e a vaga são mantidos.</p>
+        <p>O cidadão pode digitar PARAR ou SAIR para cancelar avisos e RECEBER AVISOS para reativar. O pedido e a vaga são mantidos.</p>
+        {protection.warnings?.map(message => <p key={message} className="tw:font-semibold">{message}</p>)}
         <p className="tw:text-ui-muted">Bloqueio de avisos repetidos por 10 minutos e limite de 4 avisos por minuto por número.</p>
         {protection.noticesPaused && <strong>Envio de avisos pausado após alerta da Meta. </strong>}
         {protection.repliesPaused && <strong>Respostas pausadas após alerta da Meta. </strong>}
@@ -60,6 +63,7 @@ export function AttendanceMenuSettings({ settings, editWelcome }: {
           ? "Último alerta ou atualização da Meta em " + new Date(protection.lastSignalAt).toLocaleString("pt-BR")
           : "Nenhum alerta de proteção registrado até agora."}</p>
       </div>}
+      {protection && <NoticeOptOut key={municipalityId} municipalityId={municipalityId} disabled={locked} />}
       {sections.length > 0 && <details className="tw:mb-4 tw:text-sm">
         <summary className="tw:cursor-pointer tw:font-semibold">Prévia de “Ver serviços” · {visible?.length} opções ativas</summary>
         <div className="tw:mt-3 tw:max-w-md tw:rounded-xl tw:border tw:border-card-border tw:p-4">

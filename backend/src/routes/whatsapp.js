@@ -49,7 +49,7 @@ router.post("/test", auth, requireMaster, async (req, res) => {
       notification_message: "Mensagem de teste da integração WhatsApp.",
     });
     const blocked = await guardNotice({
-      municipalityId: mId, runtime: config, template, phone, event: "test", identity: template.name,
+      municipalityId: mId, runtime: config, template, components, phone, event: "test", identity: template.name,
     });
     if (blocked) return res.json(blocked);
     const result = await sendWhatsappTemplateComponents(

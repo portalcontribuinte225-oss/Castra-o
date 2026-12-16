@@ -83,6 +83,7 @@ export function rejectionReasonText(workflow) {
 export const NotificationChannel = Object.freeze({ EMAIL: "email", WHATSAPP: "whatsapp", SMS: "sms" });
 export const DeliveryStatus = Object.freeze({ SENT: "sent", FAILED: "failed", SKIPPED: "skipped" });
 export const DeliveryCode = Object.freeze({
+  WHATSAPP_PRIVATE_DATA: "whatsapp_private_data",
   WHATSAPP_OPT_OUT: "whatsapp_opt_out",
   WHATSAPP_PAUSED: "whatsapp_paused",
   WHATSAPP_DUPLICATE: "whatsapp_duplicate",

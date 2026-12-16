@@ -3,7 +3,7 @@ import { ATTENDANCE_SETTINGS_CONFIG_KEY } from "../../../shared/attendance-setti
 
 export async function protectionAccount(database, slug, wabaId) {
   const { rows } = await database.query(
-    `SELECT m.id, settings.value->'whatsappProtection' AS protection
+    `SELECT m.id, c.value->>'phoneNumberId' AS phone_id, settings.value->'whatsappProtection' AS protection
        FROM municipalities m JOIN config c ON c.municipality_id = m.id AND c.key = 'whatsapp'
        LEFT JOIN config settings ON settings.municipality_id = m.id AND settings.key = $3
       WHERE m.slug = $1 AND c.value->>'wabaId' = $2`,

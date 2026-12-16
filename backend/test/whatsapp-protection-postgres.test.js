@@ -1,3 +1,7 @@
+import { recordOptOut } from "../src/services/whatsapp-chat/manual-opt-out.js";
+import { getMunicipalityWhatsappConfig, getRuntimeConfig, graphApiBase } from "../src/services/whatsapp.js";
+import { reconcileCategories } from "../src/services/whatsapp-webhook/protection-alerts.js";
+import { calendarStatus } from "../src/services/whatsapp-flow/calendar-setup.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -25,7 +29,13 @@ test("FUNDAI understands explicit choices without matching names, questions or n
   for (const command of ["PARAR", " sair! ", "Stop", "cancelar notificações", "Não quero mais receber avisos."]) {
     assert.equal(preferenceCommand(command), false);
   }
-  for (const command of ["MENU", "Cancelar", "Sim", "não", "Não quero parar de receber avisos"]) {
+  for (const text of ["Não me mande mais mensagens", "Quero cancelar as notificações", "Cancele os avisos",
+    "Por favor, parem de me enviar mensagens", "REMOVER", "Olá, não quero mais avisos pelo WhatsApp, obrigado!",
+    "Gostaria de parar de receber mensagens", "Nao desejo mais receber notificacoes", "Cancelar avisos"]) {
+    assert.equal(preferenceCommand(text), false, text);
+  }
+  for (const command of ["Receber avisos?", "Cancelar SMS", "Cancelar agendamento", "Quero cancelar a visita", "Como cancelar avisos?",
+    "Não quero cancelar os avisos", "Quero receber avisos", "Remover animal", "MENU", "Cancelar", "Sim", "não", "Não quero parar de receber avisos"]) {
     assert.equal(preferenceCommand(command), null);
   }
   assert.equal(preferenceCommand("Receber avisos"), true);
@@ -52,11 +62,13 @@ test("PARAR blocks both schedule notices before quota, including aliases and sta
   async function command(body, offset, from = short, key = ++counter) {
     const msg = { from, id: "mock-" + key, timestamp: String(now + offset), type: "text", text: { body } };
     await processWhatsappEvent(db, packet([messageChange({ messages: [msg] })]));
-    let reply;
-    await processNextStartReply(db, { logger: { info() {}, warn() {} }, fetchImpl: async (_, options) => {
+    let reply, target;
+    await processNextStartReply(db, { logger: { info() {}, warn() {} }, fetchImpl: async (url, options) => {
+      target = url;
       reply = JSON.parse(options.body);
       return Response.json({ messages: [{ id: "wamid.out-" + key }] });
     } });
+    if (reply) assert.equal(target, "https://graph.facebook.com/v27.0/" + PHONE_ID + "/messages");
     return reply;
   }
   const request = { municipality_id: id, protocol: "000001/2026", schedule_date: "2026-12-22",
@@ -89,6 +101,10 @@ test("PARAR blocks both schedule notices before quota, including aliases and sta
   request.workflow_data.followUp.enabled = false;
   assert.deepEqual(await simulate(Event.SCHEDULE_REMINDER), []);
   assert.match((await command("SAIR", 5)).text.body, /cancelados/);
+  request.workflow_data.followUp.enabled = true;
+  await command("RECEBER AVISOS", 6);
+  assert.match((await command("Não me mande mais mensagens", 7)).text.body, /cancelados/);
+  assert.equal((await simulate(Event.SCHEDULE_REMINDER))[0].code, DeliveryCode.WHATSAPP_OPT_OUT);
 });
 
 test("a suppressed adoption invitation does not replace the previous valid link", { skip: !connection }, async t => {
@@ -161,4 +177,80 @@ test("privacy preserves routing and does not alter a second tenant's content", {
   assert.equal(result[0].value.messages[0].text.body, "CPF [número ocultado]");
   assert.deepEqual(result[0].value.messages[1].document, { withheld: true });
   assert.deepEqual(result[1].value.messages[0], msg);
+});
+
+test("staff can only opt out the pilot without sending, touching a booking, or disclosing the phone", { skip: !connection }, async t => {
+  const { db, id, other, input } = await setup(t);
+  const options = { database: db };
+  await db.query("INSERT INTO config(key,municipality_id,value) VALUES('whatsapp',$1,$2)", [other, JSON.stringify({ ...config, phoneNumberId: "456" })]);
+  const version = async tenant => graphApiBase(getRuntimeConfig(await getMunicipalityWhatsappConfig(tenant, db)));
+  assert.match(await version(id), /v27\.0$/);
+  assert.match(await version(other), /v21\.0$/);
+  await assert.rejects(recordOptOut(other, CITIZEN, options), { status: 403 });
+  await assert.rejects(recordOptOut(id, "123", options), { status: 400 });
+  await recordOptOut(id, CITIZEN.slice(2), options);
+  assert.equal(await noticePreference(db, id, short), false);
+  assert.equal(await noticePreference(db, other, short), undefined);
+  assert.equal((await guardNotice(input, db)).code, DeliveryCode.WHATSAPP_OPT_OUT);
+  assert.equal((await db.query("SELECT 1 FROM whatsapp_start_replies")).rowCount, 0);
+  await db.query("UPDATE config SET value=$2 WHERE municipality_id=$1 AND key='whatsapp'", [id, JSON.stringify({ ...config, wabaId: "123" })]);
+  assert.match(await version(id), /v21\.0$/);
+  await assert.rejects(recordOptOut(id, CITIZEN, options), { status: 403 });
+});
+
+test("category and quality holds are independent, limit alerts do not interrupt service", { skip: !connection }, async t => {
+  const { db, id, other, input } = await setup(t);
+  const now = Math.floor(Date.now()/1000) - 20;
+  const signal = (field, value, n = 0) => processWhatsappEvent(db, packet([{ field, value }], now+n));
+  const scope = { message_template_name: template.name, message_template_language: "pt-BR" };
+  const alert_info = { alert_status: "ACTIVE", alert_type: "INCREASED_CAPABILITIES_ELIGIBILITY_NEED_MORE_INFO",
+    alert_description: "private detail" };
+  await signal("account_alerts", { alert_info });
+  await signal("security", { event: "PIN_CHANGED" });
+  const status = await currentProtectionStatus(id, db);
+  assert.equal(status.noticesPaused || status.repliesPaused, false);
+  assert.equal(status.warnings.length, 2);
+  assert.doesNotMatch(JSON.stringify(status), /private detail/);
+  assert.equal((await currentProtectionStatus(other, db)).lastSignalAt, null);
+  await signal("template_category_update", { ...scope, new_category: "UTILITY", correct_category: "MARKETING" });
+  const sync = () => reconcileCategories(id, [{ ...template, status: "APPROVED", category: "UTILITY" }], Date.now(), db);
+  await sync();
+  assert.equal((await guardNotice(input, db)).code, DeliveryCode.WHATSAPP_PAUSED);
+  await signal("template_category_update", { ...scope, new_category: "UTILITY" }, 2);
+  await signal("message_template_quality_update", { ...scope, new_quality_score: "RED" }, 3);
+  await sync();
+  assert.equal((await guardNotice(input, db)).code, DeliveryCode.WHATSAPP_PAUSED);
+  await signal("message_template_quality_update", { ...scope, new_quality_score: "GREEN" }, 4);
+  await signal("template_category_update", { ...scope, new_category: "MARKETING" }, 1);
+  assert.deepEqual((await currentProtectionStatus(id, db)).pausedTemplates, []);
+  await signal("account_update", { event: "ACCOUNT_VIOLATION", phone_number_id: "456" });
+  assert.equal((await currentProtectionStatus(id, db)).noticesPaused, false);
+});
+
+test("an alert about the active calendar retains the list without disabling unrelated replies", { skip: !connection }, async t => {
+  const { db, id } = await setup(t);
+  const flowId = "123456789012345";
+  await db.query("INSERT INTO config(key,municipality_id,value) VALUES('whatsapp_chat_calendar',$1,$2)",
+    [id, JSON.stringify({ id: flowId, enabled: true, phoneNumberId: PHONE_ID })]);
+  const block = flow_id => processWhatsappEvent(db, packet([{ field: "flows",
+    value: { event: "FLOW_STATUS_CHANGE", new_status: "BLOCKED", flow_id } }], Math.floor(Date.now()/1000)));
+  await block("999999999999999");
+  assert.equal((await calendarStatus(id, db)).enabled, true);
+  await block(flowId);
+  assert.equal((await calendarStatus(id, db)).enabled, false);
+  assert.equal((await currentProtectionStatus(id, db)).repliesPaused, false);
+});
+
+test("sensitive parameters cannot spend a quota or be transmitted", { skip: !connection }, async t => {
+  const { db, id } = await setup(t);
+  const request = { municipality_id: id, protocol: "000001/2026", tutor_name: "Test 000.000.000-00",
+    workflow_data: { followUp: { enabled: true, phone: CITIZEN.slice(2) } } };
+  const result = await dispatchNotification({ event: Event.REQUEST_REGISTERED, request }, {
+    database: db, loadWhatsappConfig: () => getMunicipalityWhatsappConfig(id, db),
+    resolveTemplate: async () => ({ ok: true, template: { ...template, fields: ["tutor_name"] } }),
+    consumeQuota: assert.fail, sendWhatsapp: assert.fail,
+    sendSms: async () => ({ status: DeliveryStatus.SKIPPED, code: DeliveryCode.CHANNEL_DISABLED }),
+  });
+  assert.equal(result[0].code, DeliveryCode.WHATSAPP_PRIVATE_DATA);
+  assert.equal((await db.query("SELECT 1 FROM whatsapp_attendance_notices")).rowCount, 0);
 });

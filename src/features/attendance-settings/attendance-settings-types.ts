@@ -60,7 +60,7 @@ export interface MenuProcedure {
 
 export interface AttendanceMenuData {
   procedures?: MenuProcedure[];
-  protection?: { noticesPaused: boolean; repliesPaused: boolean; pausedTemplates: string[]; lastSignalAt: number | null };
+  protection?: { noticesPaused: boolean; repliesPaused: boolean; pausedTemplates: string[]; warnings?: string[]; lastSignalAt: number | null };
   menu: AttendanceMenuOption[];
   sectors: AttendanceSettingsSector[];
 }

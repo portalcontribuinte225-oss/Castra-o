@@ -48,7 +48,7 @@ export function AttendanceSettingsView({ municipalityId, screen, onOpenMessages,
       </div>}
       {status && <div role="status" className="form-hint">{status}</div>}
       {!settings && !error && <p role="status">Carregando configurações…</p>}
-      {settings && screen === SettingsScreen.ATTENDANCE_MENU && <AttendanceMenuSettings settings={menu} editWelcome={() => {
+      {settings && screen === SettingsScreen.ATTENDANCE_MENU && <AttendanceMenuSettings municipalityId={municipalityId} settings={menu} editWelcome={() => {
         onOpenMessages();
         setEditing(AttendanceNotice.WELCOME);
       }} />}

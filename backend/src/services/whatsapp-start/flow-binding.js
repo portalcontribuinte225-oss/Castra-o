@@ -1,13 +1,16 @@
+import { isFundaiAccount } from "../whatsapp-chat/pilot.js";
+import { assertActiveMunicipality } from "../../repositories/municipality-identity.js";
 import { FLOW_PUBLISHED_STATUS } from "../whatsapp-flow/flow-contract.js";
 import { isWhatsappReady } from "../whatsapp-credentials.js";
-import { getRuntimeConfig, GRAPH_API_BASE } from "../whatsapp.js";
+import { getRuntimeConfig, graphApiBase } from "../whatsapp.js";
 import { httpError } from "../http-error.js";
 
 // Only the cursor is reused. Graph pagination URLs can include the access token.
-async function findAccountAsset({ wabaId, accessToken }, { edge, fields, id, fetchImpl, signal }) {
+async function findAccountAsset(runtime, { edge, fields, id, fetchImpl, signal }) {
+  const { wabaId, accessToken } = runtime;
   const query = new URLSearchParams({ fields, limit: "100" });
   for (let page = 0; page < 10; page += 1) {
-    const response = await fetchImpl(`${GRAPH_API_BASE}/${encodeURIComponent(wabaId)}/${edge}?${query}`, {
+    const response = await fetchImpl(`${graphApiBase(runtime)}/${encodeURIComponent(wabaId)}/${edge}?${query}`, {
       headers: { Authorization: `Bearer ${accessToken}` }, signal, redirect: "error",
     });
     if (!response.ok) throw new Error("Graph asset lookup failed");
@@ -24,13 +27,14 @@ async function findAccountAsset({ wabaId, accessToken }, { edge, fields, id, fet
 
 // A START with a Flow, or a change of what it uses, needs the number and the Flow in the municipality's account and the Flow
 // published. A START without a Flow answers with the portal and needs nothing from the Meta here.
-export async function verifyStartFlowBinding(config, previous, { fetchImpl = globalThis.fetch } = {}) {
+export async function verifyStartFlowBinding(config, previous, { fetchImpl = globalThis.fetch, municipalityId, database } = {}) {
   if (!config.start?.flowId) return;
   if (previous?.start?.flowId === config.start.flowId
     && previous.phoneNumberId === config.phoneNumberId && previous.wabaId === config.wabaId
     && previous.tokenVariable === config.tokenVariable) return;
 
-  const runtime = getRuntimeConfig(config);
+  const tenant = municipalityId && isFundaiAccount(config.wabaId) && await assertActiveMunicipality(municipalityId, database);
+  const runtime = getRuntimeConfig(config, process.env, tenant?.slug);
   if (!isWhatsappReady(runtime)) throw httpError(400, "O token configurado para o START está indisponível.");
   const signal = AbortSignal.timeout(5000);
   let phone;

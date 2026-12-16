@@ -1,3 +1,5 @@
+import { pilotRuntime } from "./whatsapp.js";
+import { reconcileCategories } from "./whatsapp-webhook/protection-alerts.js";
 import { WHATSAPP_CATALOG_CONFIG_KEY, WHATSAPP_MAX_BODY_LENGTH, isWhatsappTestTemplate } from "../../../shared/whatsapp-templates-contract.js";
 import { readWhatsappConfigValue, updateWhatsappConfigValue } from "../repositories/whatsapp-templates.js";
 import { AUDIT_ACTIONS } from "./audit.js";
@@ -58,6 +60,7 @@ export async function syncWhatsappCatalog({ municipalityId, runtime, audit, fetc
     database,
     audit: audit && { ...audit, action: AUDIT_ACTIONS.WHATSAPP_CATALOG_SYNC, entityType: "config", entityId: WHATSAPP_CATALOG_CONFIG_KEY, changes: { templates: templates.length } },
   });
+  if (pilotRuntime(runtime)) await reconcileCategories(municipalityId, templates, now, database);
   return catalog;
 }
 

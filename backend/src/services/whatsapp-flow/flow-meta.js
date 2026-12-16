@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { GRAPH_API_BASE } from "../whatsapp.js";
+import { graphApiBase } from "../whatsapp.js";
 
 const META_TIMEOUT_MS = 5000;
 const FLOW_FIELDS = "id,status,endpoint_uri,validation_errors,health_status,application,whatsapp_business_account";
@@ -11,7 +11,7 @@ async function graph(runtime, path, { method = "GET", query = {}, form, json, mu
   if (appSecret) params.set("appsecret_proof", crypto.createHmac("sha256", appSecret).update(runtime.accessToken).digest("hex"));
   const search = params.toString();
   try {
-    const response = await fetchImpl(`${GRAPH_API_BASE}/${path}${search ? `?${search}` : ""}`, {
+    const response = await fetchImpl(`${graphApiBase(runtime)}/${path}${search ? `?${search}` : ""}`, {
       method,
       headers: { Authorization: `Bearer ${runtime.accessToken}`,
         ...(form || json ? { "Content-Type": json ? "application/json" : "application/x-www-form-urlencoded" } : {}) },

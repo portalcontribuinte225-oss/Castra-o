@@ -1,6 +1,7 @@
 import { DeliveryCode } from "../../../../shared/notification-contract.js";
 
 const deliveryCodeLabels = Object.freeze({
+  [DeliveryCode.WHATSAPP_PRIVATE_DATA]: "Envio bloqueado. Remova dados de documentos, cartão ou dados bancários.",
   [DeliveryCode.WHATSAPP_OPT_OUT]: "O contato cancelou os avisos por WhatsApp.",
   [DeliveryCode.WHATSAPP_PAUSED]: "Envio pausado após alerta da Meta. Confira a Central de Atendimento.",
   [DeliveryCode.WHATSAPP_DUPLICATE]: "Este aviso já foi solicitado nos últimos 10 minutos.",

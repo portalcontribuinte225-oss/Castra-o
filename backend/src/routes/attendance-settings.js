@@ -1,3 +1,4 @@
+import { recordOptOut } from "../services/whatsapp-chat/manual-opt-out.js";
 import { currentProtectionStatus } from "../services/whatsapp-webhook/protection-alerts.js";
 import { menuProcedures } from "../services/attendance-settings/direct-procedures.js";
 import { Router } from "express";
@@ -34,6 +35,14 @@ router.get("/", async (req, res) => {
     res.json({ ...settings, sectors, templates, ...(procedures && { procedures, protection }) });
   } catch (error) {
     sendFailure(res, error, "Não foi possível carregar as configurações da central de atendimento.");
+  }
+});
+
+router.post("/notice-opt-out", async (req, res) => {
+  try {
+    res.json(await recordOptOut(req.settingsMunicipalityId, req.body?.phone, { audit: auditCtx(req) }));
+  } catch (error) {
+    sendFailure(res, error, "Não foi possível cancelar os avisos.");
   }
 });
 

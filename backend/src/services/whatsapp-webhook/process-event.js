@@ -96,11 +96,11 @@ export async function processWhatsappEvent(client, payload) {
   };
   for (const [entryIndex, entry] of body.entry.entries()) {
     for (const [changeIndex, change] of items(entry?.changes).entries()) {
-      if (ADMIN_FIELDS.has(change?.field)) alerts.push(change.field);
-      if (ADMIN_FIELDS.has(change?.field) || change?.field === "message_template_quality_update") {
-        await processProtectionAlert(client, entry, change);
+      if (change?.field !== "messages") {
+        const received = change && await processProtectionAlert(client, entry, change);
+        if (received || ADMIN_FIELDS.has(change?.field)) alerts.push(change.field);
+        continue;
       }
-      if (change?.field !== "messages") continue;
       const phoneNumberId = string(change.value?.metadata?.phone_number_id);
       const municipality = phoneNumberId && await findWhatsappMunicipality(client, phoneNumberId);
       if (!municipality) {

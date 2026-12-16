@@ -1,3 +1,4 @@
+import { confidentialText } from "../whatsapp-chat/sensitive-content.js";
 import { DeliveryCode, DeliveryStatus, NotificationChannel } from "../../../../shared/notification-contract.js";
 import {
   AttendanceCloseNoticeReason, AttendanceCloseNoticeStatus, MessageOrigin,
@@ -69,8 +70,8 @@ export async function sendAttendanceNotice(
     const consent = flags ? await noticePreference(database, municipalityId, attendance.phone) : attendance.notice_consent;
     const disabled = { status: AttendanceCloseNoticeStatus.NOT_SENT, reason: AttendanceCloseNoticeReason.DISABLED };
     if (consent === false) return disabled;
-    const blocked = (template, detail) => guardNotice({
-      municipalityId, runtime, template, phone: attendance.phone, event: kind,
+    const blocked = (template, detail, components) => guardNotice({
+      municipalityId, runtime, template, components, phone: attendance.phone, event: kind,
       identity: [attendance.id, detail], requireConsent: Boolean(template),
     }, database);
     const fields = {
@@ -81,7 +82,7 @@ export async function sendAttendanceNotice(
     if (serviceWindow(lastInboundAt, now).open) {
       const text = renderNotice(messageConfig.text, fields).trim();
       if (!text || text.length > NOTICE_LIMIT) return { status: AttendanceCloseNoticeStatus.FAILED };
-      if ((flags && paused(flags, null, true)) || await blocked(null, text)) return disabled;
+      if ((flags && (paused(flags, null, true) || confidentialText(text))) || await blocked(null, text)) return disabled;
       pendingMessage = { ...message, id: await createMessage(database, { ...message, type: "text", text }) };
       if (!serviceWindow(lastInboundAt, now).open) {
         await markMessageFailed(database, { id: pendingMessage.id, municipalityId, code: DeliveryCode.PREPARATION_FAILED });
@@ -95,19 +96,18 @@ export async function sendAttendanceNotice(
     if (!resolved.ok) {
       return { status: AttendanceCloseNoticeStatus.NOT_SENT, reason: AttendanceCloseNoticeReason.WINDOW_CLOSED_NO_TEMPLATE };
     }
-    if (consent !== true || await blocked(resolved.template, resolved.template.name)) {
-      return { status: AttendanceCloseNoticeStatus.NOT_SENT, reason: AttendanceCloseNoticeReason.DISABLED };
-    }
+    if (consent !== true) return disabled;
+    const { template } = resolved;
+    const components = buildBodyComponents(template.fields, { contact_name: fields.nome, city: fields.municipio, protocol: fields.protocolo });
+    if (await blocked(template, template.name, components)) return disabled;
     const quota = await consumeQuota(NotificationChannel.WHATSAPP, municipalityId, { database });
     if (!quota.allowed) {
       return { status: AttendanceCloseNoticeStatus.NOT_SENT, reason: AttendanceCloseNoticeReason.QUOTA_UNAVAILABLE };
     }
 
-    const { template } = resolved;
-    const components = buildBodyComponents(template.fields, { contact_name: fields.nome, city: fields.municipio, protocol: fields.protocolo });
     const text = renderTemplateBody(template.bodyText, components);
     pendingMessage = { ...message, id: await createMessage(database, { ...message, type: "template", text }) };
-    const transport = await sendTemplate({ municipalityId, runtime, template, phone: attendance.phone, components });
+    const transport = await sendTemplate({ municipalityId, runtime, template, components, phone: attendance.phone, components });
     return { status: await persistOutcome(database, pendingMessage, transport) };
   } catch {
     if (pendingMessage) {

@@ -133,7 +133,7 @@ async function prepareConfigValue(key, value = {}, municipalityId = null, client
   if (key === "whatsapp") {
     const prepared = prepareWhatsappCredentials(current, value);
     await assertWhatsappNumberFree(client, municipalityId, prepared.phoneNumberId);
-    await verifyStartFlowBinding(prepared, current);
+    await verifyStartFlowBinding(prepared, current, { municipalityId, database: client });
     Object.defineProperty(prepared, "__previous", { value: current, enumerable: false });
     return prepared;
   }

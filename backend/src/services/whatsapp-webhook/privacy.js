@@ -3,15 +3,8 @@ import { findWhatsappMunicipality } from "../../repositories/whatsapp-events.js"
 import { findOpenAttendanceId } from "../../repositories/whatsapp-attendances.js";
 import { chatConfigured, isFundai, isFundaiAccount } from "../whatsapp-chat/scope.js";
 import { readStartSettings } from "../whatsapp-start/start-settings.js";
-
-export const hiddenNumber = "[número ocultado]";
-// Mask CPF-like sequences conservatively, even when the check digits are invalid.
-// Never scan routing identifiers, protocols with a slash, interactive IDs or tokens.
-export function maskNumbers(text) {
-  return typeof text === "string"
-    ? text.replace(/(?<!\d)(?:\d{3}[. ]?\d{3}[. ]?\d{3}[-. ]?\d{2}|\d(?:[ -]?\d){12,18})(?!\d)/g, hiddenNumber)
-    : text;
-}
+import { maskNumbers } from "../whatsapp-chat/sensitive-content.js";
+export { maskNumbers, hiddenNumber } from "../whatsapp-chat/sensitive-content.js";
 
 export function redactFields(value) {
   let changed = false;

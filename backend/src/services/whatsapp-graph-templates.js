@@ -1,6 +1,6 @@
 import { DeliveryCode } from "../../../shared/notification-contract.js";
 import { WHATSAPP_MAX_BODY_LENGTH, WHATSAPP_MAX_VARIABLES } from "../../../shared/whatsapp-templates-contract.js";
-import { GRAPH_API_BASE } from "./whatsapp.js";
+import { graphApiBase } from "./whatsapp.js";
 
 const MAX_PAGES = 10;
 const PAGE_SIZE = 100;
@@ -26,7 +26,8 @@ function failureCode(response) {
 }
 
 // Follows the cursor instead of the `next` URL, which carries credentials and points to a host we do not control.
-export async function fetchGraphTemplates({ accessToken, wabaId }, { fetchImpl = globalThis.fetch, timeoutMs = 10000 } = {}) {
+export async function fetchGraphTemplates(runtime, { fetchImpl = globalThis.fetch, timeoutMs = 10000 } = {}) {
+  const { accessToken, wabaId } = runtime;
   const templates = [];
   let after = "";
   for (let page = 0; page < MAX_PAGES; page += 1) {
@@ -34,7 +35,7 @@ export async function fetchGraphTemplates({ accessToken, wabaId }, { fetchImpl =
     if (after) query.set("after", after);
     let response;
     try {
-      response = await fetchImpl(`${GRAPH_API_BASE}/${encodeURIComponent(wabaId)}/message_templates?${query}`, {
+      response = await fetchImpl(`${graphApiBase(runtime)}/${encodeURIComponent(wabaId)}/message_templates?${query}`, {
         headers: { Authorization: `Bearer ${accessToken}` },
         signal: AbortSignal.timeout(timeoutMs),
       });

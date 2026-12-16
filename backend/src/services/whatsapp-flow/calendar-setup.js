@@ -1,3 +1,5 @@
+import { ATTENDANCE_SETTINGS_CONFIG_KEY } from "../../../../shared/attendance-settings-contract.js";
+import { flowUnavailable } from "../whatsapp-webhook/protection-advisories.js";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { pool } from "../../db/index.js";
@@ -22,14 +24,19 @@ async function senderFor(database, municipalityId) {
   if (!sender?.active || !config?.phoneNumberId || !chatConfigured({
     slug: sender.slug, wabaId: config.wabaId, start: readStartSettings(config.start),
   })) return null;
-  return config;
+  return sender;
 }
 
 export async function calendarStatus(municipalityId, database = pool) {
-  const config = await senderFor(database, municipalityId);
+  const sender = await senderFor(database, municipalityId);
+  const config = sender?.value;
   if (!config) return { eligible: false, enabled: false };
   const calendar = await readConfigValue(KEY, municipalityId, database);
   const enabled = calendar?.enabled === true && calendar.phoneNumberId === config.phoneNumberId && isFlowId(calendar.id);
+  if (enabled) {
+    const settings = await readConfigValue(ATTENDANCE_SETTINGS_CONFIG_KEY, municipalityId, database);
+    if (flowUnavailable(settings?.whatsappProtection, calendar.id)) return { eligible: true, enabled: false };
+  }
   return { eligible: true, enabled, ...(enabled ? { id: calendar.id, phoneNumberId: config.phoneNumberId } : {}) };
 }
 
@@ -51,9 +58,10 @@ async function checkDraft(runtime, id, options) {
 
 // Server-owned draft only. Never replace START, publish a Flow, or sign a new number key here.
 export async function setCalendar(municipalityId, enabled, { database = pool, env = process.env, fetchImpl, audit } = {}) {
-  const config = await senderFor(database, municipalityId);
+  const sender = await senderFor(database, municipalityId);
+  const config = sender?.value;
   if (!config) throw httpError(403, "Agenda de teste indisponível neste ambiente.");
-  const runtime = getRuntimeConfig(config, env);
+  const runtime = getRuntimeConfig(config, env, sender.slug);
   const write = (change, log) => updateConfigValue(KEY, municipalityId, current => change(current || {}), { database, audit: log });
   if (!enabled) {
     await write(old => ({ id: old.id, enabled: false }), audit);
@@ -103,7 +111,7 @@ export async function setCalendar(municipalityId, enabled, { database = pool, en
     }
     const blocked = flow.health_status?.entities?.some(item => item.entity_type !== "FLOW" && item.can_send_message === "BLOCKED");
     if (blocked) throw httpError(409, "A Meta indica um bloqueio de envio nesta conta.");
-    if ((await senderFor(database, municipalityId))?.phoneNumberId !== runtime.phoneNumberId) {
+    if ((await senderFor(database, municipalityId))?.value?.phoneNumberId !== runtime.phoneNumberId) {
       throw httpError(409, "O número do WhatsApp mudou durante a ativação.");
     }
     await write(old => ({ id: own(old).id, enabled: true, phoneNumberId: runtime.phoneNumberId }), audit);
