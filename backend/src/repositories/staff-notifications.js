@@ -53,6 +53,18 @@ export async function countUnreadStaffNotifications({ userId, municipalityId }, 
   return Number(rows[0].count);
 }
 
+// Cover every page, but leave events newer than the first item in the panel unread.
+export async function markAllStaffNotificationsRead(database, { userId, municipalityId, throughId }) {
+  await database.query(
+    `INSERT INTO staff_notification_reads (notification_id, user_id)
+     SELECT e.id, $1::uuid ${visibleEvents} ${readState} ${scopedEvents}
+       AND e.id <= $3::bigint AND s.notification_id IS NULL
+     ORDER BY e.id FOR KEY SHARE OF e
+     ON CONFLICT (notification_id, user_id) DO NOTHING`,
+    [userId, municipalityId, throughId],
+  );
+}
+
 export async function markStaffNotificationRead(database, { id, userId, municipalityId }) {
   const { rows } = await database.query(
     `WITH target AS (

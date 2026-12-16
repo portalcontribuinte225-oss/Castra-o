@@ -1,7 +1,9 @@
 import { withTransaction } from "../db/index.js";
 import { loadDocumentReviewSettings } from "../repositories/request-settings.js";
 import { isUuid } from "../repositories/request-tracking.js";
-import { countUnreadStaffNotifications, listStaffNotifications, markStaffNotificationRead } from "../repositories/staff-notifications.js";
+import {
+  countUnreadStaffNotifications, listStaffNotifications, markAllStaffNotificationsRead, markStaffNotificationRead,
+} from "../repositories/staff-notifications.js";
 import { isGlobalUser, isInternalUser, pickMunicipalityId } from "../tenant.js";
 import { authError } from "./auth/auth-security.js";
 import { readMunicipalityPermissions, requestsMenuAllowed } from "./config-permission.js";
@@ -41,6 +43,17 @@ export async function listNotifications(req, res) {
     countUnreadStaffNotifications(scope),
   ]);
   res.json({ items: page.rows.map(eventView), unreadCount, nextCursor: page.nextCursor });
+}
+
+export async function markAllNotificationsRead(req, res) {
+  const scope = await notificationScope(req);
+  const throughId = req.body?.throughId;
+  if (!validNotificationId(throughId)) throw authError(400, "Identificador de notificação inválido.");
+  const unreadCount = await withTransaction(async (client) => {
+    await markAllStaffNotificationsRead(client, { ...scope, throughId });
+    return countUnreadStaffNotifications(scope, client);
+  });
+  res.json({ unreadCount });
 }
 
 export async function openNotification(req, res) {

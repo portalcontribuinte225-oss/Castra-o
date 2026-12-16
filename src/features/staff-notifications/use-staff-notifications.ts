@@ -11,9 +11,11 @@ export function useStaffNotifications(municipalityId: string, onOpenRequest: (re
   const [open, setOpen] = useState(false);
   const [page, setPage] = useState(EMPTY_PAGE);
   const [loading, setLoading] = useState(false);
+  const [markingAll, setMarkingAll] = useState(false);
   const [openingId, setOpeningId] = useState("");
   const [error, setError] = useState("");
   const { begin, cancel } = useAuthOperation(municipalityId);
+  const busy = loading || markingAll || Boolean(openingId);
 
   const load = useCallback(async (cursor = "") => {
     const operation = begin();
@@ -56,12 +58,38 @@ export function useStaffNotifications(municipalityId: string, onOpenRequest: (re
   function close() {
     cancel();
     setLoading(false);
+    setMarkingAll(false);
     setOpeningId("");
     setOpen(false);
   }
 
+  async function markAllRead() {
+    const throughId = page.items[0]?.id;
+    if (busy || !throughId || !page.unreadCount) return;
+    const operation = begin();
+    setMarkingAll(true);
+    setError("");
+    try {
+      const { unreadCount } = await api.markAllStaffNotificationsRead(throughId, municipalityId, operation);
+      if (!operation.isCurrent()) return;
+      setPage((current) => ({
+        ...current, unreadCount,
+        items: current.items.map((item) => item.read ? item : { ...item, read: true }),
+      }));
+      if (unreadCount > 0) {
+        // A newer alert arrived while the panel was open. Fetch it before the next action.
+        setMarkingAll(false);
+        void load();
+      }
+    } catch {
+      if (operation.isCurrent()) setError("Não foi possível marcar todas as notificações como lidas.");
+    } finally {
+      if (operation.isCurrent()) setMarkingAll(false);
+    }
+  }
+
   async function openNotification(id: string) {
-    if (loading || openingId) return;
+    if (busy) return;
     const operation = begin();
     setOpeningId(id);
     setError("");
@@ -80,8 +108,8 @@ export function useStaffNotifications(municipalityId: string, onOpenRequest: (re
   }
 
   return {
-    ...page, open, loading, openingId, error, show, close, openNotification,
+    ...page, open, loading, markingAll, openingId, error, show, close, openNotification, markAllRead,
     reload: () => load(),
-    loadMore: () => { if (page.nextCursor && !loading && !openingId) void load(page.nextCursor); },
+    loadMore: () => { if (page.nextCursor && !busy) void load(page.nextCursor); },
   };
 }

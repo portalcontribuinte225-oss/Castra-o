@@ -48,6 +48,15 @@ async function fixture(t, events = [event(1, LOCAL), event(2, REMOTE), event(3, 
     const visible = events.filter((entry) => !entry.unavailable && (!municipality || entry.municipality_id === municipality)
       && (!entry.recipient_user_id || entry.recipient_user_id === userId));
     const readKey = (entry) => `${entry.id}:${userId}`;
+    if (sql.includes("INSERT INTO staff_notification_reads") && sql.includes("SELECT e.id, $1::uuid")) {
+      assert.match(sql, /s\.user_id = \$1/);
+      assert.match(sql, /e\.id <= \$3::bigint AND s\.notification_id IS NULL/);
+      assert.match(sql, /ON CONFLICT \(notification_id, user_id\) DO NOTHING/);
+      for (const entry of visible) {
+        if (BigInt(entry.id) <= BigInt(idOrCursor)) reads.add(readKey(entry));
+      }
+      return { rows: [] };
+    }
     if (sql.includes("INSERT INTO staff_notification_reads")) {
       assert.match(sql, /FOR KEY SHARE OF e, r/);
       assert.match(sql, /SELECT notification_id, \$1 FROM target ON CONFLICT DO NOTHING/);
@@ -65,7 +74,7 @@ async function fixture(t, events = [event(1, LOCAL), event(2, REMOTE), event(3, 
   pool.query = query;
   pool.connect = async () => ({ query, release() {} });
   const app = express();
-  app.use("/notifications", router);
+  app.use("/notifications", express.json(), router);
   const server = await new Promise((resolve) => { const listener = app.listen(0, "127.0.0.1", () => resolve(listener)); });
   t.after(async () => {
     server.closeAllConnections();
@@ -73,9 +82,10 @@ async function fixture(t, events = [event(1, LOCAL), event(2, REMOTE), event(3, 
     pool.query = previous.query; pool.connect = previous.connect;
     if (previous.secret === undefined) delete process.env.JWT_SECRET; else process.env.JWT_SECRET = previous.secret;
   });
-  async function call(path = "", { user, method = "GET" } = {}) {
+  async function call(path = "", { user, method = "GET", body } = {}) {
     const headers = user ? { Authorization: `Bearer ${registerTestSession(users, user)}` } : {};
-    const response = await fetch(`http://127.0.0.1:${server.address().port}/notifications${path}`, { method, headers });
+    if (body) headers["Content-Type"] = "application/json";
+    const response = await fetch(`http://127.0.0.1:${server.address().port}/notifications${path}`, { method, headers, body: JSON.stringify(body) });
     return { status: response.status, body: await response.json(), cache: response.headers.get("cache-control") };
   }
   return { call, reads, calls };
@@ -89,6 +99,49 @@ test("notifications require an authenticated internal user with the Requests men
   assert.equal((await call("", { user: DENIED })).status, 403);
   assert.equal((await call("/1/read", { user: DENIED, method: "POST" })).status, 403);
   assert.equal(calls.every((sql) => sql.includes("SELECT value FROM config")), true);
+});
+
+test("read-all covers unloaded pages and leaves other recipients, users, cities and later events alone", async (t) => {
+  const events = [
+    ...Array.from({ length: 156 }, (_, i) => event(i + 1, LOCAL)),
+    event(157, LOCAL, STAFF.id), event(158, LOCAL, COLLEAGUE.id), event(159, REMOTE),
+    event(160, LOCAL, null, { unavailable: true }),
+  ];
+  const { call, reads, calls } = await fixture(t, events);
+  const { body: page } = await call("", { user: STAFF });
+  assert.equal(page.items.length, 20);
+  assert.equal(page.unreadCount, 157);
+  events.push(event(161, LOCAL));
+  const body = { throughId: page.items[0].id, userId: COLLEAGUE.id };
+  for (let i = 0; i < 2; i++) {
+    const result = await call(`/read-all?municipalityId=${REMOTE}`, { user: STAFF, method: "POST", body });
+    assert.equal(result.status, 200);
+    assert.deepEqual(result.body, { unreadCount: 1 });
+    assert.equal(reads.size, 157);
+  }
+  assert.equal(calls.filter((sql) => sql.includes("INSERT INTO staff_notification_reads")).length, 2);
+  const history = await call(`?cursor=${page.nextCursor}`, { user: STAFF });
+  assert.equal(history.body.items.length, 20);
+  assert.ok(history.body.items.every((item) => item.read));
+  assert.equal((await call("", { user: COLLEAGUE })).body.unreadCount, 158);
+  assert.equal((await call("", { user: STAFF })).body.items[0].read, false);
+  const global = await call(`/read-all?municipalityId=${REMOTE}`, { user: GLOBAL, method: "POST", body: { throughId: "161" } });
+  assert.deepEqual(global.body, { unreadCount: 0 });
+  assert.ok(reads.has(`159:${GLOBAL.id}`));
+  assert.equal(reads.size, 158);
+});
+
+test("read-all requires staff access and a valid high-water mark", async (t) => {
+  const { call, reads } = await fixture(t);
+  const post = (user, throughId = "4", query = "") => call(`/read-all${query}`, { user, method: "POST", body: { throughId } });
+  assert.equal((await post()).status, 401);
+  assert.equal((await post({ ...STAFF, role: "tutor" })).status, 403);
+  assert.equal((await post(DENIED)).status, 403);
+  assert.equal((await post(GLOBAL, "4", "?municipalityId=bad")).status, 400);
+  for (const bad of [null, 4, "0", "-1", "4a", "9223372036854775808"]) {
+    assert.equal((await post(STAFF, bad)).status, 400);
+  }
+  assert.equal(reads.size, 0);
 });
 
 test("feed, opening and individual read receipts respect the municipal and recipient scopes", async (t) => {

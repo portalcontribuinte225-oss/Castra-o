@@ -244,6 +244,9 @@ export const api = {
     const query = params.toString();
     return request("GET", query ? `/notifications?${query}` : "/notifications", undefined, "json", options);
   },
+  markAllStaffNotificationsRead(throughId: string, municipalityId: string, options?: AuthRequestOptions): Promise<{ unreadCount: number }> {
+    return request("POST", scopedPath("/notifications/read-all", municipalityId), { throughId }, "json", options);
+  },
   openStaffNotification(id: string, municipalityId: string, options?: AuthRequestOptions): Promise<OpenStaffNotification> {
     const scope = municipalityId ? `?municipalityId=${encodeURIComponent(municipalityId)}` : "";
     return request("POST", `/notifications/${encodeURIComponent(id)}/read${scope}`, undefined, "json", options);

@@ -4,16 +4,17 @@ import { useModalFocus } from "./modal-focus";
 
 interface SidePanelProps {
   title: string;
-  label?: string;
+  label?: ReactNode;
   closeLabel: string;
   onClose: () => void;
   returnFocus?: HTMLElement | null;
+  headerAction?: ReactNode;
   footer?: ReactNode;
   children: ReactNode;
 }
 
 // Dialog that slides in on the right side of the screen: the filters and the notifications share it.
-export function SidePanel({ title, label, closeLabel, onClose, returnFocus, footer, children }: SidePanelProps) {
+export function SidePanel({ title, label, closeLabel, onClose, returnFocus, headerAction, footer, children }: SidePanelProps) {
   const layerRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
   useModalFocus(layerRef, true, returnFocus);
@@ -32,7 +33,10 @@ export function SidePanel({ title, label, closeLabel, onClose, returnFocus, foot
             {label && <span className="tw:text-xs tw:font-semibold tw:text-ui-muted">{label}</span>}
             <h3 className="tw:m-0 tw:text-lg tw:font-semibold tw:text-ui-ink" id={titleId}>{title}</h3>
           </div>
-          <CloseButton aria-label={closeLabel} onClick={onClose} />
+          <div className="tw:flex tw:shrink-0 tw:items-center tw:gap-1">
+            {headerAction}
+            <CloseButton aria-label={closeLabel} onClick={onClose} />
+          </div>
         </header>
         <div className="tw:grid tw:min-h-0 tw:flex-1 tw:content-start tw:gap-5 tw:overflow-y-auto tw:overscroll-y-contain tw:px-5 tw:pb-6 tw:pt-4">
           {children}

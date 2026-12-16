@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { auth } from "../middleware/auth.js";
-import { listNotifications, openNotification } from "../services/staff-notification-handlers.js";
+import { listNotifications, markAllNotificationsRead, openNotification } from "../services/staff-notification-handlers.js";
 
 const router = Router();
 
@@ -17,6 +17,7 @@ function staffNotificationEndpoint(handler) {
 }
 
 router.get("/", auth, staffNotificationEndpoint(listNotifications));
+router.post("/read-all", auth, staffNotificationEndpoint(markAllNotificationsRead));
 router.post("/:id/read", auth, staffNotificationEndpoint(openNotification));
 
 export default router;

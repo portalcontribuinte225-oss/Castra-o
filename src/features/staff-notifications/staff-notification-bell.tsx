@@ -1,6 +1,6 @@
 import { useRef } from "react";
 import { createPortal } from "react-dom";
-import { Bell } from "lucide-react";
+import { Bell, CheckCheck, LoaderCircle } from "lucide-react";
 import { StaffNotificationType } from "../../../shared/staff-notifications-contract.js";
 import { Button } from "../../components/button";
 import { SidePanel } from "../../components/side-panel";
@@ -16,6 +16,8 @@ const notificationTitle = {
 
 type PanelProps = StaffNotificationPage & {
   loading: boolean;
+  markingAll: boolean;
+  markAllRead: () => void;
   openingId: string;
   error: string;
   returnFocus: HTMLElement | null;
@@ -29,10 +31,34 @@ function unreadLabel(count: number) {
   return `${count} ${count === 1 ? "notificação não lida" : "notificações não lidas"}`;
 }
 
-export function StaffNotificationPanel({ items, unreadCount, nextCursor, loading, openingId, error, returnFocus, close, openNotification, reload, loadMore }: PanelProps) {
-  const busy = loading || Boolean(openingId);
+export function StaffNotificationPanel({
+  items, unreadCount, nextCursor, loading, markingAll, openingId, error, returnFocus, close, openNotification, markAllRead, reload, loadMore,
+}: PanelProps) {
+  const busy = loading || markingAll || Boolean(openingId);
+  const readAllLabel = "Marcar todas como lidas";
+  const readAllAction = (
+    <Button
+      variant="icon"
+      aria-label={readAllLabel}
+      title={readAllLabel}
+      disabled={busy || !unreadCount || !items.length}
+      onClick={markAllRead}
+      className="tw:disabled:opacity-40"
+    >
+      {markingAll
+        ? <LoaderCircle size={20} aria-hidden="true" className="tw:motion-safe:animate-spin" />
+        : <CheckCheck size={21} aria-hidden="true" className="tw:text-ui-accent-strong" />}
+    </Button>
+  );
   return (
-    <SidePanel title="Notificações" label={unreadLabel(unreadCount)} closeLabel="Fechar notificações" onClose={close} returnFocus={returnFocus}>
+    <SidePanel
+      title="Notificações"
+      label={<span role="status">{markingAll ? "Marcando como lidas..." : unreadLabel(unreadCount)}</span>}
+      closeLabel="Fechar notificações"
+      headerAction={readAllAction}
+      onClose={close}
+      returnFocus={returnFocus}
+    >
       <div className="tw:grid tw:content-start tw:gap-3" aria-busy={busy}>
         {error && (
           <div className="tw:grid tw:justify-items-start tw:gap-2">
