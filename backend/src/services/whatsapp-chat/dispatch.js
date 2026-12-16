@@ -10,6 +10,7 @@ import { adoptionGalleryReply } from "../whatsapp-start/start-message.js";
 import { readConfigValue } from "../../repositories/config-values.js";
 import { readAttendanceMenu, ATTENDANCE_SETTINGS_CONFIG_KEY } from "../../../../shared/attendance-settings-contract.js";
 import { calendarStatus } from "../whatsapp-flow/calendar-setup.js";
+import { dates } from "./agenda.js";
 import { advance, begin, startProcedure } from "./registration.js";
 import { noticePreference } from "./preferences.js";
 import { chatInput, chatPhone } from "./scope.js";
@@ -64,6 +65,23 @@ async function prepareChat(client, job, now, dependencies, env) {
     return endMessage(row ? "Cadastro cancelado. Toque em Início para começar de novo."
       : "O cadastro está indisponível agora. Toque em Início e peça ajuda ao atendente.");
   }
+  await saveFlowSession(client, session);
+  return reply;
+}
+
+// Called only under the original conversation lock after an explicit rejection of its current invitation.
+export async function calendarList(client, job, now, token) {
+  const { municipality_id: municipalityId, phone, phone_number_id: phoneNumberId } = job;
+  const row = await currentChat(client, { municipalityId, phone, phoneNumberId, now, localPhone: chatPhone(phone) }, true);
+  const chat = row?.progress?.chat;
+  if (chat?.step !== "calendar" || !chat.calendar || chat.calendar.selected || chat.calendar.queued ||
+      row.token_hash !== hashFlowToken(token)) return null;
+  const session = { tokenHash: row.token_hash, municipalityId, progress: row.progress };
+  const deps = (await import("../whatsapp-flow/flow-endpoint.js")).defaultFlowDependencies();
+  const catalog = await deps.loadCatalog(client, municipalityId);
+  if (!catalog.requestTypes.some(item => item.id === chat.animal?.requestTypeIds?.[0])) return null;
+  const reply = await dates({ client, catalog, progress: session.progress, session, deps },
+    "Não foi possível abrir o calendário. Escolha um dia na lista.", true);
   await saveFlowSession(client, session);
   return reply;
 }

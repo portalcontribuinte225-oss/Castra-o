@@ -1,3 +1,4 @@
+import { calendarRejectionText } from "../whatsapp-chat/calendar-delivery.js";
 import { DeliveryStatus } from "../../../../shared/notification-contract.js";
 import { MessageDeliveryStatus, MessageOrigin, SERVICE_WINDOW_HOURS } from "../../../../shared/whatsapp-attendance-contract.js";
 import { isUuid } from "../../repositories/request-tracking.js";
@@ -66,7 +67,7 @@ export function messageView(row) {
     filename: row.filename || "",
     hasMedia: Boolean(row.media_id),
     status: row.direction === "outbound" ? row.status || null : null,
-    error: failed && row.error_code ? deliveryFailure(DeliveryStatus.FAILED, row.error_code).reason : "",
+    error: failed && row.error_code ? calendarRejectionText(row.error_code) || deliveryFailure(DeliveryStatus.FAILED, row.error_code).reason : "",
     retryable: failed && row.origin === MessageOrigin.AGENT && !row.wamid && (row.message_type === "text" || Boolean(row.media_id)),
     occurredAt: iso(row.occurred_at),
     sender: row.sender_user_id ? { id: String(row.sender_user_id), name: row.sender_name || "" } : null,

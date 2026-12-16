@@ -2,7 +2,7 @@ import { lockPreference } from "../../repositories/whatsapp-protection.js";
 import { guardNotice, noticePhones, preferenceCommand, preferenceReply, noticePreference, protectionFor } from "../whatsapp-chat/preferences.js";
 import { paused } from "../whatsapp-webhook/protection-alerts.js";
 import { chatEnabled, isFundai } from "../whatsapp-chat/scope.js";
-import { chatReply } from "../whatsapp-chat/dispatch.js";
+import { calendarList, chatReply } from "../whatsapp-chat/dispatch.js";
 import { pool, withTransaction } from "../../db/index.js";
 import { DeliveryCode } from "../../../../shared/notification-contract.js";
 import { AttendanceStatus, MessageOrigin } from "../../../../shared/whatsapp-attendance-contract.js";
@@ -11,7 +11,7 @@ import { START_MENU_REPLY, WhatsappStartNotice as Notice, WhatsappStartReplyStat
 import { findAttendance, findOpenAttendanceId, lockConversation } from "../../repositories/whatsapp-attendances.js";
 import { deleteUnfinishedFlowSession } from "../../repositories/whatsapp-flow-sessions.js";
 import { findMessage, insertPendingMessage, markMessageFailed, markMessageSent } from "../../repositories/whatsapp-messages.js";
-import { findNextStartReply, getStartSender, lockPendingStartReply, markInterruptedStartReplies, recordStartReplyResult, startReplyDispatch } from "../../repositories/whatsapp-start-replies.js";
+import { findNextStartReply, getStartSender, hasPendingProcedureReply, lockPendingStartReply, markInterruptedStartReplies, recordStartReplyResult, startReplyDispatch } from "../../repositories/whatsapp-start-replies.js";
 import { readPublicUrl } from "../public-url.js";
 import { serviceWindow } from "../whatsapp-attendance/attendance-views.js";
 import { FUNDAI_FLOW_ID } from "../whatsapp-flow/flow-contract.js";
@@ -163,7 +163,7 @@ async function finishDispatch(database, { job, outboundId, tokenHash }, result, 
     const message = { id: outboundId, municipalityId: job.municipality_id };
     if (outcome.state === State.SENT) await markMessageSent(client, { ...message, wamid: result.wamid });
     if (outcome.state === State.FAILED) {
-      await markMessageFailed(client, { ...message, code: outcome.reason });
+      await markMessageFailed(client, { ...message, code: result.calendar?.code || outcome.reason });
       if (tokenHash) await deleteUnfinishedFlowSession(client, { tokenHash, municipalityId: job.municipality_id });
     }
     await recordStartReplyResult(client, job, outcome);
@@ -177,7 +177,42 @@ async function finishDispatch(database, { job, outboundId, tokenHash }, result, 
   }
 }
 
-// The Meta refused the Flow (the only reply with a session token): the citizen is told, and the conversation waits in the triage
+// One alternative reply to the same inbound choice, only for a definitive Flow format rejection.
+// Never resend on ambiguous results, rate limits, policy restrictions or a changed conversation.
+async function offerCalendarList(database, { job, content }, { fetchImpl, logger, env, now }) {
+  const { municipality_id: municipalityId, phone, phone_number_id: phoneNumberId } = job;
+  const fallback = await withTransaction(async client => {
+    const sender = await getStartSender(client, municipalityId);
+    const runtime = getRuntimeConfig(sender?.value, env);
+    if (!sender?.active || !isWhatsappReady(runtime) || runtime.phoneNumberId !== phoneNumberId ||
+        !chatEnabled({ slug: sender.slug, wabaId: runtime.wabaId, start: readStartSettings(sender.value.start), phone })) return null;
+    await lockPreference(client, municipalityId, noticePhones(phone));
+    const contact = await lockConversation(client, municipalityId, phone, { allowReferences: true });
+    const at = now();
+    if (!serviceWindow(job.created_at, at).open || !serviceWindow(contact?.last_inbound_at, at).open ||
+        paused(await protectionFor(client, municipalityId, runtime), null, true) ||
+        await findOpenAttendanceId(client, municipalityId, phone) ||
+        await hasPendingProcedureReply(client, { municipalityId, phone, phoneNumberId })) return null;
+    const reply = await calendarList(client, job, at, content.interactive.action.parameters.flow_token);
+    if (!reply) return null;
+    const id = await insertPendingMessage(client, {
+      municipalityId, phone, origin: MessageOrigin.SYSTEM, type: reply.content.type, text: reply.text,
+    });
+    return { id, runtime, content: reply.content };
+  }, database);
+  if (!fallback) return;
+  const response = await postWhatsappServiceMessage(fallback.runtime, phone, fallback.content, { fetchImpl });
+  const outcome = dispatchOutcome(response);
+  const message = { municipalityId, id: fallback.id };
+  if (outcome.state === State.SENT) {
+    await withTransaction(client => markMessageSent(client, { ...message, wamid: response.wamid }), database);
+  } else if (outcome.state === State.FAILED) {
+    await markMessageFailed(database, { ...message, code: outcome.reason });
+  }
+  logger.info?.("[WhatsApp START] Calendar list", { replyId: job.id, state: outcome.state });
+}
+
+// The Meta refused a standalone form: the citizen is told, and the conversation waits in the triage
 // queue for a person, with the choice that asked for the form and its name as the tag. A contact already in an attendance stays in it.
 async function handOverToTriage(database, job, runtime, { fetchImpl, logger, now }) {
   const { municipality_id: municipalityId, phone } = job;
@@ -218,6 +253,11 @@ export async function processNextStartReply(database = pool, { fetchImpl, logger
   await finishDispatch(database, prepared, result, finished);
   logDispatch(logger, job, finished, result);
   if (finished.state === State.FAILED) prepared.onFailure?.();
+  if (finished.state === State.FAILED && result.calendar?.offerList && !prepared.tokenHash && job.kind === Fixed.PROCEDURES) {
+    await offerCalendarList(database, prepared, { fetchImpl, logger, env, now }).catch(() => {
+      logger.warn("[WhatsApp START] Calendar list unavailable", { replyId: job.id });
+    });
+  }
   if (finished.state === State.FAILED && prepared.tokenHash) await handOverToTriage(database, job, runtime, { fetchImpl, logger, now });
   return true;
 }

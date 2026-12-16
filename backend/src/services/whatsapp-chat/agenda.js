@@ -13,18 +13,17 @@ export async function closeCalendar(ctx) {
 
 async function invite(ctx, flowId, heading, warning) {
   const { chat } = ctx.progress;
-  const token = randomBytes(32).toString("base64url");
+  const token = randomBytes(32).toString("hex");
   await rotateChatToken(ctx.client, ctx.session, hashFlowToken(token));
   chat.step = "calendar";
   chat.calendar = { id: flowId };
   chat.answers = {};
   chat.options = [];
-  const text = [heading, warning, "📅 Escolha o dia, o horário e o local. Depois, continue o cadastro aqui na conversa.",
-    "A vaga só fica reservada quando você enviar o pedido."].filter(Boolean).join("\n\n");
+  const text = [heading, warning, "Escolha o dia, o horário e o local. Depois, continue aqui na conversa.",
+    "A vaga só fica reservada quando você enviar o pedido.", "Digite LISTA para ver as datas ou MENU para recomeçar."].filter(Boolean).join("\n\n");
   const content = flowMessageContent({ flowId, token });
   content.interactive.body.text = text;
-  content.interactive.footer = { text: "Digite LISTA para ver as datas ou MENU para recomeçar." };
-  Object.assign(content.interactive.action.parameters, { mode: "draft", flow_cta: "Escolher data e hora" });
+  Object.assign(content.interactive.action.parameters, { mode: "draft", flow_cta: "Ver agenda" });
   return { content, text };
 }
 

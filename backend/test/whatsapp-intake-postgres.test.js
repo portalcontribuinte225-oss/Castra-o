@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { messageView } from "../src/services/whatsapp-attendance/attendance-views.js";
+import { calendarRejection } from "../src/services/whatsapp-chat/calendar-delivery.js";
 import { setCalendar, calendarStatus } from "../src/services/whatsapp-flow/calendar-setup.js";
 import { handleFlowPayload } from "../src/services/whatsapp-flow/flow-handler.js";
 import { defaultFlowDependencies } from "../src/services/whatsapp-flow/flow-endpoint.js";
@@ -21,6 +23,17 @@ import { VALID_CPF, flowCatalog } from "./fixtures/whatsapp-flow.js";
 const connection = process.env.WHATSAPP_WEBHOOK_TEST_DATABASE_URL;
 const wabaId = "1128752859860519";
 const logger = { info() {}, warn() {}, error: assert.fail };
+
+test("calendar recovery is limited to deterministic format errors and never stores provider details", () => {
+  for (const code of [100, 131008, 131009, 131051]) assert.equal(calendarRejection(400, { code }).offerList, true);
+  for (const code of [190, 131000, 131031, 131047, 131048, 131049, 131056, 132068, 132069]) {
+    assert.equal(calendarRejection(400, { code }).offerList, false);
+  }
+  for (const status of [403, 408, 429, 500]) assert.equal(calendarRejection(status, { code: 100 }).offerList, false);
+  const blocked = calendarRejection(400, { code: 100, error_data: { details: "Account restricted: private data" } });
+  assert.equal(blocked.offerList, false);
+  assert.equal(blocked.code.includes("private"), false);
+});
 
 test("FUNDAI signed webhook through registration, schedule confirmation and reception", { skip: !connection, timeout: 20000 }, async t => {
   const db = await whatsappTestDatabase(t, connection, "whatsapp_intake_test");
@@ -51,6 +64,9 @@ test("FUNDAI signed webhook through registration, schedule confirmation and rece
 
   const url = await serveWebhook(t, db, logger);
   let reply;
+  let rejectInvite;
+  let rejectedInvite;
+  let sendCount = 0;
   let caller;
   let sequence = 0;
   async function enqueueInbound(type, fields) {
@@ -74,7 +90,14 @@ test("FUNDAI signed webhook through registration, schedule confirmation and rece
     assert.equal(scheduled, 1);
     reply = null;
     await processNextStartReply(db, { logger, fetchImpl: async (_, options) => {
+      sendCount++;
       reply = JSON.parse(options.body);
+      if (rejectInvite && reply.interactive?.type === "flow") {
+        const error = rejectInvite;
+        rejectInvite = null;
+        rejectedInvite = reply;
+        return Response.json({ error }, { status: 400 });
+      }
       return Response.json({ messages: [{ id: "wamid.answer-" + id }] });
     } });
     assert.ok(reply);
@@ -144,11 +167,33 @@ test("FUNDAI signed webhook through registration, schedule confirmation and rece
   assert.deepEqual(writes, ["flows", draft.id, "assets"]);
   await pick("🐾 Castração");
   const discardedToken = reply.interactive.action.parameters.flow_token;
+  assert.equal(reply.interactive.action.parameters.flow_cta, "Ver agenda");
+  assert.equal(reply.interactive.action.parameters.flow_action, "data_exchange");
+  assert.equal(reply.interactive.footer, undefined);
   await say("MENU");
   await assert.rejects(openDraft(discardedToken), { status: 427 });
   async function openDraft(flow_token) {
     return handleFlowPayload({ flow_token, action: "INIT" }, { ...defaultFlowDependencies(), database: db });
   }
+  const initialCount = sendCount;
+  rejectInvite = { code: 131009, error_subcode: 98765, error_data: { details: "Invalid flow_cta with private data" } };
+  await pick("🐾 Castração");
+  assert.equal(sendCount, initialCount + 2);
+  assert.match(reply.interactive.body.text, /Escolha um dia na lista/);
+  await assert.rejects(openDraft(rejectedInvite.interactive.action.parameters.flow_token), { status: 427 });
+  const failed = (await db.query("SELECT * FROM whatsapp_messages WHERE municipality_id=$1 AND error_code LIKE 'calendar:%'", [city.id])).rows;
+  assert.equal(failed.length, 1);
+  assert.equal(failed[0].error_code, "calendar:400:131009:98765:flow_cta");
+  assert.match(messageView(failed[0]).error, /131009\/98765 · texto do botão/);
+  await pick(date);
+  await pick("08:00");
+  assert.match(reply.interactive.body.text, /Qual é o animal/);
+  await pick("🏠 Início");
+  const beforeThrottling = sendCount;
+  rejectInvite = { code: 132069 };
+  await pick("🐾 Castração");
+  assert.equal(sendCount, beforeThrottling + 1);
+  await say("MENU");
   await pick("🐾 Castração");
   const params = reply.interactive.action.parameters;
   assert.equal(params.mode, "draft");

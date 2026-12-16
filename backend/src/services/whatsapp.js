@@ -1,3 +1,4 @@
+import { calendarRejection } from "./whatsapp-chat/calendar-delivery.js";
 import { pool } from "../db/index.js";
 import { DeliveryStatus, DeliveryCode } from "../../../shared/notification-contract.js";
 import { deliveryFailure } from "./notifications/delivery-result.js";
@@ -54,7 +55,13 @@ export async function postWhatsappMessage(config, body, { fetchImpl = globalThis
       signal: AbortSignal.timeout(timeoutMs),
     });
     const payload = await readJson(response);
-    if (!response.ok) return { ok: false, httpStatus: response.status, errorCode: Number(payload?.error?.code) };
+    if (!response.ok) {
+      const result = { ok: false, httpStatus: response.status, errorCode: Number(payload?.error?.code) };
+      if (body.interactive?.type === "flow" && body.interactive.action?.parameters?.mode === "draft") {
+        result.calendar = calendarRejection(response.status, payload?.error);
+      }
+      return result;
+    }
     const wamid = payload?.messages?.[0]?.id;
     return { ok: true, wamid: typeof wamid === "string" ? wamid : "" };
   } catch (error) {

@@ -31,8 +31,9 @@ export function ChatCalendar({ municipalityId }: { municipalityId: string }) {
   }
   return (
     <IntegrationCard title="Agenda por WhatsApp · Aether">
-      <p className="whatsapp-note">Somente no Padrão. A pessoa escolhe a data, o horário e o local no calendário da Meta e continua o cadastro na conversa. Para usar a lista, digite LISTA.</p>
+      <p className="whatsapp-note">Somente no Padrão. A pessoa toca em Ver agenda, escolhe o dia, o horário e o local e continua o cadastro na conversa.</p>
       <p role="status" className="tw:text-sm">{enabled ? "Calendário ativo em teste · Flow " + status.id : "Agenda em lista. A ativação usa um rascunho separado na Meta."}</p>
+      {enabled && <p className="whatsapp-note">Se a Meta recusar o formato do convite, o robô oferece as datas em lista. Na etapa da agenda, digite LISTA para ver as datas ou AGENDA para abrir o calendário novamente.</p>}
       {error && <p role="alert" className="tw:text-sm tw:text-ui-danger">{error}</p>}
       <Button className="tw:justify-self-start" variant={enabled ? "outline" : undefined} disabled={busy} onClick={() => void toggle()}>
         {busy ? "Aguarde…" : enabled ? "Voltar à agenda em lista" : "Ativar calendário de teste"}

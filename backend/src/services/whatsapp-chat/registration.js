@@ -103,7 +103,7 @@ export async function advance(ctx, input) {
     }
     if (chat.calendar?.queued) return { skip: true };
     if (input.text?.toUpperCase() === "LISTA") return dates(ctx, "", true);
-    return dates(ctx, "Use o botão abaixo ou digite LISTA.");
+    return dates(ctx, "Toque em Ver agenda.");
   }
   if (["date", "slot"].includes(chat.step) && input.text?.toUpperCase() === "AGENDA") {
     delete chat.calendarList;
