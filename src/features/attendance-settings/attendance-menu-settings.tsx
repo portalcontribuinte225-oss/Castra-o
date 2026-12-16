@@ -51,6 +51,9 @@ export function AttendanceMenuSettings({ settings, editWelcome }: {
         <span className="tw:text-ui-muted">Botões no WhatsApp</span>
         {buttons.map(({ reply }) => <strong key={reply.id}>{reply.title}</strong>)}
       </div>}
+      {settings.procedures && <p className="form-hint tw:mb-3">
+        Durante o cadastro, 🏠 Início volta à mensagem de boas-vindas e descarta o rascunho. Pedidos enviados e reservas são mantidos.
+      </p>}
       <Button variant="outline" className="tw:mb-4" disabled={locked} onClick={editWelcome}>Personalizar boas-vindas</Button>
         <div className="config-editor-grid">
           {menu.flatMap((option, index) => {

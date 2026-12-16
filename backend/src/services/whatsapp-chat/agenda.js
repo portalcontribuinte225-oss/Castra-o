@@ -10,7 +10,7 @@ export async function dates(ctx, warning = "") {
   if (chosen === currentMonth) rows.push(choice("later", "Próximos 3 meses"));
   else rows.push(choice("now", "Primeiros 3 meses"));
   return prompt(chat, "date", [warning, days.size ? "Em qual dia você pode levar o animal? A vaga fica reservada quando você enviar o pedido." :
-    "Sem vagas neste período. Consulte o outro período ou digite MENU."].filter(Boolean).join("\n"), rows);
+    "Sem vagas neste período. Consulte o outro período ou toque em Início."].filter(Boolean).join("\n"), rows);
 }
 
 export async function slots(ctx, date) {

@@ -114,7 +114,7 @@ export async function advance(ctx, input) {
       if (value === false) return directory(ctx, "area");
       animal.neighborhood = value;
       const result = saveAnimal({ ...ctx, payload: animal });
-      if (!progress.animals?.length) return invalid(result.data.aviso + " Digite MENU para recomeçar.");
+      if (!progress.animals?.length) return invalid(result.data.aviso + " Toque em Início para recomeçar.");
       delete progress.animals[0].hasChip;
       return progress.notify ? review(ctx) : owner(ctx);
     }

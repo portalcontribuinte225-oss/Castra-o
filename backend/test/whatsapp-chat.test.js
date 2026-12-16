@@ -5,7 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { advance, begin } from "../src/services/whatsapp-chat/registration.js";
 import { chatEnabled, chatInput, chatPhone } from "../src/services/whatsapp-chat/scope.js";
-import { prompt, readAnswer } from "../src/services/whatsapp-chat/prompts.js";
+import { endMessage, prompt, readAnswer } from "../src/services/whatsapp-chat/prompts.js";
 import { startMenuContent } from "../src/services/whatsapp-start/start-message.js";
 import { agendaDay, flowCatalog, SESSION_PHONE, VALID_CPF } from "./fixtures/whatsapp-flow.js";
 
@@ -25,6 +25,11 @@ function harness() {
   const send = async input => {
     reply = await advance(ctx, input);
     assert.ok(reply.text.length <= 1024);
+    const { action } = reply.content.interactive;
+    const choices = action.buttons?.map(item => item.reply) ?? action.sections[0].rows;
+    assert.ok(choices.length <= (action.buttons ? 3 : 10));
+    assert.deepEqual(choices.filter(item => item.title === "🏠 Início"), [choices.at(-1)]);
+    if (!ctx.session.progress.completed) assert.equal(choices.at(-1).id, progress.chat.homeId);
     return reply;
   };
   const pick = title => {
@@ -105,10 +110,37 @@ test("lists fit WhatsApp and stale buttons cannot inject a choice", () => {
   const chat = {};
   const list = prompt(chat, "area", "Bairro", Array.from({ length: 35 }, (_, n) => ({ title: "Bairro " + n, value: n })));
   const rows = list.content.interactive.action.sections[0].rows;
-  const more = readAnswer(chat, { id: rows.at(-1).id });
+  assert.equal(rows.at(-1).title, "🏠 Início");
+  const more = readAnswer(chat, { id: rows.at(-2).id });
   assert.equal(more.repeat.content.interactive.action.sections[0].rows.length, 10);
   assert.ok(readAnswer(chat, { id: rows[0].id }).repeat);
   assert.ok(readAnswer(chat, { text: "Inventado" }).repeat);
+});
+
+test("Home is available on every page without losing rows or accepting a free text confirmation", () => {
+  const chat = {};
+  const names = Array.from({ length: 27 }, (_, i) => "Bairro " + i);
+  let list = prompt(chat, "area", "Bairro", names.map(title => ({ title, value: title })));
+  const seen = [];
+  for (let page = 0; page < 4; page++) {
+    const rows = list.content.interactive.action.sections[0].rows;
+    assert.ok(rows.length <= 10);
+    assert.equal(rows.at(-1).title, "🏠 Início");
+    assert.equal(chat.answers[rows.at(-1).id], undefined);
+    seen.push(...rows.filter(row => row.title.startsWith("Bairro ")).map(row => row.title));
+    const next = rows.find(row => row.title === "Mais opções");
+    if (!next) break;
+    list = readAnswer(chat, { id: next.id }).repeat;
+  }
+  assert.deepEqual(seen, names);
+  const previous = list.content.interactive.action.sections[0].rows.find(row => row.title === "Anteriores");
+  assert.ok(readAnswer(chat, { id: previous.id }).repeat);
+  assert.equal(chat.page, 2);
+  const onlyHome = prompt(chat, "reception", "Consulte a equipe.");
+  assert.equal(onlyHome.content.interactive.action.buttons[0].reply.title, "🏠 Início");
+  assert.ok(readAnswer(chat, { text: "ack" }).repeat);
+  const longReceipt = "x".repeat(1025);
+  assert.equal(endMessage(longReceipt).content.text.body, longReceipt);
 });
 
 test("animal buttons use friendly labels while saving the catalog species and sex", async () => {
@@ -117,8 +149,8 @@ test("animal buttons use friendly labels while saving the catalog species and se
   await h.pick("Castração");
   await h.pick("10/12/2026");
   const titles = result => result.content.interactive.action.buttons.map(item => item.reply.title);
-  assert.deepEqual(titles(await h.pick("08:00")), ["🐶 Cachorro", "🐱 Gato"]);
-  assert.deepEqual(titles(await h.pick("🐱 Gato")), ["♂️ Macho", "♀️ Fêmea"]);
+  assert.deepEqual(titles(await h.pick("08:00")), ["🐶 Cachorro", "🐱 Gato", "🏠 Início"]);
+  assert.deepEqual(titles(await h.pick("🐱 Gato")), ["♂️ Macho", "♀️ Fêmea", "🏠 Início"]);
   await h.pick("♂️ Macho");
   assert.equal(h.progress.chat.animal.species, "Felino");
   assert.equal(h.progress.chat.animal.sex, "Macho");

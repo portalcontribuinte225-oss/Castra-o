@@ -2,6 +2,7 @@ import { AttendanceMenuFixedOption as Fixed } from "../../../../shared/attendanc
 import { chatAnswer, currentChat } from "../../repositories/whatsapp-chat.js";
 import { deleteUnfinishedFlowSession, saveFlowSession } from "../../repositories/whatsapp-flow-sessions.js";
 import { textMessageContent } from "../whatsapp-cloud-messages.js";
+import { endMessage } from "./prompts.js";
 import { createFlowSession, hashFlowToken } from "../whatsapp-flow/flow-session.js";
 import { FUNDAI_FLOW_ID } from "../whatsapp-flow/flow-contract.js";
 import { visibleMenu } from "../attendance-settings/direct-procedures.js";
@@ -40,16 +41,14 @@ async function prepareChat(client, job, now, dependencies) {
     const option = visibleMenu(readAttendanceMenu(settings), catalog.requestTypes).find(item => item.id === input.id);
     if (!option?.procedureId || !catalog.species.length || !catalog.neighborhoodNames.length) {
       await deleteUnfinishedFlowSession(client, session);
-      const text = "Esta opção mudou ou está indisponível. Envie MENU para atualizar os serviços.";
-      return { text, content: textMessageContent(text) };
+      return endMessage("Esta opção mudou ou está indisponível. Toque em Início para ver os serviços.");
     }
     reply = await startProcedure(ctx, option.procedureId);
   } else reply = begin(ctx);
   if (!reply) {
     await deleteUnfinishedFlowSession(client, session);
-    const text = row ? "Cadastro cancelado. Envie MENU para começar de novo."
-      : "O cadastro está indisponível agora. Digite MENU e peça ajuda ao atendente.";
-    return { text, content: textMessageContent(text) };
+    return endMessage(row ? "Cadastro cancelado. Toque em Início para começar de novo."
+      : "O cadastro está indisponível agora. Toque em Início e peça ajuda ao atendente.");
   }
   await saveFlowSession(client, session);
   return reply;

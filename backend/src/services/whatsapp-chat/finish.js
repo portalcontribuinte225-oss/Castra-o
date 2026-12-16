@@ -5,11 +5,10 @@ import { displayScheduleDate } from "../../../../shared/schedule-contract.js";
 import { publicOrigin, readPublicUrl } from "../public-url.js";
 import { FlowScreen, FUNDAI_SLUG, NoticesAnswer } from "../whatsapp-flow/flow-contract.js";
 import { renderDeclarationStep, sendDeclaration } from "../whatsapp-flow/screen-submit.js";
-import { choice, prompt } from "./prompts.js";
+import { choice, endMessage, prompt } from "./prompts.js";
 import { dates } from "./agenda.js";
 import { receptionDocuments } from "./intake.js";
 
-const cancel = choice("exit", "Cancelar");
 const back = choice("review", "Voltar ao resumo");
 
 function terms(ctx) {
@@ -37,7 +36,7 @@ export function review(ctx, warning = "") {
   chat.signature = signature;
   chat.acknowledged = false;
   const body = [warning, "*Está tudo certo?*", summary, "Depois da declaração, você poderá enviar o pedido."].filter(Boolean).join("\n\n");
-  return prompt(chat, "review", body, [choice("next", "Continuar"), choice("correct", "Corrigir"), cancel]);
+  return prompt(chat, "review", body, [choice("next", "Continuar"), choice("correct", "Corrigir")]);
 }
 
 function bring(ctx, documents) {
@@ -49,8 +48,8 @@ export function receptionNotice(ctx) {
   if (signature !== ctx.progress.chat.signature) return review(ctx, "Os dados mudaram. Confira de novo.");
   const body = "*No dia do atendimento*, leve à recepção\n" + bring(ctx, documents)
     + "\n\nNão mande esses dados aqui. A equipe vai conferir tudo no local.\n\nToque em Estou ciente para ler a declaração.";
-  if (body.length > 1024) return prompt(ctx.progress.chat, "reception", "A lista de documentos é longa. Digite MENU e peça ajuda ao atendente.", [cancel]);
-  return prompt(ctx.progress.chat, "reception", body, [choice("ack", "Estou ciente"), back, cancel]);
+  if (body.length > 1024) return prompt(ctx.progress.chat, "reception", "A lista de documentos é longa. Toque em Início e peça ajuda ao atendente.");
+  return prompt(ctx.progress.chat, "reception", body, [choice("ack", "Estou ciente"), back]);
 }
 
 export function declaration(ctx, offset = 0) {
@@ -65,7 +64,7 @@ export function declaration(ctx, offset = 0) {
   }
   chat.offset = end;
   return prompt(chat, "terms", text.slice(offset, end).trim(), [
-    end < text.length ? choice("more", "Continuar leitura") : choice("submit", "Concordo e enviar"), back, cancel,
+    end < text.length ? choice("more", "Continuar leitura") : choice("submit", "Concordo e enviar"), back,
   ]);
 }
 
@@ -83,7 +82,7 @@ export async function confirm(ctx) {
       + "\n\nNo dia, leve à recepção\n" + bring(ctx, documents)
       + "\n\nPara acompanhar, use seu protocolo no Sistema de Proteção Animal." + (url ? "\n" + url : "");
     // The protocol already goes in the service reply. A definite refusal can use the opted-in notice as fallback.
-    return { content: { type: "text", text: { body: text, preview_url: false } }, text, onFailure: afterCommit };
+    return { ...endMessage(text), onFailure: afterCommit };
   }
   ctx.progress.declarationAccepted = false;
   if (response.screen === FlowScreen.RESCHEDULE) return dates(ctx, "A vaga mudou. Escolha outro dia ou horário. Seus dados estão guardados.");

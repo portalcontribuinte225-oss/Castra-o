@@ -1,6 +1,7 @@
 import { currentChat } from "../../repositories/whatsapp-chat.js";
 import { deleteUnfinishedFlowSession } from "../../repositories/whatsapp-flow-sessions.js";
 import { chatEnabled, chatPhone } from "../whatsapp-chat/scope.js";
+import { isHomeChoice } from "../whatsapp-chat/prompts.js";
 import { AttendanceMenuFixedOption } from "../../../../shared/attendance-settings-contract.js";
 import { setNoticeConsent } from "../../repositories/attendance-automation.js";
 import { START_MENU_REPLY, WhatsappStartNotice, WhatsappStartReplyState } from "../../../../shared/whatsapp-start-contract.js";
@@ -79,11 +80,13 @@ export async function routeWhatsappInboundMessage(client, inbound, { start, acti
   // A phone can return the new button before the sending worker stores Meta's acknowledgement.
   const buttonId = message.interactive?.button_reply?.id || message.interactive?.list_reply?.id;
   const chatChoice = registrationEnabled && type === "interactive" && typeof buttonId === "string" && buttonId.startsWith("pa_");
+  const home = chatChoice && isHomeChoice(buttonId);
   if (await hasPendingProcedureReply(client, scope, { includeSending: !chatChoice })) return null;
   if (registrationEnabled) {
-    const chat = exitChat || await currentChat(client, { ...scope, localPhone: chatPhone(phone) });
+    const chat = exitChat || await currentChat(client, { ...scope, localPhone: chatPhone(phone) }, home);
     if (chat) {
-      if (["MENU", "CANCELAR", "SAIR"].includes(command)) {
+      // An earlier draft or receipt must not discard a new registration.
+      if (["MENU", "CANCELAR", "SAIR"].includes(command) || (home && chat.progress?.chat?.homeId === buttonId)) {
         await deleteUnfinishedFlowSession(client, { municipalityId, tokenHash: chat.token_hash });
       } else {
         await enqueueStartReply(client, { ...scope, kind: AttendanceMenuFixedOption.PROCEDURES });
@@ -94,7 +97,7 @@ export async function routeWhatsappInboundMessage(client, inbound, { start, acti
   const menu = await findCurrentStartMenu(client, scope);
 
   const buttonReply = registrationEnabled && type === "interactive" && message.interactive?.type === "button_reply";
-  if (listReply || buttonReply) {
+  if (!home && (listReply || buttonReply)) {
     const choice = listReply ? message.interactive.list_reply?.id : message.interactive.button_reply?.id;
     const contextId = message.context?.id;
     if (typeof choice !== "string" || !choice || typeof contextId !== "string" || !contextId) return null;
