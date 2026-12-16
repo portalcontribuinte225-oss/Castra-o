@@ -1,14 +1,14 @@
-import { useState } from "react";
 import { AttendanceNotice as N, inactivityError } from "../../../shared/attendance-automation-contract.js";
 import { Button } from "../../components/button";
 import { Card } from "../../components/card";
 import { ConfigActiveToggle, ConfigField, ConfigSectionHeader } from "../../components/ui";
-import type { SectionProps } from "./attendance-settings-types";
+import { useAttendanceDraft, type DraftSectionProps } from "./use-attendance-draft";
 
-export function InactivitySettings({ settings, save, busy }: SectionProps) {
-  const [draft, setDraft] = useState({
+export function InactivitySettings(props: DraftSectionProps) {
+  const { settings, busy } = props;
+  const { value: draft, update: setDraft, dirty, cancel, submit } = useAttendanceDraft({
     ...settings.inactivity, warn: settings.messages[N.WARNING].enabled, notify: settings.messages[N.AUTO_CLOSE].enabled,
-  });
+  }, props);
   const error = inactivityError(draft, draft.warn);
 
   function toggle(field: "enabled" | "warn" | "businessOnly" | "skipHolidays" | "allowPause" | "notify", label: string) {
@@ -35,9 +35,12 @@ export function InactivitySettings({ settings, save, busy }: SectionProps) {
         {toggle("notify", "Enviar mensagem de encerramento")}
         <p className="form-hint">Os dois avisos também podem ser configurados em Mensagens automáticas. A verificação ocorre a cada cinco minutos.</p>
         {error && <p role="alert" className="form-error">{error}</p>}
-        <Button className="tw:justify-self-start" disabled={!!error || busy} onClick={() => void save({ section: "inactivity", data: draft })}>
-          {busy ? "Salvando…" : "Salvar alterações"}
-        </Button>
+        <div className="tw:flex tw:flex-wrap tw:gap-2">
+          <Button disabled={!!error || busy} onClick={() => void submit({ section: "inactivity", data: draft })}>
+            {busy ? "Salvando…" : "Salvar alterações"}
+          </Button>
+          {dirty && <Button variant="outline" disabled={busy} onClick={cancel}>Cancelar</Button>}
+        </div>
       </div>
     </Card>
   );

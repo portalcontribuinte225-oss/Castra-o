@@ -32,7 +32,7 @@ import { readAccessLink } from "../shared/request-access-contract.js";
 import { MUNICIPALITY_OPTION } from "./features/registered-animals/use-request-options";
 import { useSession } from "./features/tutor-access/use-session";
 import { readWorkspaceLocation, resolveSettingsLocation, resolveWorkspaceView, saveWorkspaceLocation, selectedClinicalAnimal, visibleSettingsSections } from "./features/workspace/workspace-navigation";
-import { hasWorkspaceAction, hasWorkspaceMenu, SettingsScreen, WorkspaceAction, WorkspaceMenu } from "../shared/config-permission-contract.js";
+import { hasWorkspaceAction, hasWorkspaceMenu, SettingsScreen, WorkspaceAction, WorkspaceConfig, WorkspaceMenu } from "../shared/config-permission-contract.js";
 import { PasswordChangeForm } from "./features/tutor-access/password-change-form";
 import { TutorArea } from "./features/tutor-access/tutor-area";
 import { SessionBoundary } from "./features/tutor-access/session-boundary";
@@ -145,6 +145,9 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
   const [globalSearch, setGlobalSearch] = useState("");
   const [configMenuOpen, setConfigMenuOpen] = useState(() => location.view === "config");
   const [expandedConfigItem, setExpandedConfigItem] = useState<string>();
+  // Navigation started by a notification can finish after an editor opens.
+  const attendanceLock = useRef("");
+  const setAttendanceLock = useCallback((message: string) => { attendanceLock.current = message; }, []);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => localStorage.getItem("sidebar-collapsed") === "true");
   const [sidebarResetOpen, setSidebarResetOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
@@ -330,24 +333,36 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
     setMobileOpen(true);
   }
 
+  function canLeaveSettings() {
+    if (!attendanceLock.current) return true;
+    setMobileOpen(false);
+    showToast({ title: attendanceLock.current, tone: "warning" });
+    return false;
+  }
+
   function navigateWorkspace(id: string) {
+    if (!canLeaveSettings()) return false;
     setConfigMenuOpen(false);
     setLocation((current) => current.view === id && id !== "config" ? current : { view: id });
     setMobileOpen(false);
+    return true;
   }
 
   function navigateConfig(configArea: string, configTab: string) {
+    if (configTab !== selectedSettingsScreen?.id && !canLeaveSettings()) return false;
+    setExpandedConfigItem(undefined);
     setLocation({ view: WorkspaceMenu.SETTINGS, configArea, configTab });
     setMobileOpen(false);
+    return true;
   }
 
   // Opens a request in its process, from the notices of the team or from the WhatsApp desk.
   function openWorkspaceRequest(request: AnyRecord) {
     const municipalityId = getItemMunicipalityId(request);
     if (!municipalityId || (activeMunicipalityId && municipalityId !== activeMunicipalityId)) return;
+    if (!navigateWorkspace(REQUESTS_MENU_ITEM)) return;
     if (!activeMunicipalityId && isGlobalRole(currentUser?.role)) handleGlobalMunicipalityFilter(municipalityId);
     setNotificationRequest(recordWorkspaceRequest(request));
-    navigateWorkspace(REQUESTS_MENU_ITEM);
   }
 
   const canReadClinicalRecord = canEditRequests(currentUser?.role) && (isGlobalRole(currentUser?.role)
@@ -400,9 +415,9 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
     try {
       const team = await refreshAccreditedUsers(item.municipalityId);
       if (!team?.users?.some((user) => user.id === item.createdUserId)) throw Error("Usuário não encontrado.");
+      if (!navigateConfig(usersSection.id, SettingsScreen.USERS)) return;
       if (isGlobalRole(currentUser.role)) handleGlobalMunicipalityFilter(item.municipalityId);
       setAccreditedUserId(item.createdUserId);
-      navigateConfig(usersSection.id, SettingsScreen.USERS);
     } catch {
       showToast({ title: "Não foi possível abrir a ficha do usuário.", tone: "warning" });
     }
@@ -562,7 +577,6 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
                                 setExpandedConfigItem(expanded ? "" : subitem.id);
                                 return;
                               }
-                              setExpandedConfigItem(undefined);
                               navigateConfig(subitem.id, subitem.screens[0].id);
                             }}
                           >
@@ -660,7 +674,9 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
             {isGlobalRole(currentUser?.role) && municipalities.length > 0 && (
               <label className="topbar-municipality-filter" aria-label="Filtrar município">
                 <MapPin size={18} />
-                <select value={missingMunicipality ? "" : globalMunicipalityFilterId} onChange={(event) => handleGlobalMunicipalityFilter(event.target.value)}>
+                <select value={missingMunicipality ? "" : globalMunicipalityFilterId} onChange={(event) => {
+                  if (canLeaveSettings()) handleGlobalMunicipalityFilter(event.target.value);
+                }}>
                   <option value="">{requiresMunicipality ? "Selecione um município" : "Todos os municípios"}</option>
                   {municipalities.filter(({ active }) => !requiresMunicipality || active !== false).map((municipality) => (
                     <option key={municipality.id} value={municipality.id}>
@@ -746,7 +762,13 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
             onAccreditedUserOpened={clearAccreditedUser}
             requestStatus={requestStatus}
             retryRequests={refreshRequests}
+            configArea={selectedSettingsSection?.id}
             configTab={selectedSettingsScreen?.id}
+            onOpenAttendanceMessages={() => {
+              setConfigMenuOpen(true);
+              navigateConfig(WorkspaceConfig.ATTENDANCE, SettingsScreen.ATTENDANCE_MESSAGES);
+            }}
+            onAttendanceLockChange={setAttendanceLock}
             configTitle={selectedSettingsScreen?.label}
             globalSearch={globalSearch}
             selectedMunicipalityId={activeMunicipalityId}

@@ -68,7 +68,10 @@ export const SettingsScreen = Object.freeze({
   EMAIL: "email",
   SMS: "sms",
   AI: WorkspaceConfig.AI,
-  ATTENDANCE: WorkspaceConfig.ATTENDANCE,
+  ATTENDANCE_MENU: "attendance_menu",
+  ATTENDANCE_HOURS: "attendance_hours",
+  ATTENDANCE_MESSAGES: "attendance_messages",
+  ATTENDANCE_INACTIVITY: "attendance_inactivity",
 });
 
 const setting = (id, label, permission = id, administratorOnly = false) => ({ id, label, permission, administratorOnly });
@@ -101,7 +104,12 @@ export const WORKSPACE_SETTINGS_SECTIONS = Object.freeze([
     setting(SettingsScreen.SMS, "SMS", WorkspaceConfig.SMS),
     setting(SettingsScreen.AI, "IA para documentos", WorkspaceConfig.AI, true),
   ]),
-  directSection(setting(SettingsScreen.ATTENDANCE, "Central de Atendimento")),
+  section(WorkspaceConfig.ATTENDANCE, "Central de Atendimento", [
+    setting(SettingsScreen.ATTENDANCE_MENU, "Menu", WorkspaceConfig.ATTENDANCE),
+    setting(SettingsScreen.ATTENDANCE_HOURS, "Horários", WorkspaceConfig.ATTENDANCE),
+    setting(SettingsScreen.ATTENDANCE_MESSAGES, "Mensagens automáticas", WorkspaceConfig.ATTENDANCE),
+    setting(SettingsScreen.ATTENDANCE_INACTIVITY, "Inatividade", WorkspaceConfig.ATTENDANCE),
+  ], WorkspaceConfig.ATTENDANCE),
 ]);
 
 export const WorkspaceAction = Object.freeze({

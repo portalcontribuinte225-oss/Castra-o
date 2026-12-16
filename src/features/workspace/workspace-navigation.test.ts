@@ -45,7 +45,10 @@ it("restores the settings tab in its new section and tolerates corrupt storage",
     [LEGACY_ENVIRONMENT_CONFIG_ITEM, SettingsScreen.DOCUMENT_TYPES, WorkspaceConfig.REQUEST_SETTINGS, SettingsScreen.DOCUMENT_TYPES],
     [LEGACY_ENVIRONMENT_CONFIG_ITEM, SettingsScreen.NEIGHBORHOODS, "municipality", SettingsScreen.NEIGHBORHOODS],
     [SettingsScreen.SECTORS, undefined, "staff-settings", SettingsScreen.SECTORS],
-    [SettingsScreen.ATTENDANCE, "attendance_menu", SettingsScreen.ATTENDANCE, SettingsScreen.ATTENDANCE],
+    [WorkspaceConfig.ATTENDANCE, WorkspaceConfig.ATTENDANCE, WorkspaceConfig.ATTENDANCE, SettingsScreen.ATTENDANCE_MENU],
+    [WorkspaceConfig.ATTENDANCE, undefined, WorkspaceConfig.ATTENDANCE, SettingsScreen.ATTENDANCE_MENU],
+    [WorkspaceConfig.ATTENDANCE, "invalid", WorkspaceConfig.ATTENDANCE, SettingsScreen.ATTENDANCE_MENU],
+    [SettingsScreen.ATTENDANCE_MENU, undefined, WorkspaceConfig.ATTENDANCE, SettingsScreen.ATTENDANCE_MENU],
   ]) {
     saveWorkspaceLocation("user-a", { view: WorkspaceMenu.SETTINGS, configArea, configTab });
     expect(readWorkspaceLocation("user-a")).toMatchObject({ configArea: targetArea, configTab: targetScreen });
@@ -59,7 +62,30 @@ it("lists settings in setup order and exposes standalone screens directly", () =
   expect(sections.map(({ label }) => label)).toEqual(["Município", "Equipe e acessos", "Classificação animal", "Solicitações",
     "Regras de agenda", "Medicamentos", "Integrações", "Central de Atendimento"]);
   expect(sections[1].screens.map(({ id }) => id)).toEqual([SettingsScreen.SECTORS, SettingsScreen.PERMISSIONS, SettingsScreen.USERS]);
-  expect(sections.filter(({ direct }) => direct).map(({ id }) => id)).toEqual([SettingsScreen.SCHEDULE_RULES, SettingsScreen.MEDICATIONS, SettingsScreen.ATTENDANCE]);
+  expect(sections.filter(({ direct }) => direct).map(({ id }) => id)).toEqual([SettingsScreen.SCHEDULE_RULES, SettingsScreen.MEDICATIONS]);
+});
+
+it("restores each attendance submenu only while the shared permission is granted", () => {
+  stubSessionStorage();
+  const group = { allowedMenuItems: [WorkspaceMenu.SETTINGS], allowedConfigItems: [WorkspaceConfig.ATTENDANCE] };
+  const sections = visibleSettingsSections(false, group);
+  expect(sections).toHaveLength(1);
+  const [central] = sections;
+  expect(central).toMatchObject({ id: WorkspaceConfig.ATTENDANCE, direct: false });
+  expect(central.screens.map(({ id, label }) => [id, label])).toEqual([
+    [SettingsScreen.ATTENDANCE_MENU, "Menu"],
+    [SettingsScreen.ATTENDANCE_HOURS, "Horários"],
+    [SettingsScreen.ATTENDANCE_MESSAGES, "Mensagens automáticas"],
+    [SettingsScreen.ATTENDANCE_INACTIVITY, "Inatividade"],
+  ]);
+  const restricted = visibleSettingsSections(false, { ...group, allowedConfigItems: [WorkspaceConfig.EMAIL] });
+  for (const screen of central.screens) {
+    saveWorkspaceLocation("staff", { view: WorkspaceMenu.SETTINGS, configArea: central.id, configTab: screen.id });
+    const saved = readWorkspaceLocation("staff");
+    expect(resolveSettingsLocation(saved, sections).screen).toBe(screen);
+    expect(resolveSettingsLocation(saved, restricted).screen?.id).toBe(SettingsScreen.EMAIL);
+  }
+  expect(visibleSettingsSections(false, { ...group, allowedMenuItems: [] })).toEqual([]);
 });
 
 it("filters independent grants and the role, then falls back to a permitted screen", () => {

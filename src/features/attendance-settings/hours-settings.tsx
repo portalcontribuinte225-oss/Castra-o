@@ -1,13 +1,14 @@
-import { useState } from "react";
 import { Copy, Plus, Trash2 } from "lucide-react";
 import { brazilZones, hoursError, weekdayNames } from "../../../shared/attendance-hours-contract.js";
 import { Button } from "../../components/button";
 import { Card } from "../../components/card";
 import { ConfigActiveToggle, ConfigField, ConfigSectionHeader, ConfigSelectField } from "../../components/ui";
-import type { DayHours, SectionProps } from "./attendance-settings-types";
+import type { DayHours } from "./attendance-settings-types";
+import { useAttendanceDraft, type DraftSectionProps } from "./use-attendance-draft";
 
-export function HoursSettings({ settings, save, busy }: SectionProps) {
-  const [hours, setHours] = useState(settings.hours);
+export function HoursSettings(props: DraftSectionProps) {
+  const { settings, busy } = props;
+  const { value: hours, update: setHours, dirty, cancel, submit } = useAttendanceDraft(settings.hours, props);
   const error = hoursError(hours);
   const { weekdays, holidays } = hours;
 
@@ -65,9 +66,12 @@ export function HoursSettings({ settings, save, busy }: SectionProps) {
           </div>
         ))}
         {error && <p role="alert" className="form-error">{error}</p>}
-        <Button className="tw:justify-self-start" disabled={!!error || busy} onClick={() => void save({ section: "hours", data: hours })}>
-          {busy ? "Salvando…" : "Salvar horários"}
-        </Button>
+        <div className="tw:flex tw:flex-wrap tw:gap-2">
+          <Button disabled={!!error || busy} onClick={() => void submit({ section: "hours", data: hours })}>
+            {busy ? "Salvando…" : "Salvar horários"}
+          </Button>
+          {dirty && <Button variant="outline" disabled={busy} onClick={cancel}>Cancelar</Button>}
+        </div>
       </fieldset>
     </Card>
   );

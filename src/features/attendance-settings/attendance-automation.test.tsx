@@ -2,23 +2,27 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { AttendanceNotice, defaultInactivity, noticeKeys, readMessages } from "../../../shared/attendance-automation-contract.js";
 import { defaultHours } from "../../../shared/attendance-hours-contract.js";
+import { SettingsScreen } from "../../../shared/config-permission-contract.js";
 import { AttendanceSettingsView } from "./attendance-settings-view";
 import { HoursSettings } from "./hours-settings";
 import { InactivitySettings } from "./inactivity-settings";
 import { NoticeSettings } from "./notice-settings";
-import type { SectionProps } from "./attendance-settings-types";
+import type { DraftSectionProps } from "./use-attendance-draft";
 
-function properties(): SectionProps {
+function properties(): DraftSectionProps {
   return {
-    busy: false, save: async () => true,
-    settings: { hours: defaultHours(), inactivity: { ...defaultInactivity }, messages: readMessages({}) as SectionProps["settings"]["messages"], templates: [], menu: [], sectors: [] },
+    busy: false, save: async () => true, onDirtyChange: () => {},
+    settings: { hours: defaultHours(), inactivity: { ...defaultInactivity }, messages: readMessages({}) as DraftSectionProps["settings"]["messages"], templates: [], menu: [], sectors: [] },
   };
 }
 
 describe("Central de Atendimento", () => {
-  it("presents the four sections in order and shows loading", () => {
-    const html = renderToStaticMarkup(<AttendanceSettingsView municipalityId="city" />);
-    expect(html).toMatch(/Menu.*Horários.*Mensagens automáticas.*Inatividade.*Carregando/);
+  it("shows loading without duplicating the sidebar navigation", () => {
+    const html = renderToStaticMarkup(<AttendanceSettingsView municipalityId="city" screen={SettingsScreen.ATTENDANCE_MENU}
+      onOpenMessages={() => {}} onLockChange={() => {}} />);
+    expect(html).toContain("Carregando configurações");
+    expect(html).not.toContain("<nav");
+    expect(html).not.toContain("Mensagens automáticas");
   });
 
   it("offers individual controls for all messages and only supported variables in the editor", () => {

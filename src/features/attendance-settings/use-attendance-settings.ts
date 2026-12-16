@@ -9,19 +9,18 @@ export function useAttendanceSettings(municipalityId: string) {
   const [status, setStatus] = useState("");
   const revision = useRef(0);
 
-  const clear = () => { setError(""); setStatus(""); };
+  const clear = useCallback(() => { setError(""); setStatus(""); }, []);
   const load = useCallback(async () => {
     const token = ++revision.current;
     setSettings(null);
-    setError("");
-    setStatus("");
+    clear();
     try {
       const data = await api.getAttendanceSettings(municipalityId);
       if (token === revision.current) setSettings(data);
     } catch (reason) {
       if (token === revision.current) setError(reason instanceof Error ? reason.message : "Não foi possível carregar a central.");
     }
-  }, [municipalityId]);
+  }, [municipalityId, clear]);
 
   useEffect(() => {
     void load();

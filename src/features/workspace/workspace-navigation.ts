@@ -35,7 +35,10 @@ function restoreSettingsLocation(location: WorkspaceLocation): WorkspaceLocation
   if (location.view !== WorkspaceMenu.SETTINGS) return location;
   const { configArea, configTab } = location;
   const current = WORKSPACE_SETTINGS_SECTIONS.find(({ id }) => id === configArea);
-  if (current) return current.direct ? { ...location, configTab: current.screens[0].id } : location;
+  if (current) {
+    const screen = current.screens.find(({ id }) => id === configTab) ?? current.screens[0];
+    return { ...location, configTab: screen.id };
+  }
 
   const previousScreen = configArea === LEGACY_ENVIRONMENT_CONFIG_ITEM ? configTab || SettingsScreen.SCHEDULE_RULES : configArea;
   const section = WORKSPACE_SETTINGS_SECTIONS.find(({ screens }) => screens.some(({ id }) => id === previousScreen));

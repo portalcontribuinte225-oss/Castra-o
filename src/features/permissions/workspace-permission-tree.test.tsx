@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
-import { WORKSPACE_PERMISSION_TREE, WorkspaceAction, WorkspaceMenu } from "../../../shared/config-permission-contract.js";
+import { WORKSPACE_PERMISSION_TREE, WorkspaceAction, WorkspaceConfig, WorkspaceMenu } from "../../../shared/config-permission-contract.js";
 import { WorkspacePermissionTree } from "./workspace-permission-tree";
 
 test("the permission editor starts with the menu and collapses its descendants", () => {
@@ -12,6 +12,13 @@ test("the permission editor starts with the menu and collapses its descendants",
   expect(html).toContain('aria-label="Expandir Central de Atendimento"');
   expect(html).not.toContain("Aprovar dosagens");
   expect(html).not.toContain("Registrar atendimento clínico");
+});
+
+test("the four attendance settings share one permission in the group editor", () => {
+  const settings = WORKSPACE_PERMISSION_TREE.find(({ id }) => id === WorkspaceMenu.SETTINGS);
+  expect(settings.children.filter(({ id }) => id === WorkspaceConfig.ATTENDANCE)).toEqual([
+    { id: WorkspaceConfig.ATTENDANCE, label: "Central de Atendimento", field: "allowedConfigItems", children: [] },
+  ]);
 });
 
 test("quick attendance and registration are listed at the same level under requests", () => {

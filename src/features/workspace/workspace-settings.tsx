@@ -30,7 +30,7 @@ import { AttendanceSettingsView } from "../attendance-settings/attendance-settin
 import { MedicationSettings } from "../medication-settings/medication-settings";
 import { SmsSettings } from "../sms/sms-settings";
 import { EmailIntegrationTab } from "../email/email-integration-tab";
-import { IntegrationConfigItem, SettingsScreen, WORKSPACE_ACTION_FIELD, workspaceActionSelection, workspaceConfigSelection } from "../../../shared/config-permission-contract.js";
+import { IntegrationConfigItem, SettingsScreen, WorkspaceConfig, WORKSPACE_ACTION_FIELD, workspaceActionSelection, workspaceConfigSelection } from "../../../shared/config-permission-contract.js";
 import { canUseIntegration } from "../integrations/integration-access";
 import { stripMunicipalityBootstrap } from "../tutor-access/submission-envelope";
 import { DocumentReuseScope } from "../../../shared/document-reuse-contract.js";
@@ -80,8 +80,11 @@ export function WorkspaceSettings({
   setTeams,
   onUserSession,
   currentUser = null,
+  configArea,
   configTab = "",
   configTitle = "",
+  onOpenAttendanceMessages,
+  onAttendanceLockChange,
   selectedMunicipalityId = "",
   aiSettings = initialAiSettings,
   setAiSettings,
@@ -1023,9 +1026,11 @@ export function WorkspaceSettings({
           : <Card className="config-panel wide"><EmptyState title="Selecione um município" text="Escolha o município no topo da página para configurar os medicamentos." /></Card>
       )}
 
-      {configTab === SettingsScreen.ATTENDANCE && (
+      {configArea === WorkspaceConfig.ATTENDANCE && (
         configMunicipalityScopeId
-          ? <AttendanceSettingsView key={configMunicipalityScopeId} municipalityId={configMunicipalityScopeId} />
+          ? <AttendanceSettingsView key={configMunicipalityScopeId} municipalityId={configMunicipalityScopeId}
+              screen={configTab} onLockChange={onAttendanceLockChange}
+              onOpenMessages={onOpenAttendanceMessages} />
           : (
             <Card className="config-panel wide">
               <EmptyState title="Selecione um município" text="Escolha o município no topo da página para configurar a central de atendimento." />
