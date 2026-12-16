@@ -46,11 +46,11 @@ export async function hasRecentStartReply(client, { municipalityId, phone, kind,
   return rowCount > 0;
 }
 
-export async function hasPendingProcedureReply(client, { municipalityId, phone, phoneNumberId }) {
+export async function hasPendingProcedureReply(client, { municipalityId, phone, phoneNumberId }, { includeSending = true } = {}) {
   const { rowCount } = await client.query(
     `SELECT 1 FROM whatsapp_start_replies WHERE municipality_id = $1 AND phone = $2 AND phone_number_id = $3
        AND kind = $4 AND state = ANY($5::text[]) LIMIT 1`,
-    [municipalityId, phone, phoneNumberId, AttendanceMenuFixedOption.PROCEDURES, IN_FLIGHT],
+    [municipalityId, phone, phoneNumberId, AttendanceMenuFixedOption.PROCEDURES, includeSending ? IN_FLIGHT : [State.PENDING]],
   );
   return rowCount > 0;
 }

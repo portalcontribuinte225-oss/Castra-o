@@ -1,9 +1,10 @@
+import { createDrain, listenForMessages, pilotMessage } from "./wake.js";
 import { pool } from "../../db/index.js";
 import { completeWhatsappEvent, lockNextWhatsappEvent, retryWhatsappEvent } from "../../repositories/whatsapp-events.js";
 import { processWhatsappEvent } from "./process-event.js";
 import { processNextStartReply, recoverInterruptedStartReplies } from "../whatsapp-start/start-dispatch.js";
 
-export async function processNextWhatsappEvent(database = pool, logger = console) {
+export async function processNextWhatsappEvent(database = pool, logger = console, wakeReplies) {
   const client = await database.connect();
   let event;
   let result;
@@ -40,6 +41,7 @@ export async function processNextWhatsappEvent(database = pool, logger = console
     return true;
   }
 
+  if (wakeReplies && Object.keys(result.counts.startActions || {}).length && pilotMessage(event.payload)) void wakeReplies();
   const unassociatedChanges = result.unassociatedChanges.length;
   const summary = JSON.stringify({ eventId: event.id, unassociatedChanges, ...result.counts });
   if (unassociatedChanges) {
@@ -54,39 +56,27 @@ export async function processNextWhatsappEvent(database = pool, logger = console
 }
 
 export function startWhatsappWebhookWorker() {
-  let processingEvents = false;
-  let sendingReplies = false;
-  async function processIncomingEvents() {
-    if (processingEvents) return;
-    processingEvents = true;
-    try {
-      for (let count = 0; count < 25; count += 1) {
-        if (!await processNextWhatsappEvent()) break;
-      }
-    } catch {
-      console.error("[WhatsApp webhook] Could not read the event queue");
-    } finally {
-      processingEvents = false;
-    }
-  }
-  async function processOutgoingReplies() {
-    if (sendingReplies) return;
-    sendingReplies = true;
-    try {
+  let recover = true;
+  const outgoing = createDrain(async () => {
+    if (recover) {
+      recover = false;
       await recoverInterruptedStartReplies();
-      for (let count = 0; count < 10; count += 1) {
-        if (!await processNextStartReply()) break;
-      }
-    } catch {
-      console.error("[WhatsApp START] Could not process the reply queue");
-    } finally {
-      sendingReplies = false;
     }
-  }
+    for (let count = 0; count < 10; count += 1) {
+      if (!await processNextStartReply()) break;
+    }
+  }, () => console.error("[WhatsApp START] Could not process the reply queue"));
+  const incoming = createDrain(async () => {
+    for (let count = 0; count < 25; count += 1) {
+      if (!await processNextWhatsappEvent(pool, console, outgoing)) break;
+    }
+  }, () => console.error("[WhatsApp webhook] Could not read the event queue"));
   function tick() {
-    void processIncomingEvents();
-    void processOutgoingReplies();
+    recover = true;
+    void incoming();
+    void outgoing();
   }
+  listenForMessages(incoming);
   console.info("[WhatsApp webhook] Event worker started");
   tick();
   setInterval(tick, 2000).unref();

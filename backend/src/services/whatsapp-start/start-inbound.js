@@ -64,8 +64,11 @@ export async function routeWhatsappInboundMessage(client, inbound, { start, acti
   if (!isWhatsappRecipient(phone)) return null;
   // A form being prepared answers in a moment; an unfinished form sent earlier does not stop the menu, so the person can still ask
   // for a new form or for an attendant.
-  if (await hasPendingProcedureReply(client, scope)) return null;
   const registrationEnabled = chatEnabled({ slug, wabaId, phone, start: settings });
+  // A phone can return the new button before the sending worker stores Meta's acknowledgement.
+  const buttonId = message.interactive?.button_reply?.id || message.interactive?.list_reply?.id;
+  const chatChoice = registrationEnabled && type === "interactive" && typeof buttonId === "string" && buttonId.startsWith("pa_");
+  if (await hasPendingProcedureReply(client, scope, { includeSending: !chatChoice })) return null;
   if (registrationEnabled) {
     const chat = await currentChat(client, { ...scope, localPhone: chatPhone(phone) });
     if (chat) {

@@ -1,6 +1,7 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import express, { Router } from "express";
 import { pool } from "../db/index.js";
+import { messageStored } from "../services/whatsapp-webhook/wake.js";
 import { enqueueWhatsappEvent } from "../repositories/whatsapp-events.js";
 import { readServerCredential } from "../services/server-credentials.js";
 
@@ -56,6 +57,7 @@ export function createWhatsappWebhookRouter({ database = pool, env = process.env
     } finally {
       clearTimeout(timeout);
     }
+    messageStored(body);
     logger.info?.("[WhatsApp webhook] Event queued", { eventId });
     return res.status(200).end();
   });
