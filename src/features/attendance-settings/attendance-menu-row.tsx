@@ -3,14 +3,19 @@ import { AttendanceMenuFixedOption, ATTENDANCE_MENU_NAME_MAX_LENGTH, isFixedMenu
 import { Button } from "../../components/button";
 import { Card } from "../../components/card";
 import { ConfigField, ConfigSelectField } from "../../components/ui";
-import type { AttendanceMenuOption, AttendanceSettingsSector } from "./attendance-settings-types";
+import type { AttendanceMenuOption, AttendanceSettingsSector, MenuProcedure } from "./attendance-settings-types";
 import type { MenuDraft } from "./use-attendance-menu-settings";
 
 const TRIAGE_VALUE = "";
 const rowClassName = "config-list-row tw:flex tw:min-h-[72px] tw:w-full tw:overflow-hidden tw:p-0";
 
 // Where the option sends the person, as the row describes it.
-function destinationText(option: AttendanceMenuOption, sectors: AttendanceSettingsSector[]) {
+function destinationText(option: AttendanceMenuOption, sectors: AttendanceSettingsSector[], procedures?: MenuProcedure[]) {
+  if (procedures && option.procedureId) {
+    const procedure = procedures.find(item => item.id === option.procedureId);
+    return procedure ? `Iniciar solicitação • ${procedure.name} • Agenda direta` : "Procedimento indisponível. Opção oculta no WhatsApp.";
+  }
+  if (procedures && option.id === AttendanceMenuFixedOption.PROCEDURES) return "Abre a lista geral de procedimentos";
   if (option.id === AttendanceMenuFixedOption.PROCEDURES) return "Envia o formulário de solicitação (ou o link do portal)";
   if (!option.sectorId) return "Abre o atendimento na Triagem";
   const sector = sectors.find(({ id }) => id === option.sectorId);
@@ -37,6 +42,7 @@ function RowIndex({ fixed, number }: { fixed: boolean; number: number }) {
 }
 
 interface MenuOptionRowProps {
+  procedures?: MenuProcedure[];
   option: AttendanceMenuOption;
   number: number;
   sectors: AttendanceSettingsSector[];
@@ -49,14 +55,14 @@ interface MenuOptionRowProps {
 }
 
 // One option of the menu as it is saved. The fixed options only change their name.
-export function MenuOptionRow({ option, number, sectors, locked, canMoveUp, canMoveDown, onEdit, onMove, onRemove }: MenuOptionRowProps) {
+export function MenuOptionRow({ procedures, option, number, sectors, locked, canMoveUp, canMoveDown, onEdit, onMove, onRemove }: MenuOptionRowProps) {
   const fixed = isFixedMenuOption(option.id);
   return (
     <Card className={`${rowClassName} tw:items-center`}>
       <RowIndex fixed={fixed} number={number} />
       <span className="config-list-main">
-        <strong>{option.name}</strong>
-        <span>{destinationText(option, sectors)}</span>
+        <strong>{option.name}{procedures && option.active === false ? " (inativa)" : ""}</strong>
+        <span>{destinationText(option, sectors, procedures)}</span>
         <EmptySectorWarning sector={sectors.find(({ id }) => id === option.sectorId)} />
       </span>
       <span className="tw:flex tw:shrink-0 tw:items-center tw:gap-1 tw:pr-3">
@@ -84,6 +90,7 @@ export function MenuOptionRow({ option, number, sectors, locked, canMoveUp, canM
 }
 
 interface MenuDraftRowProps {
+  procedures?: MenuProcedure[];
   draft: MenuDraft;
   option: AttendanceMenuOption | null;
   number: number;
@@ -96,8 +103,9 @@ interface MenuDraftRowProps {
 }
 
 // The option being written, in its own row: the name and, for the options that are not fixed, where it sends the person.
-export function MenuDraftRow({ draft, option, number, sectors, saving, error, onChange, onCancel, onSave }: MenuDraftRowProps) {
+export function MenuDraftRow({ procedures, draft, option, number, sectors, saving, error, onChange, onCancel, onSave }: MenuDraftRowProps) {
   const fixed = Boolean(option && isFixedMenuOption(option.id));
+  const direct = procedures && draft.procedureId != null;
   const destinations = [{ value: TRIAGE_VALUE, label: "Triagem" }, ...sectors.map(({ id, name }) => ({ value: id, label: name }))];
   return (
     <Card as="form" className={`${rowClassName} tw:items-stretch`} aria-label={option ? `Editar ${option.name}` : "Nova opção"}
@@ -113,7 +121,22 @@ export function MenuDraftRow({ draft, option, number, sectors, saving, error, on
             disabled={saving}
             onChange={(name: string) => onChange({ ...draft, name })}
           />
-          {!fixed && (
+          {procedures && option?.id !== AttendanceMenuFixedOption.ATTENDANT && (
+            <ConfigSelectField label="Situação" value={draft.active === false ? "off" : "on"} disabled={saving}
+              options={[{ value: "on", label: "Ativa" }, { value: "off", label: "Inativa" }]}
+              onChange={value => onChange({ ...draft, active: value === "on" })} />
+          )}
+          {procedures && !fixed && (
+            <ConfigSelectField label="Ação" value={direct ? "request" : "human"} disabled={saving}
+              options={[{ value: "human", label: "Atendimento humano" }, { value: "request", label: "Iniciar solicitação" }]}
+              onChange={value => onChange({ ...draft, sectorId: null, procedureId: value === "request" ? "" : undefined })} />
+          )}
+          {!fixed && direct && (
+            <ConfigSelectField label="Procedimento" value={draft.procedureId} disabled={saving}
+              options={[{ value: "", label: "Selecione um procedimento" }, ...procedures.map(({ id, name }) => ({ value: id, label: name }))]}
+              onChange={procedureId => onChange({ ...draft, procedureId })} />
+          )}
+          {!fixed && !direct && (
             <ConfigSelectField label="Destino" value={draft.sectorId ?? TRIAGE_VALUE} options={destinations} disabled={saving}
               onChange={(value) => onChange({ ...draft, sectorId: value || null })} />
           )}
@@ -122,7 +145,7 @@ export function MenuDraftRow({ draft, option, number, sectors, saving, error, on
         {error && <p className="form-error tw:m-0" role="alert">{error}</p>}
         <div className="tw:flex tw:flex-wrap tw:justify-end tw:gap-2">
           <Button variant="outline" disabled={saving} onClick={onCancel}>Cancelar</Button>
-          <Button type="submit" disabled={saving || !draft.name.trim()}>{saving ? "Salvando..." : "Salvar"}</Button>
+          <Button type="submit" disabled={saving || !draft.name.trim() || (direct && !draft.procedureId)}>{saving ? "Salvando..." : "Salvar"}</Button>
         </div>
       </div>
     </Card>

@@ -47,7 +47,15 @@ function readOption(option, { ids, names, activeSectorIds }) {
   const sectorId = isFixedMenuOption(id) || option.sectorId === null || option.sectorId === undefined || option.sectorId === "" ? null : option.sectorId;
   const knownSector = typeof sectorId === "string" && sectorId.length <= SECTOR_ID_MAX_LENGTH && (!activeSectorIds || activeSectorIds.has(sectorId));
   if (sectorId !== null && !knownSector) return { error: `Escolha a Triagem ou um setor ativo para "${name}".` };
-  return { option: { id, name, sectorId } };
+  const optionData = { id, name, sectorId };
+  if (option.active === false && id !== AttendanceMenuFixedOption.ATTENDANT) optionData.active = false;
+  if (option.procedureId != null) {
+    if (isFixedMenuOption(id) || sectorId || typeof option.procedureId !== "string" || !option.procedureId.trim()) {
+      return { error: `Escolha um procedimento para "${name}".` };
+    }
+    optionData.procedureId = option.procedureId;
+  }
+  return { option: optionData };
 }
 
 // The menu as it may be saved. With the active sectors of the municipality, a sector of an option must be one of them; reading a

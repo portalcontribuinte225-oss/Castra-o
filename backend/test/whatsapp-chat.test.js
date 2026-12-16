@@ -1,5 +1,6 @@
 import { chatReply } from "../src/services/whatsapp-chat/dispatch.js";
-import { AttendanceMenuFixedOption } from "../../shared/attendance-settings-contract.js";
+import { visibleMenu, menuLinkError } from "../src/services/attendance-settings/direct-procedures.js";
+import { AttendanceMenuFixedOption, DEFAULT_ATTENDANCE_MENU, validateAttendanceMenu } from "../../shared/attendance-settings-contract.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { advance, begin } from "../src/services/whatsapp-chat/registration.js";
@@ -112,10 +113,16 @@ test("the worker resumes the saved chat for this sender and discards it on PORTA
   const now = ctx.deps.now();
   let row;
   let content;
+  const menu = DEFAULT_ATTENDANCE_MENU.map(option => ({ ...option }));
+  menu[1].procedureId = "castration";
   const client = { async query(sql, args) {
     if (sql.includes("FOR UPDATE")) {
       assert.deepEqual(args, [municipalityId, job.phone, job.phone_number_id, now, true, SESSION_PHONE]);
       return { rows: row ? [structuredClone(row)] : [] };
+    }
+    if (sql.includes("SELECT value FROM config")) {
+      assert.deepEqual(args, ["attendance_settings", municipalityId]);
+      return { rows: [{ value: { menu } }] };
     }
     if (sql.includes("FROM whatsapp_messages")) {
       assert.deepEqual(args, [municipalityId, job.phone, job.source_message_id]);
@@ -140,4 +147,30 @@ test("the worker resumes the saved chat for this sender and discards it on PORTA
   assert.equal(row.progress.chat.step, "date");
   assert.equal(await send({ type: "text", text: { body: "portal" } }), null);
   assert.equal(row, null);
+  const direct = visibleMenu(menu, ctx.catalog.requestTypes)[1].id;
+  const agenda = await pick(direct);
+  assert.match(agenda.text, /Em qual dia/);
+  assert.equal(row.progress.chat.step, "date");
+  assert.deepEqual(row.progress.chat.animal.requestTypeIds, ["castration"]);
+  await send({ type: "text", text: { body: "portal" } });
+  menu[1].procedureId = "vaccine";
+  assert.match((await pick(direct)).text, /opção mudou/);
+  assert.equal(row, null);
+});
+
+test("direct procedure routing requires the local catalog, preserves human help and hides inactive rows", () => {
+  const draft = DEFAULT_ATTENDANCE_MENU.map(option => ({ ...option }));
+  draft[0].active = false;
+  draft[1].procedureId = "castration";
+  draft[3].active = false;
+  const { menu } = validateAttendanceMenu(draft);
+  const types = flowCatalog().requestTypes;
+  assert.ok(menuLinkError(menu, null));
+  assert.ok(menuLinkError(menu, [{ id: "foreign" }]));
+  assert.equal(menuLinkError(menu, types), "");
+  assert.deepEqual(visibleMenu(menu, types).map(item => item.name), ["Castração", "Adoção", "Falar com atendente"]);
+  assert.deepEqual(visibleMenu(menu, []).map(item => item.id), ["adoption", AttendanceMenuFixedOption.ATTENDANT]);
+  assert.deepEqual(visibleMenu(menu, null), DEFAULT_ATTENDANCE_MENU);
+  draft[1].sectorId = "desk";
+  assert.ok(validateAttendanceMenu(draft).error);
 });

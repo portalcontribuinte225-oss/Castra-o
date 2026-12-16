@@ -17,6 +17,7 @@ export function AttendanceMenuSettings({ municipalityId }: { municipalityId: str
   const draftRow = (index: number | null) => draft && (
     <MenuDraftRow
       key={index === null ? "new" : menu[index].id}
+      procedures={settings.procedures}
       draft={draft}
       option={index === null ? null : menu[index]}
       number={index === null ? numbers[menu.length - 1] + 1 : numbers[index]}
@@ -39,8 +40,9 @@ export function AttendanceMenuSettings({ municipalityId }: { municipalityId: str
         </Button>
       </ConfigSectionHeader>
       <p className="form-hint tw:mb-3">
-        Quem escreve para o número do município recebe estas opções, nesta ordem. Cada opção abre um atendimento na Triagem ou no
-        setor escolhido, com o nome dela como etiqueta. "Solicitar procedimento" e "Falar com atendente" são fixas: só o nome muda.
+        {settings.procedures
+          ? "Vincule uma opção a um procedimento para abrir a agenda diretamente ou escolha um setor de atendimento. Apenas opções ativas aparecem no WhatsApp."
+          : 'Quem escreve para o número do município recebe estas opções, nesta ordem. Cada opção abre um atendimento na Triagem ou no setor escolhido, com o nome dela como etiqueta. "Solicitar procedimento" e "Falar com atendente" são fixas: só o nome muda.'}
       </p>
       {settings.loading && <p className="form-hint" role="status">Carregando o menu...</p>}
       {settings.loadError && (
@@ -58,6 +60,7 @@ export function AttendanceMenuSettings({ municipalityId }: { municipalityId: str
               draft?.index === index ? draftRow(index) : (
                 <MenuOptionRow
                   key={option.id}
+                  procedures={settings.procedures}
                   option={option}
                   number={numbers[index]}
                   sectors={sectors}

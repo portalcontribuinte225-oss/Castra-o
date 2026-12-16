@@ -1,3 +1,5 @@
+import { menuLinkError, visibleMenu } from "./direct-procedures.js";
+import { loadFlowCatalog } from "../whatsapp-flow/flow-catalog.js";
 import { randomUUID } from "node:crypto";
 import { pool } from "../../db/index.js";
 import { readConfigValue, updateConfigValue } from "../../repositories/config-values.js";
@@ -16,14 +18,23 @@ export async function loadAttendanceMenu(municipalityId, database = pool) {
   return readAttendanceMenu(await readConfigValue(ATTENDANCE_SETTINGS_CONFIG_KEY, municipalityId, database));
 }
 
+export async function startOptions(municipalityId, database, chat) {
+  const menu = await loadAttendanceMenu(municipalityId, database);
+  if (!chat) return visibleMenu(menu, null);
+  const procedures = menu.some(option => option.procedureId) ? (await loadFlowCatalog(database, municipalityId)).requestTypes : [];
+  return visibleMenu(menu, procedures);
+}
+
 // Saving the menu: a new option gets its id here, and a sector must be an active one of the municipality. The other settings of the
 // row stay as they are.
-export async function saveAttendanceMenu(municipalityId, value, { activeSectorIds, audit = null, database = pool }) {
+export async function saveAttendanceMenu(municipalityId, value, { activeSectorIds, procedures = null, audit = null, database = pool }) {
   const options = Array.isArray(value)
     ? value.map((option) => (isObject(option) && isBlankId(option.id) ? { ...option, id: randomUUID() } : option))
     : value;
   const result = validateAttendanceMenu(options, { activeSectorIds });
   if (result.error) throw httpError(400, result.error);
+  const error = menuLinkError(result.menu, procedures);
+  if (error) throw httpError(400, error);
   const stored = await updateConfigValue(
     ATTENDANCE_SETTINGS_CONFIG_KEY, municipalityId, (current) => ({ ...(isObject(current) ? current : {}), menu: result.menu }),
     {

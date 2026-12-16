@@ -4,7 +4,10 @@ import { deleteUnfinishedFlowSession, saveFlowSession } from "../../repositories
 import { fetchWhatsappMedia, textMessageContent } from "../whatsapp-cloud-messages.js";
 import { createFlowSession, hashFlowToken } from "../whatsapp-flow/flow-session.js";
 import { FUNDAI_FLOW_ID } from "../whatsapp-flow/flow-contract.js";
-import { advance, begin } from "./registration.js";
+import { visibleMenu } from "../attendance-settings/direct-procedures.js";
+import { readConfigValue } from "../../repositories/config-values.js";
+import { readAttendanceMenu, ATTENDANCE_SETTINGS_CONFIG_KEY } from "../../../../shared/attendance-settings-contract.js";
+import { advance, begin, startProcedure } from "./registration.js";
 import { chatInput, chatPhone } from "./scope.js";
 
 async function prepareChat(client, job, runtime, now, dependencies) {
@@ -19,7 +22,8 @@ async function prepareChat(client, job, runtime, now, dependencies) {
     await deleteUnfinishedFlowSession(client, { tokenHash: row.token_hash, municipalityId });
     return null;
   }
-  if (!row && input.id !== Fixed.PROCEDURES) return null;
+  const direct = !row && input.id !== Fixed.PROCEDURES;
+  if (direct && !input.id.startsWith("proc:")) return null;
   const tokenHash = row?.token_hash || hashFlowToken((await createFlowSession({
     database: client, municipalityId, phone, now, flowId: FUNDAI_FLOW_ID,
   })).token);
@@ -34,7 +38,18 @@ async function prepareChat(client, job, runtime, now, dependencies) {
   };
   const catalog = await deps.loadCatalog(client, municipalityId);
   const ctx = { client, catalog, session, progress, deps };
-  const reply = row ? await advance(ctx, input) : begin(ctx);
+  let reply;
+  if (row) reply = await advance(ctx, input);
+  else if (direct) {
+    const settings = await readConfigValue(ATTENDANCE_SETTINGS_CONFIG_KEY, municipalityId, client);
+    const option = visibleMenu(readAttendanceMenu(settings), catalog.requestTypes).find(item => item.id === input.id);
+    if (!option?.procedureId || !catalog.species.length || !catalog.neighborhoodNames.length) {
+      await deleteUnfinishedFlowSession(client, session);
+      const text = "Esta opção mudou ou está indisponível. Envie MENU para atualizar os serviços.";
+      return { text, content: textMessageContent(text) };
+    }
+    reply = await startProcedure(ctx, option.procedureId);
+  } else reply = begin(ctx);
   if (!reply) {
     await deleteUnfinishedFlowSession(client, session);
     if (!row) return null;

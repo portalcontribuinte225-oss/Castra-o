@@ -8,7 +8,7 @@ import {
   consumeStartMenus, enqueueStartReply, findCurrentStartMenu, hasPendingProcedureReply, hasRecentStartReply,
 } from "../../repositories/whatsapp-start-replies.js";
 import { attachInboundToAttendance, openAttendance, PASSIVE_MESSAGE_TYPES } from "../whatsapp-attendance/attendance-inbound.js";
-import { loadAttendanceMenu, menuOptionDestination } from "../attendance-settings/attendance-menu.js";
+import { startOptions, menuOptionDestination } from "../attendance-settings/attendance-menu.js";
 import { isWhatsappRecipient } from "../whatsapp-cloud-messages.js";
 import { readStartSettings } from "./start-settings.js";
 
@@ -27,13 +27,13 @@ async function noticeUnavailableService(client, scope) {
 // The choice of an option of the current menu. The procedure request answers with the form (or the portal); any other option opens
 // an attendance where the option sends it, tagged with its name, and confirms the handoff. An option removed after the menu went
 // out gets the current menu.
-async function answerChoice(client, inbound, scope, choice) {
-  const option = (await loadAttendanceMenu(inbound.municipalityId, client)).find(({ id }) => id === choice);
+async function answerChoice(client, inbound, scope, choice, chat) {
+  const option = (await startOptions(inbound.municipalityId, client, chat)).find(({ id }) => id === choice);
   if (!option) {
     await enqueueStartReply(client, { ...scope, kind: START_MENU_REPLY });
     return START_MENU_REPLY;
   }
-  if (option.id === AttendanceMenuFixedOption.PROCEDURES) {
+  if (option.procedureId || option.id === AttendanceMenuFixedOption.PROCEDURES) {
     await enqueueStartReply(client, { ...scope, kind: AttendanceMenuFixedOption.PROCEDURES });
     return AttendanceMenuFixedOption.PROCEDURES;
   }
@@ -65,7 +65,8 @@ export async function routeWhatsappInboundMessage(client, inbound, { start, acti
   // A form being prepared answers in a moment; an unfinished form sent earlier does not stop the menu, so the person can still ask
   // for a new form or for an attendant.
   if (await hasPendingProcedureReply(client, scope)) return null;
-  if (chatEnabled({ slug, wabaId, phone, start: settings })) {
+  const registrationEnabled = chatEnabled({ slug, wabaId, phone, start: settings });
+  if (registrationEnabled) {
     const chat = await currentChat(client, { ...scope, localPhone: chatPhone(phone) });
     if (chat) {
       const command = type === "text" ? String(message.text?.body || "").trim().toUpperCase() : "";
@@ -87,7 +88,7 @@ export async function routeWhatsappInboundMessage(client, inbound, { start, acti
     if (menu?.state === WhatsappStartReplyState.SENDING && !menu.wamid) throw new Error("START menu acknowledgement pending");
     if (!menu?.wamid || menu.wamid !== contextId) return null;
     await consumeStartMenus(client, scope);
-    return answerChoice(client, inbound, scope, choice);
+    return answerChoice(client, inbound, scope, choice, registrationEnabled);
   }
 
   // Writing instead of choosing gets the menu again; a menu still on its way is enough. Only the newest menu takes a choice.

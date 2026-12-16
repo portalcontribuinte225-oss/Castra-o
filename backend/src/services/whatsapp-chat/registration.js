@@ -31,6 +31,11 @@ export function begin(ctx) {
     procedureOptions(catalog).map(item => choice(item.id, item.title, item.description)));
 }
 
+export function startProcedure(ctx, procedureId) {
+  ctx.progress.chat.animal = { requestTypeIds: [procedureId] };
+  return dates(ctx);
+}
+
 export async function advance(ctx, input) {
   const { progress, catalog, session } = ctx;
   const { chat } = progress;
@@ -41,8 +46,7 @@ export async function advance(ctx, input) {
   const invalid = message => display(chat, chat.page, message);
   switch (chat.step) {
     case "service":
-      chat.animal = { requestTypeIds: [value] };
-      return dates(ctx);
+      return startProcedure(ctx, value);
     case "date": return slots(ctx, value);
     case "slot":
       if (value === "change") return dates(ctx);

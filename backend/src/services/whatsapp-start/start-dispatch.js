@@ -17,7 +17,7 @@ import { createFlowSession, flowSessionPhone, hashFlowToken } from "../whatsapp-
 import { isWhatsappReady } from "../whatsapp-credentials.js";
 import { getRuntimeConfig, postWhatsappServiceMessage } from "../whatsapp.js";
 import { openAttendance } from "../whatsapp-attendance/attendance-inbound.js";
-import { loadAttendanceMenu } from "../attendance-settings/attendance-menu.js";
+import { loadAttendanceMenu, startOptions } from "../attendance-settings/attendance-menu.js";
 import {
   ATTENDANT_CONFIRMATION_TEXT, FLOW_UNAVAILABLE_TEXT, SERVICE_UNAVAILABLE_TEXT, startMenuContent, startMenuText, startPortalText,
 } from "./start-message.js";
@@ -32,7 +32,8 @@ const NOTICE_TEXTS = Object.freeze({
 
 async function buildReply(client, job, start, sender, { now, env, runtime }) {
   if (job.kind === START_MENU_REPLY) {
-    const menu = await loadAttendanceMenu(job.municipality_id, client);
+    const chat = chatEnabled({ slug: sender.slug, wabaId: runtime.wabaId, phone: job.phone, start });
+    const menu = await startOptions(job.municipality_id, client, chat);
     return { content: startMenuContent(sender.name, menu), text: startMenuText(sender.name) };
   }
   if (job.kind === Fixed.PROCEDURES && chatEnabled({ slug: sender.slug, wabaId: runtime.wabaId, phone: job.phone, start })) {

@@ -6,8 +6,10 @@ export function chatPhone(phone) {
   return flowSessionPhone(/^55\d{10}$/.test(digits) ? digits.slice(0, 4) + "9" + digits.slice(4) : digits);
 }
 
+export const isFundaiAccount = wabaId => String(wabaId) === "1128752859860519";
+
 export function chatConfigured({ slug, wabaId, start }) {
-  return slug === FUNDAI_SLUG && String(wabaId) === "1128752859860519" && Boolean(start && !start.flowId);
+  return slug === FUNDAI_SLUG && isFundaiAccount(wabaId) && Boolean(start && !start.flowId);
 }
 
 export function chatInput(message) {

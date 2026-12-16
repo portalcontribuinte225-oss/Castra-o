@@ -1,3 +1,4 @@
+import { menuProcedures } from "../services/attendance-settings/direct-procedures.js";
 import { Router } from "express";
 import { sendFailure } from "./route-failure.js";
 import { auth, requireConfigItem } from "../middleware/auth.js";
@@ -23,8 +24,10 @@ router.use((req, res, next) => {
 // The START menu with the active sectors an option may go to, each with how many people attend it.
 router.get("/", async (req, res) => {
   try {
-    const [menu, sectors] = await Promise.all([loadAttendanceMenu(req.settingsMunicipalityId), loadAttendanceSectors(req.settingsMunicipalityId)]);
-    res.json({ menu, sectors });
+    const [menu, sectors, procedures] = await Promise.all([
+      loadAttendanceMenu(req.settingsMunicipalityId), loadAttendanceSectors(req.settingsMunicipalityId), menuProcedures(req.settingsMunicipalityId),
+    ]);
+    res.json({ menu, sectors, ...(procedures && { procedures }) });
   } catch (error) {
     sendFailure(res, error, "Não foi possível carregar as configurações da central de atendimento.");
   }
@@ -32,11 +35,11 @@ router.get("/", async (req, res) => {
 
 router.put("/menu", async (req, res) => {
   try {
-    const sectors = await loadAttendanceSectors(req.settingsMunicipalityId);
+    const [sectors, procedures] = await Promise.all([loadAttendanceSectors(req.settingsMunicipalityId), menuProcedures(req.settingsMunicipalityId)]);
     const menu = await saveAttendanceMenu(req.settingsMunicipalityId, req.body?.menu, {
-      activeSectorIds: new Set(sectors.map(({ id }) => id)), audit: auditCtx(req),
+      procedures, activeSectorIds: new Set(sectors.map(({ id }) => id)), audit: auditCtx(req),
     });
-    res.json({ menu, sectors });
+    res.json({ menu, sectors, ...(procedures && { procedures }) });
   } catch (error) {
     sendFailure(res, error, "Não foi possível salvar o menu.");
   }

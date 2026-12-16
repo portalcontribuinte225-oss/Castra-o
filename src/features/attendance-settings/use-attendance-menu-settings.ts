@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ATTENDANCE_MENU_MAX_OPTIONS, isFixedMenuOption, validateAttendanceMenu } from "../../../shared/attendance-settings-contract.js";
 import { api } from "../../api";
-import type { AttendanceMenuOption, AttendanceSettingsSector } from "./attendance-settings-types";
+import type { AttendanceMenuOption, AttendanceSettingsSector, MenuProcedure } from "./attendance-settings-types";
 
 // The row being written: an option of the menu (its position) or a new one (null), which goes right before the way to a person.
 export interface MenuDraft {
   index: number | null;
   name: string;
   sectorId: string | null;
+  active?: boolean;
+  procedureId?: string;
 }
 
 // Only for the check on the screen: the server gives the id of a new option.
@@ -18,9 +20,14 @@ const failure = (error: unknown, fallback: string) => (error instanceof Error &&
 // The menu with the draft in place: an option keeps its position, a new one goes right before "Falar com atendente".
 export function menuWithDraft(menu: AttendanceMenuOption[], draft: MenuDraft): AttendanceMenuOption[] {
   const name = draft.name.trim();
-  if (draft.index === null) return [...menu.slice(0, -1), { id: "", name, sectorId: draft.sectorId }, menu[menu.length - 1]];
+  const routing = {
+    ...(draft.active === false ? { active: false } : {}),
+    ...(draft.procedureId ? { procedureId: draft.procedureId } : {}),
+    sectorId: draft.procedureId ? null : draft.sectorId,
+  };
+  if (draft.index === null) return [...menu.slice(0, -1), { id: "", name, ...routing }, menu[menu.length - 1]];
   return menu.map((option, index) => (index === draft.index
-    ? { ...option, name, sectorId: isFixedMenuOption(option.id) ? null : draft.sectorId }
+    ? { id: option.id, name, ...routing, sectorId: isFixedMenuOption(option.id) ? null : routing.sectorId }
     : option));
 }
 
@@ -28,6 +35,7 @@ export function menuWithDraft(menu: AttendanceMenuOption[], draft: MenuDraft): A
 // and the screen shows the menu the server kept.
 export function useAttendanceMenuSettings(municipalityId: string) {
   const [menu, setMenu] = useState<AttendanceMenuOption[]>([]);
+  const [procedures, setProcedures] = useState<MenuProcedure[]>();
   const [sectors, setSectors] = useState<AttendanceSettingsSector[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -45,6 +53,7 @@ export function useAttendanceMenuSettings(municipalityId: string) {
     try {
       const settings = await api.getAttendanceSettings(municipalityId);
       if (scope.current !== captured) return;
+      setProcedures(settings.procedures);
       setMenu(settings.menu);
       setSectors(settings.sectors);
     } catch (reason) {
@@ -71,6 +80,7 @@ export function useAttendanceMenuSettings(municipalityId: string) {
       if (scope.current !== captured) return false;
       setMenu(settings.menu);
       setSectors(settings.sectors);
+      setProcedures(settings.procedures);
       setStatus(done);
       return true;
     } catch (reason) {
@@ -98,7 +108,7 @@ export function useAttendanceMenuSettings(municipalityId: string) {
     const sectorId = option.sectorId && sectors.some(({ id }) => id === option.sectorId) ? option.sectorId : null;
     setError("");
     setStatus("");
-    setDraft({ index, name: option.name, sectorId });
+    setDraft({ index, name: option.name, sectorId, active: option.active, procedureId: option.procedureId });
   }
 
   function cancel() {
@@ -107,7 +117,7 @@ export function useAttendanceMenuSettings(municipalityId: string) {
   }
 
   async function saveDraft() {
-    if (!draft || busy) return;
+    if (!draft || busy || draft.procedureId === "") return;
     const next = menuWithDraft(menu, draft);
     const check = validateAttendanceMenu(next.map((option) => (option.id ? option : { ...option, id: NEW_OPTION_ID })), {
       activeSectorIds: new Set(sectors.map(({ id }) => id)),
@@ -138,7 +148,7 @@ export function useAttendanceMenuSettings(municipalityId: string) {
   }
 
   return {
-    menu, sectors, loading, loadError, saving, error, status, draft, full, busy,
+    menu, sectors, procedures, loading, loadError, saving, error, status, draft, full, busy,
     setDraft, startNew, startEdit, cancel, saveDraft, canMove, move, remove, reload: load,
   };
 }
