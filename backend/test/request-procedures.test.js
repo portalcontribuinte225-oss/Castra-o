@@ -66,7 +66,7 @@ test("the derived workflow keys are replaced by the server's, and the client's c
   assert.deepEqual(withDerivedProcedures(forged, null), { requestTypeId: "foreign", notes: "kept" }, "an old-style request keeps only its single type for the route to settle");
   assert.deepEqual(withDerivedProcedures({}, null), {});
   assert.equal(Object.isFrozen(DERIVED_WORKFLOW_KEYS), true);
-  assert.deepEqual([...DERIVED_WORKFLOW_KEYS], ["requestTypeIds", "requestTypeNames"]);
+  assert.deepEqual([...DERIVED_WORKFLOW_KEYS], ["requestTypeIds", "requestTypeNames", "reportFees"]);
 });
 
 test("a PATCH that leaves the procedures as they were touches nothing, even if one of the types was switched off since; one that drops them is refused", () => {
@@ -88,4 +88,19 @@ test("a PATCH that changes the procedures applies the creation checks and derive
     workflow, municipalityId: MUNICIPALITY, settings }), { status: 400 });
   assert.throws(() => updateRequestProcedures({ previousAnimals: [{ requestTypeIds: ["castration"] }], nextAnimals: [{ requestTypeIds: ["castration"] }, { requestTypeIds: [] }],
     workflow, municipalityId: MUNICIPALITY, settings }), { status: 400 });
+});
+
+test("reports get one historical fee per type, ignoring user values and preserving previous amounts", () => {
+  const types = [{ id: "x", name: "Vacina", charged: true, billingAmount: "R$ 12,50" }, { id: "y", name: "Exame", charged: false }];
+  const previousAnimals = [{ requestTypeIds: ["x"] }, { requestTypeIds: ["x"] }];
+  const settings = { requestTypes: types };
+  const derived = prepareRequestProcedures({ animals: previousAnimals, settings });
+  const workflow = withDerivedProcedures({ reportFees: [{ amount: "1" }] }, derived.fields, derived.types);
+  assert.deepEqual(workflow.reportFees, [{ id: "x", charged: true, amount: "R$ 12,50" }]);
+  types[0].billingAmount = "R$ 30,00";
+  const updated = updateRequestProcedures({ previousAnimals, nextAnimals: [{ requestTypeIds: ["x", "y"] }], workflow, settings });
+  assert.deepEqual(updated.workflow.reportFees, [...workflow.reportFees, { id: "y", charged: false, amount: "" }]);
+  const old = updateRequestProcedures({ previousAnimals, nextAnimals: [{ requestTypeIds: ["x", "y"] }],
+    workflow: { requestTypeIds: ["x"] }, settings });
+  assert.deepEqual(old.workflow.reportFees, [{ id: "y", charged: false, amount: "" }]);
 });

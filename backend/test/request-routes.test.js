@@ -784,3 +784,21 @@ test("a PATCH that changes the procedures of the animals derives the request typ
   assert.equal(refused.status, 400);
   assert.equal(row().request_type, "Castração, Microchipagem");
 });
+
+test("reports-only staff see their municipal summary without reception details or direct request access", async (t) => {
+  const user = { ...ADMIN, role: "analista" };
+  const reportFees = [{ id: "castration", charged: true, amount: "R$ 9,50" }];
+  const existing = { ...pendingRequest(), workflow_data: { reportFees, [RECEPTION_WORKFLOW_KEY]: [{ slotKey: "private" }] } };
+  const { request } = await fixture(t, {
+    existing, teamUsers: [{ id: user.id, permissionGroupId: "reports" }],
+    permissionGroups: [{ id: "reports", allowedMenuItems: [WorkspaceMenu.REPORTS] }],
+  });
+  const path = "/requests?view=summary";
+  const response = await request({ method: "GET", path, user });
+  assert.equal(response.status, 200);
+  assert.deepEqual(response.body[0].workflow_data.reportFees, reportFees);
+  assert.equal(Object.hasOwn(response.body[0].workflow_data, RECEPTION_WORKFLOW_KEY), false);
+  assert.equal(Object.hasOwn(response.body[0], "documents"), false);
+  assert.equal((await request({ method: "GET", user })).status, 403);
+  assert.deepEqual((await request({ method: "GET", path, user: { ...ADMIN, municipalityId: OTHER_MUNICIPALITY_ID } })).body, []);
+});

@@ -26,7 +26,7 @@ export function prepareRequestSubmission({ body, user, municipalityId, workflow,
     const declaration = requestMicrochipDeclaration({ hasChip, microchip, declaredMicrochip });
     return declaration ? { ...details, declaredMicrochip: declaration } : details;
   }) : null;
-  const nextWorkflow = withDerivedProcedures(workflow, procedures?.fields);
+  const nextWorkflow = withDerivedProcedures(workflow, procedures?.fields, procedures?.types);
   delete nextWorkflow.notificationDispatches;
   delete nextWorkflow.notificationResults;
   delete nextWorkflow.procedureScheduleDates;

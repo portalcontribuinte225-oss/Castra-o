@@ -483,7 +483,7 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
     },
     relatorios: {
       title: "Relat\u00f3rios",
-      subtitle: "Consulte solicita\u00e7\u00f5es, e indicadores por per\u00edodo.",
+      subtitle: "Consulte solicitações, animais, procedimentos e tutores.",
     },
     config: {
       title: "Configura\u00e7\u00f5es",
@@ -771,6 +771,7 @@ function ApplicationWorkspace({ currentUser, setCurrentUser, onProcedureIntent }
             onAttendanceLockChange={setAttendanceLock}
             configTitle={selectedSettingsScreen?.label}
             globalSearch={globalSearch}
+            {...(active === WorkspaceMenu.REPORTS ? { onReportSearchChange: setGlobalSearch } : {})}
             selectedMunicipalityId={activeMunicipalityId}
             adoptionFromAgenda={adoptionFromAgenda}
             onAdoptionOpened={() => setAdoptionFromAgenda("")}

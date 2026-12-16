@@ -2644,63 +2644,6 @@ main {
 }
 
 
-.reports-breakdown table {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-
-.reports-breakdown th,
-.reports-breakdown td {
-  border-bottom: 1px solid var(--line);
-  padding: 7px 10px;
-  text-align: left;
-  font-size: 0.78rem;
-}
-
-
-.reports-breakdown tr:last-child td {
-  border-bottom: 0;
-}
-
-
-.reports-breakdown th {
-  color: var(--muted);
-  font-size: 0.66rem;
-  text-transform: uppercase;
-}
-
-
-.reports-breakdown th:last-child,
-.reports-breakdown td:last-child {
-  width: 48px;
-  text-align: right;
-  font-weight: 600;
-}
-
-
-.reports-table {
-  width: 100%;
-  min-width: 780px;
-  border-collapse: collapse;
-}
-
-
-.reports-table th,
-.reports-table td {
-  border-bottom: 1px solid var(--line);
-  padding: 10px 8px;
-  text-align: left;
-  font-size: 0.86rem;
-}
-
-
-.reports-table th {
-  color: var(--muted);
-  font-size: 0.74rem;
-  text-transform: uppercase;
-}
-
 /* ── Config workspace ───────────────────────────────────────── */
 .config-workspace {
   display: grid;

@@ -35,14 +35,23 @@ export function prepareRequestProcedures({ animals, municipalityId, settings, in
 }
 
 // The part of the request's workflow that holds the derived procedures; the client's own copy of these keys is never kept.
-export const DERIVED_WORKFLOW_KEYS = Object.freeze(["requestTypeIds", "requestTypeNames"]);
+export const DERIVED_WORKFLOW_KEYS = Object.freeze(["requestTypeIds", "requestTypeNames", "reportFees"]);
 
-export function withDerivedProcedures(workflow, fields) {
+export function withDerivedProcedures(workflow, fields, types = [], previous) {
   const next = { ...workflow };
   for (const key of DERIVED_WORKFLOW_KEYS) delete next[key];
   if (!fields) return next;
   delete next.requestTypeId;
-  return { ...next, requestTypeIds: fields.requestTypeIds, requestTypeNames: fields.requestTypeNames };
+  // One snapshot per distinct requested type. A later edit must not reprice unchanged types or backfill legacy fees.
+  const reportFees = types.flatMap((type) => {
+    if (previous?.requestTypeIds?.includes(type.id)) {
+      return (Array.isArray(previous.reportFees) ? previous.reportFees : []).filter((entry) => entry?.id === type.id);
+    }
+    if (typeof type.charged !== "boolean") return [];
+    return [{ id: type.id, charged: type.charged, amount: type.charged ? String(type.billingAmount || type.fee || "") : "" }];
+  });
+  return { ...next, requestTypeIds: fields.requestTypeIds, requestTypeNames: fields.requestTypeNames,
+    ...(reportFees.length ? { reportFees } : {}) };
 }
 
 const procedureSignature = (animals) => JSON.stringify((Array.isArray(animals) ? animals : []).map(animalRequestTypeIds));
@@ -55,5 +64,5 @@ export function updateRequestProcedures({ previousAnimals, nextAnimals, workflow
   if (procedureSignature(previousAnimals) === procedureSignature(nextAnimals)) return null;
   const procedures = prepareRequestProcedures({ animals: nextAnimals, municipalityId, settings });
   if (!procedures) throw httpError(400, "Escolha ao menos um procedimento para cada animal.");
-  return { animals: procedures.animals, requestType: procedures.fields.requestType, workflow: withDerivedProcedures(workflow, procedures.fields) };
+  return { animals: procedures.animals, requestType: procedures.fields.requestType, workflow: withDerivedProcedures(workflow, procedures.fields, procedures.types, workflow) };
 }

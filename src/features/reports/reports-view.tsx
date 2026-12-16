@@ -1,182 +1,137 @@
-import { useMemo, useState } from "react";
-import { Download } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Columns3, Download, FileSpreadsheet, FileText, ListFilter } from "lucide-react";
 import { Button } from "../../components/button";
 import { Card } from "../../components/card";
-import { EmptyState } from "../../components/ui";
-import { formatScheduleDate, initialTeams, normalizeRequest } from "../../domain";
+import { SidePanel } from "../../components/side-panel";
+import { OpenFiltersButton } from "../../components/filters-toolbar";
 import type { AnyRecord } from "../../types";
-import { animalNeighborhoodsOf, neighborhoodFilterOptions, tutorNeighborhoodOf } from "../neighborhoods/neighborhood-report";
-import { printHtmlViaIframe } from "./print-html";
+import { toggleSelection } from "../../utils";
 import { ActiveFiltersBar } from "../request-filters/active-filters-bar";
-import { RequestFiltersDrawer } from "../request-filters/request-filters-drawer";
-import { FiltersToolbar } from "../../components/filters-toolbar";
-import { requestFiltersReducer, RequestFiltersActionType, type RequestFiltersAction } from "../request-filters/use-request-filters";
-import { buildOperationalReport, reportColumns } from "./operational-report";
 import { ReportFilterFields } from "./report-filter-fields";
-import {
-  buildReportFilterDetails, buildReportPills, buildReportScope, clearReportFilter,
-  emptyReportQuery, hasInvalidReportPeriod, hasReportFilters,
-} from "./report-filters";
-import type { ReportDimension, ReportQuery } from "./report-filters";
-import { buildReportPrintHtml } from "./report-print";
+import { clearFilter, filterOptions, filterTags, reportPeriod } from "./report-filters";
+import { buildReportItems } from "./report-items";
+import { columns, defaults, emptyReportQuery, modeLabels, ReportMode, type Column, type ReportQuery } from "./report-model";
+import { buildOperationalReport, type ReportSort } from "./operational-report";
+import { ReportMetrics, ReportTable } from "./report-table";
+import { exportData, saveExport, type ExportFormat } from "./report-export";
+import "./reports.css";
 
-const REPORT_PAGE_SIZE = 50;
+enum Panel { Filters, Columns, Export }
 
-export function ReportsView({
-  requests = [],
-  teams = initialTeams,
-  scheduleDays = [],
-  scheduleRules = [],
-  neighborhoods = [],
-  globalSearch = "",
-}: AnyRecord) {
+function ColumnPanel({ visible, mode, onSave, onClose }: {
+  visible: Column[]; mode: ReportMode; onSave: (fields: Column[]) => void; onClose: () => void;
+}) {
+  const [selected, setSelected] = useState(visible);
+  return <SidePanel title="Colunas" label={modeLabels[mode]} closeLabel="Fechar colunas" onClose={onClose}
+    footer={<><Button variant="outline" onClick={() => setSelected(defaults[mode])}>Restaurar padrão</Button>
+      <Button className="tw:flex-1" disabled={!selected.length} onClick={() => onSave(selected)}>Aplicar ({selected.length})</Button></>}>
+    <div className="rp-columns">
+      <p>Escolha as colunas da tabela e dos arquivos exportados.</p>
+      {(Object.keys(columns) as Column[]).map((key) => <label key={key} className="rp-check">
+        <input type="checkbox" checked={selected.includes(key)} onChange={() => setSelected(toggleSelection(selected, key))} />{columns[key]}
+      </label>)}
+    </div>
+  </SidePanel>;
+}
+
+function ReportsWorkspace(props: AnyRecord) {
+  const { selectedMunicipalityId = "", municipalities = [], globalSearch = "", onReportSearchChange,
+    requestStatus = {}, refreshRequests } = props;
+  const [mode, setMode] = useState(ReportMode.Request);
+  const [panel, setPanel] = useState<Panel | null>(null);
   const [applied, setApplied] = useState<ReportQuery | null>(null);
-  const [draft, setDraft] = useState<ReportQuery | null>(null);
-  const [page, setPage] = useState(1);
-
-  const today = formatScheduleDate(new Date());
+  const [fields, setFields] = useState(defaults);
+  const [sort, setSort] = useState<ReportSort>();
+  const [revision, setRevision] = useState(0);
+  const [download, setDownload] = useState<{ worker: Worker; name: string }>();
+  const [failure, setFailure] = useState(false);
+  const visible = fields[mode];
   const search = globalSearch.trim();
-  const initialPreview = useMemo(() => ({ ...emptyReportQuery, search, today }), [search, today]);
-  const activeQuery = applied || initialPreview;
-  const normalized = useMemo(() => requests.map(normalizeRequest), [requests]);
-  const users = teams.users || [];
-  const activeScope = useMemo(
-    () => buildReportScope(normalized, activeQuery, users, scheduleDays, scheduleRules),
-    [normalized, activeQuery, users, scheduleDays, scheduleRules],
-  );
-  const preview = useMemo(() => {
-    if (!draft) return null;
-    return buildReportScope(normalized, { ...draft, today }, users, scheduleDays, scheduleRules);
-  }, [normalized, draft, today, users, scheduleDays, scheduleRules]);
-  const report = useMemo(
-    () => buildOperationalReport(applied ? activeScope.activeRequests : [], activeScope.assigneeOptions),
-    [applied, activeScope],
-  );
-  const pills = applied ? buildReportPills(activeQuery, activeScope.pills) : [];
-  const pageCount = Math.max(1, Math.ceil(report.rows.length / REPORT_PAGE_SIZE));
-  const currentPage = Math.min(page, pageCount);
-  const firstIndex = (currentPage - 1) * REPORT_PAGE_SIZE;
-  const pageRows = report.rows.slice(firstIndex, firstIndex + REPORT_PAGE_SIZE);
-
-  function apply(query: ReportQuery) {
-    setApplied({ ...query, today });
-    setPage(1);
+  const loadItems = applied !== null || panel === Panel.Filters;
+  const items = useMemo(() => loadItems ? buildReportItems(props) : [],
+    [loadItems, props.requests, props.requestTypes, props.teams, municipalities, selectedMunicipalityId, props.scheduleDays, props.scheduleRules]);
+  const catalog = useMemo(() => panel === Panel.Filters ? filterOptions(items, props) : null,
+    [items, panel, props.requestTypes, props.neighborhoods, props.breeds, props.speciesOptions]);
+  const report = useMemo(() => applied ? buildOperationalReport(items, applied, mode, visible, sort) : null,
+    [items, applied, mode, visible, sort]);
+  const municipality = municipalities.find((m) => m.id === selectedMunicipalityId)?.name
+    || (selectedMunicipalityId ? items[0]?.values.municipality || "Município selecionado" : "Todos os municípios");
+  const tags = applied ? filterTags(applied) : [];
+  const ready = !requestStatus.loading && !requestStatus.error;
+  const close = () => setPanel(null);
+  function apply(query: ReportQuery | null) {
+    onReportSearchChange?.(query?.search || "");
+    setApplied(query);
+    setRevision((current) => current + 1);
+    close();
   }
-
-  function editDraft(action: RequestFiltersAction) {
-    setDraft((current) => current && { ...current, filters: requestFiltersReducer(current.filters, action) });
+  useEffect(() => () => download?.worker.terminate(), [download]);
+  function startExport(format: ExportFormat) {
+    if (!ready || !report?.rows.length || !applied || download) return;
+    setFailure(false);
+    close();
+    try {
+      const worker = new Worker(new URL("./report-export.worker.ts", import.meta.url), { type: "module" });
+      setDownload({ worker, name: format.toUpperCase() });
+      worker.onerror = () => { setFailure(true); setDownload(undefined); };
+      worker.onmessage = ({ data }) => {
+        if (data instanceof Blob) saveExport(data, format, mode);
+        else setFailure(true);
+        setDownload(undefined);
+      };
+      worker.postMessage({ format, data: exportData(report, applied, municipality, new Date()) });
+    } catch {
+      setFailure(true);
+      setDownload(undefined);
+    }
   }
+  return <section className="rp-view">
+    <Card className="rp-controls">
+      <div className="rp-toolbar">
+        <select className="rp-mode" aria-label="Tipo de relatório" value={mode}
+          onChange={(e) => { setMode(e.target.value as ReportMode); setSort(undefined); }}>
+          {Object.entries(modeLabels).map(([key, title]) => <option key={key} value={key}>{title}</option>)}
+        </select>
+        <Button variant="outline" onClick={() => setPanel(Panel.Columns)}><Columns3 size={15} />Colunas</Button>
+        <Button variant="outline" disabled={!ready || !report?.rows.length || !!download} onClick={() => setPanel(Panel.Export)}>
+          <Download size={15} />{download ? `Gerando ${download.name}…` : "Exportar"}
+        </Button>
+        <nav aria-label="Filtros de relatórios"><OpenFiltersButton drawerOpen={panel === Panel.Filters}
+          activePillCount={tags.length} onOpenDrawer={() => setPanel(Panel.Filters)} /></nav>
+      </div>
+      {search !== (applied?.search || "") && <button type="button" className="rp-more" onClick={() => apply({ ...(applied || emptyReportQuery), search })}>
+        {search ? "Aplicar busca geral ao relatório" : "Remover busca geral do relatório"}
+      </button>}
+      {applied && <ActiveFiltersBar pills={tags} canClear={tags.length > 0} onClearAll={() => apply(null)}
+        onClearDimension={(key) => apply(clearFilter(applied, key))} />}
+      {failure && <p role="alert" className="rp-error">Não foi possível exportar. Revise a consulta e tente novamente.</p>}
+    </Card>
+    {!ready ? <div role="status" className="rp-empty">{requestStatus.error || "Carregando dados…"}
+      {requestStatus.error && <Button variant="outline" onClick={() => refreshRequests?.()}>Tentar novamente</Button>}</div>
+      : !report?.rows.length ? <div className="rp-empty" role="status"><ListFilter size={28} aria-hidden />
+        <strong>{applied ? "Nenhum registro encontrado" : "Escolha o tipo de relatório e abra os filtros para começar."}</strong>
+        {report?.notes.map((note) => <small key={note}>{note}</small>)}
+        <Button variant="outline" onClick={() => setPanel(Panel.Filters)}>{applied ? "Ajustar filtros" : "Abrir filtros"}</Button>
+      </div> : <Card className="rp-results">
+        <ReportMetrics report={report} />
+        <ReportTable report={report} sort={sort} onSort={setSort} resetKey={mode + revision} />
+      </Card>}
+    {panel === Panel.Filters && catalog && <ReportFilterFields initial={{ ...(applied || emptyReportQuery), search }}
+      items={items} mode={mode} catalog={catalog} onApply={apply} onClose={close} />}
+    {panel === Panel.Columns && <ColumnPanel visible={visible} mode={mode} onClose={close}
+      onSave={(next) => { setFields({ ...fields, [mode]: next }); if (sort && !next.includes(sort.field)) setSort(undefined); close(); }} />}
+    {panel === Panel.Export && report && applied && <SidePanel title="Exportar" label={modeLabels[mode]} closeLabel="Fechar exportação" onClose={close}>
+      <div className="rp-export">
+        <strong>{municipality}</strong>
+        <span>{reportPeriod(applied)}</span>
+        <p>{report.rows.length} registros · {visible.length} colunas · Todas as páginas</p>
+        <Button variant="outline" onClick={() => startExport("pdf")}><FileText size={17} />Baixar PDF</Button>
+        <Button variant="outline" onClick={() => startExport("xlsx")}><FileSpreadsheet size={17} />Baixar Excel (.xlsx)</Button>
+      </div>
+    </SidePanel>}
+  </section>;
+}
 
-  function exportPdf() {
-    const filters = buildReportFilterDetails(activeQuery, activeScope.typeOptions, activeScope.assigneeOptions);
-    printHtmlViaIframe(buildReportPrintHtml(report, activeQuery, filters, new Date()));
-  }
-
-  return (
-    <section className="tw:grid tw:min-w-0 tw:gap-4">
-      <Card className="tw:grid tw:min-w-0 tw:gap-3 tw:p-4">
-        <div className="tw:flex tw:min-w-0 tw:flex-wrap tw:items-center tw:justify-between tw:gap-2">
-          <div className="tw:flex tw:min-w-0 tw:flex-wrap tw:gap-2">
-            <Button variant="outline" onClick={exportPdf} disabled={!applied} title={applied ? "Exportar relatório operacional" : "Ative os filtros primeiro"}>
-              <Download size={15} aria-hidden="true" />
-              Exportar
-            </Button>
-          </div>
-          <FiltersToolbar
-            sectionLabel="Relatórios"
-            activePillCount={pills.length}
-            drawerOpen={draft !== null}
-            onOpenDrawer={() => setDraft({ ...activeQuery, search })}
-          />
-        </div>
-        {applied && (
-          <ActiveFiltersBar
-            pills={pills}
-            canClear={pills.length > 0}
-            resultCount={report.rows.length}
-            onClearDimension={(dimension: ReportDimension) => apply(clearReportFilter(activeQuery, dimension))}
-            onClearAll={() => {
-              setApplied(null);
-              setPage(1);
-            }}
-          />
-        )}
-      </Card>
-      <section className="tw:grid tw:min-w-0 tw:gap-4" aria-label="Resumo e resultados da busca">
-        <div className="tw:grid tw:min-w-0 tw:grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] tw:gap-2.5">
-          {report.breakdowns.map((group) => (
-            <Card as="section" className="reports-breakdown tw:min-w-0 tw:overflow-hidden" key={group.title} aria-label={group.title}>
-              <header className="tw:flex tw:items-center tw:justify-between tw:gap-2 tw:border-b tw:border-solid tw:border-card-border tw:p-3">
-                <h2 className="tw:m-0 tw:min-w-0 tw:break-words tw:text-sm tw:font-medium tw:text-ui-muted">{group.title}</h2>
-                <strong className="tw:shrink-0 tw:text-lg tw:font-semibold tw:text-ui-ink tw:tabular-nums">{group.total}</strong>
-              </header>
-              <table>
-                <thead><tr><th scope="col">Descrição</th><th scope="col">Qtd.</th></tr></thead>
-                <tbody>
-                  {(group.items.length ? group.items : [{ label: "Sem dados", value: 0 }]).map((item) => (
-                    <tr key={item.label}><td>{item.label}</td><td>{item.value}</td></tr>
-                  ))}
-                </tbody>
-              </table>
-            </Card>
-          ))}
-        </div>
-        {pageRows.length ? (
-          <>
-            <Card role="region" aria-label="Solicitações do relatório" tabIndex={0} className="tw:min-w-0 tw:overflow-x-auto tw:focus-visible:outline-2 tw:focus-visible:outline-offset-2 tw:focus-visible:outline-ui-accent">
-              <table className="reports-table">
-                <caption className="tw:sr-only">Solicitações encontradas no relatório</caption>
-                <thead><tr>{reportColumns.map((column) => <th key={column} scope="col">{column}</th>)}</tr></thead>
-                <tbody>{pageRows.map(({ key, cells }) => (
-                  <tr key={key}>{cells.map((cell, index) => <td key={reportColumns[index]}>{cell}</td>)}</tr>
-                ))}</tbody>
-              </table>
-            </Card>
-            {pageCount > 1 && (
-              <nav className="tw:flex tw:flex-wrap tw:items-center tw:justify-end tw:gap-2" aria-label="Paginação de solicitações do relatório">
-                <span className="tw:text-sm tw:text-ui-muted" aria-live="polite">
-                  {firstIndex + 1}–{firstIndex + pageRows.length} de {report.rows.length}
-                </span>
-                <Button variant="outline" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>Anterior</Button>
-                <Button variant="outline" disabled={currentPage === pageCount} onClick={() => setPage(currentPage + 1)}>Próxima</Button>
-              </nav>
-            )}
-          </>
-        ) : (
-          <EmptyState
-            title={applied ? "Nenhum registro encontrado" : "Nenhum filtro aplicado"}
-            text={applied ? "Tente ajustar os filtros." : "Selecione os filtros e clique em Ativar."}
-          />
-        )}
-      </section>
-      {draft && preview && (
-        <RequestFiltersDrawer
-          sectionLabel="Relatórios"
-          filters={draft.filters}
-          counts={preview.counts}
-          typeOptions={preview.typeOptions}
-          assigneeOptions={preview.assigneeOptions}
-          hasAdditionalFilters={hasReportFilters(draft.report) || Boolean(draft.search)}
-          additionalFilters={
-            <ReportFilterFields
-              filters={draft.report}
-              tutorNeighborhoods={neighborhoodFilterOptions(normalized.map((request) => [tutorNeighborhoodOf(request)]), neighborhoods)}
-              animalNeighborhoods={neighborhoodFilterOptions(normalized.map(animalNeighborhoodsOf), neighborhoods)}
-              onChange={(field, value) => setDraft((current) => current && { ...current, report: { ...current.report, [field]: value } })}
-            />
-          }
-          onToggleStage={(stage) => editDraft({ type: RequestFiltersActionType.TOGGLE_STAGE, stage })}
-          onToggleType={(value) => editDraft({ type: RequestFiltersActionType.TOGGLE_TYPE, value })}
-          onToggleAssignee={(value) => editDraft({ type: RequestFiltersActionType.TOGGLE_ASSIGNEE, value })}
-          onClearAll={() => setDraft(emptyReportQuery)}
-          onClose={() => setDraft(null)}
-          onApply={() => {
-            apply(draft);
-            setDraft(null);
-          }}
-          applyDisabled={hasInvalidReportPeriod(draft.report)}
-        />
-      )}
-    </section>
-  );
+export function ReportsView(props: AnyRecord) {
+  return <ReportsWorkspace key={JSON.stringify([props.currentUser?.id, props.selectedMunicipalityId])} {...props} />;
 }

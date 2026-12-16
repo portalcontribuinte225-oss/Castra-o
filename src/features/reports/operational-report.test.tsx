@@ -1,172 +1,194 @@
 import { renderToStaticMarkup } from "react-dom/server";
+import { PDFDocument } from "pdf-lib";
 import { describe, expect, it, vi } from "vitest";
-import { normalizeRequest } from "../../domain";
 import { ReportsView } from "./reports-view";
-import { NO_NEIGHBORHOOD_FILTER } from "../neighborhoods/neighborhood-report";
-import { ActiveFiltersBar } from "../request-filters/active-filters-bar";
-import { RequestFilterDimension, initialRequestFilters } from "../request-filters/request-filters";
-import { RequestFiltersDrawer } from "../request-filters/request-filters-drawer";
-import { RequestStage } from "../request-filters/request-stage";
-import { buildOperationalReport } from "./operational-report";
 import { ReportFilterFields } from "./report-filter-fields";
-import {
-  buildReportFilterDetails,
-  buildReportPills,
-  buildReportScope,
-  clearReportFilter,
-  emptyReportQuery,
-  hasInvalidReportPeriod,
-  ReportFilterDimension,
-} from "./report-filters";
-import type { ReportQuery } from "./report-filters";
-import { buildReportPrintHtml } from "./report-print";
+import { buildReportItems } from "./report-items";
+import { buildOperationalReport, feesFor } from "./operational-report";
+import { clearFilter, filterItems, filterOptions, filterTags, reportError } from "./report-filters";
+import { defaults, emptyReportQuery, ReportMode, type ReportQuery } from "./report-model";
+import { exportData } from "./report-export";
+import { reportPdf } from "./report-print";
+import { reportSpreadsheet } from "./report-xlsx";
+import { AnimalTutorship } from "../../../shared/request-tutorship-contract.js";
+import { localGridPage } from "../../components/use-grid-pagination";
 
-const users = [
-  { id: "one", name: "Ana", email: "ana-a@example.test" },
-  { id: "two", name: "Ana", email: "ana-b@example.test" },
+const cpf = "52998224725";
+const date = "20/11/2026";
+const standard = { date, occurrenceKey: "day:standard" };
+const special = { date, occurrenceKey: "day:special" };
+const days = [
+  { date, municipalityId: "a", id: "standard", kind: "Agenda normal" },
+  { date, municipalityId: "a", id: "special", kind: "Mutirão" },
+  { date, municipalityId: "b", id: "other", kind: "Mutirão" },
 ];
-const day = "20/11/2026";
-const scheduleDays = [
-  { date: day, municipalityId: "town-a", id: "standard", kind: "Agenda normal" },
-  { date: day, municipalityId: "town-b", id: "special-other", kind: "Mutirão" },
-  { date: day, municipalityId: "town-a", id: "special", kind: "Mutirão" },
-];
-const common = {
-  createdAt: "2026-11-18T12:00:00",
-  status: "AGENDADA",
-  tutor: "João",
-  schedule_date: day,
-  municipalityId: "town-a",
-  neighborhood: "São João",
-  animals: [{ name: "Mel", neighborhood: "Centro" }],
-  workflowData: { requestTypeNames: ["Castração", "Vacinação antirrábica"], scheduleOccurrenceKey: "day:special" },
-  assignedUserId: "one",
-  fee: "R$ 10,00",
+const done = { requestTypeId: "s", status: "REALIZADO", updatedAt: "2026-11-21T00:30:00Z", schedule: special };
+const scheduled = { requestTypeId: "v", status: "AGENDADO", schedule: standard };
+const base = {
+  id: "p", protocol: "000012/2026", municipalityId: "a", status: "AGENDADA", createdAt: "2026-11-18T12:00:00Z",
+  cpf, tutor: "João", neighborhood: "São João", assignedUserId: "one", fee: "R$ 30,00", schedule_date: date,
+  workflowData: { requestTypeIds: ["s", "v"], requestTypeNames: ["Castração", "Vacinação"], scheduleOccurrenceKey: special.occurrenceKey },
+  animals: [
+    { id: "a1", name: "Mel", species: "Felino", neighborhood: "Centro", procedures: [done] },
+    { id: "a2", name: "Bob", species: "Canino", neighborhood: "Verde", breedDescription: "Poodle", confirmedMicrochip: "000A02",
+      declaredMicrochip: "OLD22", procedures: [done, scheduled] },
+  ],
 };
+const teams = { users: [{ id: "one", name: "Ana", email: "a@test.local" }, { id: "two", name: "Ana", email: "b@test.local" }] };
+const source = buildReportItems({ requests: [base], teams, scheduleDays: days });
+const query = (change: Partial<ReportQuery>) => ({ ...emptyReportQuery, ...change });
+const find = (change: Partial<ReportQuery>) => filterItems(source, query(change)).matches;
+const report = (mode: ReportMode, items = source) => buildOperationalReport(items, emptyReportQuery, mode, defaults[mode]);
 
 describe("operational reports", () => {
-  it("combines municipal filters with the shared stages, procedures and assignee groups", () => {
-    const requests = [
-      { ...common, id: "first", protocol: "A-1" },
-      { ...common, id: "second", protocol: "A-2", status: "REALIZADA", assignedUserId: "two", workflowData: { ...common.workflowData, requestTypeNames: ["Microchipagem"] } },
-      { ...common, id: "other-tutor", tutor: "Olga" },
-      { ...common, id: "free", fee: "Gratuito" },
-      { ...common, id: "no-area", neighborhood: "" },
-      { ...common, id: "other-animal", animals: [{ name: "Rex", neighborhood: "Cohab" }] },
-      { ...common, id: "old", createdAt: "2026-11-15T12:00:00" },
-      { ...common, id: "wrong-stage", status: "NOVA" },
-      { ...common, id: "wrong-type", workflowData: { ...common.workflowData, requestTypeNames: ["Exame"] } },
-      { ...common, id: "unassigned", assignedUserId: "" },
-      { ...common, id: "regular", workflowData: { ...common.workflowData, scheduleOccurrenceKey: "day:standard" } },
-    ].map(normalizeRequest);
-    const query: ReportQuery = {
-      today: day,
-      search: "joao",
-      filters: { ...initialRequestFilters, stages: [RequestStage.SCHEDULED, RequestStage.DONE], types: ["Castração", "Microchipagem"], assignees: ["one", "two"] },
-      report: { start: "2026-11-18", end: "2026-11-20", fee: "charged", agendaKind: "mutirao", tutorNeighborhood: "Sao Joao", animalNeighborhood: "centro" },
-    };
-    const scope = buildReportScope(requests, query, users, scheduleDays, []);
-    expect(scope.activeRequests.map(({ id }) => id)).toEqual(["first", "second"]);
-    expect(scope.counts.stages[RequestStage.INBOX]).toBe(1);
-    expect(scope.counts.assignees.__unassigned__).toBe(1);
-    expect(scope.assigneeOptions).toEqual(expect.arrayContaining([
-      { value: "one", label: "Ana (ana-a@example.test)" },
-      { value: "two", label: "Ana (ana-b@example.test)" },
-    ]));
-
-    const report = buildOperationalReport(scope.activeRequests, scope.assigneeOptions);
-    expect(report.rows.map(({ cells }) => cells[0])).toEqual(["A-1", "A-2"]);
-    expect(report.breakdowns[0]).toEqual({
-      title: "Etapa",
-      total: 2,
-      items: [{ label: "Agendadas", value: 1 }, { label: "Realizadas", value: 1 }],
-    });
-    expect(report.activeCount).toBe(1);
-    expect(report.completedCount).toBe(1);
-
-    const details = buildReportFilterDetails(query, scope.typeOptions, scope.assigneeOptions);
-    expect(details).toContainEqual(["Etapa", "Agendadas, Realizadas"]);
-    const printHtml = buildReportPrintHtml(report, query, details, new Date("2026-11-20T15:00:00"));
-    expect(printHtml).toContain("<span>Total</span><strong>2</strong>");
-    expect(printHtml).toContain("<td>A-1</td>");
-    expect(printHtml).toContain("<td>A-2</td>");
-    expect(printHtml).not.toContain("<td>regular</td>");
-    expect(printHtml).toContain("<td>Etapa</td><td>Agendadas, Realizadas</td>");
+  it("keeps the same totals in four projections without duplicating protocols or charges", () => {
+    for (const [mode, count] of [[ReportMode.Request, 1], [ReportMode.Animal, 2], [ReportMode.Procedure, 3], [ReportMode.Tutor, 1]] as const) {
+      const r = report(mode);
+      expect(r.rows).toHaveLength(count);
+      expect(r.metrics.map(([, n]) => n)).toEqual([1, 2, 3, 2, 1, 30]);
+    }
   });
 
-  it("uses the occurrence key and never borrows the agenda of another municipality for a matching date", () => {
-    const requests = [
-      { ...common, id: "local-standard", workflowData: { scheduleOccurrenceKey: "day:standard" } },
-      { ...common, id: "local-special" },
-      { ...common, id: "other-special", municipalityId: "town-b", workflowData: { scheduleOccurrenceKey: "day:special-other" } },
-      { ...common, id: "missing", municipalityId: "town-c" },
-    ].map(normalizeRequest);
-    const query = { ...emptyReportQuery, report: { ...emptyReportQuery.report, agendaKind: "mutirao" } };
-    expect(buildReportScope(requests, query, users, scheduleDays, []).activeRequests.map(({ id }) => id)).toEqual(["local-special", "other-special"]);
+  it("matches the exact animal, the same procedure and the valid tutor document", () => {
+    expect(find({ chip: "000-a02" }).map((i) => i.values.animal)).toEqual(["Bob", "Bob"]);
+    expect(find({ chip: "OLD22" })).toHaveLength(0);
+    expect(find({ chip: "000A02", picks: { species: ["Felino"] } })).toHaveLength(0);
+    expect(find({ chip: "000A02", picks: { animalArea: ["Centro"] } })).toHaveLength(0);
+    expect(find({ picks: { type: ["Vacinação"], outcome: ["Realizado"] } })).toHaveLength(0);
+    expect(find({ cpf: "529.982.247-25", picks: { type: ["Vacinação"] } })).toHaveLength(1);
+    expect(find({ cpf: "11144477735" })).toHaveLength(0);
+    expect(reportError(query({ cpf: "11111111111" }))?.group).toBe(1);
+    expect(reportError(query({ chip: "012" }))?.group).toBe(1);
   });
 
-  it("matches appointments of different procedures of the same request and preserves legacy appointment dates", () => {
-    const otherDay = "21/11/2026";
-    const days = [...scheduleDays, { date: otherDay, id: "regular-later", kind: "Agenda normal", municipalityId: "town-a" }];
-    const requests = [
-      {
-        ...common, id: "multiprocedure", animals: [{ name: "Mel", procedures: [
-          { requestTypeId: "castration", status: "AGENDADO", schedule: { date: day, occurrenceKey: "day:special", slotTime: "08:00" } },
-          { requestTypeId: "chip", status: "AGENDADO", schedule: { date: otherDay, occurrenceKey: "day:regular-later", slotTime: "09:00" } },
-        ] }],
-      },
-      { ...common, id: "legacy", status: "CANCELADA", schedule_date: "", appointment: otherDay, workflowData: {} },
-    ].map(normalizeRequest);
-    const withAgendaKind = (agendaKind: string) => buildReportScope(requests, {
-      ...emptyReportQuery, report: { ...emptyReportQuery.report, agendaKind },
-    }, users, days, []).activeRequests.map(({ id }) => id);
-    expect(withAgendaKind("agenda")).toEqual(["multiprocedure", "legacy"]);
-    expect(withAgendaKind("mutirao")).toEqual(["multiprocedure"]);
+  it("combines stage, procedure, neighborhoods, agenda, fees, period and disambiguated staff", () => {
+    const items = buildReportItems({ requests: [base, { ...base, id: "b", assignedUserId: "two" }], teams, scheduleDays: days });
+    const q = query({ tutor: "joao", start: "2026-11-18", end: "2026-11-18", picks: { type: ["Castração", "Vacinação"],
+      stage: ["Agendadas"], tutorArea: ["Sao Joao"], animalArea: ["Centro"], agenda: ["Mutirão"], fee: ["Com taxa"],
+      assignee: ["Ana (a@test.local)"] } });
+    expect(filterItems(items, q).matches.map((i) => i.values.animal)).toEqual(["Mel"]);
+    expect(clearFilter(q, "stage").picks.tutorArea).toEqual(["Sao Joao"]);
+    expect(clearFilter(q, "period").start).toBe("");
+    expect(reportError({ ...q, end: "2026-11-17" })?.group).toBe(0);
   });
 
-  it("clears one dimension while retaining the other facets and exposes the extra report filters in the shared controls", () => {
-    const query: ReportQuery = {
-      ...emptyReportQuery,
-      search: "123",
-      filters: { ...emptyReportQuery.filters, stages: [RequestStage.INBOX] },
-      report: { ...emptyReportQuery.report, start: "2026-11-21", end: "2026-11-20", animalNeighborhood: NO_NEIGHBORHOOD_FILTER },
-    };
-    expect(hasInvalidReportPeriod(query.report)).toBe(true);
-    expect(clearReportFilter(query, ReportFilterDimension.PERIOD)).toMatchObject({
-      search: "123", filters: { stages: [RequestStage.INBOX] }, report: { start: "", end: "", animalNeighborhood: NO_NEIGHBORHOOD_FILTER },
-    });
-    expect(clearReportFilter(query, RequestFilterDimension.STAGES)).toMatchObject({ filters: { stages: [] }, report: query.report });
-    expect(clearReportFilter(query, ReportFilterDimension.SEARCH)).toMatchObject({ search: "", report: query.report });
-
-    const scope = buildReportScope([], query, users, [], []);
-    const noop = vi.fn();
-    const chips = renderToStaticMarkup(
-      <ActiveFiltersBar pills={buildReportPills(query, scope.pills)} canClear resultCount={0} onClearAll={noop} onClearDimension={noop} />,
-    );
-    expect(chips).toContain('aria-label="Remover filtro Bairro do animal: Não informado"');
-    expect(chips).toContain('aria-label="Remover filtro Busca: 123"');
-    const drawer = renderToStaticMarkup(
-      <RequestFiltersDrawer
-        sectionLabel="Relatórios" filters={query.filters} counts={scope.counts}
-        typeOptions={scope.typeOptions} assigneeOptions={scope.assigneeOptions}
-        additionalFilters={<ReportFilterFields filters={query.report} tutorNeighborhoods={["Centro"]} animalNeighborhoods={["Cohab"]} onChange={noop} />}
-        onToggleStage={noop} onToggleType={noop} onToggleAssignee={noop} onClearAll={noop} onClose={noop} onApply={noop} applyDisabled
-      />,
-    );
-    expect(drawer).toContain('aria-label="Bairro do animal"');
-    expect(drawer).toContain('aria-label="Taxas"');
-    expect(drawer).toContain('role="alert"');
-    expect(drawer).toMatch(/<button[^>]*disabled=""[^>]*>Ativar<\/button>/);
+  it("resolves individual appointments and legacy bookings only in their municipality", () => {
+    expect(find({ picks: { agenda: ["Agenda normal"] } }).map((i) => i.values.type)).toEqual(["Vacinação"]);
+    const common = { ...base, animals: [{ name: "Old" }], schedule_date: "", appointment: date };
+    const items = buildReportItems({ requests: [common, { ...common, municipalityId: "c" },
+      { ...common, municipalityId: "b", workflowData: { scheduleOccurrenceKey: "day:other" } }], scheduleDays: days });
+    const matches = filterItems(items, query({ picks: { agenda: ["Mutirão"] } })).matches;
+    expect(report(ReportMode.Request, matches).rows).toHaveLength(2);
+    expect(items.find((i) => i.request.includes('"c"'))?.values.agenda).toBe("Não informado");
   });
 
-  it("puts Exportar and Prontuário first and the shared Filtros last, without Hoje or Buscar", () => {
+  it("keeps the four dates separate and uses whole days in Brazil", () => {
+    expect(find({ reference: "performed", start: "2026-11-20", end: "2026-11-20" })).toHaveLength(2);
+    expect(find({ reference: "closed" })).toHaveLength(0);
+    expect(find({ reference: "scheduled", end: "2026-11-19" })).toHaveLength(0);
+    const [item] = buildReportItems({ requests: [{ ...base, status: "REALIZADA",
+      history: [{ status: "REALIZADA", previousStatus: "AGENDADA", at: "2026-11-23T11:00:00Z" }] }] });
+    expect(item.values.closed).toBe("2026-11-23");
+    expect(item.values.performed).toBe("2026-11-20");
+  });
+
+  it("does not count a no-show, a rejection, a cancellation or a removal as pending", () => {
+    const statuses = ["REALIZADO", "NAO_COMPARECEU", "CANCELADO", "INDEFERIDO", "REMOVIDO"];
+    const items = buildReportItems({ requests: [{ ...base, animals: [{ procedures: statuses.map((status, i) => ({
+      requestTypeId: String(i), status,
+    })) }] }] });
+    expect(report(ReportMode.Procedure, items).metrics.slice(2, 5).map(([, n]) => n)).toEqual([4, 1, 0]);
+  });
+
+  it("keeps repeated animals, protocols and tutors scoped to each municipality", () => {
+    const requests = [base, { ...base, id: "p2", protocol: "2" }, { ...base, municipalityId: "b" }];
+    const all = buildReportItems({ requests });
+    expect(report(ReportMode.Animal, all).rows).toHaveLength(4);
+    expect(report(ReportMode.Tutor, all).rows).toHaveLength(2);
+    const scoped = buildReportItems({ requests, selectedMunicipalityId: "a" });
+    expect(report(ReportMode.Tutor, scoped).rows[0].cells).toMatchObject({ requestCount: 2, animalCount: 2, procedureCount: 6 });
+    expect(buildReportItems({ requests, selectedMunicipalityId: "c" })).toHaveLength(0);
+  });
+
+  it("separates missing tutors from deferred WhatsApp documents and never groups empty CPFs", () => {
+    const animal = { name: "A", procedures: [done] };
+    const requests = [1, 2, 3].map((n) => ({ ...base, id: String(n), cpf: "", origin: "WHATSAPP",
+      animals: [{ ...animal, tutorship: n < 3 ? AnimalTutorship.WITHOUT_TUTOR : AnimalTutorship.WITH_TUTOR }] }));
+    const rows = report(ReportMode.Tutor, buildReportItems({ requests })).rows;
+    expect(rows.map((row) => row.cells.cpf)).toEqual(["Sem tutor", "Sem tutor", "CPF pendente"]);
+  });
+
+  it("uses historical amounts once, and marks unattributable charges and absent amounts", () => {
+    expect(feesFor(find({ chip: "000A02" })).amount).toBe("Indisponível");
+    const items = buildReportItems({ requests: [{ ...base, workflowData: { ...base.workflowData, reportFees: [
+      { id: "s", charged: false }, { id: "v", charged: true, amount: "R$ 1.345,07" },
+    ] } }] });
+    expect(feesFor(items).amount).toBe(1345.07);
+    expect(feesFor(filterItems(items, query({ picks: { type: ["Vacinação"] } })).matches).amount).toBe(1345.07);
+    expect(feesFor(buildReportItems({ requests: [{ ...base, fee: "" }] })).amount).toBe("Indisponível");
+    expect(feesFor(buildReportItems({ requests: [{ ...base, fee: "Cirurgia: R$ 10,30; Exame: Cobrado" }] })).unknown).toBe(1);
+  });
+
+  it("uses the last measured weight of the right animal without guessing its size", () => {
+    const items = buildReportItems({ requests: [{ ...base, weightMeasurements: [
+      { animalId: "a2", weighedAt: "2026-12-01", weight: "19,5" }, { animalId: "a2", weighedAt: "2026-12-14", weight: "21" },
+    ] }] });
+    expect(items[0].values.weightBand).toBe("Não informado");
+    expect(items[1].values.size).toBe("Não informado");
+    expect(filterItems(items, query({ picks: { weightBand: ["20 kg ou mais"] } })).matches.map((i) => i.values.animal))
+      .toEqual(["Bob", "Bob"]);
+  });
+
+  it("keeps unscheduled and undated records out of bounded periods, without using a creation date as closure", () => {
+    const withoutDate = buildReportItems({ requests: [{ ...base, status: "REALIZADA", createdAt: "", schedule_date: "", animals: [{ name: "Mel" }] }] });
+    expect(filterItems(withoutDate, query({ start: "2026-01-01" })).matches).toHaveLength(0);
+    expect(filterItems(withoutDate, query({ reference: "closed" })).missing).toBe(1);
+    expect(filterItems(withoutDate, query({ reference: "scheduled" })).matches).toHaveLength(0);
+  });
+
+  it("keeps chips unique to the animal even with legacy fields and searches declared codes", () => {
+    const items = buildReportItems({ requests: [{ ...base, animals: [
+      { name: "A", procedures: [done] }, { name: "B", microchip: "00123", procedures: [done] },
+      { name: "C", declaredMicrochip: "ABCD1", procedures: [done] },
+    ] }] });
+    expect(filterItems(items, query({ chip: "00123" })).matches.map((i) => i.values.animal)).toEqual(["B"]);
+    expect(filterItems(items, query({ chip: "abcd1" })).matches[0].values.chipState).toBe("Informado a conferir");
+  });
+
+  it("exports all pages with protected labels, selected columns and literal spreadsheet values", async () => {
+    const items = buildReportItems({ requests: Array.from({ length: 65 }, (_, i) => ({ ...base, id: String(i), protocol: `P-${i}`, tutor: "=1+2" })) });
+    const q = query({ cpf, search: "529.982.247-25" });
+    const result = buildOperationalReport(items, q, ReportMode.Request, ["protocol", "tutor", "cpf", "amount", "created"],
+      { field: "protocol", descending: true });
+    expect(localGridPage(result.rows, 3, 30)).toHaveLength(5);
+    expect(result.rows[0].cells.protocol).toBe("P-64");
+    const data = exportData(result, q, "Cidade A", new Date());
+    expect(data.rows).toHaveLength(65);
+    expect(JSON.stringify([data, filterTags(q)])).not.toMatch(/52998224725|529\.982\.247-25/);
+    const xml = new TextDecoder().decode(reportSpreadsheet(data));
+    expect(xml).toContain("P-64");
+    expect(xml).toContain('r="A66"');
+    expect(xml).toContain("=1+2");
+    expect(xml).not.toContain("<f>");
+    expect(xml).toContain("***.982.247-**");
+    const pdf = await PDFDocument.load(await reportPdf(data));
+    expect(pdf.getPageCount()).toBeGreaterThan(1);
+  });
+
+  it("starts with actions only, opens only period, preserves all stages and previews grouped rows", () => {
     const html = renderToStaticMarkup(<ReportsView />);
-    const filtersAt = html.indexOf('aria-label="Filtros de relatórios"');
-    expect(filtersAt).toBeGreaterThan(html.indexOf("Exportar"));
-    expect(filtersAt).toBeGreaterThan(html.indexOf("Prontuário"));
-    expect(html).not.toContain("Hoje");
-    expect(html).not.toContain("Buscar");
-    expect(html).toContain("Selecione os filtros e clique em Ativar.");
-    expect(html).not.toContain("reports-filter-grid");
+    expect(html).toContain("Filtros de relatórios");
+    expect(html).not.toContain("reports-breakdown");
+    expect(html).not.toContain("rp-metrics");
+    expect(html).toContain("Por procedimento");
+    const catalog = filterOptions(source, {});
+    expect(catalog.options.stage).toHaveLength(8);
+    expect(catalog.options.stage).toContain("Indeferidas");
+    const drawer = renderToStaticMarkup(<ReportFilterFields initial={emptyReportQuery} items={source}
+      catalog={catalog} mode={ReportMode.Animal} onApply={vi.fn()} onClose={vi.fn()} />);
+    expect(drawer.match(/aria-expanded="true"/g)).toHaveLength(1);
+    expect(drawer).toContain("Gerar relatório");
+    expect(drawer).toContain("(2)");
+    expect(drawer).not.toContain("overflow-y-auto tw:gap-0.5");
   });
 });
