@@ -5,7 +5,7 @@ import { AnimalTutorship, isAnimalTutorship, tutorshipRequiresTutor } from "../.
 import { MOBILE_PHONE_MESSAGE, isMobilePhone } from "../../../shared/phone-contract.js";
 import { REQUEST_CONTACT_CPF_KEY } from "../../../shared/request-contract.js";
 import { REQUESTED_SCHEDULE_KEY } from "../../../shared/request-procedure-contract.js";
-import { RECEPTION_WORKFLOW_KEY } from "../../../shared/request-reception-contract.js";
+import { RECEPTION_WORKFLOW_KEY, WHATSAPP_INTAKE_KEY } from "../../../shared/request-reception-contract.js";
 import { isInternalUser } from "../tenant.js";
 import { normalizeCpf, isValidCpf } from "../utils.js";
 import { canReachByPhone } from "./follow-up-phone.js";
@@ -13,8 +13,8 @@ import { prepareAnimalNeighborhoods } from "./request-neighborhoods.js";
 import { DERIVED_WORKFLOW_KEYS, prepareRequestProcedures, withDerivedProcedures } from "./request-procedures.js";
 import { requestMicrochipDeclaration } from "./registered-animals/animal-data.js";
 
-// Only the answer to "does the animal have a tutor?" may dispense the tutor's identity; origin, skipTutor and stepTutor sent by the client cannot.
-export function prepareRequestSubmission({ body, user, municipalityId, workflow, settings, env = process.env }) {
+// Only a server-validated reception intake can defer a tutor's CPF. Never trust request fields for this.
+export function prepareRequestSubmission({ body, user, municipalityId, workflow, settings, atReception = false, env = process.env }) {
   const internal = Boolean(user && isInternalUser(user));
   const suppliedCpf = body.cpf ?? body.tutor_cpf;
   const cleanCpf = normalizeCpf(suppliedCpf);
@@ -32,6 +32,7 @@ export function prepareRequestSubmission({ body, user, municipalityId, workflow,
   delete nextWorkflow.procedureScheduleDates;
   delete nextWorkflow[REQUESTED_SCHEDULE_KEY];
   delete nextWorkflow[RECEPTION_WORKFLOW_KEY];
+  delete nextWorkflow[WHATSAPP_INTAKE_KEY];
   for (const key of ASSIGNMENT_WORKFLOW_KEYS) delete nextWorkflow[key];
   delete nextWorkflow[REQUEST_CONTACT_CPF_KEY];
 
@@ -64,7 +65,8 @@ export function prepareRequestSubmission({ body, user, municipalityId, workflow,
   // Staff register a tutor too, unless they answer that the animal has none; the request types never dispense it.
   if (internal) tutorRequired = tutorshipRequiresTutor(selectTutorship());
 
-  if ((hasCpfInput || tutorRequired || user?.role === AuthAudience.TUTOR) && !isValidCpf(cleanCpf)) {
+  const deferred = atReception === true && !user;
+  if ((hasCpfInput || (tutorRequired && !deferred) || user?.role === AuthAudience.TUTOR) && !isValidCpf(cleanCpf)) {
     throw httpError(400, "Informe um CPF válido para o tutor.");
   }
   // A signed-in tutor already has a phone in their profile.
@@ -78,7 +80,7 @@ export function prepareRequestSubmission({ body, user, municipalityId, workflow,
 // The generic PATCH preserves consent, delivery metadata, contact identification and derived procedures.
 const ASSIGNMENT_WORKFLOW_KEYS = ["assignedSectorId", "assignedUserId", "assignedSectorName", "responsible"];
 const PROTECTED_WORKFLOW_KEYS = Object.freeze(["followUp", "notificationDispatches", "notificationResults", REQUEST_CONTACT_CPF_KEY,
-  REQUESTED_SCHEDULE_KEY, RECEPTION_WORKFLOW_KEY, ...ASSIGNMENT_WORKFLOW_KEYS, ...DERIVED_WORKFLOW_KEYS]);
+  REQUESTED_SCHEDULE_KEY, RECEPTION_WORKFLOW_KEY, WHATSAPP_INTAKE_KEY, ...ASSIGNMENT_WORKFLOW_KEYS, ...DERIVED_WORKFLOW_KEYS]);
 
 export function mergeProtectedWorkflow(current, patch) {
   const next = { ...current, ...patch };

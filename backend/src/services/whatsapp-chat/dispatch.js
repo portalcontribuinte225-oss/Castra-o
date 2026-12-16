@@ -1,7 +1,7 @@
 import { AttendanceMenuFixedOption as Fixed } from "../../../../shared/attendance-settings-contract.js";
 import { chatAnswer, currentChat } from "../../repositories/whatsapp-chat.js";
 import { deleteUnfinishedFlowSession, saveFlowSession } from "../../repositories/whatsapp-flow-sessions.js";
-import { fetchWhatsappMedia, textMessageContent } from "../whatsapp-cloud-messages.js";
+import { textMessageContent } from "../whatsapp-cloud-messages.js";
 import { createFlowSession, hashFlowToken } from "../whatsapp-flow/flow-session.js";
 import { FUNDAI_FLOW_ID } from "../whatsapp-flow/flow-contract.js";
 import { visibleMenu } from "../attendance-settings/direct-procedures.js";
@@ -10,7 +10,7 @@ import { readAttendanceMenu, ATTENDANCE_SETTINGS_CONFIG_KEY } from "../../../../
 import { advance, begin, startProcedure } from "./registration.js";
 import { chatInput, chatPhone } from "./scope.js";
 
-async function prepareChat(client, job, runtime, now, dependencies) {
+async function prepareChat(client, job, now, dependencies) {
   const municipalityId = job.municipality_id;
   const scope = { municipalityId, phone: job.phone, phoneNumberId: job.phone_number_id, now, localPhone: chatPhone(job.phone) };
   const row = await currentChat(client, scope, true);
@@ -27,19 +27,14 @@ async function prepareChat(client, job, runtime, now, dependencies) {
   const tokenHash = row?.token_hash || hashFlowToken((await createFlowSession({
     database: client, municipalityId, phone, now, flowId: FUNDAI_FLOW_ID,
   })).token);
-  const progress = row?.progress || { scheduleFirst: true, chat: { from: job.phone, to: job.phone_number_id } };
+  const resume = row?.progress?.chat?.reception === true;
+  const progress = resume ? row.progress : { scheduleFirst: true, chat: { reception: true, from: job.phone, to: job.phone_number_id } };
   const session = { tokenHash, municipalityId, phone, progress };
   const deps = dependencies || (await import("../whatsapp-flow/flow-endpoint.js")).defaultFlowDependencies();
-  deps.readChatFile = async id => {
-    const file = await fetchWhatsappMedia(runtime, id);
-    if (!file.ok) throw new Error("Media unavailable");
-    const suffix = { "application/pdf": "pdf", "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" };
-    return { fileName: "anexo." + (suffix[file.mimeType] || "bin"), bytes: file.buffer };
-  };
   const catalog = await deps.loadCatalog(client, municipalityId);
-  const ctx = { client, catalog, session, progress, deps };
+  const ctx = { client, catalog, session, progress, deps, atReception: true };
   let reply;
-  if (row) reply = await advance(ctx, input);
+  if (resume) reply = await advance(ctx, input);
   else if (direct) {
     const settings = await readConfigValue(ATTENDANCE_SETTINGS_CONFIG_KEY, municipalityId, client);
     const option = visibleMenu(readAttendanceMenu(settings), catalog.requestTypes).find(item => item.id === input.id);
@@ -52,8 +47,8 @@ async function prepareChat(client, job, runtime, now, dependencies) {
   } else reply = begin(ctx);
   if (!reply) {
     await deleteUnfinishedFlowSession(client, session);
-    if (!row) return null;
-    const text = "Cadastro cancelado. Envie Oi para abrir o menu.";
+    const text = row ? "Cadastro cancelado. Envie MENU para começar de novo."
+      : "O cadastro está indisponível agora. Digite MENU e toque em Falar com atendente.";
     return { text, content: textMessageContent(text) };
   }
   await saveFlowSession(client, session);
@@ -61,15 +56,16 @@ async function prepareChat(client, job, runtime, now, dependencies) {
 }
 
 // Keep an unexpected registration failure from blocking all outgoing START jobs.
-export async function chatReply(client, job, runtime, now, dependencies) {
+export async function chatReply(client, job, now, dependencies) {
   await client.query("SAVEPOINT chat_reply");
   try {
-    const reply = await prepareChat(client, job, runtime, now, dependencies);
+    const reply = await prepareChat(client, job, now, dependencies);
     await client.query("RELEASE SAVEPOINT chat_reply");
     return reply;
   } catch (error) {
     await client.query("ROLLBACK TO SAVEPOINT chat_reply");
     console.warn("[WhatsApp START] Registration unavailable", { replyId: job.id, status: Number(error.status) || 500 });
-    return null;
+    const text = "Não consegui salvar esta etapa. Tente de novo ou digite MENU e toque em Falar com atendente.";
+    return { text, content: textMessageContent(text) };
   }
 }

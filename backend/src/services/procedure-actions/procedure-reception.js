@@ -1,9 +1,27 @@
 import { ProcedureAction, needsProcedureAssignment } from "../../../../shared/request-procedure-contract.js";
-import { RECEPTION_WORKFLOW_KEY, receptionVisits } from "../../../../shared/request-reception-contract.js";
+import { REQUEST_CONTACT_CPF_KEY } from "../../../../shared/request-contract.js";
+import { normalizeCpf, isValidCpf } from "../../utils.js";
+import { RECEPTION_WORKFLOW_KEY, WHATSAPP_INTAKE_KEY, receptionIntake, receptionVisits } from "../../../../shared/request-reception-contract.js";
 import { RequestHistoryCategory, RequestHistoryEvent } from "../../../../shared/request-history-contract.js";
 import { scheduleDate, scheduleLocalDate } from "../../../../shared/schedule-contract.js";
 import { assertRequiredDocumentsApproved } from "../documents/document-review-state.js";
 import { httpError } from "../http-error.js";
+
+function checkOriginals(request, intake, answer, stamp) {
+  if (answer?.documentsChecked !== true) throw httpError(400, "Confira os documentos e marque a conferência antes de registrar a chegada.");
+  const workflow = { ...request.workflow_data };
+  const updated = { ...request, workflow_data: workflow };
+  if (intake.needsCpf) {
+    if (answer.phoneChecked !== true || !request.phone) throw httpError(400, "Confirme o celular com o tutor.");
+    if (!/^[\d. -]{11,18}$/.test(answer.cpf || "") || !isValidCpf(answer.cpf)) throw httpError(400, "Informe o CPF válido do tutor.");
+    const cpf = normalizeCpf(answer.cpf);
+    if ((request.cpf && normalizeCpf(request.cpf) !== cpf) || request.tutor_id) throw httpError(409, "Confira o vínculo do tutor antes de continuar.");
+    updated.cpf = cpf;
+    delete workflow[REQUEST_CONTACT_CPF_KEY];
+  }
+  workflow[WHATSAPP_INTAKE_KEY] = { ...intake, checkedAt: stamp.updatedAt, checkedBy: stamp.updatedBy };
+  return updated;
+}
 
 export function applyReception({ request, animals, input, settings, now, stamp, addEvent }) {
   const visits = receptionVisits(request, animals);
@@ -17,8 +35,11 @@ export function applyReception({ request, animals, input, settings, now, stamp, 
   let record;
   if (input.action === ProcedureAction.REGISTER_ARRIVAL) {
     if (visit.record?.arrivedAt) return request;
+    const intake = receptionIntake(request);
+    const checking = intake && !intake.checkedAt;
+    if (checking) request = checkOriginals(request, intake, input.intake, stamp);
     record = { animalId: visit.animalId, slotKey: visit.slotKey, arrivedAt: stamp.updatedAt, arrivedBy: stamp.updatedBy };
-    addEvent("Chegada registrada", label, RequestHistoryCategory.SCHEDULE, RequestHistoryEvent.ARRIVAL_REGISTERED);
+    addEvent("Chegada registrada", checking ? label + " · Documentos conferidos na recepção" : label, RequestHistoryCategory.SCHEDULE, RequestHistoryEvent.ARRIVAL_REGISTERED);
   } else {
     if (!visit.record?.arrivedAt) throw httpError(409, "Registre a chegada antes do peso aferido.");
     if (visit.weight === input.weight) return request;

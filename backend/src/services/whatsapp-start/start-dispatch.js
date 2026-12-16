@@ -19,7 +19,7 @@ import { getRuntimeConfig, postWhatsappServiceMessage } from "../whatsapp.js";
 import { openAttendance } from "../whatsapp-attendance/attendance-inbound.js";
 import { loadAttendanceMenu, startOptions } from "../attendance-settings/attendance-menu.js";
 import {
-  ATTENDANT_CONFIRMATION_TEXT, FLOW_UNAVAILABLE_TEXT, SERVICE_UNAVAILABLE_TEXT, startMenuContent, startMenuText, startPortalText,
+  ATTENDANT_CONFIRMATION_TEXT, FLOW_UNAVAILABLE_TEXT, SERVICE_UNAVAILABLE_TEXT, startMenuContent, startPortalText,
 } from "./start-message.js";
 import { textMessageContent } from "../whatsapp-cloud-messages.js";
 import { readStartSettings } from "./start-settings.js";
@@ -34,10 +34,12 @@ async function buildReply(client, job, start, sender, { now, env, runtime }) {
   if (job.kind === START_MENU_REPLY) {
     const chat = chatEnabled({ slug: sender.slug, wabaId: runtime.wabaId, phone: job.phone, start });
     const menu = await startOptions(job.municipality_id, client, chat);
-    return { content: startMenuContent(sender.name, menu), text: startMenuText(sender.name) };
+    const content = startMenuContent(sender.name, menu);
+    if (chat) content.interactive.body.text = "Olá! Aqui é a Proteção Animal da FUNDAI. Toque em *Ver serviços* para começar.\n\nNão envie CPF ou documentos. Apresente na recepção no dia do atendimento.";
+    return { content, text: content.interactive.body.text };
   }
   if (job.kind === Fixed.PROCEDURES && chatEnabled({ slug: sender.slug, wabaId: runtime.wabaId, phone: job.phone, start })) {
-    const reply = await chatReply(client, job, runtime, now);
+    const reply = await chatReply(client, job, now);
     if (reply) return reply;
   }
   if (job.kind === Fixed.PROCEDURES && start.flowId) {
@@ -85,12 +87,12 @@ async function prepareReply(client, candidate, options) {
     return skipped(client, job, DeliveryCode.INVALID_RECIPIENT);
   }
 
-  const { content, text, tokenHash, afterCommit } = await buildReply(client, job, start, sender, { now, env: options.env, runtime });
+  const { content, text, tokenHash, onFailure } = await buildReply(client, job, start, sender, { now, env: options.env, runtime });
   const outboundId = await insertPendingMessage(client, {
     municipalityId, phone, attendanceId, origin: MessageOrigin.SYSTEM, type: content.type, text,
   });
   await startReplyDispatch(client, job, outboundId);
-  return { job, outboundId, tokenHash, runtime, content, afterCommit };
+  return { job, outboundId, tokenHash, runtime, content, onFailure };
 }
 
 function dispatchOutcome(result) {
@@ -153,7 +155,6 @@ export async function processNextStartReply(database = pool, { fetchImpl, logger
   if (!candidate) return false;
   const prepared = await withTransaction((client) => prepareReply(client, candidate, { env, now }), database);
   if (!prepared) return true;
-  prepared.afterCommit?.();
   const { job, outcome, runtime, content } = prepared;
   if (outcome) {
     logDispatch(logger, job, outcome);
@@ -165,6 +166,7 @@ export async function processNextStartReply(database = pool, { fetchImpl, logger
   const finished = dispatchOutcome(result);
   await finishDispatch(database, prepared, result, finished);
   logDispatch(logger, job, finished, result);
+  if (finished.state === State.FAILED) prepared.onFailure?.();
   if (finished.state === State.FAILED && prepared.tokenHash) await handOverToTriage(database, job, runtime, { fetchImpl, logger });
   return true;
 }

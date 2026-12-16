@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import type { MouseEvent } from "react";
 import { UserCheck } from "lucide-react";
+import { receptionIntake } from "../../../shared/request-reception-contract.js";
 import { ProcedureAction } from "../../../shared/request-procedure-contract.js";
 import { Button } from "../../components/button";
 import type { AnyRecord } from "../../types";
@@ -15,11 +16,13 @@ export function RegisterArrivalButton({ request, requestTypes, today, onChooseVi
   const [busy, setBusy] = useState(false);
   const pending = pendingArrivalVisits(request, requestTypes, today);
   if (!pending.length) return null;
+  const intake = receptionIntake(request);
+  const openReception = pending.length > 1 || Boolean(intake && !intake.checkedAt);
 
   async function registerArrival(event: MouseEvent<HTMLButtonElement>) {
     event.stopPropagation();
     if (saving.current) return;
-    if (pending.length > 1) {
+    if (openReception) {
       onChooseVisit();
       return;
     }
@@ -38,7 +41,7 @@ export function RegisterArrivalButton({ request, requestTypes, today, onChooseVi
   }
 
   return <Button variant="icon" title="Registrar chegada" aria-label="Registrar chegada"
-    aria-haspopup={pending.length > 1 ? "dialog" : undefined} aria-disabled={busy || undefined} onClick={registerArrival}>
+    aria-haspopup={openReception ? "dialog" : undefined} aria-disabled={busy || undefined} onClick={registerArrival}>
     <UserCheck size={18} aria-hidden="true" />
   </Button>;
 }

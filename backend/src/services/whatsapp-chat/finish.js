@@ -1,66 +1,91 @@
 import { createHash } from "node:crypto";
+import { buildAccessUrl } from "../../../../shared/request-access-contract.js";
 import { combineRequestFees } from "../../../../shared/request-types-contract.js";
-import { FlowScreen } from "../whatsapp-flow/flow-contract.js";
-import { continueFromPhoto, continueDocument, skipDocument } from "../whatsapp-flow/screen-documents.js";
+import { displayScheduleDate } from "../../../../shared/schedule-contract.js";
+import { publicOrigin, readPublicUrl } from "../public-url.js";
+import { FlowScreen, FUNDAI_SLUG, NoticesAnswer } from "../whatsapp-flow/flow-contract.js";
 import { renderDeclarationStep, sendDeclaration } from "../whatsapp-flow/screen-submit.js";
-import { choice, display, prompt } from "./prompts.js";
+import { choice, prompt } from "./prompts.js";
 import { dates } from "./agenda.js";
+import { receptionDocuments } from "./intake.js";
 
-const steps = { renderDeclaration: renderDeclarationStep };
+const cancel = choice("exit", "Cancelar");
+const back = choice("review", "Voltar ao resumo");
 
 function terms(ctx) {
-  const service = ctx.catalog.requestTypes.find(type => type.id === ctx.progress.chat.animal.requestTypeIds[0]);
-  const { resumo, declaracao_texto: declaration } = renderDeclarationStep(ctx).data;
+  const { animals, booking, tutor, notify } = ctx.progress;
+  const animal = animals[0];
+  const service = ctx.catalog.requestTypes.find(type => type.id === animal.requestTypeIds[0]);
+  const documents = receptionDocuments(ctx.catalog.settings, animals);
+  const declaration = renderDeclarationStep(ctx).data.declaracao_texto.replaceAll("**", "*");
   const fee = service ? combineRequestFees([service]) : "Serviço indisponível";
-  const signature = createHash("sha256").update(JSON.stringify([resumo, declaration, fee])).digest("hex");
-  return { resumo, fee, signature };
+  const summary = [
+    "*" + (service?.name || "Pedido") + "* · " + fee,
+    [displayScheduleDate(booking.date), booking.slotTime, booking.locationName, booking.locationAddress].filter(Boolean).join(" · "),
+    [animal.name || "Sem nome", animal.species, animal.sex, animal.breedDescription || "Sem raça definida"].join(" · "),
+    "Bairro do animal · " + animal.neighborhood,
+    tutor ? "Tutor · " + tutor.tutor : "Animal sem tutor",
+    notify === NoticesAnswer.YES ? "Com avisos no celular" : "Sem avisos no celular",
+  ].join("\n");
+  const signature = createHash("sha256").update(JSON.stringify([summary, declaration, documents, booking])).digest("hex");
+  return { summary, declaration, documents, signature };
 }
 
 export function review(ctx, warning = "") {
-  const { chat, animals, booking } = ctx.progress;
-  const animal = animals[0];
-  const { resumo, fee, signature } = terms(ctx);
+  const { chat } = ctx.progress;
+  const { summary, signature } = terms(ctx);
   chat.signature = signature;
-  const details = [animal.sex, animal.breedDescription || "Sem raça definida", animal.neighborhood, booking.locationAddress].filter(Boolean);
-  const body = [warning, "*Confira a solicitação*", resumo.replaceAll("**", "*"), details.join(" · "), fee,
-    "Digite MENU para cancelar e recomeçar. A confirmação gera uma solicitação real."].filter(Boolean).join("\n\n");
-  return prompt(chat, "review", body, [choice("read", "Ler declaração"), choice("date", "Mudar data"), choice("exit", "Cancelar")]);
+  chat.acknowledged = false;
+  const body = [warning, "*Está tudo certo?*", summary, "Depois da declaração, você poderá enviar o pedido."].filter(Boolean).join("\n\n");
+  return prompt(chat, "review", body, [choice("next", "Continuar"), choice("correct", "Corrigir"), cancel]);
 }
 
-export async function attachment(ctx, input, skip) {
-  const { chat, currentDocId } = ctx.progress;
-  if (!skip && !input.mediaId) return display(chat, 0, "Anexe um arquivo por vez.");
-  const files = skip ? [] : [input.mediaId];
-  const payload = { animal_photo: files, documentId: currentDocId, documento: files };
-  const next = chat.step === "photo" ? continueFromPhoto : skip ? skipDocument : continueDocument;
-  const { screen, data } = await next({ ...ctx, payload }, steps);
-  if (screen === FlowScreen.PHOTO) return display(chat, 0, data.aviso);
-  if (screen === FlowScreen.DOCUMENT) {
-    return prompt(chat, "document", [data.aviso_visivel && data.aviso, data.doc_titulo, data.doc_descricao,
-      "Anexe o arquivo nesta conversa."].filter(Boolean).join("\n"), data.pode_pular ? [choice(null, "Pular")] : []);
-  }
-  return review(ctx);
+function bring(ctx, documents) {
+  return (ctx.progress.tutor ? ["CPF do tutor", ...documents] : documents).map(name => "• " + name).join("\n");
+}
+
+export function receptionNotice(ctx) {
+  const { documents, signature } = terms(ctx);
+  if (signature !== ctx.progress.chat.signature) return review(ctx, "Os dados mudaram. Confira de novo.");
+  const body = "*No dia do atendimento*, leve à recepção\n" + bring(ctx, documents)
+    + "\n\nNão mande esses dados aqui. A equipe vai conferir tudo no local.\n\nToque em Estou ciente para ler a declaração.";
+  if (body.length > 1024) return prompt(ctx.progress.chat, "reception", "A lista de documentos é longa. Digite MENU e escolha Falar com atendente.", [cancel]);
+  return prompt(ctx.progress.chat, "reception", body, [choice("ack", "Estou ciente"), back, cancel]);
 }
 
 export function declaration(ctx, offset = 0) {
   const { chat } = ctx.progress;
-  const text = renderDeclarationStep(ctx).data.declaracao_texto.replaceAll("**", "*");
-  const end = text.length <= offset + 940 ? text.length : Math.max(offset + 1, text.lastIndexOf(" ", offset + 940));
+  const { declaration: text, signature } = terms(ctx);
+  if (signature !== chat.signature) return review(ctx, "Os dados mudaram. Confira de novo.");
+  chat.acknowledged = true;
+  let end = Math.min(text.length, offset + 940);
+  if (end < text.length) {
+    const split = text.lastIndexOf("\n", end);
+    end = split > offset + 560 ? split : text.lastIndexOf(" ", end) > offset ? text.lastIndexOf(" ", end) : end;
+  }
   chat.offset = end;
   return prompt(chat, "terms", text.slice(offset, end).trim(), [
-    end < text.length ? choice("more", "Continuar leitura") : choice("submit", "Concordo e enviar"),
-    choice("review", "Voltar ao resumo"), choice("exit", "Cancelar"),
+    end < text.length ? choice("more", "Continuar leitura") : choice("submit", "Concordo e enviar"), back, cancel,
   ]);
 }
 
 export async function confirm(ctx) {
-  if (terms(ctx).signature !== ctx.progress.chat.signature) return review(ctx, "Os dados mudaram. Confira novamente.");
-  const { response, afterCommit } = await sendDeclaration({ ...ctx, screen: FlowScreen.DECLARATION, payload: { declarationAccepted: true } });
+  const { documents, signature } = terms(ctx);
+  const { chat } = ctx.progress;
+  if (!chat.acknowledged || signature !== chat.signature) return review(ctx, "Os dados mudaram. Confira de novo.");
+  const intake = { from: chat.from, to: chat.to, acknowledged: true, documents };
+  const { response, afterCommit } = await sendDeclaration({ ...ctx, intake, screen: FlowScreen.DECLARATION, payload: { declarationAccepted: true } });
   if (response.screen === FlowScreen.DONE) {
-    const text = "Solicitação registrada!\n*Protocolo " + ctx.session.protocol + "*\nGuarde este número para acompanhar o pedido.";
-    return { content: { type: "text", text: { body: text } }, text, afterCommit };
+    const publicUrl = readPublicUrl().url || publicOrigin(process.env.RENDER_EXTERNAL_URL);
+    const url = buildAccessUrl({ publicUrl, slug: FUNDAI_SLUG });
+    const text = "*Pedido registrado!*\nProtocolo *" + ctx.session.protocol + "*\n\nVaga reservada para " + displayScheduleDate(ctx.progress.booking.date)
+      + (ctx.progress.booking.slotTime ? " às " + ctx.progress.booking.slotTime : "") + ". Aguarde a confirmação da equipe."
+      + "\n\nNo dia, leve à recepção\n" + bring(ctx, documents)
+      + "\n\nPara acompanhar, use seu protocolo no Sistema de Proteção Animal." + (url ? "\n" + url : "");
+    // The protocol already goes in the service reply. A definite refusal can use the opted-in notice as fallback.
+    return { content: { type: "text", text: { body: text, preview_url: false } }, text, onFailure: afterCommit };
   }
   ctx.progress.declarationAccepted = false;
-  if (response.screen === FlowScreen.RESCHEDULE) return dates(ctx, "A vaga mudou. Selecione outra data e confira novamente.");
+  if (response.screen === FlowScreen.RESCHEDULE) return dates(ctx, "A vaga mudou. Escolha outro dia ou horário. Seus dados estão guardados.");
   return review(ctx, response.data.aviso.split("Toque na seta")[0]);
 }

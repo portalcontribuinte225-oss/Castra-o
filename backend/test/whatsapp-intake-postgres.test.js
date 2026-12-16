@@ -1,0 +1,127 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { pool } from "../src/db/index.js";
+import { DEFAULT_ATTENDANCE_MENU } from "../../shared/attendance-settings-contract.js";
+import { ProcedureAction, resolveRequestProcedures } from "../../shared/request-procedure-contract.js";
+import { RequestStatus } from "../../shared/request-contract.js";
+import { receptionIntake, receptionVisits } from "../../shared/request-reception-contract.js";
+import { displayScheduleDate, scheduleLocalDate } from "../../shared/schedule-contract.js";
+import { processNextWhatsappEvent } from "../src/services/whatsapp-webhook/worker.js";
+import { listenForMessages } from "../src/services/whatsapp-webhook/wake.js";
+import { processNextStartReply } from "../src/services/whatsapp-start/start-dispatch.js";
+import { handleProcedureAction } from "../src/services/procedure-actions/procedure-action-handler.js";
+import { whatsappTestDatabase } from "./fixtures/whatsapp-postgres.js";
+import { PHONE_ID, message, messageChange, postWebhook, serveWebhook } from "./fixtures/whatsapp-webhook.js";
+import { VALID_CPF, flowCatalog } from "./fixtures/whatsapp-flow.js";
+
+const connection = process.env.WHATSAPP_WEBHOOK_TEST_DATABASE_URL;
+const wabaId = "1128752859860519";
+const logger = { info() {}, warn() {}, error: assert.fail };
+
+test("FUNDAI signed webhook through registration, schedule confirmation and reception", { skip: !connection, timeout: 20000 }, async t => {
+  const db = await whatsappTestDatabase(t, connection, "whatsapp_intake_test");
+  const { rows: [city] } = await db.query("INSERT INTO municipalities (name, slug) VALUES ('Pilot', 'padrao') RETURNING id");
+  const catalog = flowCatalog();
+  const menu = DEFAULT_ATTENDANCE_MENU.map(row => ({ ...row }));
+  menu[0].active = false;
+  menu[1].procedureId = "castration";
+  const previous = { ...process.env };
+  process.env.WHATSAPP_TOKEN_LOCAL = "synthetic-local-token";
+  process.env.APP_PUBLIC_URL = "https://pilot.example.test";
+  t.after(() => {
+    listenForMessages(undefined);
+    for (const key of ["WHATSAPP_TOKEN_LOCAL", "APP_PUBLIC_URL"]) {
+      if (previous[key] === undefined) delete process.env[key];
+      else process.env[key] = previous[key];
+    }
+  });
+  for (const [key, value] of Object.entries({
+    whatsapp: { wabaId, phoneNumberId: PHONE_ID, tokenVariable: "WHATSAPP_TOKEN_LOCAL", start: {} },
+    attendance_settings: { menu }, "castragestao:request-types": catalog.requestTypes,
+    "castragestao:species": catalog.species, "castragestao:breeds": catalog.breeds,
+    "castragestao:neighborhoods": [{ name: "Centro", active: true }],
+  })) await db.query("INSERT INTO config (key, municipality_id, value) VALUES ($1, $2, $3)", [key, city.id, JSON.stringify(value)]);
+  const date = displayScheduleDate(scheduleLocalDate());
+  await db.query("INSERT INTO schedule_days (municipality_id, date, location_name, slots) VALUES ($1, $2, $3, $4)",
+    [city.id, date, "Local A", JSON.stringify([{ time: "08:00", vacancies: 1 }])]);
+
+  const url = await serveWebhook(t, db, logger);
+  let reply;
+  let sequence = 0;
+  async function speak(type, fields) {
+    const id = ++sequence;
+    const input = message("pilot-" + id, Math.floor(Date.now() / 1000), type, fields);
+    const payload = Buffer.from(JSON.stringify({ object: "whatsapp_business_account", entry: [{ id: wabaId, changes: [messageChange({ messages: [input] })] }] }));
+    const wake = Promise.withResolvers();
+    listenForMessages(wake.resolve);
+    const result = await postWebhook(url, payload);
+    assert.equal(result.status, 200);
+    await wake.promise;
+    let scheduled = false;
+    await processNextWhatsappEvent(db, logger, () => { scheduled = true; });
+    assert.ok(scheduled);
+    reply = null;
+    await processNextStartReply(db, { logger, fetchImpl: async (_, options) => {
+      reply = JSON.parse(options.body);
+      return Response.json({ messages: [{ id: "wamid.answer-" + id }] });
+    } });
+    assert.ok(reply);
+  }
+  const say = body => speak("text", { text: { body } });
+  const pick = title => {
+    const { interactive } = reply;
+    const choices = interactive?.action.buttons?.map(button => button.reply) || interactive?.action.sections?.[0]?.rows || [];
+    const selected = choices.find(item => item.title === title);
+    assert.ok(selected, title + " missing in " + JSON.stringify(reply));
+    const type = interactive.type === "button" ? "button_reply" : "list_reply";
+    return speak("interactive", { context: { id: "wamid.answer-" + sequence }, interactive: { type, [type]: selected } });
+  };
+  await say("MENU");
+  for (const title of ["Castração", date, "08:00", "Cão", "Fêmea", "Sem raça definida"]) await pick(title);
+  await say("Luna");
+  await pick("Centro");
+  await pick("Sim, tem tutor");
+  await say("Joana Teste");
+  await pick("Não");
+  await pick("Continuar");
+  await pick("Estou ciente");
+  for (let i = 0; i < 10 && reply.interactive?.action.buttons[0].reply.title === "Continuar leitura"; i++) await pick("Continuar leitura");
+  await pick("Concordo e enviar");
+  const read = async () => (await db.query("SELECT * FROM requests WHERE municipality_id=$1", [city.id])).rows;
+  const rows = await read();
+  assert.equal(rows.length, 1, JSON.stringify(reply));
+  let [saved] = rows;
+  assert.ok(reply.text.body.includes(saved.protocol));
+  assert.ok(reply.text.body.includes("https://pilot.example.test/?m=padrao&acessar"));
+  assert.equal(saved.cpf, null);
+  assert.equal(saved.status, RequestStatus.NEW);
+  assert.equal(saved.workflow_data.scheduleSlotTime, "08:00");
+  assert.deepEqual(saved.documents, []);
+  assert.equal(receptionIntake(saved).needsCpf, true);
+  assert.equal(await processNextStartReply(db, { logger, fetchImpl: assert.fail }), false);
+  const user = { role: "master", id: randomUUID() };
+  const assignment = { assignedSectorId: randomUUID(), assignedUserId: user.id };
+  await db.query("UPDATE requests SET workflow_data = workflow_data || $1::jsonb WHERE municipality_id=$2 AND id=$3",
+    [JSON.stringify(assignment), city.id, saved.id]);
+  t.mock.method(pool, "connect", db.connect.bind(db));
+  async function act(action, data) {
+    const response = { statusCode: 200, json(value) { this.value = value; }, status(code) { this.statusCode = code; return this; } };
+    await handleProcedureAction({ user, params: { id: saved.id }, operationalMunicipalityId: city.id,
+      body: { expectedUpdatedAt: saved.updated_at?.toISOString() || "", action, data } }, response);
+    [saved] = await read();
+    return response;
+  }
+  const confirmation = await act(ProcedureAction.CONFIRM_SCHEDULE);
+  assert.equal(confirmation.statusCode, 200, confirmation.value?.error);
+  assert.equal(saved.status, RequestStatus.SCHEDULED);
+  const [{ animalIndex, slotKey }] = receptionVisits(saved, resolveRequestProcedures(saved, catalog.requestTypes));
+  const data = { animalIndex, slotKey };
+  assert.equal((await act(ProcedureAction.REGISTER_ARRIVAL, data)).statusCode, 400);
+  assert.equal(saved.cpf, null);
+  const arrival = await act(ProcedureAction.REGISTER_ARRIVAL, { ...data, intake: { cpf: VALID_CPF, documentsChecked: true, phoneChecked: true } });
+  assert.equal(arrival.statusCode, 200, arrival.value?.error);
+  assert.equal(saved.cpf, VALID_CPF);
+  assert.equal(receptionIntake(saved).checkedBy, user.id);
+  assert.ok(!JSON.stringify(saved.history).includes(VALID_CPF));
+});

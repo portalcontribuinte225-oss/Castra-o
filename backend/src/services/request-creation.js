@@ -1,4 +1,6 @@
 import crypto from "crypto";
+import { WHATSAPP_INTAKE_KEY } from "../../../shared/request-reception-contract.js";
+import { validateIntake } from "./whatsapp-chat/intake.js";
 import { loadRequestSettings } from "../repositories/request-settings.js";
 import { nextDocumentNumber } from "../repositories/document-numbers.js";
 import { insertRequestCreatedNotification } from "../repositories/staff-notifications.js";
@@ -23,15 +25,17 @@ function pick(...values) {
 // Registers a request inside the caller's transaction: the public form, the staff and the WhatsApp Flow all go through here. The staff's
 // requests are internal whatever is asked; the others keep the origin they came from (the public form by default). The caller commits,
 // answers and only then sends the "registered" notice.
-export async function createRequest(client, { body: input, user, municipalityId, origin = RequestOrigin.PUBLIC, internalTutorId = null, requiredScheduleKind }) {
+export async function createRequest(client, { body: input, user, municipalityId, origin = RequestOrigin.PUBLIC, internalTutorId = null, requiredScheduleKind, intake }) {
   let body = input || {};
   await lockMunicipalSchedule(client, municipalityId);
   const settings = await loadRequestSettings(municipalityId, client);
+  const reception = intake ? await validateIntake(client, { intake, settings, origin, user, municipalityId, body }) : null;
   body = await prepareRegisteredRequest(client, { body, user, municipalityId });
   const { cpf, workflow: submittedWorkflow, requestType, animals: procedureAnimals, internal } = prepareRequestSubmission({
     body, user, municipalityId,
-    workflow: parseRequestWorkflow(body.workflow_data || body.workflowData), settings,
+    atReception: Boolean(reception), workflow: parseRequestWorkflow(body.workflow_data || body.workflowData), settings,
   });
+  if (reception) submittedWorkflow[WHATSAPP_INTAKE_KEY] = reception;
   // The request type is derived from the procedures of the animals.
   body = { ...body, request_type: requestType, animals: procedureAnimals };
   await validateRequestAnimalLink(client, { body, user, municipalityId });
@@ -141,7 +145,7 @@ export async function createRequest(client, { body: input, user, municipalityId,
 
   rows[0] = await registerRequestAnimals(client, { body, request: rows[0], user, tutorId, municipalityId, requestTypes: settings.requestTypes });
   rows[0].documents = await prepareRequestDocuments(client, {
-    body, user, tutorId, municipalityId, settings, requestId,
+    body, user, tutorId, municipalityId, settings, requestId, atReception: Boolean(reception),
     animalIds: (rows[0].animals || []).map((animal) => animal.id).filter(Boolean),
   });
   assertMaterializedRequestSize(rows[0]);

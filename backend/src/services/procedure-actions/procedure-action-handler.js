@@ -43,6 +43,13 @@ async function saveProcedureAction(client, { request, input, user, settings, pro
   const history = events.map((event, index) => ({ ...event, status: state.status,
     ...(index === events.length - 1 && state.status !== request.status ? { previousStatus: request.status } : {}),
   }));
+  if (input.action === ProcedureAction.REGISTER_ARRIVAL && updatedRequest.cpf && !request.cpf) {
+    const result = await client.query(
+      "UPDATE requests SET cpf = $3 WHERE id = $1 AND municipality_id = $2 AND cpf IS NULL AND tutor_id IS NULL",
+      [request.id, request.municipality_id, updatedRequest.cpf],
+    );
+    if (result.rowCount !== 1) fail("O cadastro do tutor mudou. Atualize o processo.");
+  }
   const primaryChip = animals[0]?.confirmedMicrochip || request.animal_microchip;
   const { rows } = await client.query(
     `UPDATE requests SET animals = $1, status = $2, schedule_date = $3, schedule_location_name = $4, schedule_address = $5,

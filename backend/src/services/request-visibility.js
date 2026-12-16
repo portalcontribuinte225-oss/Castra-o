@@ -1,5 +1,5 @@
 import { requestStatusOf, withoutRequestContactCpf } from "../../../shared/request-contract.js";
-import { RECEPTION_WORKFLOW_KEY } from "../../../shared/request-reception-contract.js";
+import { RECEPTION_WORKFLOW_KEY, WHATSAPP_INTAKE_KEY, receptionIntake } from "../../../shared/request-reception-contract.js";
 import { attendanceWeight } from "../../../shared/quick-attendance-contract.js";
 import { RequestHistoryEvent } from "../../../shared/request-history-contract.js";
 import { isInternalUser } from "../tenant.js";
@@ -11,11 +11,15 @@ export function visibleRequest(row, user, { reception = true } = {}) {
   const mayReadReception = reception && isInternalUser(user);
   const workflow = withoutRequestContactCpf(row.workflow_data);
   const { [RECEPTION_WORKFLOW_KEY]: _reception, ...publicWorkflow } = workflow || {};
+  if (!mayReadReception && receptionIntake(row)) {
+    const { checkedBy: _staff, ...details } = workflow[WHATSAPP_INTAKE_KEY];
+    publicWorkflow[WHATSAPP_INTAKE_KEY] = details;
+  }
   return {
     ...request,
     animals: Array.isArray(animals) ? animals.map(withoutAnimalSize) : animals,
     status: requestStatusOf(row),
-    workflow_data: !mayReadReception && workflow && Object.hasOwn(workflow, RECEPTION_WORKFLOW_KEY) ? publicWorkflow : workflow,
+    workflow_data: !mayReadReception && workflow ? publicWorkflow : workflow,
     history: !mayReadReception && Array.isArray(row.history) ? row.history.filter((event) => event?.event !== RequestHistoryEvent.ARRIVAL_REGISTERED
       && event?.event !== RequestHistoryEvent.WEIGHT_RECORDED) : row.history,
     documents: documentsVisibleToUser(row.documents, user),

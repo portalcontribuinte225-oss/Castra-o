@@ -1,8 +1,20 @@
+import { RequestOrigin } from "./request-contract.js";
 import { ProcedureStatus } from "./request-procedure-contract.js";
 import { attendanceWeight } from "./quick-attendance-contract.js";
 import { scheduleDate } from "./schedule-contract.js";
 
 export const RECEPTION_WORKFLOW_KEY = "procedureReception";
+
+export const WHATSAPP_INTAKE_KEY = "whatsappIntake";
+
+export function receptionIntake(request) {
+  const workflow = request.workflow_data || request.workflowData;
+  const intake = workflow?.[WHATSAPP_INTAKE_KEY];
+  const municipalityId = request.municipality_id || request.municipalityId;
+  if (request.origin !== RequestOrigin.WHATSAPP || !municipalityId || intake?.municipalityId !== municipalityId
+    || !intake.acknowledgedAt || !Array.isArray(intake.documents) || typeof intake.needsCpf !== "boolean") return null;
+  return intake;
+}
 
 export function receptionSlotKey(schedule) {
   const date = scheduleDate(schedule?.date);

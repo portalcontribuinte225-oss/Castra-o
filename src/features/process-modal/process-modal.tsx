@@ -37,6 +37,7 @@ import { PROCEDURE_ACTION_PERMISSIONS, WorkspaceAction } from "../../../shared/c
 import { RequestAnimalsTable } from "./request-animals-table";
 import { RescheduleDialog } from "./reschedule-dialog";
 import { getSpecialRequestSection, specialRequestConfirmLabel } from "./special-request-sections";
+import { useWhatsappIntake } from "./whatsapp-intake";
 import { TriageReception } from "./triage-reception";
 import { useAttachmentActions } from "./use-attachment-actions";
 import { AppointmentSummary as VisitSummary } from "../schedule-picker/appointment-summary";
@@ -113,6 +114,7 @@ export function ProcessModal({ request, readOnly = true, canRegisterProcedure = 
   const localSectors = sectors.filter(local);
   const localUsers = users.filter(local);
   const SpecialSection = getSpecialRequestSection(request);
+  const check = useWhatsappIntake(request);
   const internal = request.origin === RequestOrigin.INTERNAL;
   const kind = normalizeRequestType(request.request_type || request.type);
   const [tab, setTab] = useState(SpecialSection ? ProcessTab.SPECIAL : ProcessTab.TRIAGE_RECEPTION);
@@ -180,7 +182,7 @@ export function ProcessModal({ request, readOnly = true, canRegisterProcedure = 
   const { name: documentName, fileName } = resolveRequestDocument(request);
   const rows = buildAttachmentRows({ uploads: getUserUploadedProcessDocuments(request.documents),
     documentTypes: documentDefinitions.map((document) => ({
-      ...document, required: !internal && (SpecialSection ? document.required !== false : pendingDocumentIds.has(document.id)),
+      ...document, required: !check.intake && !internal && (SpecialSection ? document.required !== false : pendingDocumentIds.has(document.id)),
     })),
     requestDocument: {
       label: SpecialSection ? requestTypeDomainLabels[kind] || "Requerimento municipal" : documentName.toUpperCase(),
@@ -189,7 +191,7 @@ export function ProcessModal({ request, readOnly = true, canRegisterProcedure = 
   });
   const needsCorrection = request.documentStage === RequestDocumentStage.CORRECTION
     || rows.some((row) => isBlockingAttachment(row) && row.state === AttachmentState.REJECTED);
-  const documentsBlocked = needsCorrection || request.documentStage === RequestDocumentStage.PENDING || rows.some(isBlockingAttachment);
+  const documentsBlocked = !check.intake && (needsCorrection || request.documentStage === RequestDocumentStage.PENDING || rows.some(isBlockingAttachment));
   const scheduleBlocked = procedureWarning || (documentsBlocked ? "Aprove os documentos obrigatórios do processo."
       : assignmentRequired ? assignmentMessage : "");
   const documentDraft = !internal && rows.some((row) => canReviewAttachment(row) && attachments.decisions[row.id]);
@@ -273,8 +275,8 @@ export function ProcessModal({ request, readOnly = true, canRegisterProcedure = 
   const awaitingConfirmation = editable && !confirmed && !canClose && animalCount > 0;
   const confirmationBlocked = scheduleBlocked || reservationUnavailable;
   const readyVisits = todayVisits.filter(({ weight }) => Boolean(weight)).length;
-  const documentReviewPending = documentsBlocked || (!internal && rows.some((row) => row.state === AttachmentState.PENDING));
-  const documentStatus = needsCorrection ? "Aguardando correção" : documentReviewPending ? "Pendente" : "Concluída";
+  const documentReviewPending = documentsBlocked || (!check.intake && !internal && rows.some((row) => row.state === AttachmentState.PENDING));
+  const documentStatus = check.intake ? check.status : needsCorrection ? "Aguardando correção" : documentReviewPending ? "Pendente" : "Concluída";
   let receptionStatus = "";
   if (!closed && !canClose) {
     if (documentsBlocked) receptionStatus = "Aguardando análise dos documentos";
@@ -314,6 +316,7 @@ export function ProcessModal({ request, readOnly = true, canRegisterProcedure = 
               documentStatus={documentStatus}
               receptionStatus={receptionStatus} awaitingConfirmation={awaitingConfirmation} documents={attachmentsContent}
               reception={<>
+                {check.fields(editable && !pending && Boolean(onProcedureAction) && !assignmentRequired && todayVisits.some(visit => !visit.record?.arrivedAt))}
                 {campaignAppointments.map((slot) => <VisitSummary key={`${slot.date}:${slot.occurrenceKey}:${slot.slotTime}`} appointment={{ ...slot, time: slot.slotTime }} />)}
                 {awaitingConfirmation && <div className="prm-reception-confirm">
                   <div>
@@ -329,7 +332,12 @@ export function ProcessModal({ request, readOnly = true, canRegisterProcedure = 
                   readOnly={!editable || documentsBlocked || pending || !onProcedureAction} canRemove={proceduresEditable && !pending && Boolean(onProcedureAction)}
                   canConfirmMicrochip={proceduresEditable && !pending && Boolean(onProcedureAction)}
                   onSave={async (process, operation, title) => {
+                    if (operation.action === ProcedureAction.REGISTER_ARRIVAL && check.intake && !check.intake.checkedAt) {
+                      if (!check.ready) return { ok: false, message: "Conclua a conferência na recepção." };
+                      operation = { ...operation, data: { ...operation.data, intake: check.value } };
+                    }
                     const result = await onProcedureAction?.(process, operation, title);
+                    if (result?.ok && operation.action === ProcedureAction.REGISTER_ARRIVAL) check.clear();
                     if (result?.ok) setHistoryCount(undefined);
                     return result ?? { ok: false, message: "Não foi possível atualizar a recepção." };
                   }}

@@ -31,7 +31,7 @@ export function display(chat, page = chat.page, warning = "") {
   });
   const action = buttons ? { buttons: rows.map(reply => ({ type: "reply", reply })) }
     : { button: "Ver opções", sections: [{ rows }] };
-  const interactive = { type: buttons ? "button" : "list", body: { text }, action, footer: { text: "Digite MENU para sair do cadastro" } };
+  const interactive = { type: buttons ? "button" : "list", body: { text }, action, footer: { text: "MENU para voltar ao início" } };
   return { content: { type: "interactive", interactive }, text };
 }
 
@@ -40,9 +40,9 @@ export function readAnswer(chat, input) {
   if (item?.page != null) return { repeat: display(chat, item.page) };
   if (item) return { value: item.value };
   if (input.id) return { repeat: display(chat, chat.page, "Essa opção expirou. Use a mensagem mais recente.") };
-  if (chat.options.length && !["photo", "document", "name", "email", "chip"].includes(chat.step)) {
+  if (chat.options.length && chat.step !== "name") {
     return { repeat: display(chat, chat.page, "Toque em uma das opções abaixo.") };
   }
-  if (input.text || input.mediaId) return { value: input.text || "" };
+  if (input.text) return { value: input.text };
   return { repeat: display(chat) };
 }

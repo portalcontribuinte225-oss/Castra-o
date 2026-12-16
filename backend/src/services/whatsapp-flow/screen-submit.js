@@ -1,4 +1,5 @@
 import { declarationIntro, renderDeclaration as declarationContent, DECLARATION_TITLE, RECOMMENDATIONS_TITLE } from "../../../../shared/request-declaration-contract.js";
+import { validateTutorName } from "../../../../shared/tutor-identity-contract.js";
 import { RequestOrigin } from "../../../../shared/request-contract.js";
 import { AnimalTutorship, isAnimalTutorship } from "../../../../shared/request-tutorship-contract.js";
 import { FlowScreen, MAX_TEXT_BODY, NoticesAnswer } from "./flow-contract.js";
@@ -50,18 +51,19 @@ export function renderDone(protocol) {
 }
 
 // What the request still misses, and on which screen it is answered (the screens recheck their own fields).
-function missingStep({ catalog, progress }) {
+function missingStep({ catalog, progress, atReception, intake }) {
+  const reception = atReception === true && intake?.acknowledged === true && progress.chat?.acknowledged === true;
   if (!isAnimalTutorship(progress.tutorship)) return "a primeira tela";
   if (progress.tutorship === AnimalTutorship.WITH_TUTOR) {
-    if (tutorIssues(progress.tutor).length) return "Sobre você";
+    if (reception ? validateTutorName(progress.tutor?.tutor) : tutorIssues(progress.tutor).length) return "Sobre você";
     if (contactIssues(progress.tutor).length) return "Contato";
-    if (progress.scheduleFirst && !progress.tutor?.neighborhood) return "Endereço";
+    if (!reception && progress.scheduleFirst && !progress.tutor?.neighborhood) return "Endereço";
     if (addressIssue(catalog, progress.tutor)) return "Endereço";
   }
   if (![NoticesAnswer.YES, NoticesAnswer.NO].includes(progress.notify)) return "Avisos";
   if (!(progress.animals || []).length) return "Animais";
   if (!progress.booking) return "Agenda";
-  if (missingRequiredDocuments(documentDefinitions(catalog, progress), progress).length) return "Documentos";
+  if (!reception && missingRequiredDocuments(documentDefinitions(catalog, progress), progress).length) return "Documentos";
   return "";
 }
 
@@ -80,7 +82,8 @@ export async function submitRequest(ctx, origin) {
   }
   await client.query("SAVEPOINT flow_request");
   try {
-    const request = await deps.createRequest(client, { body: buildFlowRequestBody(ctx), user: null, municipalityId: catalog.municipalityId, origin: RequestOrigin.WHATSAPP });
+    const request = await deps.createRequest(client, { body: buildFlowRequestBody(ctx), user: null, municipalityId: catalog.municipalityId, origin: RequestOrigin.WHATSAPP,
+      ...(ctx.atReception === true ? { intake: ctx.intake } : {}) });
     await client.query("RELEASE SAVEPOINT flow_request");
     session.requestId = request.id;
     session.protocol = request.protocol;

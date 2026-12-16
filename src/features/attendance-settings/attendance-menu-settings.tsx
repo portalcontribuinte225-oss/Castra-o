@@ -41,7 +41,7 @@ export function AttendanceMenuSettings({ municipalityId }: { municipalityId: str
       </ConfigSectionHeader>
       <p className="form-hint tw:mb-3">
         {settings.procedures
-          ? "Vincule uma opção a um procedimento para abrir a agenda diretamente ou escolha um setor de atendimento. Apenas opções ativas aparecem no WhatsApp."
+          ? "Vincule um procedimento para abrir a agenda ou escolha um setor. O pedido é concluído no WhatsApp. CPF e documentos são conferidos na recepção."
           : 'Quem escreve para o número do município recebe estas opções, nesta ordem. Cada opção abre um atendimento na Triagem ou no setor escolhido, com o nome dela como etiqueta. "Solicitar procedimento" e "Falar com atendente" são fixas: só o nome muda.'}
       </p>
       {settings.loading && <p className="form-hint" role="status">Carregando o menu...</p>}

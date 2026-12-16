@@ -28,7 +28,7 @@ export function createReceivedDocument(upload, definition, { requestId, ownerUse
   return { ...document, receipt: signDocumentReceipt(document) };
 }
 
-export async function prepareRequestDocuments(client, { body, user, tutorId, municipalityId, settings, requestId, animalIds = [], now = new Date() }) {
+export async function prepareRequestDocuments(client, { body, user, tutorId, municipalityId, settings, requestId, atReception = false, animalIds = [], now = new Date() }) {
   const uploads = body.documents === undefined ? [] : body.documents;
   const references = body.reusedDocuments === undefined ? [] : body.reusedDocuments;
   if (!Array.isArray(uploads) || !Array.isArray(references) || uploads.length + references.length > MAX_REQUEST_DOCUMENTS) throw documentError("Quantidade ou formato dos anexos inválido.");
@@ -66,11 +66,11 @@ export async function prepareRequestDocuments(client, { body, user, tutorId, mun
     seen.add(definition.id);
     assertMaterializedRequestSize({ ...body, documents });
   }
-  // The Documents step is fixed: a public procedure always carries the declaration and the required documents.
+  // Acceptance remains mandatory even when staff will check the originals at arrival.
   const publicProcedure = !internal && isProcedureRequest(body.request_type);
   if (publicProcedure) {
     if (body.declarationAccepted !== true) throw documentError("Leia e aceite a declaração deste novo pedido.");
-    for (const definition of definitions.filter((item) => item.required && item.active)) {
+    for (const definition of definitions.filter((item) => !atReception && item.required && item.active)) {
       if (!seen.has(definition.id)) throw documentError(`Anexe o documento obrigatório: ${definition.name || "Documento"}.`);
     }
   }

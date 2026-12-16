@@ -85,7 +85,11 @@ export function parseProcedureActionInput(body, professional) {
   const data = object(body.data) ? body.data : {};
   if (action === ProcedureAction.REGISTER_ARRIVAL || action === ProcedureAction.RECORD_WEIGHT) {
     const visit = { animalIndex: animalIndex(data.animalIndex), slotKey: text(data.slotKey, 600, "O horário", true) };
-    if (action === ProcedureAction.REGISTER_ARRIVAL) return { ...operation, ...visit };
+    if (action === ProcedureAction.REGISTER_ARRIVAL) {
+      if (!object(data.intake)) return { ...operation, ...visit };
+      const { cpf, documentsChecked, phoneChecked } = data.intake;
+      return { ...operation, ...visit, intake: { cpf: typeof cpf === "string" ? cpf : "", documentsChecked, phoneChecked } };
+    }
     const weight = attendanceWeight(data.weight);
     if (!weight) throw httpError(400, "Informe um peso aferido válido em kg.");
     return { ...operation, ...visit, weight };

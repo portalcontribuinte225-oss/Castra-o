@@ -4,9 +4,10 @@ import { expect, it, vi } from "vitest";
 import { RequestDocumentStage } from "../../../shared/document-reuse-contract.js";
 import { RequestKind, RequestOrigin, RequestStatus } from "../../../shared/request-contract.js";
 import { ProcedureAction, ProcedureStatus } from "../../../shared/request-procedure-contract.js";
-import { RECEPTION_WORKFLOW_KEY, receptionSlotKey } from "../../../shared/request-reception-contract.js";
+import { WHATSAPP_INTAKE_KEY, RECEPTION_WORKFLOW_KEY, receptionSlotKey } from "../../../shared/request-reception-contract.js";
 import type { AnyRecord } from "../../types";
 import type { ReceiveAction } from "./process-types";
+import { useWhatsappIntake } from "./whatsapp-intake";
 import { RegisterArrivalButton } from "./register-arrival-button";
 
 const captureClick = vi.fn<(handler: MouseEventHandler<HTMLButtonElement> | undefined) => void>();
@@ -91,4 +92,20 @@ it.each([
   ["missing an animal link", { animals: [{ ...animal, id: "" }] }],
 ])("renders an empty cell for %s", (_reason, patch) => {
   expect(renderArrival({ ...request, ...patch }).markup).toBe("");
+});
+
+it("opens the reception checks even for a single pending WhatsApp visit", async () => {
+  const row = { ...request, origin: RequestOrigin.WHATSAPP, municipalityId: "pilot", tutor: "Maria", workflowData: {
+    assignedSectorId: "desk", assignedUserId: "staff",
+    [WHATSAPP_INTAKE_KEY]: { municipalityId: "pilot", needsCpf: true, acknowledgedAt: today, documents: ["Comprovante de residência"] },
+  } };
+  const view = renderArrival(row);
+  await view.click();
+  expect(view.onChooseVisit).toHaveBeenCalledOnce();
+  expect(view.onSave).not.toHaveBeenCalled();
+  function Fields() { return useWhatsappIntake(row).fields(true); }
+  const markup = renderToStaticMarkup(<Fields />);
+  expect(markup).toContain("CPF de Maria");
+  expect(markup).toContain("Comprovante de residência");
+  expect(markup).toContain("Confirmei com o tutor");
 });

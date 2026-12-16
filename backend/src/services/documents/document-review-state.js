@@ -1,3 +1,4 @@
+import { receptionIntake } from "../../../../shared/request-reception-contract.js";
 import { DocumentReviewStatus, RequestDocumentStage } from "../../../../shared/document-reuse-contract.js";
 import { RequestOrigin, RequestStatus, isProcedureRequest } from "../../../../shared/request-contract.js";
 import { openProcedureSelections, resolveRequestProcedures } from "../../../../shared/request-procedure-contract.js";
@@ -26,14 +27,14 @@ function requiredDocumentReviews(settings, request, animals, reviewedDocuments) 
 }
 
 export function assertRequiredDocumentsApproved(settings, request, animals) {
-  if (request.origin === RequestOrigin.INTERNAL) return;
+  if (request.origin === RequestOrigin.INTERNAL || receptionIntake(request)) return;
   const pending = requiredDocumentReviews(settings, request, animals ?? resolveRequestProcedures(request, settings.requestTypes))
     .filter(({ status }) => status !== DocumentReviewStatus.APPROVED).map(({ name }) => name);
   if (pending.length) throw documentError(`Resolva os documentos obrigatórios antes de confirmar a agenda: ${pending.join(", ")}.`, 409);
 }
 
 function hasDocumentStage(request) {
-  return request.origin !== RequestOrigin.INTERNAL && request.status === RequestStatus.NEW && isProcedureRequest(request.request_type);
+  return !receptionIntake(request) && request.origin !== RequestOrigin.INTERNAL && request.status === RequestStatus.NEW && isProcedureRequest(request.request_type);
 }
 
 export function needsDocumentReviewSettings(request) {

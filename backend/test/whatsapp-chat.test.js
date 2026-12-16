@@ -6,19 +6,18 @@ import assert from "node:assert/strict";
 import { advance, begin } from "../src/services/whatsapp-chat/registration.js";
 import { chatEnabled, chatInput, chatPhone } from "../src/services/whatsapp-chat/scope.js";
 import { prompt, readAnswer } from "../src/services/whatsapp-chat/prompts.js";
-import { agendaDay, flowCatalog, SESSION_PHONE, PNG, VALID_CPF } from "./fixtures/whatsapp-flow.js";
+import { agendaDay, flowCatalog, SESSION_PHONE, VALID_CPF } from "./fixtures/whatsapp-flow.js";
 
 function harness() {
   const progress = { scheduleFirst: true, chat: {} };
   const created = [];
   const day = agendaDay("10/12/2026", 3);
   const ctx = {
-    progress, session: { progress, phone: SESSION_PHONE }, client: { query: async () => ({}) }, catalog: flowCatalog(),
+    atReception: true, progress, session: { progress, phone: SESSION_PHONE }, client: { query: async () => ({}) }, catalog: flowCatalog(),
     deps: {
       now: () => new Date("2026-12-01T12:00:00Z"), getAvailability: async () => ({ days: [day] }),
-      createRequest: async (_, { body }) => { created.push(body); return { id: "id", protocol: "1234" }; },
-      readChatFile: async () => ({ bytes: PNG, fileName: "foto.png" }),
-      analyseDocument: async () => ({ status: "approved" }), notifyRegistered() {},
+      createRequest: async (_, { body, intake }) => { assert.equal(intake.acknowledged, true); created.push(body); return { id: "id", protocol: "1234" }; },
+      notifyRegistered() { assert.fail("duplicate registration notice"); },
     },
   };
   let reply = begin(ctx);
@@ -35,11 +34,12 @@ function harness() {
   const animal = async service => {
     for (const title of [service, "10/12/2026", "08:00", "Cão", "Fêmea", "Sem raça definida"]) await pick(title);
     await send({ text: "Luna" });
-    await pick("Sem microchip");
     await pick("Centro");
   };
   const accept = async () => {
-    await pick("Ler declaração");
+    const notice = await pick("Continuar");
+    assert.match(notice.text, /Comprovante de residência/);
+    await pick("Estou ciente");
     await send({ text: "submit" });
     assert.equal(created.length, 0);
     for (let n = 0; n < 8 && progress.chat.options[0].value === "more"; n++) await pick("Continuar leitura");
@@ -68,34 +68,66 @@ test("lists fit WhatsApp and stale buttons cannot inject a choice", () => {
   assert.ok(readAnswer(chat, { text: "Inventado" }).repeat);
 });
 
-test("tutor, CPF validation, photo, required file, review, consent and registration", async () => {
+test("tutor uses the chat phone, confirms originals at reception, and submits without CPF or uploads", async () => {
   const h = harness();
   await h.animal("Castração");
   await h.pick("Sim, tem tutor");
-  await h.send({ text: "Joana Teste" });
-  await h.send({ text: "111" });
-  assert.equal(h.progress.chat.step, "cpf");
   await h.send({ text: VALID_CPF });
-  await h.pick("Vila Nova");
-  await h.pick("Pular");
-  await h.pick("Sim");
   await h.send({ mediaId: "1" });
-  await h.send({ text: "Pular" });
-  assert.equal(h.progress.chat.step, "document");
-  await h.send({ mediaId: "2" });
+  assert.equal(h.progress.chat.step, "tutor");
+  await h.send({ text: "Joana Teste" });
+  const summary = await h.pick("Sim");
+  assert.match(summary.text, /Joana Teste/);
+  assert.doesNotMatch(summary.text, /enviados/);
   assert.equal(h.created.length, 0);
-  assert.match((await h.accept()).text, /1234/);
-  assert.equal(h.created[0].documents.length, 2);
-  assert.equal(h.created[0].neighborhood, "Vila Nova");
+  const done = await h.accept();
+  assert.match(done.text, /1234/);
+  assert.match(done.text, /CPF do tutor/);
+  assert.equal(h.created[0].cpf, "");
+  assert.deepEqual(h.created[0].documents, []);
   assert.equal(h.created[0].phone, SESSION_PHONE);
   assert.equal(h.created[0].animals[0].neighborhood, "Centro");
+  assert.equal(h.created[0].workflowData.followUp.enabled, true);
   assert.deepEqual(h.ctx.session.progress, { completed: true });
+});
+
+test("corrections keep the reservation and allow only catalog selections", async () => {
+  const h = harness();
+  await h.animal("Vacinação");
+  await h.pick("Sim, tem tutor");
+  await h.send({ text: "Joana Teste" });
+  await h.pick("Não");
+  await h.pick("Corrigir");
+  await h.pick("Animal ou bairro");
+  await h.pick("Cão");
+  await h.pick("Macho");
+  await h.send({ text: "poo" });
+  await h.pick("Poodle");
+  await h.pick("Sem nome");
+  await h.send({ text: "Bairro inventado" });
+  assert.equal(h.progress.chat.step, "area");
+  await h.send({ text: "vila" });
+  await h.pick("Vila Nova");
+  await h.pick("Corrigir");
+  await h.pick("Tutor ou avisos");
+  await h.pick("Não tem tutor");
+  await h.pick("Não");
+  const done = await h.accept();
+  assert.doesNotMatch(done.text, /CPF do tutor/);
+  const [body] = h.created;
+  assert.equal(body.animals.length, 1);
+  assert.equal(body.animals[0].breedDescription, "Poodle");
+  assert.equal(body.animals[0].neighborhood, "Vila Nova");
+  assert.equal(body.tutor, "");
+  assert.equal(body.phone, "");
+  assert.equal(body.workflowData.followUp.enabled, false);
+  assert.equal(body.scheduleSlotTime, "08:00");
 });
 
 test("no tutor, lost slot is never silently replaced and new date requires fresh consent", async () => {
   const h = harness();
   await h.animal("Vacinação");
-  for (const title of ["Não tem tutor", "Não", "Pular"]) await h.pick(title);
+  for (const title of ["Não tem tutor", "Não"]) await h.pick(title);
   h.day.slots[0].time = "10:00";
   await h.accept();
   assert.equal(h.created.length, 0);
@@ -135,7 +167,7 @@ test("the worker resumes the saved chat for this sender and discards it on PORTA
   } };
   const send = message => {
     content = message;
-    return chatReply(client, job, {}, now, { ...ctx.deps, loadCatalog: async () => ctx.catalog });
+    return chatReply(client, job, now, { ...ctx.deps, loadCatalog: async () => ctx.catalog });
   };
   const pick = id => send({ type: "interactive", interactive: { list_reply: { id } } });
   const first = await pick(AttendanceMenuFixedOption.PROCEDURES);
