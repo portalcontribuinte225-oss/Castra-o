@@ -8,7 +8,9 @@ import { breedChoices, procedureOptions } from "../whatsapp-flow/flow-catalog.js
 import { saveAnimal } from "../whatsapp-flow/screen-animal.js";
 import { continueFromNotices } from "../whatsapp-flow/screen-notices.js";
 import { choice, display, prompt, readAnswer } from "./prompts.js";
-import { dates, slots } from "./agenda.js";
+import { displayScheduleDate } from "../../../../shared/schedule-contract.js";
+import { bookingStillOpen } from "../whatsapp-flow/screen-schedule.js";
+import { closeCalendar, dates, slots } from "./agenda.js";
 import { confirm, declaration, review, receptionNotice } from "./finish.js";
 
 const named = name => choice(name, name);
@@ -81,6 +83,32 @@ export function startProcedure(ctx, procedureId) {
 export async function advance(ctx, input) {
   const { progress, session } = ctx;
   const { chat } = progress;
+  if (chat.step === "calendar") {
+    if (input.calendar && chat.calendar?.selected) {
+      const { selected } = chat.calendar;
+      const active = await ctx.calendar();
+      if (!active.enabled || active.id !== chat.calendar.id || active.phoneNumberId !== chat.to) return dates(ctx, "", true);
+      await closeCalendar(ctx);
+      progress.booking = selected;
+      if (!(await bookingStillOpen(ctx))) {
+        delete progress.booking;
+        return dates(ctx, "Essa vaga mudou. Escolha outra data ou outro horário.");
+      }
+      if (progress.animals?.length) return review(ctx);
+      const reply = species(ctx);
+      const summary = [displayScheduleDate(selected.date), selected.slotTime, selected.locationName, selected.locationAddress].filter(Boolean).join(" · ");
+      reply.text = "📅 " + summary.slice(0, 450) + "\n\n" + reply.text;
+      reply.content.interactive.body.text = reply.text;
+      return reply;
+    }
+    if (chat.calendar?.queued) return { skip: true };
+    if (input.text?.toUpperCase() === "LISTA") return dates(ctx, "", true);
+    return dates(ctx, "Use o botão abaixo ou digite LISTA.");
+  }
+  if (["date", "slot"].includes(chat.step) && input.text?.toUpperCase() === "AGENDA") {
+    delete chat.calendarList;
+    return dates(ctx);
+  }
   const invalid = message => display(chat, chat.page, message);
   if (input.mediaId || input.withheld || input.text?.includes(hiddenNumber) || (input.text || "").replace(/\D/g, "").length >= 8) {
     return invalid("Não envie CPF, fotos ou documentos aqui. Leve os documentos no dia do atendimento.");

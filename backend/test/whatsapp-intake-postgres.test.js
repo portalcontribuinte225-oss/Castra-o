@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { setCalendar, calendarStatus } from "../src/services/whatsapp-flow/calendar-setup.js";
+import { handleFlowPayload } from "../src/services/whatsapp-flow/flow-handler.js";
+import { defaultFlowDependencies } from "../src/services/whatsapp-flow/flow-endpoint.js";
+import { generateKeyPairSync, randomUUID } from "node:crypto";
 import { pool } from "../src/db/index.js";
 import { DEFAULT_ATTENDANCE_MENU } from "../../shared/attendance-settings-contract.js";
 import { ProcedureAction, resolveRequestProcedures } from "../../shared/request-procedure-contract.js";
@@ -106,7 +109,97 @@ test("FUNDAI signed webhook through registration, schedule confirmation and rece
   assert.deepEqual(reply.interactive, welcome);
   assert.equal((await db.query("SELECT 1 FROM whatsapp_flow_sessions WHERE municipality_id=$1 AND request_id IS NULL", [city.id])).rowCount, 0);
   assert.equal((await db.query("SELECT 1 FROM requests WHERE municipality_id=$1", [city.id])).rowCount, 0);
-  for (const title of ["🐾 Castração", date, "08:00", "🐶 Cachorro", "♀️ Fêmea", "Sem raça definida"]) await pick(title);
+
+  // Enable a separate draft via the same Graph calls used by the master, never via START.flowId.
+  const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const env = { ...process.env, WHATSAPP_APP_SECRET: randomUUID(), WHATSAPP_FLOW_PRIVATE_KEY: privateKey.export({ type: "pkcs8", format: "pem" }) };
+  const draft = { status: "DRAFT", id: "100000000000009", whatsapp_business_account: { id: wabaId }, validation_errors: [] };
+  const writes = [];
+  const fetchImpl = async (path, { method, body }) => {
+    const end = new URL(path).pathname.split("/").at(-1);
+    if (method === "POST") writes.push(end);
+    if (end === "app") return Response.json({ id: "100000001" });
+    if (end === "whatsapp_business_encryption") return Response.json({ data: [{ business_public_key: publicKey.export({ type: "spki", format: "pem" }) }] });
+    if (end === "flows") {
+      draft.endpoint_uri = JSON.parse(body).endpoint_uri;
+      return Response.json({ id: draft.id });
+    }
+    if (end === "assets") {
+      const flow = JSON.parse(await body.get("file").text());
+      assert.deepEqual(flow.screens.map(s => s.id), ["AGENDA"]);
+      assert.ok(flow.screens[0].layout.children.some(child => child.type === "CalendarPicker"));
+      return Response.json({ success: true, validation_errors: [] });
+    }
+    assert.equal(end, draft.id);
+    if (method === "GET") return Response.json(draft);
+    draft.application = { id: JSON.parse(body).application_id };
+    return Response.json({ success: true });
+  };
+  const setup = { database: db, env, fetchImpl };
+  const other = (await db.query("INSERT INTO municipalities (name, slug) VALUES ('Other', 'other') RETURNING id")).rows[0];
+  await db.query("INSERT INTO config (key, municipality_id, value) VALUES ('whatsapp', $1, $2)", [other.id, JSON.stringify({ wabaId, phoneNumberId: "900001111", start: {} })]);
+  assert.equal((await calendarStatus(other.id, db)).eligible, false);
+  await assert.rejects(setCalendar(other.id, true, setup), { status: 403 });
+  assert.equal((await setCalendar(city.id, true, setup)).enabled, true);
+  assert.deepEqual(writes, ["flows", draft.id, "assets"]);
+  await pick("🐾 Castração");
+  const discardedToken = reply.interactive.action.parameters.flow_token;
+  await say("MENU");
+  await assert.rejects(openDraft(discardedToken), { status: 427 });
+  async function openDraft(flow_token) {
+    return handleFlowPayload({ flow_token, action: "INIT" }, { ...defaultFlowDependencies(), database: db });
+  }
+  await pick("🐾 Castração");
+  const params = reply.interactive.action.parameters;
+  assert.equal(params.mode, "draft");
+  assert.equal(params.flow_id, draft.id);
+  const open = (token, data) => handleFlowPayload({ flow_token: token, action: data ? "data_exchange" : "INIT", screen: "AGENDA", data },
+    { ...defaultFlowDependencies(), database: db });
+  await say("LISTA");
+  await assert.rejects(open(params.flow_token), { status: 427 });
+  await pick(date);
+  await pick("🏠 Início");
+  await pick("🐾 Castração");
+  const token = reply.interactive.action.parameters.flow_token;
+  const first = await open(token);
+  assert.equal(first.screen, "AGENDA");
+  assert.equal(first.data.meses.length, 6);
+  assert.equal(first.data.min_date, scheduleLocalDate());
+  const next = await open(token, { acao: "agenda_mes", mes: first.data.meses[1].id });
+  assert.equal(next.data.calendario_visivel, false);
+  await open(token, { acao: "agenda_mes", mes: first.data.init_mes });
+  const choose = { acao: "agenda_data", schedule: scheduleLocalDate() };
+  const slot = await open(token, choose);
+  assert.match(slot.data.locais[0].title, /08:00.*Local A/);
+  const finish = { acao: "agenda_continuar", schedule: choose.schedule, scheduleOccurrenceKey: slot.data.locais[0].id };
+  assert.equal((await open(token, { ...finish, scheduleOccurrenceKey: "fake" })).screen, "AGENDA");
+  const deps = { ...defaultFlowDependencies(), database: db, getAvailability: async () => ({ days: [] }) };
+  const lost = await handleFlowPayload({ action: "data_exchange", flow_token: token, screen: "AGENDA", data: finish }, deps);
+  assert.equal(lost.data.calendario_visivel, false);
+  assert.equal(lost.screen, "AGENDA");
+  await open(token, choose);
+  const success = await open(token, finish);
+  assert.equal(success.screen, "SUCCESS");
+  assert.deepEqual(await open(token, finish), success);
+  const receipt = success.data.extension_message_response.params;
+  const response = values => ({ interactive: { type: "nfm_reply", nfm_reply: { response_json: JSON.stringify(values) } } });
+  async function ignore(values) {
+    await enqueueInbound("interactive", response(values));
+    await processNextWhatsappEvent(db, logger, assert.fail);
+    assert.equal(await processNextStartReply(db, { logger, fetchImpl: assert.fail }), false);
+  }
+  await ignore({ ...receipt, calendar_receipt: "wrong" });
+  caller = "5548999991122";
+  await ignore(receipt);
+  caller = undefined;
+  await speak("interactive", response({ ...receipt, date: "2099-01-01" }), true);
+  assert.match(reply.interactive.body.text, /08:00.*Local A[\s\S]*Qual é o animal/);
+  assert.equal((await db.query("SELECT 1 FROM requests WHERE municipality_id=$1", [city.id])).rowCount, 0);
+  await assert.rejects(open(token), { status: 427 });
+  await ignore(receipt);
+  assert.equal((await db.query("SELECT 1 FROM whatsapp_messages WHERE municipality_id=$1 AND content::text LIKE $2", [city.id, "%" + token + "%"])).rowCount, 0);
+  assert.equal((await db.query("SELECT 1 FROM whatsapp_events WHERE convert_from(payload, 'UTF8') LIKE $1", ["%" + token + "%"])).rowCount, 0);
+  for (const title of ["🐶 Cachorro", "♀️ Fêmea", "Sem raça definida"]) await pick(title);
   await say("000.000.000-00");
   assert.match(reply.interactive.body.text, /Não envie CPF/);
   assert.equal((await db.query("SELECT 1 FROM whatsapp_events WHERE convert_from(payload, 'UTF8') LIKE '%000.000.000-00%'")).rowCount, 0);
@@ -119,6 +212,15 @@ test("FUNDAI signed webhook through registration, schedule confirmation and rece
   await say("Joana Teste");
   assert.match(reply.interactive.body.text, /RECEBER AVISOS/);
   await pick("Não");
+  await pick("Corrigir");
+  await pick("Dia ou horário");
+  const changeToken = reply.interactive.action.parameters.flow_token;
+  await open(changeToken);
+  await open(changeToken, choose);
+  const correction = await open(changeToken, finish);
+  await speak("interactive", response(correction.data.extension_message_response.params));
+  assert.match(reply.interactive.body.text, /Está tudo certo[\s\S]*Luna[\s\S]*Joana Teste/);
+  assert.equal((await setCalendar(city.id, false, setup)).enabled, false);
   await pick("Continuar");
   await pick("Estou ciente");
   for (let i = 0; i < 10 && reply.interactive?.action.buttons[0].reply.title === "Continuar leitura"; i++) await pick("Continuar leitura");

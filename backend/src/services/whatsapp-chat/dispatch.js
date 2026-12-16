@@ -9,6 +9,7 @@ import { GALLERY_CHOICE_PREFIX, visibleMenu } from "../attendance-settings/direc
 import { adoptionGalleryReply } from "../whatsapp-start/start-message.js";
 import { readConfigValue } from "../../repositories/config-values.js";
 import { readAttendanceMenu, ATTENDANCE_SETTINGS_CONFIG_KEY } from "../../../../shared/attendance-settings-contract.js";
+import { calendarStatus } from "../whatsapp-flow/calendar-setup.js";
 import { advance, begin, startProcedure } from "./registration.js";
 import { noticePreference } from "./preferences.js";
 import { chatInput, chatPhone } from "./scope.js";
@@ -20,6 +21,10 @@ async function prepareChat(client, job, now, dependencies, env) {
   const message = await chatAnswer(client, job);
   if (!message) return null;
   const input = chatInput(message);
+  if (message.interactive?.type === "nfm_reply") {
+    if (row?.progress?.chat?.calendar?.queued !== String(job.source_message_id)) return { skip: true };
+    input.calendar = true;
+  }
   const phone = chatPhone(job.phone);
   if (row && input.text.toUpperCase() === "PORTAL") {
     await deleteUnfinishedFlowSession(client, { tokenHash: row.token_hash, municipalityId });
@@ -42,7 +47,7 @@ async function prepareChat(client, job, now, dependencies, env) {
   const deps = dependencies || (await import("../whatsapp-flow/flow-endpoint.js")).defaultFlowDependencies();
   const catalog = await deps.loadCatalog(client, municipalityId);
   const optedOut = await noticePreference(client, municipalityId, job.phone) === false;
-  const ctx = { client, catalog, session, progress, deps, optedOut, atReception: true };
+  const ctx = { client, catalog, session, progress, deps, optedOut, atReception: true, calendar: () => calendarStatus(municipalityId, client) };
   let reply;
   if (resume) reply = await advance(ctx, input);
   else if (direct) {

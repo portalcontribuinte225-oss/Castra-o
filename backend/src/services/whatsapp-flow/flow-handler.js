@@ -1,3 +1,4 @@
+import { calendarAnswer } from "./calendar.js";
 import { scheduleFirstAnswer } from "./schedule-first.js";
 import { loadMunicipalityIdentity } from "../../repositories/municipality-identity.js";
 import { FlowAction, FlowRequestAction, FlowScreen } from "./flow-contract.js";
@@ -93,6 +94,9 @@ export async function handleFlowPayload(payload, deps) {
     return { data: { acknowledged: true } };
   }
   return runInFlowSession(token, async (session, client) => {
+    if (session.progress?.chat) {
+      return { response: await calendarAnswer({ session, client, action, screen, data, token, deps }) };
+    }
     if (session.requestId) return { response: renderDone(session.protocol) };
     let catalog;
     try {

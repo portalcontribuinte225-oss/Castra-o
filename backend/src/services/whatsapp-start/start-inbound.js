@@ -1,5 +1,5 @@
 import { currentChat } from "../../repositories/whatsapp-chat.js";
-import { deleteUnfinishedFlowSession } from "../../repositories/whatsapp-flow-sessions.js";
+import { saveFlowSession, deleteUnfinishedFlowSession } from "../../repositories/whatsapp-flow-sessions.js";
 import { changePreference, preferenceCommand } from "../whatsapp-chat/preferences.js";
 import { chatEnabled, chatPhone, isFundai } from "../whatsapp-chat/scope.js";
 import { isHomeChoice } from "../whatsapp-chat/prompts.js";
@@ -46,6 +46,23 @@ async function answerChoice(client, inbound, scope, choice, chat) {
   return WhatsappStartNotice.ATTENDANT_CONFIRMATION;
 }
 
+// A signed Flow reply is only a receipt. Never use a date, location or time supplied by the webhook.
+async function resumeCalendar(client, scope, message) {
+  let params;
+  try { params = JSON.parse(message.interactive?.nfm_reply?.response_json); } catch { return null; }
+  if (!params?.calendar_receipt || !params.calendar_hash) return null;
+  const row = await currentChat(client, { ...scope, localPhone: chatPhone(scope.phone) }, true);
+  const chat = row?.progress?.chat;
+  const calendar = chat?.calendar;
+  if (chat?.step !== "calendar" || !calendar?.selected || calendar.queued || row.token_hash !== params.calendar_hash ||
+      calendar.receipt !== params.calendar_receipt) return null;
+  calendar.queued = String(scope.messageId);
+  await saveFlowSession(client, { tokenHash: row.token_hash, progress: row.progress, municipalityId: scope.municipalityId });
+  const kind = AttendanceMenuFixedOption.PROCEDURES;
+  await enqueueStartReply(client, { ...scope, kind });
+  return kind;
+}
+
 // Called after the inbound message is persisted. The conversation lock serializes menu decisions and handoffs.
 export async function routeWhatsappInboundMessage(client, inbound, { start, active, slug, wabaId, phoneNumberId, message, flowReply, now }) {
   const { municipalityId, phone, type } = inbound;
@@ -55,6 +72,9 @@ export async function routeWhatsappInboundMessage(client, inbound, { start, acti
   await lockConversation(client, municipalityId, phone, { allowReferences: registrationEnabled });
   const attendanceId = await findOpenAttendanceId(client, municipalityId, phone);
   if (attendanceId) await attachInboundToAttendance(client, { ...inbound, attendanceId });
+  if (flowReply && registrationEnabled && active && !attendanceId && isWhatsappRecipient(phone)) {
+    return resumeCalendar(client, { ...inbound, phoneNumberId, now }, message);
+  }
   if (flowReply || PASSIVE_MESSAGE_TYPES.includes(type)) return null;
   const command = type === "text" && typeof message.text?.body === "string" ? message.text.body.trim().toUpperCase() : "";
   const scope = { ...inbound, phoneNumberId, now };

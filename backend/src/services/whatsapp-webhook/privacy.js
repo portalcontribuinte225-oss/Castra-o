@@ -1,3 +1,4 @@
+import { hashFlowToken } from "../whatsapp-flow/flow-session.js";
 import { findWhatsappMunicipality } from "../../repositories/whatsapp-events.js";
 import { findOpenAttendanceId } from "../../repositories/whatsapp-attendances.js";
 import { chatConfigured, isFundai, isFundaiAccount } from "../whatsapp-chat/scope.js";
@@ -23,6 +24,15 @@ export function redactFields(value) {
   }
   if (Array.isArray(value?.contacts)) for (const contact of value.contacts) mask(contact?.profile, "name");
   if (Array.isArray(value?.messages)) for (const item of value.messages) {
+    const flow = item?.interactive?.nfm_reply;
+    if (typeof flow?.response_json === "string") {
+      let params;
+      try { params = JSON.parse(flow.response_json); } catch { /* Ignore malformed replies. */ }
+      if (typeof params?.calendar_receipt === "string" && typeof params.flow_token === "string") {
+        flow.response_json = JSON.stringify({ calendar_receipt: params.calendar_receipt, calendar_hash: hashFlowToken(params.flow_token) });
+        changed = true;
+      }
+    }
     mask(item?.text, "body");
     for (const key of ["image", "document", "video", "audio"]) {
       mask(item?.[key], "caption");

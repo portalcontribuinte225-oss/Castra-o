@@ -9,6 +9,7 @@ import { guardNotice } from "../services/whatsapp-chat/preferences.js";
 import { resolveWhatsappTestTemplate } from "../services/whatsapp-test-template.js";
 import { buildBodyComponents, previewRequest } from "../services/notifications/whatsapp-template-parameters.js";
 import { publishFundaiFlow, checkFlowHealth, registerFlowKey } from "../services/whatsapp-flow/flow-health.js";
+import { calendarStatus, setCalendar } from "../services/whatsapp-flow/calendar-setup.js";
 import { isFlowId } from "../services/whatsapp-flow/flow-contract.js";
 import { isUuid } from "../repositories/request-tracking.js";
 import { pool } from "../db/index.js";
@@ -73,6 +74,29 @@ function flowScope(req, res) {
   }
   return municipalityId;
 }
+
+router.get("/chat-calendar", auth, requireMaster, async (req, res) => {
+  const municipalityId = flowScope(req, res);
+  if (!municipalityId) return;
+  try {
+    res.set("Cache-Control", "no-store").json(await calendarStatus(municipalityId));
+  } catch {
+    res.status(500).json({ error: "Não foi possível consultar o calendário." });
+  }
+});
+
+router.post("/chat-calendar", auth, requireMaster, async (req, res) => {
+  const municipalityId = flowScope(req, res);
+  if (!municipalityId) return;
+  if (typeof req.body?.enabled !== "boolean") return res.status(400).json({ error: "Informe se deseja ativar o calendário." });
+  try {
+    const audit = { ...auditCtx(req), action: AUDIT_ACTIONS.CONFIG_UPDATE, entityType: "whatsapp_calendar", entityId: municipalityId,
+      changes: { enabled: req.body.enabled } };
+    res.set("Cache-Control", "no-store").json(await setCalendar(municipalityId, req.body.enabled, { audit }));
+  } catch (error) {
+    res.status(error.status || 500).json({ error: error.status ? error.message : "Não foi possível configurar a agenda." });
+  }
+});
 
 router.get("/flow-check", auth, requireMaster, async (req, res) => {
   const municipalityId = flowScope(req, res);

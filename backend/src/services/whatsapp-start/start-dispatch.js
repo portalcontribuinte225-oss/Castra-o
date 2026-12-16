@@ -127,7 +127,7 @@ async function prepareReply(client, candidate, options) {
   const confirmation = preference === null ? "" : preferenceReply(preference);
   const reply = confirmation ? { content: textMessageContent(confirmation), text: confirmation }
     : await buildReply(client, job, start, sender, { now, env: options.env, runtime, contact, attendanceId });
-  if (!reply) return skipped(client, job, "notice_disabled");
+  if (!reply || reply.skip) return skipped(client, job, "notice_disabled");
   const { content, text, tokenHash, onFailure } = reply;
   if (pilot && preference === null && NOTICE_KEYS[job.kind]) {
     const blocked = await guardNotice({

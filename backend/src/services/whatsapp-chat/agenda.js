@@ -1,11 +1,43 @@
+import { randomBytes } from "node:crypto";
+import { rotateChatToken } from "../../repositories/whatsapp-chat.js";
+import { flowMessageContent } from "../whatsapp-flow/flow-message.js";
+import { hashFlowToken } from "../whatsapp-flow/flow-session.js";
 import { scheduleDate, displayScheduleDate } from "../../../../shared/schedule-contract.js";
 import { loadAgenda } from "../whatsapp-flow/screen-schedule.js";
 import { choice, prompt } from "./prompts.js";
 
-export async function dates(ctx, warning = "") {
+export async function closeCalendar(ctx) {
+  await rotateChatToken(ctx.client, ctx.session, hashFlowToken(randomBytes(32).toString("base64url")));
+  delete ctx.progress.chat.calendar;
+}
+
+async function invite(ctx, flowId, heading, warning) {
+  const { chat } = ctx.progress;
+  const token = randomBytes(32).toString("base64url");
+  await rotateChatToken(ctx.client, ctx.session, hashFlowToken(token));
+  chat.step = "calendar";
+  chat.calendar = { id: flowId };
+  chat.answers = {};
+  chat.options = [];
+  const text = [heading, warning, "📅 Escolha o dia, o horário e o local. Depois, continue o cadastro aqui na conversa.",
+    "A vaga só fica reservada quando você enviar o pedido."].filter(Boolean).join("\n\n");
+  const content = flowMessageContent({ flowId, token });
+  content.interactive.body.text = text;
+  content.interactive.footer = { text: "Digite LISTA para ver as datas ou MENU para recomeçar." };
+  Object.assign(content.interactive.action.parameters, { mode: "draft", flow_cta: "Escolher data e hora" });
+  return { content, text };
+}
+
+export async function dates(ctx, warning = "", list = false) {
   const { chat } = ctx.progress;
   const procedure = ctx.catalog.requestTypes.find(type => type.id === chat.animal?.requestTypeIds?.[0]);
   const heading = procedure ? "*" + procedure.name + "*" : "";
+  if (list) chat.calendarList = true;
+  if (!chat.calendarList && ctx.calendar) {
+    const active = await ctx.calendar();
+    if (active.enabled && active.phoneNumberId === chat.to) return invite(ctx, active.id, heading, warning);
+  }
+  if (chat.calendar) await closeCalendar(ctx);
   const { open, chosen, currentMonth } = await loadAgenda(ctx);
   const days = new Set(open.map(day => scheduleDate(day.date)));
   const rows = Array.from(days).sort().map(date => choice(date, displayScheduleDate(date)));

@@ -1,0 +1,192 @@
+{
+  "version": "7.3",
+  "data_api_version": "3.0",
+  "routing_model": {
+    "AGENDA": []
+  },
+  "screens": [
+    {
+      "id": "AGENDA",
+      "title": "Agenda • Aether",
+      "terminal": true,
+      "success": true,
+      "data": {
+        "aviso": {
+          "type": "string",
+          "__example__": "Confira os campos destacados."
+        },
+        "aviso_visivel": {
+          "type": "boolean",
+          "__example__": false
+        },
+        "meses": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              }
+            }
+          },
+          "__example__": [
+            {
+              "id": "2027-01",
+              "title": "Janeiro de 2027",
+              "description": ""
+            },
+            {
+              "id": "2027-02",
+              "title": "Fevereiro de 2027",
+              "description": ""
+            }
+          ]
+        },
+        "init_mes": {
+          "type": "string",
+          "__example__": "2027-01"
+        },
+        "calendario_visivel": {
+          "type": "boolean",
+          "__example__": true
+        },
+        "min_date": {
+          "type": "string",
+          "__example__": "2027-01-04"
+        },
+        "max_date": {
+          "type": "string",
+          "__example__": "2027-03-31"
+        },
+        "datas_indisponiveis": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "__example__": [
+            "2027-01-05"
+          ]
+        },
+        "init_schedule": {
+          "type": "string",
+          "__example__": "2027-01-12"
+        },
+        "locais": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              }
+            }
+          },
+          "__example__": [
+            {
+              "id": "a",
+              "title": "08:00 · Centro",
+              "description": "2 vagas"
+            },
+            {
+              "id": "b",
+              "title": "09:00 · Centro",
+              "description": "1 vaga"
+            }
+          ]
+        },
+        "locais_visivel": {
+          "type": "boolean",
+          "__example__": false
+        },
+        "botao": {
+          "type": "string",
+          "__example__": "Voltar à conversa"
+        }
+      },
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "TextHeading",
+            "text": "Quando você pode vir?"
+          },
+          {
+            "type": "TextBody",
+            "text": "${data.aviso}",
+            "visible": "${data.aviso_visivel}",
+            "font-weight": "bold"
+          },
+          {
+            "type": "Dropdown",
+            "name": "mes",
+            "label": "Mês",
+            "required": false,
+            "data-source": "${data.meses}",
+            "init-value": "${data.init_mes}",
+            "on-select-action": {
+              "name": "data_exchange",
+              "payload": {
+                "acao": "agenda_mes",
+                "mes": "${form.mes}"
+              }
+            }
+          },
+          {
+            "type": "CalendarPicker",
+            "name": "schedule",
+            "label": "Escolha a data",
+            "required": "${data.calendario_visivel}",
+            "visible": "${data.calendario_visivel}",
+            "min-date": "${data.min_date}",
+            "max-date": "${data.max_date}",
+            "unavailable-dates": "${data.datas_indisponiveis}",
+            "init-value": "${data.init_schedule}",
+            "on-select-action": {
+              "name": "data_exchange",
+              "payload": {
+                "acao": "agenda_data",
+                "schedule": "${form.schedule}"
+              }
+            }
+          },
+          {
+            "type": "Dropdown",
+            "name": "scheduleOccurrenceKey",
+            "label": "Horário e local",
+            "required": "${data.locais_visivel}",
+            "visible": "${data.locais_visivel}",
+            "data-source": "${data.locais}"
+          },
+          {
+            "type": "TextCaption",
+            "text": "A vaga é confirmada no envio da solicitação."
+          },
+          {
+            "type": "Footer",
+            "label": "${data.botao}",
+            "on-click-action": {
+              "name": "data_exchange",
+              "payload": {
+                "acao": "agenda_continuar",
+                "schedule": "${form.schedule}",
+                "scheduleOccurrenceKey": "${form.scheduleOccurrenceKey}"
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

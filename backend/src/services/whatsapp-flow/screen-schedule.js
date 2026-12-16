@@ -19,13 +19,13 @@ const WINDOW_DAYS = 92;
 const slotForAll = (day, count) => (day.active === false ? null : (day.slots || []).find((slot) => slot.remaining >= count) || null);
 
 // The window of the agenda: from the chosen month (never before today) to the end of the second month after it, as on the site.
-export async function loadAgenda(ctx) {
+export async function loadAgenda(ctx, months = 3) {
   const { client, catalog, progress, deps } = ctx;
   const today = scheduleLocalDate(deps.now());
   const currentMonth = today.slice(0, 7);
   const chosen = MONTH_PATTERN.test(progress.schedule?.month || "") && progress.schedule.month >= currentMonth ? progress.schedule.month : currentMonth;
   const from = `${chosen}-01` < today ? today : `${chosen}-01`;
-  const to = lastDayOf(addMonths(chosen, 2));
+  const to = lastDayOf(addMonths(chosen, months - 1));
   const { days } = await deps.getAvailability(client, { municipalityId: catalog.municipalityId, from, to });
   const count = Math.max((progress.animals || []).length, 1);
   const open = days.filter((day) => scheduleDate(day.date) >= today && slotForAll(day, count));
@@ -44,6 +44,11 @@ function singleSlotText(day, count) {
   return [day.locationName, slot.time, slot.remaining === 1 ? "1 vaga" : `${slot.remaining} vagas`].filter(Boolean).join(" · ");
 }
 
+export function agendaMonths(currentMonth) {
+  return Array.from({ length: MONTHS_OFFERED }, (_, index) => addMonths(currentMonth, index))
+    .map((month) => ({ id: month, title: `${MONTH_NAMES[Number(month.slice(5)) - 1]} de ${month.slice(0, 4)}` }));
+}
+
 function renderAgenda(ctx, agenda, { screenName = FlowScreen.SCHEDULE, message = "", button = NEXT_BUTTON } = {}) {
   const { catalog, progress } = ctx;
   const openDates = new Set(agenda.open.map((day) => scheduleDate(day.date)));
@@ -54,8 +59,7 @@ function renderAgenda(ctx, agenda, { screenName = FlowScreen.SCHEDULE, message =
   const date = openDates.has(progress.schedule?.date) ? progress.schedule.date : "";
   const { options } = occurrencesOn(agenda, date);
   const campaigns = [...new Set(agenda.open.filter((day) => day.kind === ScheduleKind.CAMPAIGN).map((day) => displayScheduleDate(day.date).slice(0, 5)))];
-  const months = Array.from({ length: MONTHS_OFFERED }, (_, index) => addMonths(agenda.currentMonth, index))
-    .map((month) => ({ id: month, title: `${MONTH_NAMES[Number(month.slice(5)) - 1]} de ${month.slice(0, 4)}` }));
+  const months = agendaMonths(agenda.currentMonth);
   const withoutVacancy = openDates.size === 0;
   return screen(screenName, {
     ...(progress.scheduleFirst && screenName === FlowScreen.SCHEDULE ? {

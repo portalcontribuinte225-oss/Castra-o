@@ -27,7 +27,7 @@ export const FlowHealthCheck = Object.freeze({
 
 const SENDING_AVAILABLE = "AVAILABLE";
 
-function sameKey(first, second) {
+export function sameKey(first, second) {
   try {
     const der = (pem) => crypto.createPublicKey(pem).export({ type: "spki", format: "der" });
     return der(first).equals(der(second));

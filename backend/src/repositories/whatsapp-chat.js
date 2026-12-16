@@ -12,6 +12,17 @@ export async function currentChat(client, { municipalityId, phone, phoneNumberId
   return rows[0];
 }
 
+// A replacement calendar link invalidates the previous token without losing the conversation.
+export async function rotateChatToken(client, session, nextHash) {
+  const result = await client.query(
+    `UPDATE whatsapp_flow_sessions SET token_hash = $3
+      WHERE municipality_id = $1 AND token_hash = $2 AND request_id IS NULL`,
+    [session.municipalityId, session.tokenHash, nextHash],
+  );
+  if (result.rowCount !== 1) throw new Error("Calendar session unavailable");
+  session.tokenHash = nextHash;
+}
+
 export async function chatAnswer(client, job) {
   const { rows } = await client.query(
     `SELECT content FROM whatsapp_messages WHERE municipality_id = $1 AND phone = $2 AND id = $3 AND direction = 'inbound'`,

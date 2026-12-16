@@ -7,6 +7,7 @@ import { useWhatsappCredentials } from "./use-whatsapp-credentials";
 import { useWhatsappStart } from "./use-whatsapp-start";
 import { useWhatsappTemplates } from "./use-whatsapp-templates";
 import { WhatsappCredentials } from "./whatsapp-credentials";
+import { ChatCalendar } from "./chat-calendar";
 import { WhatsappStartCard } from "./whatsapp-start-card";
 import { WhatsappTemplatesPanel } from "./whatsapp-templates-panel";
 
@@ -27,6 +28,8 @@ export function WhatsappIntegrationTab({ municipalityId, master, readOnly }: { m
           ? <WhatsappCredentials municipalityId={municipalityId} credentials={credentials} />
           : <p className="whatsapp-note">A conexão com o WhatsApp (credenciais e teste de envio) é configurada pela administração da plataforma.</p>}
         {master && municipalityId && <WhatsappStartCard start={start} ready={credentials.ready} />}
+        {master && credentials.ready && municipalityId && start.enabled && !start.flowId && !start.changed &&
+          <ChatCalendar key={municipalityId} municipalityId={municipalityId} />}
         {municipalityId && <MessageContractCard contract={contract} master={master} />}
         <WhatsappTemplatesPanel municipalityId={municipalityId} master={master} readOnly={readOnly} canSync={canSync} templates={templates} />
       </div>

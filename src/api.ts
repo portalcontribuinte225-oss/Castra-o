@@ -392,6 +392,11 @@ export const api = {
   setWhatsappTemplateActive: (municipalityId: string, body: { name: string; language: string; active: boolean }): Promise<WhatsappTemplateList> => request("PUT", "/whatsapp/templates/active", { ...body, municipalityId }),
   setWhatsappTemplateLink: (municipalityId: string, body: { name: string; language: string; use: string; fields: string[] }): Promise<WhatsappTemplateList> => request("PUT", "/whatsapp/templates/link", { ...body, municipalityId }),
 
+  getChatCalendar: (municipalityId: string): Promise<{ eligible: boolean; enabled: boolean; id?: string }> =>
+    request("GET", "/whatsapp/chat-calendar?municipalityId=" + encodeURIComponent(municipalityId)),
+  setChatCalendar: (municipalityId: string, enabled: boolean): Promise<{ eligible: boolean; enabled: boolean; id?: string }> =>
+    request("POST", "/whatsapp/chat-calendar", { municipalityId, enabled }),
+
   checkWhatsappFlow(municipalityId: string, flowId = ""): Promise<WhatsappFlowCheck> {
     const params = new URLSearchParams({ municipalityId, ...(flowId ? { flowId } : {}) });
     return request("GET", `/whatsapp/flow-check?${params}`);
