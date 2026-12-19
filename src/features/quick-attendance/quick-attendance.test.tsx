@@ -108,6 +108,7 @@ it("a reception record releases only the matching time even when the animal has 
   const rows = quickRows([received(item, ["8.5", undefined])], types, "05/12/2026");
   expect(rows).toHaveLength(1);
   expect(initialQuickDraft(rows[0]).requestTypeIds).toEqual(["clinic"]);
+  expect(rows[0].procedureOptions.map(({ requestTypeId }) => requestTypeId)).toEqual(["clinic"]);
   expect(rows[0].appointment).toContain("08:00");
 });
 
@@ -148,7 +149,7 @@ it("requires explicit review of a manual dose after changing weight and a chip o
 it("always displays the chip field and sends a new or declared number with the existing procedure", () => {
   const markup = (current: typeof row) => renderToStaticMarkup(<QuickAttendanceRow row={current} draft={initialQuickDraft(current)}
     options={options} selected={false} busy={false} onChange={noop} onOpen={noop} onSelect={noop} />);
-  const draft = changeQuickProcedures(row, initialQuickDraft(row), ["clinic", "chip"]);
+  const draft = initialQuickDraft(row);
   expect(markup(row)).toMatch(/<input[^>]*aria-label="Número do microchip de Lua"[^>]*value=""/);
   expect(quickVisit(row, draft, options)).toMatchObject({ requestTypeIds: ["clinic"], microchip: "" });
   expect(quickVisit(row, { ...draft, microchip: "NEW123" }, options)).toMatchObject({ requestTypeIds: ["clinic"], microchip: "NEW123" });
@@ -162,6 +163,23 @@ it("always displays the chip field and sends a new or declared number with the e
   const confirmed = { ...row, animal: { ...row.animal, confirmedMicrochip: "VERIFIED123" } };
   expect(markup(confirmed)).toMatch(/<input[^>]*aria-label="Número do microchip de Lua"[^>]*readonly=""[^>]*value="VERIFIED123"/);
   expect(quickVisit(confirmed, initialQuickDraft(confirmed), options)?.microchip).toBe("");
+});
+
+it("offers the municipality's other procedures so the veterinarian can add one during the visit", () => {
+  const configured = [...types, { id: "vaccine", name: "Vacinação" }, { id: "inactive", name: "Desativado", active: false }];
+  const [lua, pingo] = quickRows([readyRequest], configured, "05/12/2026");
+  expect(lua.procedureOptions.map(({ requestTypeId }) => requestTypeId)).toEqual(["clinic", "chip", "vaccine"]);
+  expect(pingo.procedureOptions.map(({ requestTypeId }) => requestTypeId)).toEqual(["chip", "clinic", "vaccine"]);
+  const initial = initialQuickDraft(lua);
+  expect(initial.requestTypeIds).toEqual(["clinic"]);
+  const added = changeQuickProcedures(lua, initial, ["clinic", "chip"]);
+  expect(quickVisit(lua, added, options)).toBeNull();
+  expect(quickVisit(lua, { ...added, microchip: "new123" }, options)).toMatchObject({
+    slotKey: lua.slotKey, requestTypeIds: ["clinic", "chip"], microchip: "NEW123",
+  });
+  const replaced = changeQuickProcedures(lua, initial, ["vaccine"]);
+  expect(quickMedications(lua, replaced, options)).toEqual([]);
+  expect(quickVisit(lua, replaced, options)).toMatchObject({ slotKey: lua.slotKey, requestTypeIds: ["vaccine"], medications: [] });
 });
 
 it("preserves an entered routine dose and requires its confirmation against an updated catalog", () => {

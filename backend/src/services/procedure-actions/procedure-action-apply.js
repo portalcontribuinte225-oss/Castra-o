@@ -113,7 +113,8 @@ function applyOutcomes({ request, animals, input, stamp, addEvent }) {
     }
     Object.assign(procedure, stamp, { status: absent ? ProcedureStatus.NO_SHOW : ProcedureStatus.DONE });
     const detail = [nameOf(animal, target.animalIndex), procedure.name, chip && `Microchip: ${chip}`].filter(Boolean).join(" · ");
-    addEvent(absent ? "Não comparecimento registrado" : "Procedimento realizado", detail, RequestHistoryCategory.SCHEDULE);
+    const title = absent ? "Não comparecimento registrado" : procedure.supplemental ? "Procedimento complementar realizado" : "Procedimento realizado";
+    addEvent(title, detail, RequestHistoryCategory.SCHEDULE);
     return { ...target, animal, procedure, chip };
   });
 }
@@ -160,7 +161,7 @@ function closeAttendance({ request, animals, addEvent }) {
     RequestHistoryCategory.PROCESS, RequestHistoryEvent.ATTENDANCE_CLOSED);
 }
 
-export async function applyProcedureAction(client, { request, animals, input, settings, user, now = new Date() }) {
+export async function applyProcedureAction(client, { request, animals, input, settings, user, supplementalProcedures = [], now = new Date() }) {
   const stamp = { updatedAt: now.toISOString(), updatedBy: user.id };
   const events = [];
   const addEvent = (title, notes, category, event, details) => events.push({
@@ -219,6 +220,11 @@ export async function applyProcedureAction(client, { request, animals, input, se
       break;
     case ProcedureAction.QUICK_ATTENDANCE:
       assertRequiredDocumentsApproved(settings, request, animals);
+      // A procedure added during the visit joins its time and is registered as done together with the scheduled ones.
+      for (const { animalIndex, ...procedure } of supplementalProcedures) {
+        animals[animalIndex].procedures.push({ ...procedure, status: ProcedureStatus.SCHEDULED, microchip: "", prescription: null,
+          rejection: null, supplemental: true });
+      }
       outcomes = applyOutcomes(context);
       for (const { animalIndex, microchip } of input.visits) {
         if (!microchip) continue;

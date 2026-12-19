@@ -45,8 +45,8 @@ export function QuickAttendanceRow({ row, draft, options, selected, busy, error,
         <button type="button" className="data-grid-link" onClick={onOpen} disabled={busy} aria-label={`Abrir solicitação #${row.request.protocol}`}>#{row.request.protocol}</button>
       </div></td>
       <td><strong>{name}</strong></td>
-      <td><MultiSelectDropdown label={`Procedimentos de ${name}`} emptyText="Nenhum procedimento agendado" placeholder="Selecione" disabled={disabled} floatingPanel
-        items={row.procedures.map(({ requestTypeId: id, name: label }) => ({ id, label }))} selectedIds={draft.requestTypeIds}
+      <td><MultiSelectDropdown label={`Procedimentos de ${name}`} emptyText="Nenhum procedimento disponível" placeholder="Selecione" disabled={disabled} floatingPanel
+        items={row.procedureOptions.map(({ requestTypeId: id, name: label }) => ({ id, label }))} selectedIds={draft.requestTypeIds}
         onChange={(ids) => onChange(changeQuickProcedures(row, draft, ids))} /></td>
       <td><QuickAttendanceMedications name={name} row={row} draft={draft} options={options} disabled={disabled} onChange={onChange} /></td>
       <td><span title={stale ? "Peso atual na recepção" : "Peso aferido na recepção"}>{row.weight.replace(".", ",")}</span></td>

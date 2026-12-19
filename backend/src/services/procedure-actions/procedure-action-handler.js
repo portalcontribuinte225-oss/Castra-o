@@ -30,8 +30,11 @@ function timestamp(value) {
 async function saveProcedureAction(client, { request, input, user, settings, professional }) {
   const animals = resolveRequestProcedures(request, settings.requestTypes);
   const quick = input.action === ProcedureAction.QUICK_ATTENDANCE;
-  const visits = quick ? await prepareQuickAttendance(client, { request, animals, visits: input.visits, user, professional }) : [];
-  const { request: updatedRequest, events, outcomes, previousSchedule, closed: close } = await applyProcedureAction(client, { request, animals, input, user, settings });
+  const { visits, supplementalProcedures } = quick
+    ? await prepareQuickAttendance(client, { request, animals, visits: input.visits, user, professional, requestTypes: settings.requestTypes })
+    : { visits: [], supplementalProcedures: [] };
+  const { request: updatedRequest, events, outcomes, previousSchedule, closed: close } = await applyProcedureAction(client,
+    { request, animals, input, user, settings, supplementalProcedures });
   if (!events.length) return { request, outcomes, closed: close };
   const state = deriveProcedureRequestState(updatedRequest, animals, { close });
   if (!Object.hasOwn(state.workflow, REQUESTED_SCHEDULE_KEY)) state.workflow[REQUESTED_SCHEDULE_KEY] = scheduleFromRequest(request);

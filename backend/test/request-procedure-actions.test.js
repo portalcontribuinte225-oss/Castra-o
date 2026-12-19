@@ -7,7 +7,7 @@ import { CLOSED_WITHOUT_ATTENDANCE, ProcedureAction, ProcedureActionErrorCode, P
 import { DocumentSequence, documentNumberYear } from "../../shared/document-number-contract.js";
 import { buildScheduleOccurrences, requestScheduleBookings, scheduleLocalDate } from "../../shared/schedule-contract.js";
 import { allocateScheduleAvailability } from "./fixtures/schedule-availability.js";
-import { RECEPTION_WORKFLOW_KEY, receptionVisits } from "../../shared/request-reception-contract.js";
+import { RECEPTION_WORKFLOW_KEY, receptionSlotKey, receptionVisits } from "../../shared/request-reception-contract.js";
 import { NO_SHOW_CANCEL_REASON } from "../../shared/notification-contract.js";
 import { REQUEST_CONTACT_CPF_KEY, RequestOrigin, RequestStatus } from "../../shared/request-contract.js";
 import { RequestHistoryEvent } from "../../shared/request-history-contract.js";
@@ -211,19 +211,19 @@ test("reception releases only the animal received and weighed for the confirmed 
   assert.equal((await call(receive, { user: { ...STAFF, municipalityId: OTHER_MUNICIPALITY_ID } })).status, 404);
   assert.equal((await call({ status: RequestStatus.COMPLETED }, { method: "PATCH", path: `/requests/${REQUEST_ID}` })).status, 409);
   assert.equal((await call(weigh)).status, 409);
-  assert.equal((await call(quickInput())).status, 409);
+  assert.equal((await call(quickInput({}, visit.slotKey))).status, 409);
   assert.equal((await call(receive)).status, 200);
   assert.equal((await call(receive)).status, 200);
   assert.equal(row().history.filter(({ event }) => event === RequestHistoryEvent.ARRIVAL_REGISTERED).length, 1);
-  assert.equal((await call(quickInput())).status, 409);
+  assert.equal((await call(quickInput({}, visit.slotKey))).status, 409);
   assert.equal((await call({ ...weigh, expectedUpdatedAt: initialVersion })).status, 409);
   assert.equal((await call(weigh)).status, 200);
   assert.equal(row().workflow_data[RECEPTION_WORKFLOW_KEY][0].weight, "8.5");
   assert.equal(row().workflow_data[RECEPTION_WORKFLOW_KEY].length, 1);
   assert.equal(visibleRequest(row(), TUTOR).workflow_data[RECEPTION_WORKFLOW_KEY], undefined);
   assert.equal(visibleRequest(row(), TUTOR).history.some(({ event }) => event === RequestHistoryEvent.WEIGHT_RECORDED), false);
-  assert.equal((await call({ action: ProcedureAction.QUICK_ATTENDANCE, data: { visits: [{ ...quickInput().data.visits[0], weight: "9" }] } })).status, 409);
-  assert.equal((await call(quickInput())).status, 200);
+  assert.equal((await call({ action: ProcedureAction.QUICK_ATTENDANCE, data: { visits: [{ ...quickInput({}, visit.slotKey).data.visits[0], weight: "9" }] } })).status, 409);
+  assert.equal((await call(quickInput({}, visit.slotKey))).status, 200);
   assert.equal(clinicalVisits[0].weightKg, 8.5);
   assert.equal(row().animals[1].procedures[0].status, ProcedureStatus.SCHEDULED);
 });
@@ -252,9 +252,11 @@ test("a recorded arrival blocks removal only for the corresponding animal and vi
   assert.deepEqual(statusesOf(row()), [[ProcedureStatus.SCHEDULED, ProcedureStatus.REMOVED], [ProcedureStatus.REMOVED]]);
 });
 
-const quickInput = (medication = {}) => ({
+const QUICK_SLOT = receptionSlotKey({ date: FUTURE_DATE, occurrenceKey: `day:${DAY_ID}`, slotTime: "08:00" });
+
+const quickInput = (medication = {}, slotKey = QUICK_SLOT) => ({
   action: ProcedureAction.QUICK_ATTENDANCE,
-  data: { visits: [{ animalIndex: 0, weight: "8,5", microchip: "", requestTypeIds: ["castration"],
+  data: { visits: [{ animalIndex: 0, slotKey, weight: "8,5", microchip: "", requestTypeIds: ["castration"],
     medications: [{ medicationId: MEDICATION_ID, quantity: "0,85", unit: DoseUnit.VOLUME,
       version: 2, source: AttendanceDoseSource.SUGGESTED, ...medication }] }] },
 });
@@ -340,8 +342,8 @@ test("quick attendance confirms an optional chip without adding a procedure to t
   ] }] });
   existing.workflow_data[RECEPTION_WORKFLOW_KEY].pop();
   const { call, row, clinicalVisits, chips } = await fixture(t, existing, { quick: true, collisionChip: "COLLISION", requestTypes });
-  const perform = (patch = {}) => ({ action: ProcedureAction.QUICK_ATTENDANCE, data: { visits: [{ animalIndex: 0, weight: "8.5",
-    requestTypeIds: ["castration"], microchip: "NEW123", medications: [], ...patch }] } });
+  const perform = (patch = {}) => ({ action: ProcedureAction.QUICK_ATTENDANCE, data: { visits: [{ animalIndex: 0, slotKey: receptionSlotKey(first),
+    weight: "8.5", requestTypeIds: ["castration"], microchip: "NEW123", medications: [], ...patch }] } });
 
   assert.equal((await call(perform({ requestTypeIds: ["vaccine"] }))).status, 409);
   assert.equal((await call(perform({ microchip: "123" }))).status, 400);
@@ -365,6 +367,36 @@ test("quick attendance confirms an optional chip without adding a procedure to t
   assert.ok(row().history.some(({ title }) => title === "Microchip conferido"));
   assert.equal((await call({ ...perform(), expectedUpdatedAt: existing.updated_at })).status, 409);
   assert.equal(clinicalVisits.length, 1);
+});
+
+test("quick attendance registers procedures added during the visit without changing what was requested", async (t) => {
+  const requestTypes = [...REQUEST_TYPES, { id: "vaccine", name: "Vacinação", active: true, documents: [] }];
+  const existing = quickRequest();
+  const { call, row, clinicalVisits, chips } = await fixture(t, existing, { quick: true, requestTypes });
+  const perform = (requestTypeIds, microchip = "") => ({ action: ProcedureAction.QUICK_ATTENDANCE, data: { visits: [
+    { animalIndex: 0, slotKey: QUICK_SLOT, weight: "8.5", requestTypeIds, microchip, medications: [] }] } });
+  const performed = () => resolveRequestProcedures(row(), requestTypes)[0].procedures
+    .map(({ requestTypeId, status, supplemental }) => [requestTypeId, status, Boolean(supplemental)]);
+
+  assert.equal((await call(perform(["castration", "unknown"]))).status, 409);
+  assert.equal((await call(perform(["castration", "microchip"]))).status, 400);
+  assert.equal(clinicalVisits.length, 0);
+  assert.deepEqual(row().animals, existing.animals);
+
+  assert.equal((await call(perform(["vaccine"]))).status, 200);
+  assert.deepEqual(performed(), [["castration", ProcedureStatus.SCHEDULED, false], ["vaccine", ProcedureStatus.DONE, true]]);
+  assert.equal(row().status, RequestStatus.SCHEDULED);
+  assert.ok(row().history.some(({ title, notes }) => title === "Procedimento complementar realizado" && notes === "Bidu · Vacinação"));
+  assert.equal((await call(perform(["castration", "vaccine"]))).status, 409);
+
+  assert.equal((await call(perform(["castration", "microchip"], "NEW123"))).status, 200);
+  assert.deepEqual(performed(), [["castration", ProcedureStatus.DONE, false], ["vaccine", ProcedureStatus.DONE, true],
+    ["microchip", ProcedureStatus.DONE, true]]);
+  assert.deepEqual(resolveRequestProcedures(row(), requestTypes)[0].requestTypeIds, ["castration"]);
+  assert.equal(row().request_type, existing.request_type);
+  assert.equal(row().status, RequestStatus.COMPLETED);
+  assert.equal(chips.get(ANIMAL_ID), "NEW123");
+  assert.deepEqual(clinicalVisits.map(({ requestTypeIds }) => requestTypeIds), [["vaccine"], ["castration", "microchip"]]);
 });
 
 test("staff can confirm a declared chip and leave the scheduled procedure pending", async (t) => {
