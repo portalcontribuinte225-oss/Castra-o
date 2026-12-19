@@ -4271,7 +4271,10 @@ form textarea:where(:not([data-ui-input])):focus {
 
 
 .ag-drawer-list {
+  flex: 1 1 auto;
+  min-height: 0;
   display: grid;
+  grid-auto-rows: max-content;
   align-content: start;
   gap: 10px;
   padding: 14px;
